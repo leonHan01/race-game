@@ -1,5 +1,6 @@
 import { LongboardRider } from './longboard';
 import * as THREE from 'three';
+import { updateFlightRig } from './flight-rig';
 import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, WHEEL_RADIUS, CAR_EXHAUST_PORTS } from './vehicle-model';
 import type { VehicleMode } from '../content/vehicles';
 import { rivalDrivers, type RivalPose } from '../simulation/opponents';
@@ -40,11 +41,15 @@ export class RivalCars {
 
   update(race: Race, poses: RivalPose[], dt: number) {
     this.group.visible = race.phase !== 'menu';
+    if (!this.group.visible) { this.exhausts.forEach(exhaust => exhaust.reset()); return; }
     this.models.forEach((model, i) => {
       const pose = poses[i]; if (!pose) return;
-      model.car.visible = race.spectating || Math.hypot(pose.position.x - race.position.x, pose.position.z - race.position.z) < 230;
+      model.car.visible = race.opponents.cars[i].active && (race.spectating || (pose.position.x - race.position.x) ** 2 + (pose.position.z - race.position.z) ** 2 < 230 ** 2);
+      if (!model.car.visible) { this.exhausts.get(i)?.reset(); return; }
       model.car.position.set(pose.position.x, pose.position.y + 0.065, pose.position.z); model.car.rotation.y = pose.heading + pose.driftAngle;
       model.car.rotation.order = 'YXZ'; model.car.rotation.x = pose.pitch;
+      model.car.rotation.z = race.isFlying ? -pose.steering * 0.32 : 0;
+      updateFlightRig(model.car, race.isFlying, pose.boosting);
       const groundPitch = race.track.hasJumps ? Math.atan(race.track.grade(race.opponents.cars[i].distance, 1.3)) : 0;
       if (race.track.hasJumps) {
         const rival = race.opponents.cars[i];
@@ -64,20 +69,20 @@ export class RivalCars {
       }
       // Create jets only for visible opponents that actually boost; no idle effect cost.
       let exhaust = this.exhausts.get(i);
-      if (!exhaust && pose.boosting && model.car.visible && race.phase === 'racing' && !pose.airborne) {
+      if (!exhaust && pose.boosting && model.car.visible && race.phase === 'racing' && (!pose.airborne || race.isFlying)) {
         const vehicle = race.opponents.cars[i].vehicle;
         exhaust = new ExhaustFlames(model.bike ? [motorcycleExhaustPort(vehicle)] : CAR_EXHAUST_PORTS);
         (model.bike?.suspension ?? model.car).add(exhaust.group);
         this.exhausts.set(i, exhaust);
       }
-      if (race.phase === 'menu' || race.phase === 'countdown' || race.phase === 'finished' || pose.airborne || !model.car.visible || race.opponents.cars[i].finishTime !== null) exhaust?.reset();
+      if (race.phase === 'countdown' || race.phase === 'finished' || (pose.airborne && !race.isFlying) || race.opponents.cars[i].finishTime !== null) exhaust?.reset();
       else if (race.phase === 'racing') exhaust?.update(pose.boosting, pose.speed, dt);
       if (model.bike) {
         model.bike.update(pose.speed, pose.steering, pose.driftAngle, race.opponents.cars[i].braking, pose.drifting, dt);
         return;
       }
       model.brake.emissiveIntensity = race.opponents.cars[i].braking ? 2.8 : 0.3;
-      model.wheelAngle -= pose.speed * dt / (WHEEL_RADIUS * model.vehicle.scale[1]);
+      if (!race.isFlying) model.wheelAngle -= pose.speed * dt / (WHEEL_RADIUS * model.vehicle.scale[1]);
       for (let w = 0; w < 4; w++) {
         const front = w < 2;
         this.wheel.position.set(w % 2 ? 1.035 : -1.035, WHEEL_RADIUS, front ? -1.3 : 1.29);

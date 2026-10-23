@@ -46,7 +46,7 @@ test('hard AI executes an outside-apex-exit line, earns nitro by drifting, and b
   assert.ok(car.nitro < charged, 'nitro is spent after the drift');
 });
 
-test('car and motorcycle slides turn into either bend; easier opponents and boards do not gain nitro abilities', () => {
+test('car and motorcycle slides turn into either bend; only hard cars and bikes gain nitro abilities', () => {
   const angles: number[] = [];
   for (const direction of [-1, 1]) for (const vehicle of ['falcon', 'apex']) {
     class Bend extends Straight { override curvature() { return direction * 0.008; } }
@@ -61,7 +61,8 @@ test('car and motorcycle slides turn into either bend; easier opponents and boar
     const { race, car } = solo(new Corner(), difficulty, difficulty === 'hard' ? 'longboard' : 'falcon');
     for (let tick = 0; tick < 600; tick++) {
       race.opponents.update(STEP, race, tick * STEP);
-      assert.equal(car.usingNitro, false); assert.equal(car.drifting, false); assert.equal(car.nitro, 0);
+      assert.equal(car.usingNitro, false); assert.equal(car.nitro, 0);
+      if (difficulty !== 'medium') assert.equal(car.drifting, false);
     }
   }
 });
@@ -104,10 +105,12 @@ test('hard racecraft survives pause and interpolation, resets at restart and sto
   assert.equal(JSON.stringify(car), frozen); assert.equal(JSON.stringify(timeline.pose.rivals), pose);
   race.start(); timeline.reset();
   assert.equal(car.nitro, 60); assert.equal(car.driftAngle, 0); assert.equal(car.usingNitro, false); assert.equal(car.boosting, false);
+  assert.equal(car.driftPhase, 'grip'); assert.equal(car.driftCooldown, 0);
   assert.equal(timeline.pose.rivals[0].driftAngle, 0); assert.equal(timeline.pose.rivals[0].boosting, false);
   car.distance = race.track.length - 0.1; car.speed = 50;
   race.opponents.update(STEP, race, 10);
   assert.ok(car.finishTime !== null); assert.equal(car.boosting, false); assert.equal(car.drifting, false);
+  assert.equal(car.driftPhase, 'grip'); assert.equal(car.driftCooldown, 0);
 });
 
 test('rival drift yaw and lazy nitro flames render from the shared pose and release their resources', () => {

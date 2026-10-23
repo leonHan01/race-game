@@ -10,7 +10,7 @@ import { RaceTimeline } from '../src/presentation.ts';
 import { getStage } from '../src/content/stages.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
 import { settings } from '../src/settings.ts';
-import { raceSelection } from '../src/content/modes.ts';
+import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
 test('menu selections update the real race, timeline, renderer and HUD together; active runs reject swaps', () => {
@@ -24,7 +24,7 @@ test('menu selections update the real race, timeline, renderer and HUD together;
   };
   const ui = { race, track, setSelection(next: Race) { this.race = next; this.track = next.track; }, closeDialog() {}, toast() {} };
   const context = vm.createContext({
-    Track, Race, RaceTimeline, getStage, getVehicle, raceSelection, track, race, timeline: new RaceTimeline(race), view, ui,
+    Track, Race, RaceTimeline, getStage, getVehicle, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), view, ui,
     settings: { ...settings, stageId: 'pine', vehicleId: 'falcon' }, saveSettings() { saved++; },
     input: { clear() {} }, audio: { reset() {} }, performance: { now: () => 1000 }, dirty: false, lastFrame: 0,
   });
@@ -89,7 +89,7 @@ test('garage switches motorcycle classes and cars while preserving race rules an
     },
   };
   const context = vm.createContext({
-    Track, Race, RaceTimeline, getStage, getVehicle, raceSelection, track, race, timeline: new RaceTimeline(race), ui,
+    Track, Race, RaceTimeline, getStage, getVehicle, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui,
     view: { contextAvailable: true, setVehicle() {}, setStage() {}, reset() {} },
     settings: { ...settings, stageId: 'pine', vehicleId: 'falcon', mode: 'classic' }, saveSettings() {},
     input: { clear() {} }, audio: { reset() {} }, performance: { now: () => 1000 }, dirty: false, lastFrame: 0,

@@ -5,7 +5,7 @@ import { ghostRunId, ghostTrackSignature, rankGhosts, validGhost, validGhostRun,
 
 export interface GhostStorage {
   load(key: string): Promise<unknown>;
-  /** Read every category for a layout; spectator history is independent of driving settings. */
+  /** Read every category for a layout; replay history is independent of driving settings. */
   loadAll?(track: string): Promise<unknown[]>;
   /** Atomically append a finish and return the retained history. */
   save(key: string, run: GhostRun): Promise<unknown>;
@@ -99,14 +99,15 @@ export class GhostRecords {
     return session === undefined ? stored : stored === null ? session : Math.min(stored, session);
   }
 
-  private async loadSpectator(race: Category): Promise<GhostRun[]> {
-    const category = snapshot(race);
+  async load(race: Category & { spectating?: boolean; eventId?: string }): Promise<GhostRun[]> {
+    if (race.eventId && race.eventId !== 'race') return [];
+    const category = snapshot(race); const spectating = race.spectating;
     let stored: unknown[] = [];
     let failed = false;
     try {
       stored = this.storage.loadAll
         ? await this.storage.loadAll(ghostTrackSignature(category.track))
-        : [await this.storage.load(recordKey(category))];
+        : spectating ? [await this.storage.load(recordKey(category))] : await this.loadCategory(category);
     } catch { failed = true; }
     const runs = [...stored.flatMap(candidates), ...[...this.session.values()].flat()]
       .filter((run): run is GhostRun => {
@@ -116,12 +117,11 @@ export class GhostRecords {
           track: category.track, vehicleId: vehicle.id, isLongboard: vehicle.mode === 'longboard',
         });
       });
-    if (failed && !runs.length) throw new Error('Historical replay storage unavailable');
+    if (failed && !runs.length && spectating) throw new Error('Historical replay storage unavailable');
     return rankGhosts(runs);
   }
 
-  async load(race: Category & { spectating?: boolean }): Promise<GhostRun[]> {
-    if (race.spectating) return this.loadSpectator(race);
+  private async loadCategory(race: Category): Promise<GhostRun[]> {
     const category = snapshot(race); const key = recordKey(category);
     if (this.loaded.has(key)) return history(this.session.get(key), category);
     const pending = this.loads.get(key); if (pending) return pending;
@@ -139,6 +139,7 @@ export class GhostRecords {
 
   /** Commit at the finish line; the delayed results dialog only presents the result. */
   save(race: Race): boolean {
+    if (race.eventId !== 'race') return false;
     if (race.spectating || race.phase !== 'finished' || !Number.isFinite(race.totalTime) || race.totalTime <= 0) return false;
     const best = this.best(race);
     const newRecord = best === null || race.totalTime < best;
@@ -148,7 +149,7 @@ export class GhostRecords {
       const category = snapshot(race); const key = recordKey(category);
       this.session.set(key, rankGhosts([...history(this.session.get(key), category), run]));
       this.writes = this.writes.then(async () => {
-        await this.load(category);
+        await this.loadCategory(category);
         if (!this.session.get(key)?.some(saved => ghostRunId(saved) === ghostRunId(run))) return;
         const stored = await this.storage.save(key, run);
         this.session.set(key, rankGhosts([...history(stored, category), ...history(this.session.get(key), category)]));

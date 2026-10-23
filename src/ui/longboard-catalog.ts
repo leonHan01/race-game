@@ -2,9 +2,7 @@ import { DOWNHILL_STAGES, stageDrop } from '../content/stages';
 import { LONGBOARDS } from '../content/vehicles';
 import { bestTime } from '../settings';
 import type { Race } from '../simulation/race';
-import { Track } from '../simulation/track';
-import { routeThumbnail } from './route-thumbnail';
-import { stageElevation } from './stage-elevation';
+import { stagePreview } from './stage-preview';
 import { vehicleThumbnail } from './vehicle-thumbnail';
 
 /** Catalogues are built on demand; only the selected course gets a 3D scene. */
@@ -15,12 +13,12 @@ export function longboardCatalog(type: 'stage' | 'garage', race: Race, formatTim
   if (type === 'stage') return `<span class="eyebrow">DOWNHILL / ${DOWNHILL_STAGES.length} ROUTES</span><h2>选一条，一路向下。</h2>
     <p class="dialog-intro">${selecting ? '林道缓坡、山麓快弯、赤壁陡降。选择地图，挑战不同落差与弯道节奏。' : '当前比赛已暂停；返回主菜单后可切换速降地图。'}</p>
     <div class="catalog-grid">${DOWNHILL_STAGES.map(stage => {
-      const track = stage.id === race.stageId ? race.track : new Track(stage);
+      const track = stagePreview(stage);
       const selected = stage.id === race.stageId;
       const best = bestTime({ difficulty: race.difficulty, autoThrottle: race.autoThrottle, stageId: stage.id, vehicleId: race.vehicleId, mode: 'downhill' });
       return `<button class="catalog-card ${selected ? 'selected' : ''}" data-stage="${stage.id}" ${disabled} aria-pressed="${selected}" style="--terrain:${stage.theme.ground};--route:${stage.theme.road}">
         <span class="catalog-top"><span>${stage.number} / ${stage.english}</span><b>${stage.level}</b></span>
-        ${routeThumbnail(track)}${stageElevation(track)}<strong>${stage.name}</strong><span class="catalog-description">${stage.description}</span>
+        ${track.html}<strong>${stage.name}</strong><span class="catalog-description">${stage.description}</span>
         <span class="catalog-specs">${(track.length / 1000).toFixed(2)} KM · 落差 ${stageDrop(stage)} M · ${stage.roadWidth} 米路宽</span>
         <span class="catalog-record">${stage.surface} · ${stage.weather}</span><span class="catalog-record">金牌 ${formatTime(track.length / stage.goldSpeed)} · 当前长板最佳 ${formatTime(best)}</span>
         <span class="catalog-choice">${selected ? '已选择 ✓' : '选择此路线 →'}</span></button>`;

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import { parseDifficulty } from '../src/content/difficulties.ts';
+import { parseEvent } from '../src/content/events.ts';
+import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
@@ -7,7 +9,7 @@ import ts from 'typescript';
 import * as THREE from 'three';
 import { DOWNHILL_STAGES, DOWNHILL_STAGE, getStage, stageDrop } from '../src/content/stages.ts';
 import { LONGBOARDS, LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
-import { raceSelection } from '../src/content/modes.ts';
+import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { RaceTimeline } from '../src/presentation.ts';
@@ -108,7 +110,7 @@ test('downhill selection survives mode changes and does not overwrite the motor 
   const track = new Track(); const race = new Race(track);
   const ui = { setSelection() {}, closeDialog() {}, toast() {} };
   const view = { contextAvailable: true, track, vehicle: race.vehicle, setStage(next: Track) { this.track = next; }, setVehicle(next: typeof LONGBOARD) { this.vehicle = next; }, reset() {} };
-  const context = vm.createContext({ Track, Race, RaceTimeline, getVehicle, raceSelection, track, race, timeline: new RaceTimeline(race), ui, view,
+  const context = vm.createContext({ Track, Race, RaceTimeline, getVehicle, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui, view,
     settings: { ...settings, mode: 'classic', stageId: 'pine', vehicleId: 'falcon' }, input: { clear() {} }, audio: { reset() {} },
     saveSettings() {}, performance: { now: () => 1 }, lastFrame: 0, dirty: false });
   const callback = source.slice(source.indexOf('function setRaceMode('), source.indexOf('ui.onAction ='))
@@ -136,7 +138,7 @@ test('settings reload both selections and records remain isolated by map and boa
   const localStorage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) };
   values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle' }));
   const source = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
-  const context = vm.createContext({ exports: {}, localStorage, getStage, getVehicle, DOWNHILL_STAGE, LONGBOARD, parseDifficulty });
+  const context = vm.createContext({ exports: {}, localStorage, getStage, getVehicle, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent });
   vm.runInContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }), context);
   assert.equal(context.exports.settings.downhillStageId, 'maple-descent'); assert.equal(context.exports.settings.downhillVehicleId, 'needle');
   assert.equal(context.exports.settings.stageId, 'depot'); assert.equal(context.exports.settings.vehicleId, 'trail');

@@ -23,7 +23,7 @@ export interface GhostRun {
 /** A changed layout must never replay a trajectory from the old road. */
 export function ghostTrackSignature(track: Track) {
   return JSON.stringify([track.definition.id, track.length, track.roadWidth, track.closed,
-    track.definition.points, track.definition.jumps ?? []]);
+    track.definition.points, track.definition.jumps ?? [], ...(track.definition.flight ? [track.definition.flight] : [])]);
 }
 
 function capture(race: Race, braking: boolean, cut: boolean): GhostFrame {
@@ -140,7 +140,7 @@ export function validGhost(value: unknown, race: Pick<Race, 'track' | 'vehicleId
     && Math.abs(value.frames.at(-1)!.distance - race.track.length) < 0.01;
 }
 
-export const ghostRunId = (run: GhostRun) => run.id ?? `legacy:${run.totalTime}:${run.duration}`;
+export const ghostRunId = (run: GhostRun) => run.id ?? `legacy:${run.track}:${run.vehicleId}:${run.totalTime}:${run.duration}`;
 
 /** Different races with tied scores remain separate; saving the same finish is idempotent. */
 export function rankGhosts(runs: readonly GhostRun[]): GhostRun[] {

@@ -32,14 +32,15 @@ function setup() {
   const window = new EventTarget();
   const nitro = new Button('Nitro'); const throttle = new Button('ArrowUp'); const steer = new Button('ArrowLeft');
   const standup = new Button('Standup'); const slide = new Button('Space');
-  const buttons = [nitro, throttle, steer, standup, slide];
+  const ascend = new Button('Ascend'); const descend = new Button('Descend');
+  const buttons = [nitro, throttle, steer, standup, slide, ascend, descend];
   const context = vm.createContext({
     window, HTMLElement: Button, exports: {}, require: () => ({ idleControls }),
     document: { querySelectorAll: (selector: string) => buttons.filter(button => !selector.includes('.pressed') || button.classes.has('pressed')) },
   });
   vm.runInContext(source, context);
   const input: Input = new context.exports.Input(); input.enabled = true;
-  return { window, input, nitro, throttle, steer, standup, slide };
+  return { window, input, nitro, throttle, steer, standup, slide, ascend, descend };
 }
 
 function dispatch(target: EventTarget, type: string, fields: Record<string, unknown> = {}) {
@@ -48,6 +49,23 @@ function dispatch(target: EventTarget, type: string, fields: Record<string, unkn
   target.dispatchEvent(event);
   return event;
 }
+
+test('flight lift combines keyboard and touch holds, cancels opposite directions and clears on blur', () => {
+  const { window, input, ascend, descend } = setup(); input.flightMode = true;
+  dispatch(window, 'keydown', { code: 'Space', repeat: false, timeStamp: 100 });
+  assert.equal(input.read().lift, 1);
+  dispatch(window, 'keydown', { code: 'KeyQ', repeat: false }); assert.equal(input.read().lift, 0);
+  dispatch(window, 'keyup', { code: 'Space', timeStamp: 200 }); assert.equal(input.read().lift, -1);
+  dispatch(window, 'keyup', { code: 'KeyQ' }); assert.equal(input.read().lift, 0);
+  dispatch(ascend, 'pointerdown', { pointerId: 1, button: 0 }); assert.equal(input.read().lift, 1);
+  dispatch(descend, 'pointerdown', { pointerId: 2, button: 0 }); assert.equal(input.read().lift, 0);
+  dispatch(ascend, 'lostpointercapture', { pointerId: 1 }); assert.equal(input.read().lift, -1);
+  dispatch(window, 'blur'); assert.equal(input.read().lift, 0);
+  dispatch(descend, 'keydown', { code: 'Enter' }); assert.equal(input.read().lift, -1);
+  dispatch(window, 'keyup', { code: 'Enter' }); assert.equal(input.read().lift, 0);
+  input.flightMode = false; dispatch(window, 'keydown', { code: 'KeyQ', repeat: false });
+  assert.equal(input.read().lift, undefined, 'ground modes must retain their original controls');
+});
 
 test('either Shift key holds boost, releasing one preserves the other, and blur clears input', () => {
   const { window, input } = setup();

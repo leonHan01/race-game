@@ -12,6 +12,7 @@ export class Input {
   private spaceConsumed = false;
   private spaceLongPressHandled = false;
   enabled = false;
+  flightMode = false;
   onCommand: (command: string) => void = () => {};
   /** Return true when the active mode consumes the gesture instead of a brake hold. */
   onDoubleSpace: () => boolean = () => false;
@@ -110,6 +111,6 @@ export class Input {
     if (!this.enabled) return idleControls();
     const buttons = [...this.touches.values(), ...this.buttonKeys.values()];
     const held = (...codes: string[]) => codes.some(code => (this.keys.has(code) && !(code === 'Space' && this.spaceConsumed)) || buttons.includes(code));
-    return { throttle: held('KeyW', 'ArrowUp'), brake: held('KeyS', 'ArrowDown'), steering: Number(held('KeyD', 'ArrowRight')) - Number(held('KeyA', 'ArrowLeft')), drift: held('Space'), nitro: held('ShiftLeft', 'ShiftRight', 'Nitro'), ...(held('KeyX', 'Standup') ? { standupSlide: true } : {}) };
+    return { throttle: held('KeyW', 'ArrowUp'), brake: held('KeyS', 'ArrowDown'), steering: Number(held('KeyD', 'ArrowRight')) - Number(held('KeyA', 'ArrowLeft')), drift: held('Space'), nitro: held('ShiftLeft', 'ShiftRight', 'Nitro'), ...(held('KeyX', 'Standup') ? { standupSlide: true } : {}), ...(this.flightMode ? { lift: Number(held('Space', 'Ascend')) - Number(held('KeyQ', 'Descend')) } : {}) };
   }
 }

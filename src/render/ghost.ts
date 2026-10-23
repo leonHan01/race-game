@@ -8,6 +8,7 @@ import { LongboardRider } from './longboard';
 import { Motorcycle, motorcycleExhaustPort } from './motorcycle';
 import { disposeObject } from './dispose';
 import { ExhaustFlames } from './exhaust-flames';
+import { updateFlightRig } from './flight-rig';
 
 /** A visual-only historical run: no collider, shadow or leaderboard entry. */
 export class GhostVehicle {
@@ -69,17 +70,18 @@ export class GhostVehicle {
     // Keep the player's vehicle readable when the two trajectories overlap.
     this.material.opacity = race.spectating ? 0.75 : THREE.MathUtils.lerp(0.07, 0.28, THREE.MathUtils.clamp(separation / 6, 0, 1));
     this.place(race, pose);
+    updateFlightRig(this.group, race.isFlying, Boolean(pose.boosting), this.material);
     if (this.rider) this.rider.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, false, false, pose.longboardPose);
     else if (this.bike) this.bike.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
     else this.wheels.forEach((wheel, i) => {
-      if (!pose.handbrake || i < 2) wheel.rotation.x -= pose.speed * dt / (WHEEL_RADIUS * this.vehicle.scale[1]);
+      if (!race.isFlying && (!pose.handbrake || i < 2)) wheel.rotation.x -= pose.speed * dt / (WHEEL_RADIUS * this.vehicle.scale[1]);
       wheel.rotation.y = i < 2 ? THREE.MathUtils.clamp(-pose.steering * 0.3 - pose.driftAngle * 0.95, -0.52, 0.52) : 0;
     });
-    if (!this.rider && pose.boosting && !pose.airborne && race.phase === 'racing' && !this.exhaust) {
+    if (!this.rider && pose.boosting && (!pose.airborne || race.isFlying) && race.phase === 'racing' && !this.exhaust) {
       this.exhaust = new ExhaustFlames(this.bike ? [motorcycleExhaustPort(this.vehicle)] : CAR_EXHAUST_PORTS, this.color);
       (this.bike?.suspension ?? this.group).add(this.exhaust.group);
     }
-    if (pose.airborne || race.phase === 'countdown' || race.phase === 'finished') this.exhaust?.reset();
+    if ((pose.airborne && !race.isFlying) || race.phase === 'countdown' || race.phase === 'finished') this.exhaust?.reset();
     else if (race.phase === 'racing') this.exhaust?.update(pose.boosting ?? false, pose.speed, dt);
   }
 
@@ -87,7 +89,7 @@ export class GhostVehicle {
     const frame = race.track.sample(pose.distance);
     const roadPitch = Math.atan(race.track.grade(pose.distance, this.rider ? undefined : 1.3) * Math.cos(pose.yaw - frame.heading));
     this.group.position.set(pose.position.x, pose.position.y + 0.065, pose.position.z);
-    this.group.rotation.set(this.rider ? roadPitch : pose.pitch, pose.yaw, 0, 'YXZ');
+    this.group.rotation.set(this.rider ? roadPitch : pose.pitch, pose.yaw, race.isFlying ? -pose.steering * 0.32 : 0, 'YXZ');
     if (race.track.hasJumps && !this.rider) {
       const reach = (this.bike ? 0.9 : 1.3) * this.vehicle.scale[2];
       this.group.position.y += Math.abs(Math.sin(roadPitch) - Math.sin(pose.pitch)) * reach * Math.max(0, 1 - pose.airHeight / 0.25);
@@ -99,7 +101,7 @@ export class GhostVehicle {
 export class GhostFleet {
   readonly group = new THREE.Group();
   private readonly models: GhostVehicle[] = [];
-  constructor(private readonly vehicle: VehicleDefinition) { this.group.name = 'historical-ghosts'; }
+  constructor() { this.group.name = 'historical-ghosts'; }
 
   reset() { this.models.forEach(model => model.reset()); }
 
@@ -109,7 +111,7 @@ export class GhostFleet {
       const model = this.models.pop()!; this.group.remove(model.group); disposeObject(model.group);
     }
     for (let i = 0; i < count; i++) {
-      const vehicle = race.spectating ? getVehicle(race.ghost.replays[i].vehicleId) : this.vehicle;
+      const vehicle = getVehicle(race.ghost.replays[i].vehicleId);
       if (this.models[i]?.vehicle.id === vehicle.id) continue;
       if (this.models[i]) {
         this.group.remove(this.models[i].group); disposeObject(this.models[i].group);

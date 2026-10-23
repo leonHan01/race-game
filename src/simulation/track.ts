@@ -1,5 +1,6 @@
 import { shoulderBlend, terrainOffset } from './ground';
 import { getStage, type StageDefinition } from '../content/stages';
+import { SegmentIndex, type SegmentHit } from './segment-index';
 
 export interface TrackPoint { x: number; y: number; z: number }
 export interface TrackFrame extends TrackPoint { tx: number; tz: number; rx: number; rz: number; heading: number }
@@ -22,6 +23,8 @@ export class Track {
   readonly length: number;
   readonly notes: PaceNote[] = [];
   readonly venueBounds: VenueBounds | null;
+  private projectionIndex?: SegmentIndex;
+  private readonly projectedSegment: SegmentHit = { index: 0, fraction: 0, distanceSquared: Infinity };
 
   get roadWidth() { return this.definition.roadWidth; }
   get closed() { return Boolean(this.definition.closed); }
@@ -125,17 +128,9 @@ export class Track {
 
   /** Read the nearest road coordinates without moving or steering the vehicle. */
   project(x: number, z: number, referenceDistance?: number): TrackProjection {
-    let nearest = Infinity;
-    let segment = 0;
-    let fraction = 0;
-    for (let i = 0; i < this.points.length - 1; i++) {
-      const a = this.points[i]; const b = this.points[i + 1];
-      const dx = b.x - a.x; const dz = b.z - a.z;
-      const raw = ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz);
-      const t = clamp(raw, 0, 1);
-      const squared = (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2;
-      if (squared < nearest) { nearest = squared; segment = i; fraction = t; }
-    }
+    // Build lazily: catalogue previews only sample the track and need no index.
+    const hit = (this.projectionIndex ??= new SegmentIndex(this.points)).nearest(x, z, this.projectedSegment);
+    let nearest = hit.distanceSquared; let segment = hit.index; let fraction = hit.fraction;
     if (!this.closed) {
       // An infinite endpoint ray can cut across a winding course. Prefer its real
       // road corridor, while still supporting runouts and explicit off-stage poses.
@@ -160,6 +155,7 @@ export class Track {
   }
 
   surfaceHeight(x: number, z: number, projection?: TrackProjection): number {
+    if (this.definition.flight) return this.definition.flight.floor;
     if (this.venueBounds) return this.venueBounds.floor;
     projection ??= this.project(x, z);
     // Blend down to the heightfield instead of dropping 1.1 m at the shoulder edge.

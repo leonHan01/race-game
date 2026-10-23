@@ -20,15 +20,19 @@ import { saveSettings, settings } from './settings';
 import { ghostRecords } from './ghost-records';
 import { UI } from './ui/ui';
 import { getVehicle } from './content/vehicles';
-import { raceSelection } from './content/modes';
+import { eventSelection } from './content/modes';
 import type { RaceMode } from './content/modes';
+import { parseEvent } from './content/events';
+import { saveEventRecord } from './event-records';
 
-const initialSelection = raceSelection(settings.mode,
-  settings.mode === 'downhill' ? settings.downhillStageId : settings.stageId,
-  settings.mode === 'downhill' ? settings.downhillVehicleId : settings.vehicleId);
+const initialSelection = eventSelection(settings.eventId, settings.mode,
+  settings.mode === 'flight' ? settings.flightStageId : settings.mode === 'downhill' ? settings.downhillStageId : settings.stageId,
+  settings.mode === 'flight' ? settings.flightVehicleId : settings.mode === 'downhill' ? settings.downhillVehicleId : settings.vehicleId);
 let track = new Track(initialSelection.stage);
-let race = new Race(track, initialSelection.vehicle);
+settings.mode = initialSelection.mode;
+let race = new Race(track, initialSelection.vehicle, settings.eventId, settings.pursuitRole);
 race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle; race.mode = settings.mode;
+race.reset();
 let timeline = new RaceTimeline(race);
 const paintClock = new PaintClock();
 const ui = new UI(track);
@@ -55,7 +59,7 @@ function closeDialog() {
   }
   dirty = true;
 }
-function openDialog(type: 'settings' | 'controls' | 'stage' | 'garage') {
+function openDialog(type: 'settings' | 'controls' | 'stage' | 'garage' | 'events') {
   if (race.phase === 'racing' || race.phase === 'countdown') {
     wasPausedForDialog = true; race.pause(); input.clear(); audio.silence();
   }
@@ -69,6 +73,7 @@ function pause() {
 }
 function start(spectating = false) {
   if (!view?.contextAvailable) return;
+  if (spectating && race.eventId !== 'race') return;
   generation++;
   ui.closeDialog(); input.clear(); audio.reset(); void audio.unlock();
   race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle;
@@ -95,16 +100,23 @@ function home() {
 
 function setRaceMode(mode: RaceMode) {
   if (race.phase !== 'menu' || !view?.contextAvailable) return;
-  const selection = raceSelection(mode,
-    mode === 'downhill' ? settings.downhillStageId : settings.stageId,
-    mode === 'downhill' ? settings.downhillVehicleId : settings.vehicleId);
+  let selection = eventSelection(settings.eventId, mode,
+    mode === 'flight' ? settings.flightStageId : mode === 'downhill' ? settings.downhillStageId : settings.stageId,
+    mode === 'flight' ? settings.flightVehicleId : mode === 'downhill' ? settings.downhillVehicleId : settings.vehicleId);
+  if (selection.mode !== mode && mode !== settings.mode) {
+    settings.eventId = 'race';
+    selection = eventSelection('race', mode,
+      mode === 'flight' ? settings.flightStageId : mode === 'downhill' ? settings.downhillStageId : settings.stageId,
+      mode === 'flight' ? settings.flightVehicleId : mode === 'downhill' ? settings.downhillVehicleId : settings.vehicleId);
+  }
   input.clear(); audio.reset();
   if (selection.stage.id !== race.stageId) { track = new Track(selection.stage); view.setStage(track); }
-  race = new Race(track, selection.vehicle); race.mode = mode;
+  race = new Race(track, selection.vehicle, settings.eventId, settings.pursuitRole); race.mode = selection.mode;
   race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle;
+  race.reset();
   timeline = new RaceTimeline(race);
   view.setVehicle(selection.vehicle); view.reset();
-  settings.mode = mode; saveSettings(); ui.setSelection(race);
+  settings.mode = selection.mode; saveSettings(); ui.setSelection(race);
   lastFrame = performance.now(); dirty = true;
 }
 
@@ -123,11 +135,17 @@ ui.onAction = action => {
     if (race.isLongboard && race.phase === 'racing' && !race.switchLongboardStance() && !race.longboard.switching) ui.toast('达到 11 km/h 后可做 180° switch');
     dirty = true;
   }
-  else if (action === 'mode-classic' || action === 'mode-downhill') {
-    setRaceMode(action === 'mode-downhill' ? 'downhill' : 'classic');
+  else if (action === 'mode-classic' || action === 'mode-downhill' || action === 'mode-flight') {
+    setRaceMode(action === 'mode-flight' ? 'flight' : action === 'mode-downhill' ? 'downhill' : 'classic');
+  }
+  else if (action.startsWith('event-') || action.startsWith('pursuit-')) {
+    if (race.phase !== 'menu' || !view?.contextAvailable) return;
+    if (action.startsWith('event-')) settings.eventId = parseEvent(action.slice(6));
+    else { settings.eventId = 'pursuit'; settings.pursuitRole = action === 'pursuit-chase' ? 'chase' : 'escape'; }
+    setRaceMode(settings.mode); ui.closeDialog();
   }
   else if (action === 'home') home();
-  else if (action === 'settings' || action === 'stage' || action === 'garage' || action === 'controls') openDialog(action);
+  else if (action === 'settings' || action === 'stage' || action === 'garage' || action === 'controls' || action === 'events') openDialog(action);
   else if (action === 'pause') pause();
   else if (action === 'resume') { ui.closeDialog(); race.resume(); input.clear(); wasPausedForDialog = false; dirty = true; }
   else if (action === 'close') closeDialog();
@@ -143,7 +161,7 @@ ui.onAction = action => {
 ui.onSetting = () => {
   view?.setQuality(); dirty = true;
   if (race.phase === 'menu') {
-    race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle; ui.setSelection(race);
+    race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle; race.reset(); timeline.reset(); ui.setSelection(race);
   }
   if (!settings.sound || !settings.voice) audio.silence();
 };
@@ -152,17 +170,22 @@ ui.onSelect = (kind, id) => {
   const garageModeSwitch = kind === 'vehicle' && getVehicle(id).mode !== race.vehicleMode
     && ui.dialog?.open && ui.dialog.dataset.page === 'garage';
   const leavingDownhill = race.isLongboard && kind === 'vehicle' && getVehicle(id).mode !== 'longboard';
-  if (leavingDownhill) settings.mode = 'classic';
-  const { stage, vehicle } = raceSelection(settings.mode,
-    kind === 'stage' ? id : leavingDownhill ? settings.stageId : race.stageId, kind === 'vehicle' ? id : race.vehicleId);
+  const leavingFlight = race.isFlying && kind === 'vehicle' && getVehicle(id).mode !== 'car';
+  if (leavingDownhill || leavingFlight) settings.mode = 'classic';
+  if (leavingFlight || (kind === 'vehicle' && getVehicle(id).mode !== 'car' && ['drift', 'stunt', 'pursuit'].includes(settings.eventId))) settings.eventId = 'race';
+  const { stage, vehicle, mode } = eventSelection(settings.eventId, settings.mode,
+    kind === 'stage' ? id : leavingDownhill || leavingFlight ? settings.stageId : race.stageId, kind === 'vehicle' ? id : race.vehicleId);
   const stageChanged = stage.id !== race.stageId;
   input.clear(); audio.reset();
   if (stageChanged) track = new Track(stage);
-  race = new Race(track, vehicle); race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle; race.mode = settings.mode;
+  settings.mode = mode;
+  race = new Race(track, vehicle, settings.eventId, settings.pursuitRole); race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle; race.mode = settings.mode;
+  race.reset();
   timeline = new RaceTimeline(race);
   if (stageChanged) view.setStage(track);
   view.setVehicle(vehicle); view.reset();
-  if (race.isLongboard) { settings.downhillStageId = stage.id; settings.downhillVehicleId = vehicle.id; }
+  if (race.isFlying) { settings.flightStageId = stage.id; settings.flightVehicleId = vehicle.id; }
+  else if (race.isLongboard) { settings.downhillStageId = stage.id; settings.downhillVehicleId = vehicle.id; }
   else { settings.stageId = stage.id; settings.vehicleId = vehicle.id; }
   saveSettings();
   ui.setSelection(race); ui.closeDialog();
@@ -226,23 +249,25 @@ function frame(now: number) {
   cameraInput.setEnabled(Boolean(race.spectating && view?.freeCamera.active && view.contextAvailable && !ui.dialog.open));
   if (view?.freeCamera.update(dt, cameraInput.read(), track)) dirty = true;
   input.enabled = !race.spectating && (race.phase === 'racing' || race.phase === 'countdown');
+  input.flightMode = race.isFlying;
   input.advance(now);
   const controls = input.read();
-  const active = race.phase === 'racing' || race.phase === 'countdown';
+  const active = race.phase === 'racing' || race.phase === 'countdown'
+    || (race.phase === 'finished' && race.finishCoastRemaining > 0);
   if (active) {
     const previous = race.phase;
     timeline.advance(dt, controls);
     if (previous !== 'finished' && (race.phase as string) === 'finished') {
       input.clear(); audio.silence();
       // Save immediately, even if the player restarts before the result dialog opens.
-      const newRecord = ghostRecords.save(race);
+      const newRecord = race.eventId === 'race' ? ghostRecords.save(race) : saveEventRecord(race);
       const finishGeneration = generation;
       window.setTimeout(() => {
         if (generation === finishGeneration && race.phase === 'finished') recordResult(newRecord);
-      }, 3000);
+      }, race.eventId === 'race' ? 3000 : 700);
       dirty = true;
     }
-    if (!race.spectating && previous === 'countdown' && (race.phase as string) === 'racing') ui.toast(race.isLongboard ? '出发！W 蹬地，Shift 收身，S 脚刹，空格扶地刹滑，X 站滑，Q 切换站姿。' : race.autoThrottle ? '出发！自动油门已开启，专注转向与刹车。' : '出发！按 W / ↑ 踩下油门。');
+    if (!race.spectating && previous === 'countdown' && (race.phase as string) === 'racing') ui.toast(race.isFlying ? '起飞！Space 上升，Q 下降，A / D 转向；对准金色门环。' : race.isLongboard ? '出发！W 蹬地，Shift 收身，S 脚刹，空格扶地刹滑，X 站滑，Q 切换站姿。' : race.autoThrottle ? '出发！自动油门已开启，专注转向与刹车。' : '出发！按 W / ↑ 踩下油门。');
   }
   const interval = settings.quality === 'low' ? 1000 / 30 : 1000 / 60;
   if ((active || dirty) && paintClock.ready(now, interval, dirty)) {
@@ -260,7 +285,7 @@ requestAnimationFrame(() => {
       view = new RallyRenderer(ui.canvas, track, available => {
         if (!available) { onHidden(); ui.error('图形上下文已中断，比赛已暂停。恢复后可继续，也可以重新加载。', '图形引擎正在恢复'); }
         else { ui.clearError(); dirty = true; }
-      });
+      }, race.vehicle);
       if (generation === currentGeneration) ui.ready();
       lastFrame = performance.now();
       animationFrame = requestAnimationFrame(frame);

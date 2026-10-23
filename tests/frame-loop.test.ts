@@ -15,12 +15,14 @@ function runFrames(hz: number, quality = 'standard') {
   let now = 1000;
   const paints: { time: number; z: number }[] = [];
   const context = vm.createContext({
-    race, input: { advance() {}, read: () => ({ ...idleControls(), throttle: true }), clear() {} },
+    race, track: race.track, input: { advance() {}, read: () => ({ ...idleControls(), throttle: true }), clear() {} },
+    cameraInput: { setEnabled() {}, read() { return {}; } },
     settings: { quality }, document: { hidden: false },
     requestAnimationFrame() { return 1; }, animationFrame: 0, lastFrame: now, lastPaint: now,
     timeline: new RaceTimeline(race), paintClock: new PaintClock(), dirty: false,
-    ui: { update() {}, toast() {} }, audio: { update() {}, silence() {} }, recordResult() {},
-    view: { render: (state: Race, _controls: unknown, _dt: number, pose = state) => paints.push({ time: now, z: pose.position.z }) },
+    ui: { dialog: { open: false }, update() {}, toast() {} }, audio: { update() {}, silence() {} }, recordResult() {},
+    view: { contextAvailable: true, freeCamera: { active: false, update() { return false; } },
+      render: (state: Race, _controls: unknown, _dt: number, pose = state) => paints.push({ time: now, z: pose.position.z }) },
   });
   vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);
   for (let i = 0; i < hz * 3; i++) {
@@ -53,15 +55,16 @@ test('result screen waits three seconds after the finish transition', () => {
   const race = new Race(new Track()); race.phase = 'racing';
   let now = 1000; let resultCalls = 0; let recordCalls = 0; let scheduledDelay = 0; let reveal: (() => void) | undefined;
   const context = vm.createContext({
-    race, input: { advance() {}, read: () => idleControls(), clear() {} },
+    race, track: race.track, input: { advance() {}, read: () => idleControls(), clear() {} },
+    cameraInput: { setEnabled() {}, read() { return {}; } },
     settings: { quality: 'standard' }, document: { hidden: false },
     window: { setTimeout(callback: () => void, delay: number) { reveal = callback; scheduledDelay = delay; return 1; } },
     requestAnimationFrame() { return 1; }, animationFrame: 0, lastFrame: now, lastPaint: now,
     timeline: { pose: {}, advance() { race.phase = 'finished'; } }, paintClock: new PaintClock(), dirty: false,
-    ui: { update() {}, toast() {} }, audio: { update() {}, silence() {} },
+    ui: { dialog: { open: false }, update() {}, toast() {} }, audio: { update() {}, silence() {} },
     ghostRecords: { save(saved: Race) { assert.equal(saved, race); recordCalls++; return true; } },
     recordResult(newRecord: boolean) { assert.equal(newRecord, true); resultCalls++; },
-    view: { render() {} }, generation: 0,
+    view: { contextAvailable: true, freeCamera: { active: false, update() { return false; } }, render() {} }, generation: 0,
   });
   vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);
   context.frame(1016);

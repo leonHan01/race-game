@@ -6,7 +6,7 @@ import ts from 'typescript';
 import * as THREE from 'three';
 import { DOWNHILL_STAGE } from '../src/content/stages.ts';
 import { LONGBOARD } from '../src/content/vehicles.ts';
-import { raceSelection } from '../src/content/modes.ts';
+import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { longboardAcceleration } from '../src/simulation/longboard.ts';
@@ -121,7 +121,7 @@ test('mode switch updates track, rider, opponents and timeline and restores the 
   const selection = raceSelection('classic', 'depot', 'trail'); const track = new Track(selection.stage); const race = new Race(track, selection.vehicle);
   const view = { contextAvailable: true, track, vehicle: race.vehicle, setStage(next: Track) { this.track = next; }, setVehicle(next: typeof LONGBOARD) { this.vehicle = next; }, reset() {} };
   const ui = { race, setSelection(next: Race) { this.race = next; } };
-  const context = vm.createContext({ Track, Race, RaceTimeline, raceSelection, track, race, timeline: new RaceTimeline(race), view, ui,
+  const context = vm.createContext({ Track, Race, RaceTimeline, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), view, ui,
     settings: { stageId: 'depot', vehicleId: 'trail', mode: 'classic', difficulty: 'medium', autoThrottle: false },
     input: { clear() {} }, audio: { reset() {} }, saveSettings() {}, performance: { now: () => 1 }, lastFrame: 0, dirty: false });
   vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);

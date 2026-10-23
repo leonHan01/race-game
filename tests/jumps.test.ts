@@ -23,7 +23,7 @@ function takeOff(race: Race) {
 }
 
 test('jump stages have complete, smooth crests and safe runouts before the finish', () => {
-  assert.deepEqual(jumpStages.map(stage => stage.id), ['meadow', 'quarry', 'skyline', 'highland-crest', 'triple-jump-ring']);
+  assert.deepEqual(jumpStages.map(stage => stage.id), ['meadow', 'quarry', 'skyline', 'highland-crest', 'triple-jump-ring', 'twin-jump-ring', 'sky-plunge', 'cyclone-ring', 'candy-wave', 'comet-ring', 'cloudfall-run']);
   for (const stage of jumpStages) {
     const track = new Track(stage); const base = new Track({ ...stage, jumps: [] });
     assert.ok(!stage.venue && track.length > 2000 && track.notes.length >= 2);
@@ -101,8 +101,11 @@ test('an airborne finish preserves height instead of snapping the vehicle onto t
   const height = race.position.y; const timeline = new RaceTimeline(race);
   timeline.advance(STEP, idleControls());
   assert.equal(race.phase, 'finished'); assert.ok(Math.abs(race.position.y - height) < 0.02);
-  const frozen = JSON.stringify(timeline.pose); timeline.advance(10, throttle);
-  assert.equal(JSON.stringify(timeline.pose), frozen);
+  const finishTime = race.elapsed; const finishHeight = timeline.pose.position.y;
+  timeline.advance(0.1, throttle);
+  assert.equal(race.elapsed, finishTime);
+  assert.ok(timeline.pose.distance > race.track.length);
+  assert.ok(timeline.pose.position.y <= finishHeight && timeline.pose.position.y > race.track.surfaceHeight(timeline.pose.position.x, timeline.pose.position.z));
 });
 
 test('all cars and motorcycles take off and land through the production race simulation', () => {

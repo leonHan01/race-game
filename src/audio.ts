@@ -58,6 +58,7 @@ export class RallyAudio {
       const count = Math.ceil(race.countdown);
       if (count !== this.lastCountdown && count <= 3) { this.beep(440, 0.1); this.lastCountdown = count; }
     } else if (this.lastCountdown !== 0) { this.beep(880, 0.3); this.lastCountdown = 0; }
+    if (race.isFlying) return;
     const note = race.nextNote;
     const jump = race.nextJump;
     if (race.phase === 'racing' && jump && jump.distance !== this.lastJump && jump.distance - race.distance < 115 && (!note || jump.distance < note.distance)) {

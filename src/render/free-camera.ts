@@ -38,7 +38,7 @@ export class FreeCamera {
     this.direction.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
     // Forward/back stays horizontal; height is controlled separately even when looking down.
     const length = Math.max(1, Math.hypot(controls.forward, controls.right, controls.up));
-    const step = seconds * (controls.fast ? 150 : 50) / length;
+    const step = seconds * (controls.fast ? 300 : 100) / length;
     this.position.x += (Math.sin(this.yaw) * controls.forward + Math.cos(this.yaw) * controls.right) * step;
     this.position.z += (-Math.cos(this.yaw) * controls.forward + Math.sin(this.yaw) * controls.right) * step;
     this.position.y += controls.up * step + controls.lift;

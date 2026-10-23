@@ -159,6 +159,7 @@ function localScores(t: TestContext) {
 class MemoryGhostStorage implements GhostStorage {
   readonly values = new Map<string, GhostRun[] | GhostRun>();
   async load(key: string) { return structuredClone(this.values.get(key)); }
+  async loadAll() { return structuredClone([...this.values.values()].flat()); }
   async save(key: string, run: GhostRun) {
     const value = this.values.get(key);
     const retained = rankGhosts([...(Array.isArray(value) ? value : value ? [value] : []), run]);
@@ -181,7 +182,7 @@ test('all finishes compete for the five fastest total times, including penalties
   assert.equal(bestTime(race), 2);
 });
 
-test('persisted ghosts remain isolated by stage, vehicle, difficulty, throttle and race mode', async t => {
+test('persisted scores stay separate while replays are shared across vehicles and settings', async t => {
   localScores(t); const storage = new MemoryGhostStorage(); const records = new GhostRecords(storage);
   const races = [new Race(shortTrack()), new Race(shortTrack()), new Race(shortTrack()),
     new Race(shortTrack()), new Race(shortTrack(), getVehicle('apex')), new Race(shortTrack(), LONGBOARD),
@@ -191,8 +192,9 @@ test('persisted ghosts remain isolated by stage, vehicle, difficulty, throttle a
   await new Promise(resolve => setImmediate(resolve));
   const reloaded = new GhostRecords(storage);
   for (let i = 0; i < races.length; i++) {
-    const [ghost] = await reloaded.load(races[i]); assert.ok(ghost);
-    assert.equal(ghost.totalTime, i + 2); assert.equal(ghost.vehicleId, races[i].vehicleId);
+    assert.equal(bestTime(races[i]), i + 2);
+    const ghosts = await reloaded.load(races[i]);
+    assert.deepEqual(ghosts.map(run => run.totalTime), i === 6 ? [8] : [2, 3, 4, 5, 6]);
   }
   assert.equal(storage.values.size, races.length);
 });
@@ -268,7 +270,8 @@ test('delayed persistence keeps the completed race category after next-race sett
   race.start(); race.difficulty = 'hard'; race.autoThrottle = true; race.mode = 'downhill';
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(storage.values.has(key), true); assert.equal(storage.values.has(recordKey(race)), false);
-  assert.deepEqual(await records.load(race), []);
+  assert.deepEqual((await records.load(race)).map(run => run.duration), [4]);
+  assert.equal(bestTime(race), null);
 });
 
 test('five replays retain independent interpolated poses and finish at their own times', () => {
@@ -313,7 +316,7 @@ test('five coloured ghosts replay their own jets, freeze on pause and release ex
   const race = new Race(shortTrack()); const runs = [4, 5, 6, 7, 8].map(duration => {
     const run = finishRun(race, duration); run.frames.forEach(frame => { frame.boosting = true; }); return run;
   });
-  race.start(); race.ghost.setReplays(runs); const fleet = new GhostFleet(race.vehicle);
+  race.start(); race.ghost.setReplays(runs); const fleet = new GhostFleet();
   try {
     fleet.update(race, 0, race.position);
     assert.equal(fleet.group.children.length, MAX_GHOSTS);
@@ -383,15 +386,15 @@ test('spectator start loads track-wide top five across vehicles and driving sett
   const history = await records.load(watching);
   assert.deepEqual(history.map(run => run.totalTime), [9, 10, 11, 12, 14]);
   watching.spectating = false;
-  assert.deepEqual(await records.load(watching), [], 'driving still uses the exact competition category');
+  assert.deepEqual(await records.load(watching), history, 'switching to driving preserves history from other vehicles');
 });
 
-test('spectator fleet uses original vehicle models and replaces them when the top five changes', t => {
-  const race = new Race(shortTrack()); race.spectating = true;
+test('driving fleet uses original vehicle models and replaces them when the top five changes', t => {
+  const race = new Race(shortTrack());
   const swift = finishRun(new Race(shortTrack(), getVehicle('swift')), 9);
   const vortex = finishRun(new Race(shortTrack(), getVehicle('vortex')), 10);
   race.start(); race.phase = 'racing'; race.ghost.setReplays([swift, vortex]);
-  const fleet = new GhostFleet(race.vehicle); t.after(() => disposeObject(fleet.group));
+  const fleet = new GhostFleet(); t.after(() => disposeObject(fleet.group));
   fleet.update(race, 1, race.position);
   assert.equal(fleet.group.children.length, 2);
   assert.deepEqual(fleet.group.getObjectByName('history-ghost-1')!.scale.toArray(), getVehicle('swift').scale);
@@ -413,4 +416,32 @@ test('spectator loading rejects stale layouts and reports unavailable storage in
   assert.deepEqual(await new GhostRecords(data).load(watching), [good]);
   data.loadAll = async () => { throw new Error('unavailable'); };
   await assert.rejects(new GhostRecords(data).load(watching), /storage unavailable/);
+});
+
+
+test('switching vehicles retains session history when persistent storage is unavailable', async t => {
+  localScores(t);
+  const records = new GhostRecords({
+    async load() { throw new Error('disabled'); },
+    async loadAll() { throw new Error('disabled'); },
+    async save() { throw new Error('disabled'); },
+  });
+  const first = new Race(shortTrack(), getVehicle('swift'));
+  finishRun(first, 4); records.save(first);
+  const next = new Race(shortTrack(), getVehicle('vortex'));
+  assert.deepEqual((await records.load(next)).map(run => run.vehicleId), ['swift']);
+  finishRun(next, 6); assert.equal(records.save(next), true);
+  assert.equal(bestTime(first), 4); assert.equal(bestTime(next), 6);
+  assert.deepEqual((await records.load(next)).map(run => run.vehicleId), ['swift', 'vortex']);
+});
+
+test('legacy replays with equal times from different vehicles are both retained', async () => {
+  const storage = new MemoryGhostStorage();
+  for (const vehicleId of ['swift', 'vortex']) {
+    const race = new Race(shortTrack(), getVehicle(vehicleId));
+    const run = finishRun(race, 4); run.version = 1; delete run.id;
+    storage.values.set(recordKey(race), run);
+  }
+  const runs = await new GhostRecords(storage).load(new Race(shortTrack()));
+  assert.deepEqual(runs.map(run => run.vehicleId).sort(), ['swift', 'vortex']);
 });

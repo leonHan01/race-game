@@ -10,9 +10,14 @@ import { moveWithinTrack } from './track-collision';
 import { resolveVehicleCollisions, type CollisionResult } from './vehicle-collision';
 import { RaceGhost } from './ghost';
 import { NITRO_CAPACITY, NITRO_DRAIN_PER_SECOND, NITRO_CHARGE_PER_SECOND, NITRO_ACCELERATION, NITRO_SPEED_BONUS_KMH } from './nitro';
+import { FlightMotion, flightGates, flightGateCrossing, FLIGHT_RECHARGE, FLIGHT_CLEARANCE, FLIGHT_SPEED_MULTIPLIER, FLIGHT_NITRO_SPEED_BONUS_KMH } from './flight';
+import { Competition } from './competition';
+import { eventStageAllowed, type EventId, type PursuitRole } from '../content/events';
+import { movingFlightGate } from './air-obstacles';
 
 export const MAX_SPEED_KMH = 250;
 export const MAX_REVERSE_SPEED_KMH = 30;
+export const FINISH_COAST_SECONDS = 2.5;
 export { NITRO_SPEED_BONUS_KMH } from './nitro';
 const HANDBRAKE_DECELERATION_SCALE = 0.4;
 const COLLISION_SPEED_LOSS_SCALE = 0.4;
@@ -21,7 +26,7 @@ const angleDifference = (a: number, b: number) => Math.atan2(Math.sin(a - b), Ma
 
 export type Phase = 'menu' | 'countdown' | 'racing' | 'paused' | 'finished';
 export type { Difficulty } from '../content/difficulties';
-export interface Controls { throttle: boolean; brake: boolean; steering: number; drift: boolean; nitro: boolean; standupSlide?: boolean }
+export interface Controls { throttle: boolean; brake: boolean; steering: number; drift: boolean; nitro: boolean; standupSlide?: boolean; lift?: number }
 export const idleControls = (): Controls => ({ throttle: false, brake: false, steering: 0, drift: false, nitro: false });
 export interface Split { time: number; total: number; delta: number }
 
@@ -35,6 +40,8 @@ export class Race {
   travelHeading = 0;
   /** Signed metres per second along travelHeading; negative means reversing. */
   speed = 0;
+  finishCoastRemaining = 0;
+  private finishCoastDistance = 0;
   spectating = false;
   spectatorTarget = -1;
   elapsed = 0;
@@ -64,12 +71,16 @@ export class Race {
   readonly targetTime: number;
   readonly opponents: Opponents;
   readonly vertical = new VerticalMotion();
+  readonly flight = new FlightMotion();
   readonly longboard = new LongboardMotion();
   readonly ghost = new RaceGhost();
+  readonly challenge: Competition;
 
-  constructor(readonly track: Track, readonly vehicle: VehicleDefinition = getVehicle('falcon')) {
+  constructor(readonly track: Track, readonly vehicle: VehicleDefinition = getVehicle('falcon'), event: EventId = 'race', role: PursuitRole = 'escape') {
     if (vehicle.mode === 'longboard') this.mode = 'downhill';
+    else if (track.definition.flight) this.mode = 'flight';
     this.targetTime = track.length / track.definition.goldSpeed; this.opponents = new Opponents(track, vehicle.mode);
+    this.challenge = new Competition(eventStageAllowed(event, track.definition) ? event : 'race', role);
     this.reset();
   }
   get standings() { return this.opponents.standings(this); }
@@ -77,17 +88,20 @@ export class Race {
   get stageId() { return this.track.definition.id; }
   get vehicleId() { return this.vehicle.id; }
   get vehicleMode() { return this.vehicle.mode; }
+  get eventId() { return this.challenge.id; }
   get isLongboard() { return this.vehicle.mode === 'longboard'; }
+  get isFlying() { return this.mode === 'flight' && Boolean(this.track.definition.flight); }
+  get checkpointCount() { return this.isFlying ? this.track.definition.flight!.gates : SECTORS; }
   get longboardPose() { return this.longboard.pose; }
   get descent() { return Math.max(0, this.track.sample(0).y - this.position.y); }
-  get gearSpeed() { return this.vehicle.topSpeed / 6; }
-  get progress() { return clamp(this.distance / this.track.length, 0, 1); }
+  get gearSpeed() { return this.vehicle.topSpeed * (this.isFlying ? FLIGHT_SPEED_MULTIPLIER : 1) / 6; }
+  get progress() { return this.isFlying ? this.splits.length / this.checkpointCount : clamp(this.distance / this.track.length, 0, 1); }
   get totalTime() { return this.elapsed + this.penalty; }
   get gear() { return this.speed < -0.5 ? -1 : this.speed < 0.5 ? 0 : Math.min(6, 1 + Math.floor(this.speed * 3.6 / this.gearSpeed)); }
   get engineRevs() { return this.gear === -1 ? clamp(-this.speed * 3.6 / MAX_REVERSE_SPEED_KMH, 0, 1) : this.gear === 0 ? 0 : clamp((this.speed * 3.6 - (this.gear - 1) * this.gearSpeed) / this.gearSpeed, 0, 1); }
-  get sector() { return Math.min(SECTORS, this.splits.length + 1); }
-  get nextCheckpointDistance() { return this.sector / SECTORS * this.track.length; }
-  get missedCheckpoint() { return this.splits.length < SECTORS && this.distance > this.nextCheckpointDistance + 10; }
+  get sector() { return Math.min(this.checkpointCount, this.splits.length + 1); }
+  get nextCheckpointDistance() { return this.sector / this.checkpointCount * this.track.length; }
+  get missedCheckpoint() { return this.splits.length < this.checkpointCount && this.distance > this.nextCheckpointDistance + 10; }
   get wrongWay() { return Math.abs(this.speed) > 2 && Math.sign(this.speed) * Math.cos(this.travelHeading - this.track.sample(this.distance).heading) < -0.2; }
   get medal() { return this.totalTime <= this.targetTime ? 'gold' : this.totalTime <= this.targetTime * 1.15 ? 'silver' : 'bronze'; }
   get nextNote() { return this.track.notes.find(note => note.distance > this.distance - 15); }
@@ -103,22 +117,26 @@ export class Race {
   placeOnTrack(distance: number, lane = 0, heading = this.track.sample(distance).heading) {
     this.distance = distance; this.lane = lane;
     this.position = this.track.position(distance, lane);
-    this.position.y = this.track.surfaceHeight(this.position.x, this.position.z);
+    if (!this.isFlying) this.position.y = this.track.surfaceHeight(this.position.x, this.position.z);
     this.heading = heading; this.travelHeading = heading; this.lateralVelocity = 0;
     this.vertical.reset(this.position.y, this.track.hasJumps ? Math.atan(this.track.grade(distance) * Math.cos(heading - this.track.sample(distance).heading)) : 0);
+    this.flight.reset();
+    if (this.isFlying) this.syncFlightPose();
   }
 
   reset() {
     this.longboard.reset();
     this.distance = 0; this.lane = 0; this.speed = 0; this.elapsed = 0;
+    this.finishCoastRemaining = 0; this.finishCoastDistance = 0;
     this.countdown = 3.6; this.drifting = false; this.driftAngle = 0; this.steerVisual = 0;
     this.handbrake = false; this.handbrakeHeldTime = 0;
-    this.nitro = 0; this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
+    this.nitro = this.isFlying ? NITRO_CAPACITY : 0; this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
     this.driftDirection = 0; this.driftEntrySpeed = 0; this.releaseGripRate = 4.8;
     this.lateralVelocity = 0; this.integrity = 100;
     this.splits = []; this.peakSpeed = 0; this.driftTime = 0; this.penalty = 0;
     this.placeOnTrack(0);
     this.opponents.reset(this.difficulty);
+    this.challenge.reset(this);
     this.ghost.reset(this);
   }
   start() { this.reset(); this.phase = 'countdown'; }
@@ -142,19 +160,34 @@ export class Race {
     this.ghost.record(this, false, true);
     this.longboard.reset(true);
     // If a gate was missed, rescue puts the car before that gate, never beyond it.
-    this.placeOnTrack(clamp(Math.min(this.distance, this.nextCheckpointDistance - 8), 0, this.track.length));
+    this.placeOnTrack(clamp(Math.min(this.distance, this.nextCheckpointDistance - (this.isFlying ? 80 : 8)), 0, this.track.length));
     this.speed = clamp(this.speed, 0, 8);
     this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
     this.drifting = false; this.driftAngle = 0; this.steerVisual = 0;
     this.handbrake = false; this.handbrakeHeldTime = 0;
     this.driftDirection = 0; this.driftEntrySpeed = 0; this.releaseGripRate = 4.8;
     this.penalty += 5;
+    this.challenge.recover(this);
     this.ghost.record(this, false, true, true);
   }
 
   /** Fixed-step arcade rally handling. All state is independent of WebGL. */
   update(dt: number, controls: Controls) {
     if (dt <= 0) return;
+    if (this.phase !== 'racing' || this.spectating || this.challenge.id === 'race') { this.updateDriving(dt, controls); return; }
+    const before = { distance: this.distance, integrity: this.integrity, airborne: this.airborne,
+      position: { ...this.position }, gates: this.splits.length };
+    const elapsed = this.elapsed;
+    this.updateDriving(this.challenge.limitStep(dt, elapsed), controls);
+    this.challenge.update(this, this.elapsed - elapsed, before);
+  }
+
+  private updateDriving(dt: number, controls: Controls) {
+    if (dt <= 0) return;
+    if (this.phase === 'finished' && this.finishCoastRemaining > 0) {
+      this.coastPastFinish(Math.min(dt, this.finishCoastRemaining));
+      return;
+    }
     if (this.phase === 'countdown') {
       this.countdown -= dt;
       if (this.countdown <= 0) this.phase = 'racing';
@@ -169,6 +202,7 @@ export class Race {
         && this.ghost.replays.every(run => this.elapsed >= run.duration)) this.phase = 'finished';
       return;
     }
+    if (this.isFlying) { this.updateFlight(dt, controls); return; }
     const startTime = this.elapsed;
     this.elapsed += dt;
     // Keyboard and touch inputs share a progressive steering rack. Centre it
@@ -290,11 +324,74 @@ export class Race {
     }
     this.peakSpeed = Math.max(this.peakSpeed, Math.abs(this.speed) * 3.6);
     this.resolveTraffic(before, dt, startTime, collision.correctedStart);
-    this.ghost.record(this, controls.brake);
+    if (this.eventId === 'race') this.ghost.record(this, controls.brake);
+  }
+
+  private coastPastFinish(dt: number) {
+    this.finishCoastRemaining = Math.max(0, this.finishCoastRemaining - dt);
+    // Continue the crossing momentum along the runout while race time and
+    // recorded trajectory stay fixed at the line.
+    this.speed *= Math.exp(-dt * 0.7);
+    const runout = this.track.closed ? Infinity : 36;
+    this.finishCoastDistance = Math.min(runout, this.finishCoastDistance + Math.max(0, this.speed) * dt);
+    this.distance = this.track.length + this.finishCoastDistance;
+    const road = this.track.sample(this.distance);
+    const point = this.track.position(this.distance, this.lane);
+    const turn = angleDifference(road.heading, this.heading);
+    this.heading = angleDifference(this.heading + turn * (1 - Math.exp(-dt * 4)), 0);
+    this.travelHeading = this.heading;
+    this.position.x = point.x; this.position.z = point.z;
+    const ground = this.track.surfaceHeight(point.x, point.z);
+    if (this.isFlying) {
+      const space = this.track.definition.flight!;
+      this.flight.update(dt, this.position, this.speed, 0, space.floor, space.ceiling); this.syncFlightPose();
+    } else if (this.track.hasJumps) {
+      this.vertical.update(dt, { height: ground, speed: this.speed, launchVelocity: 0,
+        groundVelocity: this.track.grade(this.distance) * this.speed, pitch: Math.atan(this.track.grade(this.distance)) });
+      this.position.y = this.vertical.height;
+    } else this.position.y = ground;
+  }
+
+  private syncFlightPose() {
+    this.vertical.height = this.position.y;
+    this.vertical.clearance = this.position.y - this.track.definition.flight!.floor;
+    this.vertical.airborne = true;
+    this.vertical.pitch = this.flight.pitch;
+  }
+
+  private updateFlight(dt: number, controls: Controls) {
+    const before = { ...this.position }; const startTime = this.elapsed;
+    const space = this.track.definition.flight!;
+    this.elapsed += dt;
+    const steering = clamp(controls.steering, -1, 1);
+    this.steerVisual += (steering - this.steerVisual) * (1 - Math.exp(-dt * 8));
+    const boostTime = controls.nitro && !controls.brake ? Math.min(dt, this.nitro / NITRO_DRAIN_PER_SECOND) : 0;
+    this.boosting = boostTime > 0;
+    this.nitro = clamp(this.nitro - boostTime * NITRO_DRAIN_PER_SECOND + (!controls.nitro ? FLIGHT_RECHARGE * dt : 0), 0, NITRO_CAPACITY);
+    const maximum = Math.min(MAX_SPEED_KMH, this.vehicle.topSpeed) * FLIGHT_SPEED_MULTIPLIER / 3.6 * (0.75 + this.integrity * 0.0025);
+    const throttle = controls.throttle || this.autoThrottle || this.boosting;
+    const acceleration = controls.brake ? -this.vehicle.braking : throttle ? this.vehicle.acceleration : -4;
+    const limit = this.boosting ? maximum + FLIGHT_NITRO_SPEED_BONUS_KMH / 3.6 : Math.max(maximum, this.speed - dt * 12);
+    this.speed = clamp(this.speed + acceleration * dt + NITRO_ACCELERATION * boostTime, 0, limit);
+    this.heading = angleDifference(this.heading - this.steerVisual * 0.95 * this.vehicle.steering / (1 + this.speed * 0.012) * dt, 0);
+    this.travelHeading = this.heading;
+    this.position.x -= Math.sin(this.heading) * this.speed * dt;
+    this.position.z -= Math.cos(this.heading) * this.speed * dt;
+    const hitFloor = this.flight.update(dt, this.position, this.speed, controls.lift ?? Number(controls.drift), space.floor, space.ceiling);
+    if (hitFloor) { this.integrity = Math.max(0, this.integrity - dt * 4); this.speed *= Math.exp(-dt * 0.5); }
+    const frame = this.track.project(this.position.x, this.position.z, this.distance);
+    this.distance = frame.distance; this.lane = frame.lane;
+    this.lateralVelocity = this.speed * (-Math.sin(this.heading) * frame.rx - Math.cos(this.heading) * frame.rz);
+    this.syncFlightPose();
+    this.peakSpeed = Math.max(this.peakSpeed, this.speed * 3.6);
+    this.recordSplits(before, dt);
+    // Flying racers have independent airspace; overtakes do not inherit road barriers or ground collisions.
+    this.opponents.update(this.elapsed - startTime, this, startTime);
+    if (this.eventId === 'race') this.ghost.record(this, controls.brake);
   }
 
   private resolveTraffic(before: TrackPoint, dt: number, startTime: number, correctedStart: boolean) {
-    const rivals = this.opponents.cars.filter(car => car.finishTime === null).map(car => {
+    const rivals = this.opponents.cars.filter(car => car.active && car.finishTime === null).map(car => {
       // AI route coordinates are authoritative, including explicit test/grid placement.
       const position = this.track.position(car.distance, car.lane);
       if (car.airborne) position.y = car.position.y;
@@ -360,12 +457,14 @@ export class Race {
           car.collisionVelocity.z = body.vz - road.tz * car.speed;
           car.braking = car.speed < speed; car.planIn = 0;
           car.boosting = false; car.usingNitro = false; car.nitroCooldown = 0.8;
+          car.drifting = false; car.driftPhase = 'exit'; car.driftCooldown = 0.6;
         }
       }
       if (body.finishTime !== null && distance < this.track.length) {
         car.finishTime = startTime + body.finishTime;
         car.distance = this.track.length; car.speed = 0; car.braking = true;
         car.boosting = false; car.usingNitro = false; car.drifting = false;
+        car.driftPhase = 'grip'; car.driftCooldown = 0;
         car.collisionVelocity.x = car.collisionVelocity.z = 0;
       }
     }
@@ -376,7 +475,7 @@ export class Race {
     // A split requires crossing its physical gate in the forward direction and on
     // the road. Merely projecting past a bend, driving backwards, or cutting across
     // the forest cannot award a checkpoint or finish the stage.
-    while (this.splits.length < SECTORS) {
+    while (this.splits.length < this.checkpointCount) {
       const gate = this.track.sample(this.nextCheckpointDistance);
       const from = (before.x - gate.x) * gate.tx + (before.z - gate.z) * gate.tz;
       const to = (this.position.x - gate.x) * gate.tx + (this.position.z - gate.z) * gate.tz;
@@ -385,22 +484,34 @@ export class Race {
       const x = before.x + (this.position.x - before.x) * fraction;
       const z = before.z + (this.position.z - before.z) * fraction;
       const lane = (x - gate.x) * gate.rx + (z - gate.z) * gate.rz;
-      if (Math.abs(lane) > this.track.roadWidth / 2 + 1.4) break;
+      if (this.isFlying) {
+        const airGate = this.eventId === 'air-obstacles'
+          ? movingFlightGate(this.track, this.splits.length, this.elapsed - dt + fraction * dt)
+          : flightGates(this.track)[this.splits.length];
+        if (flightGateCrossing(before, this.position, airGate, this.track.definition.flight!.radius - FLIGHT_CLEARANCE) === null) break;
+        if (this.eventId === 'air-obstacles') {
+          const lateral = (x - airGate.x) * airGate.rx + (z - airGate.z) * airGate.rz;
+          const height = before.y + (this.position.y - before.y) * fraction - airGate.y;
+          this.challenge.score += Math.hypot(lateral, height) <= 12 ? 300 : 100;
+        }
+      } else if (Math.abs(lane) > this.track.roadWidth / 2 + 1.4) break;
       const crossing = this.elapsed - dt + fraction * dt + this.penalty;
       const last = this.splits[this.splits.length - 1]?.total ?? 0;
-      this.splits.push({ time: crossing - last, total: crossing, delta: crossing - this.targetTime * (this.splits.length + 1) / SECTORS });
-      if (this.splits.length === SECTORS) {
+      this.splits.push({ time: crossing - last, total: crossing, delta: crossing - this.targetTime * (this.splits.length + 1) / this.checkpointCount });
+      if (this.splits.length === this.checkpointCount) {
         this.position.x = x; this.position.z = z;
         this.position.y = this.airborne ? before.y + (this.position.y - before.y) * fraction : gate.y;
         this.vertical.height = this.position.y;
         this.distance = this.track.length; this.lane = lane;
       }
     }
-    if (this.splits.length === SECTORS) {
+    if (this.splits.length === this.checkpointCount) {
       this.phase = 'finished'; this.drifting = false;
+      this.finishCoastRemaining = this.spectating ? 0 : FINISH_COAST_SECONDS;
+      this.finishCoastDistance = 0;
       this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
       this.handbrake = false; this.handbrakeHeldTime = 0; this.driftDirection = 0;
-      this.elapsed = this.splits[SECTORS - 1].total - this.penalty;
+      this.elapsed = this.splits[this.checkpointCount - 1].total - this.penalty;
     }
   }
 }

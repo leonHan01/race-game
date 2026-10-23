@@ -26,7 +26,7 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setIndex(indices); geometry.computeVertexNormals();
-  const metal = new THREE.MeshStandardMaterial({ color: '#aab4b1', roughness: 0.65, metalness: 0.35, side: THREE.DoubleSide });
+  const metal = new THREE.MeshStandardMaterial({ color: track.definition.coaster?.rail ?? '#aab4b1', roughness: 0.65, metalness: 0.35, side: THREE.DoubleSide });
   const rails = new THREE.Mesh(geometry, metal); rails.name = 'track-guardrails'; scene.add(rails);
 
   const postCount = Math.ceil((end - start) / 10);

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as difficulties from '../src/content/difficulties.ts';
+import * as events from '../src/content/events.ts';
+import * as flightStages from '../src/content/flight-stages.ts';
 import * as stages from '../src/content/stages.ts';
 import * as vehicles from '../src/content/vehicles.ts';
 import { difficultySetting } from '../src/ui/ui.ts';
@@ -18,6 +20,8 @@ function storedSettings(saved: unknown, values = new Map<string, string>()) {
   values.set('dustline-settings', JSON.stringify(saved));
   const imports: Record<string, unknown> = {
     './content/difficulties': difficulties, './content/stages': stages, './content/vehicles': vehicles,
+    './content/flight-stages': flightStages,
+    './content/events': events,
   };
   const context = vm.createContext({ exports: {}, require: (id: string) => imports[id], localStorage: {
     getItem: (key: string) => values.get(key) ?? null,
@@ -53,6 +57,34 @@ test('retired race mode preferences fall back to classic without changing vehicl
   assert.equal(module.settings.stageId, 'alpine'); assert.equal(module.settings.vehicleId, 'apex');
   module.saveSettings();
   assert.equal(JSON.parse(values.get('dustline-settings')!).mode, 'classic');
+});
+
+test('flight preferences survive storage reload independently and reject incompatible saved choices', () => {
+  const saved = { mode: 'flight', stageId: 'depot', vehicleId: 'trail',
+    downhillStageId: 'maple-descent', downhillVehicleId: 'needle',
+    flightStageId: 'canyon-wings', flightVehicleId: 'vortex' };
+  const { module, values } = storedSettings(saved);
+  module.saveSettings();
+  const reloaded = storedSettings(JSON.parse(values.get('dustline-settings')!)).module.settings;
+  for (const [key, value] of Object.entries(saved)) assert.equal(reloaded[key as keyof typeof reloaded], value, key);
+  const invalid = storedSettings({ ...saved, stageId: 'sunset-skyway', flightStageId: 'pine', flightVehicleId: 'apex' }).module.settings;
+  assert.equal(invalid.stageId, 'pine');
+  assert.equal(invalid.flightStageId, 'cloud-gates'); assert.equal(invalid.flightVehicleId, 'falcon');
+  const legacy = storedSettings({ mode: 'classic', stageId: 'alpine', vehicleId: 'apex' }).module.settings;
+  assert.equal(legacy.stageId, 'alpine'); assert.equal(legacy.vehicleId, 'apex');
+  assert.equal(legacy.flightStageId, 'cloud-gates'); assert.equal(legacy.flightVehicleId, 'falcon');
+});
+
+test('challenge choice and pursuit role persist while older or invalid saves keep standard races', () => {
+  for (const eventId of events.EVENT_IDS) {
+    const { module, values } = storedSettings({ eventId, pursuitRole: 'chase', mode: 'classic', stageId: 'canyon' });
+    module.saveSettings();
+    const loaded = storedSettings(JSON.parse(values.get('dustline-settings')!)).module.settings;
+    assert.equal(loaded.eventId, eventId); assert.equal(loaded.pursuitRole, 'chase'); assert.equal(loaded.stageId, 'canyon');
+  }
+  for (const saved of [{}, { eventId: '__proto__', pursuitRole: 'invalid' }]) {
+    const { module } = storedSettings(saved); assert.equal(module.settings.eventId, 'race'); assert.equal(module.settings.pursuitRole, 'escape');
+  }
 });
 
 test('legacy records map only to their matching difficulty and retain mode, vehicle and stage separation', () => {

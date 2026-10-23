@@ -61,21 +61,25 @@ export class RaceTimeline {
   }
   advance(dt: number, controls: Controls) {
     // Preserve the exact displayed pose and fractional tick while paused.
-    if (this.race.phase !== 'racing' && this.race.phase !== 'countdown') return;
+    if (this.race.phase !== 'racing' && this.race.phase !== 'countdown'
+      && !(this.race.phase === 'finished' && this.race.finishCoastRemaining > 0)) return;
     this.accumulator += clamp(dt, 0, 0.1);
     while (this.accumulator + 1e-10 >= STEP) {
       copy(this.previous, this.current);
       copyRivals(this.previous.rivals, this.current.rivals);
       this.previous.roadHeading = this.current.roadHeading;
       this.previous.cameraHeight = this.current.cameraHeight;
+      const wasFinished = this.race.phase === 'finished';
       this.race.update(STEP, controls);
       copy(this.current, this.race);
       copyRivals(this.current.rivals, this.race.opponents.cars);
       // Camera yaw is presentation-only. Its fixed-step damping never changes
       // the player's heading or movement and stays identical across paint rates.
-      const desired = roadViewHeading(this.race.track, this.race.distance);
-      const error = Math.atan2(Math.sin(desired - this.current.roadHeading), Math.cos(desired - this.current.roadHeading));
-      this.current.roadHeading += clamp(error * (1 - Math.exp(-STEP * 7)), -STEP * 1.4, STEP * 1.4);
+      if (this.race.phase !== 'finished') {
+        const desired = roadViewHeading(this.race.track, this.race.distance);
+        const error = Math.atan2(Math.sin(desired - this.current.roadHeading), Math.cos(desired - this.current.roadHeading));
+        this.current.roadHeading += clamp(error * (1 - Math.exp(-STEP * 7)), -STEP * 1.4, STEP * 1.4);
+      }
       if (this.race.track.hasJumps) {
         // A critically damped height anchor softens landing without adding a bounce.
         // Rise with the car so the low view cannot sink through the road or bonnet.
@@ -87,7 +91,7 @@ export class RaceTimeline {
         this.current.cameraHeight = Math.max(this.smoothHeight, this.race.position.y - 0.15);
       } else this.current.cameraHeight = this.race.position.y;
       this.accumulator = Math.max(0, this.accumulator - STEP);
-      if ((this.race.phase as string) === 'finished') {
+      if (!wasFinished && (this.race.phase as string) === 'finished') {
         const roadHeading = this.current.roadHeading;
         const cameraHeight = this.current.cameraHeight;
         this.reset();

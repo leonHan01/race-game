@@ -370,6 +370,32 @@ dialog .vehicle-mode-picker { margin-top: 20px; }
 body[data-race-mode='downhill'] .nitro-track { display: none; }
 body[data-race-mode='downhill'] .nitro-button { border-color: #89babb; }
 .mode-picker { flex-wrap: wrap; }
+.flight-actions { display: none; gap: 8px; margin-top: 8px; }
+body[data-race-mode='flight'] .flight-actions { display: flex; }
+.flight-actions button { flex: 1; min-height: 38px; border: 1px solid #79cddb80; border-radius: 5px; background: #183943d9; color: #cefbff; font-size: 10px; touch-action: none; }
+.flight-actions button.pressed { background: #527a83; }
+body[data-race-mode='flight'] .pace-note { min-width: 200px; }
+
+/* Challenges share one objective cluster; the full rulebook stays in the dialog. */
+.selection-actions { flex-wrap: wrap; max-width: 440px; }
+.event-catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.event-card { display: flex; flex-direction: column; gap: 8px; padding: 18px; text-align: left; background: #24352a; border: 1px solid #82968166; border-radius: 4px; }
+.event-card strong { color: #f3e3ab; font-size: 16px; }
+.event-card span { font-size: 12px; line-height: 1.7; color: #c9d5c5; }
+.event-card[aria-pressed='true'], .event-roles [aria-pressed='true'] { border-color: var(--gold); background: #394833; }
+.event-card:disabled, .spectate-button:disabled { opacity: .5; cursor: default; }
+.event-roles { display: flex; flex-wrap: wrap; gap: 10px; }
+.event-hud { position: absolute; top: 190px; left: 6.2vw; width: min(330px, 44vw); padding: 10px 13px; border-left: 3px solid var(--gold); background: #1d2a21e8; pointer-events: none; }
+.event-hud strong { font-size: 13px; color: #f5df9e; }
+.event-hud p { margin: 6px 0 0; font-size: 11px; line-height: 1.6; color: #d3ddca; }
+.event-hud small { display: block; margin-top: 4px; color: #f3c38b; font-size: 11px; }
+body:not([data-event='race']) .stage-clock > p, body:not([data-event='race']) .ghost-info { display: none; }
+body[data-event='survival'] .race-order, body[data-event='drift'] .race-order, body[data-event='stunt'] .race-order,
+body[data-event='air-obstacles'] .race-order, body[data-event='pursuit'] .race-order { display: none; }
+@media (max-width: 800px) { .event-hud { top: 162px; left: 20px; width: min(320px, calc(100vw - 40px)); } body:not([data-event='race']) .pace-note { top: 278px; } }
+@media (max-width: 600px) { .event-catalog { grid-template-columns: 1fr; } .event-card { padding: 14px; } .event-hud strong { font-size: 11px; } .event-hud p, .event-hud small { font-size: 10px; } }
+@media (max-height: 500px) { .event-hud { top: 75px; left: 50%; transform: translateX(-50%); width: min(300px, 40vw); padding: 7px; } body:not([data-event='race']) .pace-note { top: 160px; } .event-hud p { font-size: 9px; } }
+body[data-race-mode='flight'] .pace-distance { font-size: 12px; }
 @media (max-width: 600px) {
   .mode-picker { gap: 5px; }
   .mode-picker button { padding: 8px 9px; min-width: 0; }

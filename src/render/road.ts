@@ -6,9 +6,10 @@ export function ribbon(track: Track, left: number, right: number, y: number | ((
   const count = Math.ceil((end - start) / step);
   for (let i = 0; i <= count; i++) {
     const d = Math.min(end, start + i * step);
+    const frame = track.sample(d);
     for (const lane of [left, right]) {
-      const p = track.position(d, lane);
-      vertices.push(p.x, p.y + (typeof y === 'number' ? y : y(lane)), p.z); uvs.push((lane - left) / 5, d / 5);
+      vertices.push(frame.x + frame.rx * lane, frame.y + (typeof y === 'number' ? y : y(lane)), frame.z + frame.rz * lane);
+      uvs.push((lane - left) / 5, d / 5);
     }
     if (i < count) { const n = i * 2; indices.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
   }

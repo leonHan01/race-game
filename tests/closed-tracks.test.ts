@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { STAGES } from '../src/content/stages.ts';
 import { TOURING_CIRCUITS } from '../src/content/touring-circuits.ts';
+import { CHALLENGE_CIRCUITS } from '../src/content/challenge-circuits.ts';
+import { COASTER_CIRCUITS } from '../src/content/coaster-circuits.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { buildIndoorVenue } from '../src/render/venue.ts';
@@ -16,6 +18,10 @@ const circuits = STAGES.filter(stage => stage.closed);
 test('circuit centre lines and both road edges close smoothly and wrap across the finish', () => {
   assert.equal(TOURING_CIRCUITS.length, 4);
   assert.ok(TOURING_CIRCUITS.every(stage => circuits.includes(stage) && !stage.venue && !stage.downhill));
+  assert.equal(CHALLENGE_CIRCUITS.length, 4);
+  assert.ok(CHALLENGE_CIRCUITS.every(stage => circuits.includes(stage) && !stage.venue && !stage.downhill));
+  assert.equal(COASTER_CIRCUITS.length, 3);
+  assert.ok(COASTER_CIRCUITS.every(stage => circuits.includes(stage) && stage.coaster && !stage.venue && !stage.downhill));
   for (const stage of circuits) {
     const track = new Track(stage);
     for (const lane of [-track.roadWidth / 2, 0, track.roadWidth / 2]) {
@@ -29,6 +35,7 @@ test('circuit centre lines and both road edges close smoothly and wrap across th
     }
     const before = track.sample(track.length - 0.1); const after = track.sample(0.1);
     assert.ok(before.tx * after.tx + before.tz * after.tz > 0.999, `${stage.id}: kink at finish`);
+    assert.ok(Math.abs(track.grade(-0.1) - track.grade(0.1)) < 0.002, `${stage.id}: slope changes abruptly at finish`);
     for (let distance = 0.1; distance < track.length; distance += 4) {
       const p = track.position(distance); const projection = track.project(p.x, p.z);
       assert.ok(Math.abs(projection.distance - distance) < 0.001, `${stage.id}: ambiguous route at ${distance}`);

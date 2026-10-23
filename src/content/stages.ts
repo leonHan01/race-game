@@ -1,12 +1,20 @@
 import { ENDURANCE_STAGES, ENDURANCE_DOWNHILL_STAGES } from './endurance-stages';
 import { ADVENTURE_STAGES } from './adventure-stages';
+import { CHALLENGE_CIRCUITS } from './challenge-circuits';
+import { COASTER_CIRCUITS } from './coaster-circuits';
+import { FESTIVAL_STAGES } from './festival-stages';
+import { FLIGHT_STAGES } from './flight-stages';
 
 export type StageId = 'pine' | 'valley' | 'canyon' | 'alpine' | 'hangar' | 'dome' | 'depot' | 'ridge-descent' | 'meadow' | 'quarry' | 'skyline'
   | 'bamboo-descent' | 'sunset-descent' | 'maple-descent' | 'canyon-descent' | 'mist-descent'
   | 'jade-serpent' | 'dune-switchbacks' | 'frost-serpent' | 'amber-ridge' | 'basalt-run' | 'highland-crest'
   | 'forest-ring' | 'mesa-ring' | 'cedar-descent' | 'terrace-descent'
   | 'glacier-ring' | 'caldera-ring' | 'maple-ring' | 'dune-ring'
-  | 'clover-garden' | 'corkscrew-pass' | 'crescent-dunes' | 'canyon-staircase' | 'triple-jump-ring';
+  | 'clover-garden' | 'corkscrew-pass' | 'crescent-dunes' | 'canyon-staircase' | 'triple-jump-ring'
+  | 'windmill-ring' | 'redstone-ring' | 'frostwood-ring' | 'twin-jump-ring'
+  | 'sky-plunge' | 'cyclone-ring' | 'candy-wave'
+  | 'pinball-ring' | 'aurora-ring' | 'comet-ring' | 'cloudfall-run'
+  | 'cloud-gates' | 'canyon-wings' | 'sunset-skyway';
 /** A rounded earth crest, measured along the road in metres. */
 export interface JumpCrest { distance: number; height: number; approach: number; landing: number }
 export interface IndoorVenue {
@@ -20,6 +28,8 @@ export interface StageDefinition {
   points: readonly { x: number; y: number; z: number }[];
   venue?: IndoorVenue;
   scenery?: { trees?: 'broadleaf' | 'conifer'; mountains?: 'mesa' | 'peak' };
+  coaster?: { rail: string; accent: string };
+  flight?: { gates: number; radius: number; floor: number; ceiling: number; accent: string };
   closed?: boolean;
   downhill?: boolean;
   jumps?: readonly JumpCrest[];
@@ -125,6 +135,9 @@ export const STAGES: readonly StageDefinition[] = [
   },
   ...ENDURANCE_STAGES,
   ...ADVENTURE_STAGES,
+  ...CHALLENGE_CIRCUITS,
+  ...COASTER_CIRCUITS,
+  ...FESTIVAL_STAGES,
 ];
 export const DOWNHILL_STAGE: StageDefinition = {
   id: 'ridge-descent', number: 'DH01', name: '云脊速降', english: 'RIDGELINE DESCENT', level: '标准', downhill: true,
@@ -173,4 +186,4 @@ export const DOWNHILL_STAGES: readonly StageDefinition[] = [
   ...ENDURANCE_DOWNHILL_STAGES,
 ];
 export const stageDrop = (stage: StageDefinition) => Math.round(stage.points[0].y - stage.points[stage.points.length - 1].y);
-export const getStage = (id: unknown): StageDefinition => DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? STAGES[1];
+export const getStage = (id: unknown): StageDefinition => FLIGHT_STAGES.find(stage => stage.id === id) ?? DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? STAGES[1];

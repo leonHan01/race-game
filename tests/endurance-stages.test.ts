@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ENDURANCE_STAGES, ENDURANCE_DOWNHILL_STAGES } from '../src/content/endurance-stages.ts';
 import { ADVENTURE_STAGES } from '../src/content/adventure-stages.ts';
+import { CHALLENGE_CIRCUITS } from '../src/content/challenge-circuits.ts';
+import { COASTER_CIRCUITS } from '../src/content/coaster-circuits.ts';
+import { FESTIVAL_STAGES } from '../src/content/festival-stages.ts';
 import { STAGES, DOWNHILL_STAGES, getStage } from '../src/content/stages.ts';
 import { Track } from '../src/simulation/track.ts';
 import { stageElevation } from '../src/ui/stage-elevation.ts';
@@ -28,8 +31,8 @@ test('fourteen distinct long courses are selectable with frequent corners throug
   }
 });
 
-test('long routes have unambiguous progress, usable road edges and clearance between distant sections', () => {
-  for (const stage of [...stages, ...ADVENTURE_STAGES]) {
+test('long routes and challenge circuits have unambiguous progress, usable edges and clearance between distant sections', () => {
+  for (const stage of [...stages, ...ADVENTURE_STAGES, ...CHALLENGE_CIRCUITS, ...COASTER_CIRCUITS, ...FESTIVAL_STAGES]) {
     const track = new Track(stage);
     const clearance = track.shoulderEdge * 2 + 6;
     const cells = new Map<string, { x: number; z: number; distance: number }[]>();
@@ -57,8 +60,8 @@ test('long routes have unambiguous progress, usable road edges and clearance bet
   }
 });
 
-test('endurance jumps leave a nearly straight approach, flight path and landing runout', () => {
-  for (const stage of [...ENDURANCE_STAGES, ...ADVENTURE_STAGES].filter(stage => stage.jumps)) {
+test('long routes and challenge circuits leave a nearly straight jump approach, flight path and landing runout', () => {
+  for (const stage of [...ENDURANCE_STAGES, ...ADVENTURE_STAGES, ...CHALLENGE_CIRCUITS, ...COASTER_CIRCUITS, ...FESTIVAL_STAGES].filter(stage => stage.jumps)) {
     const track = new Track(stage);
     for (const crest of stage.jumps!) {
       const entry = track.sample(crest.distance - crest.approach - 25);

@@ -6,8 +6,12 @@ import { startingGrid } from '../simulation/opponents';
 import { ribbon } from './road';
 import { buildIndoorVenue } from './venue';
 import { buildTrackBarriers } from './track-barriers';
+import { buildCoasterPark } from './coaster-park';
+import { SegmentIndex, type SegmentHit } from '../simulation/segment-index';
+import { SceneryChunks } from './scenery-chunks';
+import { buildFlightWorld } from './flight-world';
 
-export interface WorldScenery { crowns?: THREE.InstancedMesh; trunks?: THREE.InstancedMesh; rocks?: THREE.InstancedMesh; treeCount: number }
+export interface WorldScenery { crowns?: THREE.InstancedMesh; trunks?: THREE.InstancedMesh; rocks?: THREE.InstancedMesh; treeCount: number; chunks?: SceneryChunks; flight?: { update(passed: number, elapsed?: number, obstacles?: boolean): void } }
 
 function randomSource(seed = 48) {
   return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -41,6 +45,7 @@ function signTexture(text: string, subtext: string, background = '#e5b644') {
 }
 
 export function buildWorld(scene: THREE.Object3D, track: Track): WorldScenery {
+  if (track.definition.flight) return buildFlightWorld(scene, track);
   if (track.definition.venue) { buildIndoorVenue(scene, track); buildCourseFurniture(scene, track); return { treeCount: 0 }; }
   const random = randomSource(734);
   const theme = track.definition.theme;
@@ -49,9 +54,8 @@ export function buildWorld(scene: THREE.Object3D, track: Track): WorldScenery {
   const asphalt = track.definition.surfaceCode === 'ASPHALT';
   const surface = new THREE.MeshStandardMaterial({ map: gravelTexture(track.definition.surfaceCode === 'SNOW', asphalt), color: theme.road, roughness: 1, side: THREE.DoubleSide });
   const shoulderMaterial = new THREE.MeshStandardMaterial({ map: surface.map, color: theme.shoulder, roughness: 1, side: THREE.DoubleSide });
-  scene.add(ribbon(track, -edge, edge, -0.07, shoulderMaterial));
-  // Match the smooth physical shoulder transition; merge the strips into one draw.
-  const apronParts: THREE.BufferGeometry[] = [];
+  // Match the smooth physical shoulder transition, sharing the shoulder batch.
+  const apronParts = [ribbon(track, -edge, edge, -0.07, shoulderMaterial).geometry];
   for (const side of [-1, 1]) for (let lane = edge; lane < edge + 4; lane++) {
     const edgeHeight = (offset: number) => -0.07 * (1 - shoulderBlend(offset, edge)) - 1.1 * shoulderBlend(offset, edge);
     apronParts.push(ribbon(track, side * lane, side * (lane + 1), edgeHeight, shoulderMaterial).geometry);
@@ -62,30 +66,32 @@ export function buildWorld(scene: THREE.Object3D, track: Track): WorldScenery {
   const road = ribbon(track, -width / 2, width / 2, 0.04, surface); road.name = 'rally-road'; scene.add(road);
   buildTrackBarriers(scene, track);
   const rutMaterial = new THREE.MeshBasicMaterial({ color: '#504634', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
-  for (const lane of (asphalt ? [] : [-2.1, -0.8, 1, 2.4])) scene.add(ribbon(track, lane - 0.25, lane + 0.25, 0.055, rutMaterial));
+  const addStrips = (ranges: number[][], material: THREE.Material) => {
+    const parts = ranges.map(([left, right]) => ribbon(track, left, right, 0.055, material).geometry);
+    const geometry = mergeGeometries(parts)!; parts.forEach(part => part.dispose());
+    scene.add(new THREE.Mesh(geometry, material));
+  };
+  if (!asphalt) addStrips([-2.1, -0.8, 1, 2.4].map(lane => [lane - 0.25, lane + 0.25]), rutMaterial);
+  else rutMaterial.dispose();
 
   if (asphalt) {
     const white = new THREE.MeshBasicMaterial({ color: '#e2e1cb', side: THREE.DoubleSide });
     const yellow = new THREE.MeshBasicMaterial({ color: '#e4b85f', side: THREE.DoubleSide });
-    for (const side of [-1, 1]) {
-      scene.add(ribbon(track, side * (width / 2 - 0.28), side * (width / 2 - 0.16), 0.055, white));
-      scene.add(ribbon(track, side * 0.07, side * 0.14, 0.055, yellow));
-    }
+    addStrips([-1, 1].map(side => [side * (width / 2 - 0.28), side * (width / 2 - 0.16)]), white);
+    addStrips([-1, 1].map(side => [side * 0.07, side * 0.14]), yellow);
   }
 
   const positions: number[] = []; const colors: number[] = []; const indices: number[] = [];
   // A single heightfield avoids overlapping terrain ribbons covering winding roads.
   const guide = Array.from({ length: Math.ceil((track.length + 320) / 18) + 1 }, (_, i) => track.sample(i * 18 - 160));
+  const guideIndex = new SegmentIndex(guide);
+  const groundHit: SegmentHit = { index: 0, fraction: 0, distanceSquared: Infinity };
   const groundAt = (x: number, z: number) => {
-    let nearest = Infinity; let elevation = 0; let roadDistance = 0;
-    for (let i = 1; i < guide.length; i++) {
-      const a = guide[i - 1]; const b = guide[i];
-      const dx = b.x - a.x; const dz = b.z - a.z;
-      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
-      const distance = (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2;
-      if (distance < nearest) { nearest = distance; elevation = a.y + (b.y - a.y) * t; roadDistance = (i - 1 + t) * 18 - 160; }
-    }
-    const distance = Math.sqrt(nearest);
+    const hit = guideIndex.nearest(x, z, groundHit);
+    const a = guide[hit.index]; const b = guide[hit.index + 1];
+    let elevation = a.y + (b.y - a.y) * hit.fraction;
+    const roadDistance = (hit.index + hit.fraction) * 18 - 160;
+    const distance = Math.sqrt(hit.distanceSquared);
     if (track.hasJumps) elevation = track.sample(roadDistance).y;
     return { height: elevation + terrainHeight(x, z, distance), distance };
   };
@@ -173,7 +179,8 @@ export function buildWorld(scene: THREE.Object3D, track: Track): WorldScenery {
   }
 
   buildCourseFurniture(scene, track);
-  return { crowns, trunks, rocks, treeCount };
+  buildCoasterPark(scene, track);
+  return { crowns, trunks, rocks, treeCount, chunks: new SceneryChunks(scene) };
 }
 
 function buildCourseFurniture(scene: THREE.Object3D, track: Track) {
@@ -211,7 +218,7 @@ function buildCourseFurniture(scene: THREE.Object3D, track: Track) {
     scene.add(supports, signs);
   }
 
-  const archMaterial = new THREE.MeshStandardMaterial({ color: '#242a25', roughness: 0.8 });
+  const archMaterial = new THREE.MeshStandardMaterial({ color: track.definition.coaster?.rail ?? '#242a25', roughness: 0.8 });
   function arch(distance: number, text: string, subtext: string) {
     const group = new THREE.Group(); const p = track.sample(distance);
     group.position.set(p.x, p.y, p.z); group.rotation.y = p.heading;
@@ -219,7 +226,7 @@ function buildCourseFurniture(scene: THREE.Object3D, track: Track) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 5.3, 0.35), archMaterial); post.position.set(x, 2.65, 0); group.add(post);
       const base = new THREE.Mesh(new THREE.BoxGeometry(1, 0.45, 1), archMaterial); base.position.set(x, 0.2, 0); group.add(base);
     }
-    const banner = new THREE.Mesh(new THREE.BoxGeometry(width + 2.1, 1.45, 0.23), new THREE.MeshStandardMaterial({ map: signTexture(text, subtext), roughness: 1 }));
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(width + 2.1, 1.45, 0.23), new THREE.MeshStandardMaterial({ map: signTexture(text, subtext, track.definition.coaster?.accent), roughness: 1 }));
     banner.position.y = 4.9; group.add(banner); scene.add(group);
     return group;
   }

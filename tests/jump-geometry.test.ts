@@ -14,9 +14,11 @@ test('terrain covers every extended outdoor route and runout within the existing
   try {
     for (const stage of [...STAGES.filter(stage => !stage.venue), ...DOWNHILL_STAGES]) {
       const track = new Track(stage); const scene = new THREE.Group(); buildWorld(scene, track);
-      const terrain = scene.getObjectByName('rally-terrain') as THREE.Mesh;
-      terrain.geometry.computeBoundingBox(); const bounds = terrain.geometry.boundingBox!;
-      assert.ok(terrain.geometry.index!.count <= 140 * 282 * 6, `${stage.id}: terrain budget grew`);
+      const terrain = scene.getObjectByName('rally-terrain')!;
+      const bounds = new THREE.Box3().setFromObject(terrain);
+      let indices = 0;
+      terrain.traverse(object => { if (object instanceof THREE.Mesh) indices += object.geometry.index!.count; });
+      assert.ok(indices <= 140 * 282 * 6, `${stage.id}: terrain budget grew`);
       for (let distance = -130; distance <= track.length + 100; distance += 31) for (const lane of [-200, 0, 200]) {
         const p = track.position(distance, lane);
         assert.ok(p.x >= bounds.min.x && p.x <= bounds.max.x && p.z >= bounds.min.z && p.z <= bounds.max.z,

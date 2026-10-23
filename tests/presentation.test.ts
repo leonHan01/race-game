@@ -10,12 +10,16 @@ import { STAGES, getStage } from '../src/content/stages.ts';
 import { FreeCamera } from '../src/render/free-camera.ts';
 import { SprintView } from '../src/render/sprint-view.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
+import { SceneryChunks } from '../src/render/scenery-chunks.ts';
+import { disposeObject } from '../src/render/dispose.ts';
 
 // Exercise the production scene/camera update with GPU submission and assets omitted.
 // No browser, canvas, WebGL context, or game server is created.
 function cameraHarness(track: Track): RallyRenderer {
+  const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#b7b9a7', 140, 800);
   return Object.assign(Object.create(RallyRenderer.prototype), {
     track, contextAvailable: true, spectatorOccluders: [], freeCamera: new FreeCamera(),
+    scene, scenery: { treeCount: 0, chunks: new SceneryChunks(scene) },
     camera: new THREE.PerspectiveCamera(64, 1, 0.12, 6500),
     sprintView: new SprintView(),
     car: { group: new THREE.Group(), update() {}, setLivery() {} },
@@ -26,6 +30,25 @@ function cameraHarness(track: Track): RallyRenderer {
     renderer: { render() {} },
   });
 }
+
+test('flying cars bank while both air cameras follow the player heading and preserve a usable horizon', () => {
+  const track = new Track(getStage('cloud-gates')); const previous = settings.camera;
+  try {
+    for (const camera of [0, 1]) {
+      settings.camera = camera;
+      const race = new Race(track); race.phase = 'racing'; race.placeOnTrack(500);
+      race.heading += 0.7; race.steerVisual = 0.8; race.position.y = 180;
+      const view = cameraHarness(track); view.render(race, idleControls(), 1 / 60);
+      view.camera.updateMatrixWorld(); const direction = view.camera.getWorldDirection(new THREE.Vector3());
+      const length = Math.hypot(direction.x, direction.z);
+      assert.ok(Math.abs(direction.x / length + Math.sin(race.heading)) < 1e-8);
+      assert.ok(Math.abs(direction.z / length + Math.cos(race.heading)) < 1e-8);
+      assert.ok(Math.abs(direction.y) < 0.15); assert.ok(view.camera.position.y > race.position.y);
+      assert.ok(view.car.group.rotation.z < 0); assert.ok(view.car.group.getObjectByName('flight-rig'));
+      disposeObject(view.car.group);
+    }
+  } finally { settings.camera = previous; }
+});
 
 test('both cameras face the road ahead while the car can turn independently in the frame', () => {
   const track = new Track(); const distance = 720;
@@ -199,7 +222,7 @@ test('road camera turns smoothly through bends at all paint rates without steeri
   }
 });
 
-test('crossing the finish freezes the road camera without snapping its heading', () => {
+test('crossing the finish holds the camera while the car continues through the runout', () => {
   // A short fixture ends just after a bend, while the camera is still easing out.
   const points = [[0, 22, 100], [0, 22, 40], [10, 22, 0], [35, 22, -10], [40, 22, -35]].map(([x, y, z]) => ({ x, y, z }));
   const track = new Track({ ...getStage('pine'), points }); const race = new Race(track); race.phase = 'racing';
@@ -212,8 +235,19 @@ test('crossing the finish freezes the road camera without snapping its heading',
   }
   assert.equal(race.phase, 'finished');
   assert.ok(Math.abs(timeline.pose.roadHeading - before) < 0.003);
-  const frozen = JSON.stringify(timeline.pose); timeline.advance(1, idleControls());
-  assert.equal(JSON.stringify(timeline.pose), frozen);
+  const view = cameraHarness(track); view.render(race, idleControls(), 1 / 60, timeline.pose);
+  const cameraPosition = view.camera.position.clone(); const cameraRotation = view.camera.quaternion.clone();
+  const finishDistance = timeline.pose.distance; const finishTime = race.elapsed;
+  const finishHeading = timeline.pose.roadHeading;
+  timeline.advance(1, idleControls()); view.render(race, idleControls(), 1 / 60, timeline.pose);
+  assert.ok(timeline.pose.distance > finishDistance);
+  assert.equal(race.elapsed, finishTime);
+  assert.equal(timeline.pose.roadHeading, finishHeading);
+  assert.ok(view.camera.position.equals(cameraPosition));
+  assert.ok(view.camera.quaternion.equals(cameraRotation));
+  for (let i = 0; i < 180; i++) timeline.advance(1 / 60, idleControls());
+  const stopped = JSON.stringify(timeline.pose); timeline.advance(1, idleControls());
+  assert.equal(JSON.stringify(timeline.pose), stopped);
 });
 
 test('indoor cameras remain inside outer walls without rotating away from the road', () => {
