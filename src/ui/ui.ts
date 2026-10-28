@@ -68,6 +68,7 @@ export class UI {
   private stageFilter: 'all' | 'outdoor' | 'indoor' | 'jumps' | 'endurance' | 'circuit' | 'adventure' | 'coaster' = 'all';
   private lastSplit = 0;
   private lastPenalty = 0;
+  private lastMissedFlightGates = 0;
   private nextLeaderboardUpdate = 0;
   private leaderboardHTML = '';
   private ghostHTML = '';
@@ -93,7 +94,7 @@ export class UI {
           <h2>越过尘土，驶向山野。</h2>
           ${vehicleModePicker(settings.mode === 'downhill' ? 'longboard' : VEHICLES.find(vehicle => vehicle.id === settings.vehicleId)?.mode ?? 'car', false, true)}
           <p id="mode-description" class="hero-copy">与 5 位车手同场出发，争夺领先。<br>宽阔赛道，留下你的超车路线。</p>
-          <div class="mode-picker" role="group" aria-label="比赛模式"><button data-action="mode-classic" aria-pressed="true"><span>经典竞速</span><small>PURE RACING</small></button><button data-action="mode-flight" aria-pressed="false"><span>汽车飞行竞赛</span><small>FLYING CAR RACE</small></button></div>
+          <div class="mode-picker" role="group" aria-label="比赛模式"><button data-action="mode-classic" aria-pressed="true"><span>经典竞速</span><small>PURE RACING</small></button><button data-action="mode-flight" aria-pressed="false"><span>战斗机低空竞速</span><small>FIGHTER JET RACE</small></button></div>
           <div class="start-row"><button id="start-button" class="primary-button" data-action="start"><span><span id="start-label">开始赛段</span> <small>START YOUR ENGINE</small></span>${icon('arrow')}</button><button class="help-button spectate-button" data-action="spectate">空中观赛</button><button class="help-button" data-action="controls"><span class="key-cap">?</span> 驾驶指南</button></div>
           <div class="selection-actions"><button data-action="events">选择玩法 <span id="selected-event">标准竞速 ↗</span></button><button data-action="stage">选择地图 <span id="selected-stage">${STAGES.length} 个赛段 ↗</span></button><button data-action="garage"><span id="vehicle-selection-label">选择车辆</span> <span id="selected-vehicle">${VEHICLES.length} 种车型 ↗</span></button></div>
         </section>
@@ -308,7 +309,7 @@ export class UI {
       this.get('pause-button').classList.toggle('hidden', menu || race.phase === 'finished');
       document.body.dataset.phase = race.phase;
       this.set('best-time', formatTime(bestTime(race)));
-      if (race.phase === 'countdown') { this.lastSplit = 0; this.lastPenalty = 0; }
+      if (race.phase === 'countdown') { this.lastSplit = 0; this.lastPenalty = 0; this.lastMissedFlightGates = 0; }
     }
     this.get('countdown').classList.toggle('hidden', race.phase !== 'countdown');
     if (race.phase === 'countdown') this.set('countdown-number', race.countdown > 3 ? '•' : String(Math.ceil(Math.max(0, race.countdown))));
@@ -379,12 +380,17 @@ export class UI {
     }
     if (race.splits.length > this.lastSplit) {
       this.lastSplit = race.splits.length; const split = race.splits[this.lastSplit - 1];
-      if (race.eventId === 'race' && this.lastSplit < race.checkpointCount) this.toast(`${race.isFlying ? '空门' : '分段'} ${String(this.lastSplit).padStart(2, '0')}  ·  ${formatTime(split.time)}  ·  ${split.delta > 0 ? '+' : '−'}${Math.abs(split.delta).toFixed(2)}s 对比金牌目标`);
+      if (race.eventId === 'race' && !split.missed && this.lastSplit < race.checkpointCount) this.toast(`${race.isFlying ? '空门' : '分段'} ${String(this.lastSplit).padStart(2, '0')}  ·  ${formatTime(split.time)}  ·  ${split.delta > 0 ? '+' : '−'}${Math.abs(split.delta).toFixed(2)}s 对比金牌目标`);
     }
     updateLongboardHUD(race);
     updateFlightHUD(race);
     updateCompetitionHUD(race);
-    if (race.penalty > this.lastPenalty) { this.lastPenalty = race.penalty; this.toast(race.isLongboard ? '滑手已救援回赛道 · 罚时 +5 秒' : '车辆已救援回赛道 · 罚时 +5 秒'); }
+    if (race.penalty > this.lastPenalty) {
+      const added = race.penalty - this.lastPenalty; const missed = race.missedFlightGates - this.lastMissedFlightGates;
+      this.lastPenalty = race.penalty; this.lastMissedFlightGates = race.missedFlightGates;
+      this.toast(missed > 0 ? `漏过 ${missed} 座空门 · 罚时 +${added} 秒 · 继续前往下一目标`
+        : race.isFlying ? `飞行罚时 +${added} 秒` : `${race.isLongboard ? '滑手' : '车辆'}已救援回赛道 · 罚时 +${added} 秒`);
+    }
   }
 
   openDialog(type: 'settings' | 'stage' | 'garage' | 'controls' | 'pause' | 'results' | 'events', race: Race, newRecord = false) {
@@ -422,7 +428,7 @@ export class UI {
       content = `<span class="eyebrow">TAKE A BREATHER</span><h2>山野，等你回来。</h2><p class="dialog-intro">比赛已暂停。${Math.floor(race.progress * 100)}% 赛段完成 · ${formatTime(race.totalTime)}</p><div class="pause-actions"><button class="primary-button" data-action="resume">${race.spectating ? '继续观赛' : '继续驾驶'} ${icon('arrow')}</button><button class="secondary-button" data-action="restart">重新发车 ${icon('reset')}</button><button class="secondary-button" data-action="controls">驾驶指南</button><button class="text-button" data-action="home">返回主菜单</button></div>`;
     } else {
       const medal = { gold: '金牌', silver: '银牌', bronze: '铜牌' }[race.medal];
-      content = `<span class="eyebrow">STAGE COMPLETE / ${newRecord ? 'NEW PERSONAL BEST' : race.track.definition.english}</span><div class="result-medal">${icon('flag')}<span>${medal}完赛</span></div><h2>${race.rank === 1 ? '拿下这一站！' : `第 ${race.rank} 名冲线。`}</h2><p class="dialog-intro">${RACE_MODES[race.mode]} · ${race.track.definition.name} · ${race.vehicle.name}</p><div class="finish-rank">P${race.rank}<small> / 6 · 冲线名次</small></div><div class="result-time">${formatTime(race.totalTime)}</div><p class="result-note">${newRecord ? '新的个人最佳。下一次，再快一点。' : `个人最佳 ${formatTime(bestTime(race))} · 下一个弯，继续突破。`}</p><div class="result-stats"><div><span>最高时速</span><strong>${Math.round(race.peakSpeed)} <small>KM/H</small></strong></div><div><span>${race.isLongboard ? '滑手状态' : '车辆状态'}</span><strong>${Math.round(race.integrity)}<small>%</small></strong></div><div><span>救援罚时</span><strong>+${race.penalty}<small>S</small></strong></div></div><div class="finish-order">${race.standings.map((row, i) => `<div class="${row.player ? 'is-player' : ''}"><b>${i + 1}</b><i style="background:${row.color}"></i><span>${row.name}<small>${row.vehicle}</small></span><strong>${row.finishTime !== null ? formatTime(row.finishTime) : `${Math.floor(row.distance / race.track.length * 100)}% · 未完赛`}</strong></div>`).join('')}</div><p class="driver-tip">名次按冲线顺序确定；未完赛车辆显示你冲线时的进度。救援罚时计入个人计时成绩。</p><div class="split-list">${race.splits.map((split, i) => `<div><span>SECTOR 0${i + 1}</span><strong>${formatTime(split.time)}</strong><span class="${split.delta <= 0 ? 'ahead' : 'behind'}">${split.delta > 0 ? '+' : '−'}${Math.abs(split.delta).toFixed(2)}s</span></div>`).join('')}</div><div class="result-actions"><button class="primary-button" data-action="restart">再次挑战 ${icon('arrow')}</button><button class="secondary-button" data-action="home">返回主菜单</button></div>`;
+      content = `<span class="eyebrow">STAGE COMPLETE / ${newRecord ? 'NEW PERSONAL BEST' : race.track.definition.english}</span><div class="result-medal">${icon('flag')}<span>${medal}完赛</span></div><h2>${race.rank === 1 ? '拿下这一站！' : `第 ${race.rank} 名冲线。`}</h2><p class="dialog-intro">${RACE_MODES[race.mode]} · ${race.track.definition.name} · ${race.vehicle.name}</p><div class="finish-rank">P${race.rank}<small> / 6 · 冲线名次</small></div><div class="result-time">${formatTime(race.totalTime)}</div><p class="result-note">${newRecord ? '新的个人最佳。下一次，再快一点。' : `个人最佳 ${formatTime(bestTime(race))} · 下一个弯，继续突破。`}</p><div class="result-stats"><div><span>最高时速</span><strong>${Math.round(race.peakSpeed)} <small>KM/H</small></strong></div><div><span>${race.isFlying ? '机体状态' : race.isLongboard ? '滑手状态' : '车辆状态'}</span><strong>${Math.round(race.integrity)}<small>%</small></strong></div><div><span>${race.isFlying ? '累计罚时' : '救援罚时'}</span><strong>+${race.penalty}<small>S</small></strong></div></div><div class="finish-order">${race.standings.map((row, i) => `<div class="${row.player ? 'is-player' : ''}"><b>${i + 1}</b><i style="background:${row.color}"></i><span>${row.name}<small>${row.vehicle}</small></span><strong>${row.finishTime !== null ? formatTime(row.finishTime) : `${Math.floor(row.distance / race.track.length * 100)}% · 未完赛`}</strong></div>`).join('')}</div><p class="driver-tip">名次按冲线顺序确定；未完赛车辆显示你冲线时的进度。${race.isFlying ? `漏门 ${race.missedFlightGates} 次，漏门与救援罚时均计入总用时和个人成绩。` : '救援罚时计入个人计时成绩。'}</p><div class="split-list">${race.splits.map((split, i) => `<div><span>${race.isFlying ? `空门 ${i + 1}${split.missed ? ' · 漏门' : ' · 通过'}` : `SECTOR 0${i + 1}`}</span><strong>${formatTime(split.time)}</strong><span class="${split.delta <= 0 ? 'ahead' : 'behind'}">${split.delta > 0 ? '+' : '−'}${Math.abs(split.delta).toFixed(2)}s</span></div>`).join('')}</div><div class="result-actions"><button class="primary-button" data-action="restart">再次挑战 ${icon('arrow')}</button><button class="secondary-button" data-action="home">返回主菜单</button></div>`;
     }
     this.get('dialog-content').innerHTML = content;
     this.dialog.dataset.page = type;

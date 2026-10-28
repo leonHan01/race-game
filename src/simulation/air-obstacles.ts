@@ -1,12 +1,17 @@
-import { flightGates, type FlightGate } from './flight';
+import { flightGates, FLIGHT_CLEARANCE, FLIGHT_MIN_ALTITUDE, type FlightGate } from './flight';
 import type { Track, TrackPoint } from './track';
 
 /** Shared by collision checks and the renderer; motion only depends on race time. */
 export function movingFlightGate(track: Track, index: number, time: number): FlightGate {
   const gate = flightGates(track)[index];
-  const lateral = Math.sin(time * 0.65 + index * 1.7) * 11;
+  const space = track.definition.flight!;
+  const travel = Math.max(0, space.radius - FLIGHT_CLEARANCE - 2) * Math.SQRT1_2;
+  // Keep the complete opening and its outer marker inside the low-altitude airspace.
+  const amplitude = Math.max(0, Math.min(12, travel, gate.y - space.floor - space.radius - FLIGHT_MIN_ALTITUDE - 4,
+    space.ceiling - gate.y - space.radius - 4));
+  const lateral = Math.sin(time * 0.65 + index * 1.7) * Math.min(11, travel);
   return { ...gate, x: gate.x + gate.rx * lateral, z: gate.z + gate.rz * lateral,
-    y: gate.y + Math.sin(time * 0.5 + index * 1.3) * 12 };
+    y: gate.y + Math.sin(time * 0.5 + index * 1.3) * amplitude };
 }
 
 const cache = new WeakMap<Track, readonly FlightGate[]>();

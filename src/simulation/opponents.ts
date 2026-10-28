@@ -1,4 +1,5 @@
 import { getVehicle, LONGBOARDS, vehicleClearance, type VehicleDefinition, type VehicleMode } from '../content/vehicles';
+import { getAircraft } from '../content/aircraft';
 import { clamp, type Track, type TrackPoint } from './track';
 import type { Race } from './race';
 import { longboardAcceleration } from './longboard';
@@ -51,6 +52,7 @@ export class Opponents {
   constructor(readonly track: Track, mode: VehicleMode = 'car') {
     this.laneSpacing = Math.min(4.2, track.roadWidth * 0.28);
     this.cars = rivalDrivers(mode).map(driver => ({ ...driver,
+      vehicle: track.definition.flight ? getAircraft(driver.vehicle.id) : driver.vehicle,
       position: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0, steering: 0, distance: 0, lane: 0,
       targetLane: 0, planIn: 0, acceleration: 0, laneVelocity: 0, laneHold: 0, finishTime: null, braking: false, gatesPassed: 0,
       driftAngle: 0, drifting: false, boosting: false, nitro: 0, usingNitro: false, nitroCooldown: 0,

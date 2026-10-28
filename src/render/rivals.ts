@@ -1,6 +1,6 @@
 import { LongboardRider } from './longboard';
 import * as THREE from 'three';
-import { updateFlightRig } from './flight-rig';
+import { FighterJet } from './fighter-jet';
 import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, WHEEL_RADIUS, CAR_EXHAUST_PORTS } from './vehicle-model';
 import type { VehicleMode } from '../content/vehicles';
 import { rivalDrivers, type RivalPose } from '../simulation/opponents';
@@ -14,9 +14,13 @@ export class RivalCars {
   readonly group = new THREE.Group();
   private readonly models;
   private readonly exhausts = new Map<number, ExhaustFlames>();
-  constructor(mode: VehicleMode = 'car') {
+  constructor(mode: VehicleMode = 'car', flying = false) {
     this.models = rivalDrivers(mode).map(driver => {
       const vehicle = driver.vehicle;
+      if (flying) {
+        const jet = new FighterJet(vehicle, driver.color, '#d7e7ed'); this.group.add(jet.group);
+        return { car: jet.group, jet };
+      }
       if (vehicle.mode === 'longboard') {
         const board = new LongboardRider(driver.color, vehicle); this.group.add(board.group);
         return { car: board.group, board };
@@ -41,15 +45,19 @@ export class RivalCars {
 
   update(race: Race, poses: RivalPose[], dt: number) {
     this.group.visible = race.phase !== 'menu';
-    if (!this.group.visible) { this.exhausts.forEach(exhaust => exhaust.reset()); return; }
+    if (!this.group.visible) { this.exhausts.forEach(exhaust => exhaust.reset()); this.models.forEach(model => model.jet?.exhaust.reset()); return; }
     this.models.forEach((model, i) => {
       const pose = poses[i]; if (!pose) return;
       model.car.visible = race.opponents.cars[i].active && (race.spectating || (pose.position.x - race.position.x) ** 2 + (pose.position.z - race.position.z) ** 2 < 230 ** 2);
-      if (!model.car.visible) { this.exhausts.get(i)?.reset(); return; }
+      if (!model.car.visible) { this.exhausts.get(i)?.reset(); model.jet?.exhaust.reset(); return; }
       model.car.position.set(pose.position.x, pose.position.y + 0.065, pose.position.z); model.car.rotation.y = pose.heading + pose.driftAngle;
       model.car.rotation.order = 'YXZ'; model.car.rotation.x = pose.pitch;
       model.car.rotation.z = race.isFlying ? -pose.steering * 0.32 : 0;
-      updateFlightRig(model.car, race.isFlying, pose.boosting);
+      if (model.jet) {
+        if (race.phase === 'racing' && race.opponents.cars[i].finishTime === null) model.jet.exhaust.update(pose.boosting, pose.speed, dt);
+        else model.jet.exhaust.reset();
+        return;
+      }
       const groundPitch = race.track.hasJumps ? Math.atan(race.track.grade(race.opponents.cars[i].distance, 1.3)) : 0;
       if (race.track.hasJumps) {
         const rival = race.opponents.cars[i];

@@ -5,8 +5,9 @@ import { getVehicle, type VehicleDefinition } from '../content/vehicles';
 import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials, WHEEL_RADIUS, CAR_EXHAUST_PORTS } from './vehicle-model';
 import { Motorcycle } from './motorcycle';
 import { ExhaustFlames } from './exhaust-flames';
+import { FighterJet } from './fighter-jet';
 
-export const createPlayerVehicle = (vehicle: VehicleDefinition) => vehicle.mode === 'longboard' ? new LongboardRider(undefined, vehicle) : vehicle.mode === 'motorcycle' ? new Motorcycle(vehicle) : new RallyCar(vehicle);
+export const createPlayerVehicle = (vehicle: VehicleDefinition, flying = false) => flying ? new FighterJet(vehicle) : vehicle.mode === 'longboard' ? new LongboardRider(undefined, vehicle) : vehicle.mode === 'motorcycle' ? new Motorcycle(vehicle) : new RallyCar(vehicle);
 
 /** A sculpted rally car. Local forward is -Z; origin is the road contact point. */
 export class RallyCar {

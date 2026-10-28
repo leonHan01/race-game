@@ -10,12 +10,11 @@ import { getVehicle, VEHICLES } from '../src/content/vehicles.ts';
 import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track, clamp } from '../src/simulation/track.ts';
-import { flightGates, flightGateCrossing, FLIGHT_CLIMB_SPEED } from '../src/simulation/flight.ts';
+import { flightGates, flightGateCrossing, FLIGHT_CLIMB_SPEED, FLIGHT_MISSED_GATE_PENALTY } from '../src/simulation/flight.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { validGhost, ghostTrackSignature } from '../src/simulation/ghost.ts';
 import { bestTime, saveRecord, settings } from '../src/settings.ts';
 import { buildWorld } from '../src/render/world.ts';
-import { updateFlightRig } from '../src/render/flight-rig.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { UI } from '../src/ui/ui.ts';
 
@@ -89,7 +88,7 @@ test('flight boost drains and recharges, braking wins, and floor/ceiling limits 
   assert.equal(race.airHeight, 8); assert.ok(race.integrity < 100); assert.equal(race.flight.verticalSpeed, 0);
 });
 
-test('air gates reject wrong height, outside wings, backward crossings and skipped gates; rescue permits a retry', () => {
+test('flight gate misses add one penalty and advance the target without requiring a retry', () => {
   const race = flying(); const gate = flightGates(race.track)[0]; const radius = race.track.definition.flight!.radius;
   const before = { x: gate.x - gate.tx, y: gate.y, z: gate.z - gate.tz };
   const after = { x: gate.x + gate.tx, y: gate.y, z: gate.z + gate.tz };
@@ -97,14 +96,56 @@ test('air gates reject wrong height, outside wings, backward crossings and skipp
   assert.equal(flightGateCrossing(after, before, gate, radius), null);
   assert.equal(flightGateCrossing({ ...before, y: gate.y + radius + 1 }, { ...after, y: gate.y + radius + 1 }, gate, radius), null);
   for (const [height, lane] of [[radius + 1, 0], [0, radius + 1]]) {
+    race.start(); race.phase = 'racing';
     race.placeOnTrack(gate.distance - 0.3, lane); race.position.y = gate.y + height; race.speed = 60;
-    race.update(STEP, idleControls()); assert.equal(race.splits.length, 0); assert.equal(race.progress, 0);
+    race.update(STEP, idleControls()); assert.equal(race.splits.length, 1); assert.equal(race.progress, 1 / race.checkpointCount);
+    assert.equal(race.splits[0].missed, true); assert.equal(race.missedFlightGates, 1);
+    assert.equal(race.penalty, FLIGHT_MISSED_GATE_PENALTY); assert.equal(race.missedCheckpoint, false);
+    for (let i = 0; i < 120; i++) race.update(STEP, idleControls());
+    assert.equal(race.penalty, FLIGHT_MISSED_GATE_PENALTY);
+    // Returning to the old ring neither charges again nor cancels the penalty.
+    race.placeOnTrack(gate.distance + 0.3, 0, gate.heading + Math.PI); race.speed = 60;
+    race.update(STEP, idleControls()); assert.equal(race.splits.length, 1);
+    race.placeOnTrack(gate.distance - 0.3); race.speed = 60;
+    race.update(STEP, idleControls()); assert.equal(race.penalty, FLIGHT_MISSED_GATE_PENALTY);
+    const next = flightGates(race.track)[1];
+    race.placeOnTrack(next.distance - 0.3); race.speed = 60; race.update(STEP, idleControls());
+    assert.equal(race.splits.length, 2); assert.equal(race.splits[1].missed, false);
+    race.recover(); assert.equal(race.penalty, FLIGHT_MISSED_GATE_PENALTY + 5);
   }
-  race.placeOnTrack(race.track.length - 0.3); race.speed = 60; race.update(STEP, idleControls());
-  assert.equal(race.phase, 'racing'); assert.equal(race.splits.length, 0);
-  race.recover(); assert.equal(race.penalty, 5); assert.ok(race.distance < gate.distance - 70);
-  race.placeOnTrack(gate.distance - 0.3); race.speed = 60; race.update(STEP, idleControls());
-  assert.equal(race.splits.length, 1); assert.equal(race.progress, 1 / race.checkpointCount);
+  race.start(); race.phase = 'racing';
+  race.placeOnTrack(gate.distance + 0.3, 0, gate.heading + Math.PI); race.speed = 60;
+  race.update(STEP, idleControls());
+  assert.equal(race.splits.length, 0); assert.equal(race.penalty, 0);
+});
+
+test('consecutive and final missed gates finish every flight route with complete penalized split totals', () => {
+  for (const stage of FLIGHT_STAGES) {
+    const race = flying(stage);
+    for (const gate of flightGates(race.track)) {
+      race.placeOnTrack(gate.distance - 0.3); race.position.y = stage.flight!.ceiling - 2; race.speed = 60;
+      race.update(STEP, idleControls());
+    }
+    assert.equal(race.phase, 'finished', stage.id); assert.equal(race.progress, 1);
+    assert.equal(race.missedFlightGates, race.checkpointCount);
+    assert.equal(race.penalty, race.checkpointCount * FLIGHT_MISSED_GATE_PENALTY);
+    assert.equal(race.splits.at(-1)!.total, race.totalTime);
+    assert.ok(race.splits.every(split => split.missed && split.time >= FLIGHT_MISSED_GATE_PENALTY));
+    const run = race.ghost.finish(race); assert.ok(run && validGhost(run, race));
+    assert.equal(run.totalTime - run.duration, race.penalty);
+    race.start(); assert.equal(race.missedFlightGates, 0); assert.equal(race.penalty, 0); assert.equal(race.splits.length, 0);
+  }
+});
+
+test('forward flight beyond a missed bend resolves all earlier gates without counting backward travel', () => {
+  const race = flying(); const gate = flightGates(race.track)[2];
+  race.placeOnTrack(gate.distance + 20, 35); race.speed = 60;
+  race.update(STEP, idleControls());
+  assert.equal(race.splits.length, 3); assert.equal(race.penalty, 3 * FLIGHT_MISSED_GATE_PENALTY);
+  assert.ok(race.splits.every(split => split.missed));
+  race.placeOnTrack(gate.distance + 30, 0, gate.heading + Math.PI); race.speed = 60;
+  race.update(STEP, idleControls());
+  assert.equal(race.splits.length, 3); assert.equal(race.penalty, 3 * FLIGHT_MISSED_GATE_PENALTY);
 });
 
 test('all air routes can be flown through every gate using normal controls and produce valid independent ghost records', () => {
@@ -112,11 +153,11 @@ test('all air routes can be flown through every gate using normal controls and p
     const race = flying(stage);
     for (let tick = 0; tick < 24000 && race.phase === 'racing'; tick++) race.update(STEP, pilot(race));
     assert.equal(race.phase, 'finished', stage.id); assert.equal(race.splits.length, stage.flight!.gates);
-    assert.equal(race.progress, 1); assert.equal(race.integrity, 100);
+    assert.equal(race.progress, 1); assert.equal(race.integrity, 100); assert.equal(race.missedFlightGates, 0);
     const run = race.ghost.finish(race); assert.ok(run && validGhost(run, race));
     assert.ok(run.frames.every(frame => frame.airborne && frame.airHeight >= 8));
     race.ghost.setReplays([run]); const halfway = race.ghost.sample(run.duration / 2)!;
-    assert.ok(halfway.airborne && halfway.position.y > stage.flight!.floor + 50);
+    assert.ok(halfway.airborne && halfway.airHeight > 8 && halfway.airHeight < 55);
     const changed = new Track({ ...stage, flight: { ...stage.flight!, radius: stage.flight!.radius - 1 } });
     assert.notEqual(ghostTrackSignature(changed), ghostTrackSignature(race.track));
     const y = race.position.y; const elapsed = race.elapsed;
@@ -177,7 +218,7 @@ test('switching modes and selecting flight cars/maps preserves independent saved
   const active = context.race; active.start(); context.setRaceMode('classic'); assert.equal(context.race, active);
 });
 
-test('flight menus show only air courses and cars, explain lift controls, and keep records separate', () => {
+test('flight menus show fighter aircraft, explain automatic penalties, and keep records separate', () => {
   const race = flying(); race.phase = 'menu';
   const content = { innerHTML: '' };
   const ui = { stageFilter: 'all', get: () => content, dialog: { dataset: {}, open: true, querySelectorAll: () => [] } };
@@ -186,8 +227,10 @@ test('flight menus show only air courses and cars, explain lift controls, and ke
   assert.match(content.innerHTML, /飞行高度/); assert.doesNotMatch(content.innerHTML, /NaN|undefined/);
   UI.prototype.openDialog.call(ui as unknown as UI, 'garage', race);
   assert.deepEqual([...content.innerHTML.matchAll(/data-vehicle="([^"]+)"/g)].map(match => match[1]), VEHICLES.filter(vehicle => vehicle.mode === 'car').map(vehicle => vehicle.id));
+  assert.match(content.innerHTML, /data-aircraft="falcon"/); assert.match(content.innerHTML, /FALCON F4/);
+  assert.doesNotMatch(content.innerHTML, /飞行汽车|小钢炮|皮卡|车轮|car-falcon/);
   UI.prototype.openDialog.call(ui as unknown as UI, 'controls', race);
-  assert.match(content.innerHTML, /SPACE/); assert.match(content.innerHTML, /下降/); assert.match(content.innerHTML, /高度都必须正确/);
+  assert.match(content.innerHTML, /SPACE/); assert.match(content.innerHTML, /下降/); assert.match(content.innerHTML, /每漏过一门自动罚时 5 秒/);
   const previous = globalThis.localStorage; const data = new Map<string, string>();
   globalThis.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) } as Storage;
   try { saveRecord(100, race); assert.equal(bestTime(race), 100); assert.equal(bestTime({ ...race, stageId: race.stageId, vehicleId: race.vehicleId, mode: 'classic' }), null); }
@@ -204,8 +247,8 @@ test('air scenery uses bounded shared geometry, open gate apertures and a movabl
       assert.equal(rings.count, stage.flight!.gates);
       const matrix = new THREE.Matrix4(); const center = new THREE.Vector3();
       let meshes = 0; let triangles = 0;
-      scene.traverse(object => { if (object instanceof THREE.Mesh) { meshes++; triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3 * (object instanceof THREE.InstancedMesh ? object.count : 1); } });
-      assert.ok(meshes <= 5 && triangles < 25000, `${stage.id}: scene budget grew`);
+      scene.getObjectByName('flight-course')!.traverse(object => { if (object instanceof THREE.Mesh) { meshes++; triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3 * (object instanceof THREE.InstancedMesh ? object.count : 1); } });
+      assert.ok(meshes <= 3 && triangles < 14000, `${stage.id}: gate/guide budget grew`);
       scene.updateMatrixWorld(true);
       flightGates(track).forEach((gate, i) => {
         rings.getMatrixAt(i, matrix); center.setFromMatrixPosition(matrix);
@@ -218,7 +261,4 @@ test('air scenery uses bounded shared geometry, open gate apertures and a movabl
       scenery.flight!.update(0); assert.equal(target.visible, true);
     } finally { disposeObject(scene); }
   }
-  const car = new THREE.Group(); updateFlightRig(car, true, false); const rig = car.getObjectByName('flight-rig')!;
-  assert.equal(rig.children.length, 3); updateFlightRig(car, true, true); assert.equal(car.children.length, 1);
-  updateFlightRig(car, false, false); assert.equal(rig.visible, false); disposeObject(car);
 });

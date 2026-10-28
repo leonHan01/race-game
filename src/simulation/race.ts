@@ -14,6 +14,8 @@ import { FlightMotion, flightGates, flightGateCrossing, FLIGHT_RECHARGE, FLIGHT_
 import { Competition } from './competition';
 import { eventStageAllowed, type EventId, type PursuitRole } from '../content/events';
 import { movingFlightGate } from './air-obstacles';
+import { getAircraft } from '../content/aircraft';
+import { FLIGHT_MISSED_GATE_PENALTY } from './flight';
 
 export const MAX_SPEED_KMH = 250;
 export const MAX_REVERSE_SPEED_KMH = 30;
@@ -28,7 +30,7 @@ export type Phase = 'menu' | 'countdown' | 'racing' | 'paused' | 'finished';
 export type { Difficulty } from '../content/difficulties';
 export interface Controls { throttle: boolean; brake: boolean; steering: number; drift: boolean; nitro: boolean; standupSlide?: boolean; lift?: number }
 export const idleControls = (): Controls => ({ throttle: false, brake: false, steering: 0, drift: false, nitro: false });
-export interface Split { time: number; total: number; delta: number }
+export interface Split { time: number; total: number; delta: number; missed?: boolean }
 
 export class Race {
   phase: Phase = 'menu';
@@ -65,6 +67,7 @@ export class Race {
   peakSpeed = 0;
   driftTime = 0;
   penalty = 0;
+  missedFlightGates = 0;
   difficulty: Difficulty = 'medium';
   autoThrottle = false;
   mode: RaceMode = 'classic';
@@ -78,8 +81,8 @@ export class Race {
 
   constructor(readonly track: Track, readonly vehicle: VehicleDefinition = getVehicle('falcon'), event: EventId = 'race', role: PursuitRole = 'escape') {
     if (vehicle.mode === 'longboard') this.mode = 'downhill';
-    else if (track.definition.flight) this.mode = 'flight';
-    this.targetTime = track.length / track.definition.goldSpeed; this.opponents = new Opponents(track, vehicle.mode);
+    else if (track.definition.flight) { this.mode = 'flight'; this.vehicle = getAircraft(vehicle.id); }
+    this.targetTime = track.length / track.definition.goldSpeed; this.opponents = new Opponents(track, this.vehicle.mode);
     this.challenge = new Competition(eventStageAllowed(event, track.definition) ? event : 'race', role);
     this.reset();
   }
@@ -101,7 +104,7 @@ export class Race {
   get engineRevs() { return this.gear === -1 ? clamp(-this.speed * 3.6 / MAX_REVERSE_SPEED_KMH, 0, 1) : this.gear === 0 ? 0 : clamp((this.speed * 3.6 - (this.gear - 1) * this.gearSpeed) / this.gearSpeed, 0, 1); }
   get sector() { return Math.min(this.checkpointCount, this.splits.length + 1); }
   get nextCheckpointDistance() { return this.sector / this.checkpointCount * this.track.length; }
-  get missedCheckpoint() { return this.splits.length < this.checkpointCount && this.distance > this.nextCheckpointDistance + 10; }
+  get missedCheckpoint() { return !this.isFlying && this.splits.length < this.checkpointCount && this.distance > this.nextCheckpointDistance + 10; }
   get wrongWay() { return Math.abs(this.speed) > 2 && Math.sign(this.speed) * Math.cos(this.travelHeading - this.track.sample(this.distance).heading) < -0.2; }
   get medal() { return this.totalTime <= this.targetTime ? 'gold' : this.totalTime <= this.targetTime * 1.15 ? 'silver' : 'bronze'; }
   get nextNote() { return this.track.notes.find(note => note.distance > this.distance - 15); }
@@ -133,7 +136,7 @@ export class Race {
     this.nitro = this.isFlying ? NITRO_CAPACITY : 0; this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
     this.driftDirection = 0; this.driftEntrySpeed = 0; this.releaseGripRate = 4.8;
     this.lateralVelocity = 0; this.integrity = 100;
-    this.splits = []; this.peakSpeed = 0; this.driftTime = 0; this.penalty = 0;
+    this.splits = []; this.peakSpeed = 0; this.driftTime = 0; this.penalty = 0; this.missedFlightGates = 0;
     this.placeOnTrack(0);
     this.opponents.reset(this.difficulty);
     this.challenge.reset(this);
@@ -361,6 +364,7 @@ export class Race {
 
   private updateFlight(dt: number, controls: Controls) {
     const before = { ...this.position }; const startTime = this.elapsed;
+    const beforeDistance = this.distance;
     const space = this.track.definition.flight!;
     this.elapsed += dt;
     const steering = clamp(controls.steering, -1, 1);
@@ -384,7 +388,7 @@ export class Race {
     this.lateralVelocity = this.speed * (-Math.sin(this.heading) * frame.rx - Math.cos(this.heading) * frame.rz);
     this.syncFlightPose();
     this.peakSpeed = Math.max(this.peakSpeed, this.speed * 3.6);
-    this.recordSplits(before, dt);
+    this.recordSplits(before, dt, beforeDistance);
     // Flying racers have independent airspace; overtakes do not inherit road barriers or ground collisions.
     this.opponents.update(this.elapsed - startTime, this, startTime);
     if (this.eventId === 'race') this.ghost.record(this, controls.brake);
@@ -471,25 +475,35 @@ export class Race {
     if (!correctedStart) this.recordSplits(before, result.elapsed);
   }
 
-  private recordSplits(before: TrackPoint, dt: number) {
-    // A split requires crossing its physical gate in the forward direction and on
-    // the road. Merely projecting past a bend, driving backwards, or cutting across
-    // the forest cannot award a checkpoint or finish the stage.
+  private recordSplits(before: TrackPoint, dt: number, beforeDistance = this.distance) {
+    // Ground checkpoints require a real crossing. Flight also resolves missed gates
+    // with a time penalty so the next target and finish never require a return trip.
+    let lastFraction = 0;
     while (this.splits.length < this.checkpointCount) {
-      const gate = this.track.sample(this.nextCheckpointDistance);
+      const gateDistance = this.nextCheckpointDistance;
+      const gate = this.track.sample(gateDistance);
       const from = (before.x - gate.x) * gate.tx + (before.z - gate.z) * gate.tz;
       const to = (this.position.x - gate.x) * gate.tx + (this.position.z - gate.z) * gate.tz;
-      if (from >= 0 || to < -1e-7) break;
-      const fraction = clamp(-from / (to - from), 0, 1);
+      const crossedPlane = from < 0 && to >= -1e-7;
+      // A distant bend can intersect the same infinite plane. Only resolve a miss
+      // near that checkpoint or after forward route progress has gone beyond it.
+      const nearGate = !this.isFlying || this.distance >= gateDistance - this.track.definition.flight!.radius - 10;
+      const passedAlongRoute = this.isFlying && this.distance > gateDistance + 10 && this.distance > beforeDistance + 1e-7;
+      if (!(crossedPlane && nearGate) && !passedAlongRoute) break;
+      const fraction = Math.max(lastFraction, crossedPlane && nearGate ? clamp(-from / (to - from), 0, 1)
+        : clamp((gateDistance + 10 - beforeDistance) / (this.distance - beforeDistance), 0, 1));
+      lastFraction = fraction;
       const x = before.x + (this.position.x - before.x) * fraction;
       const z = before.z + (this.position.z - before.z) * fraction;
       const lane = (x - gate.x) * gate.rx + (z - gate.z) * gate.rz;
+      let missed = false;
       if (this.isFlying) {
         const airGate = this.eventId === 'air-obstacles'
           ? movingFlightGate(this.track, this.splits.length, this.elapsed - dt + fraction * dt)
           : flightGates(this.track)[this.splits.length];
-        if (flightGateCrossing(before, this.position, airGate, this.track.definition.flight!.radius - FLIGHT_CLEARANCE) === null) break;
-        if (this.eventId === 'air-obstacles') {
+        missed = flightGateCrossing(before, this.position, airGate, this.track.definition.flight!.radius - FLIGHT_CLEARANCE) === null;
+        if (missed) { this.penalty += FLIGHT_MISSED_GATE_PENALTY; this.missedFlightGates++; }
+        else if (this.eventId === 'air-obstacles') {
           const lateral = (x - airGate.x) * airGate.rx + (z - airGate.z) * airGate.rz;
           const height = before.y + (this.position.y - before.y) * fraction - airGate.y;
           this.challenge.score += Math.hypot(lateral, height) <= 12 ? 300 : 100;
@@ -497,7 +511,8 @@ export class Race {
       } else if (Math.abs(lane) > this.track.roadWidth / 2 + 1.4) break;
       const crossing = this.elapsed - dt + fraction * dt + this.penalty;
       const last = this.splits[this.splits.length - 1]?.total ?? 0;
-      this.splits.push({ time: crossing - last, total: crossing, delta: crossing - this.targetTime * (this.splits.length + 1) / this.checkpointCount });
+      this.splits.push({ time: crossing - last, total: crossing, delta: crossing - this.targetTime * (this.splits.length + 1) / this.checkpointCount,
+        ...(this.isFlying ? { missed } : {}) });
       if (this.splits.length === this.checkpointCount) {
         this.position.x = x; this.position.z = z;
         this.position.y = this.airborne ? before.y + (this.position.y - before.y) * fraction : gate.y;

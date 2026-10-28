@@ -48,7 +48,7 @@ Select a driving mode, an event, a compatible route and a vehicle in the main me
 | --- | --- | --- |
 | Classic racing / 经典竞速 | 38 routes, 7 cars and 2 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
 | Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, tucking, foot braking and slides |
-| Flying car races / 汽车飞行竞赛 | 3 air courses and the same 7 cars | Manual steering and altitude control, hovering and ordered gates |
+| Fighter jet races / 战斗机低空竞速 | 3 air courses and 7 fighter profiles | Manual steering and altitude control; missed gates add 5 seconds automatically |
 
 ### Events
 
@@ -61,14 +61,14 @@ Open the event selector beside the selected event name. Standard racing supports
 | Time survival / 极限续时赛 | All driving modes; solo | Reach checkpoints for progressively smaller time extensions and finish before time expires |
 | Drift score / 漂移积分赛 | Cars on ground circuits; solo | Score forward-moving drifts for 90 seconds, build up to ×5 and bank a combo after 1.2 seconds without scoring a drift |
 | Stunt challenge / 特技闯关 | Cars on routes with at least 3 jumps; solo | Complete a 35 m jump, 1 second of airtime, then a 25 m jump landing within 4 m of the centreline, using different ramps |
-| Air obstacles / 空中障碍赛 | Flying cars; solo | Pass moving gates and avoid red obstacles before time or vehicle condition runs out |
+| Air obstacles / 空中障碍赛 | Fighter jets; solo | Pass moving gates and avoid red obstacles before time or vehicle condition runs out |
 | Pursuit / 追逐逃脱 | Cars on open ground routes | Escape five pursuers or chase one target; choose your role in the event selector |
 
 In drift events, damage or recovery discards the unbanked combo. Stunts require a safe landing and must be completed before the finish or timeout. Air gates award **300 points** within 12 m of the centre and **100 points** elsewhere inside the opening; an obstacle hit costs **200 points, 3 seconds and 20 condition points**. Pursuit locks accumulate within **14 m**: 3 seconds catches the target when chasing, while 4 seconds loses the race when escaping. Moving away gradually reduces the lock; recovery does not clear it.
 
 ## Controls
 
-| Input | Cars / motorcycles | Longboard | Flying car |
+| Input | Cars / motorcycles | Longboard | Fighter jet |
 | --- | --- | --- | --- |
 | `W` / `↑` | Accelerate | Push at low speed | Accelerate |
 | `S` / `↓` | Brake; keep holding after stopping to reverse | Foot brake | Slow to a hover |
@@ -89,25 +89,37 @@ Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop
 
 ### Cars and motorcycles
 
-| Vehicle | Type | Ground top speed | Flight top speed |
-| --- | --- | --- | --- |
-| SWIFT F2 | FWD hatchback | 220 km/h | 880 km/h |
-| FALCON R4 | AWD rally car | 250 km/h | 1000 km/h |
-| COMET RS | RWD rally coupe | 250 km/h | 1000 km/h |
-| NOMAD T4 | AWD off-road pickup | 210 km/h | 840 km/h |
-| THUNDER V8 | RWD muscle car | 245 km/h | 980 km/h |
-| VORTEX GT | RWD mid-engine supercar | 250 km/h | 1000 km/h |
-| SUMMIT X4 | AWD expedition SUV | 200 km/h | 800 km/h |
-| APEX R600 | Sport motorcycle | 250 km/h | — |
-| TRAIL X450 | Enduro motorcycle | 215 km/h | — |
+| Vehicle | Type | Ground top speed |
+| --- | --- | --- |
+| SWIFT F2 | FWD hatchback | 220 km/h |
+| FALCON R4 | AWD rally car | 250 km/h |
+| COMET RS | RWD rally coupe | 250 km/h |
+| NOMAD T4 | AWD off-road pickup | 210 km/h |
+| THUNDER V8 | RWD muscle car | 245 km/h |
+| VORTEX GT | RWD mid-engine supercar | 250 km/h |
+| SUMMIT X4 | AWD expedition SUV | 200 km/h |
+| APEX R600 | Sport motorcycle | 250 km/h |
+| TRAIL X450 | Enduro motorcycle | 215 km/h |
 
-These are normal limits for undamaged vehicles. Ground nitro adds **70 km/h**, up to **320 km/h**. Flying-car speed limits have increased by **300% to 4× their original values**: normal limits are **800–1000 km/h**, and boost adds **280 km/h**, up to **1280 km/h**. Ground speed limits and longboard limits are separate.
+These are normal limits for undamaged vehicles. Ground nitro adds **70 km/h**, up to **320 km/h**. Flight speed limits have increased by **300% to 4× their original values**: normal limits are **800–1000 km/h**, and boost adds **280 km/h**, up to **1280 km/h**. Ground speed limits and longboard limits are separate.
 
 On the ground, steer while holding `Space` to drift and build nitro. Longer holds deepen the slide; countersteer to control it, then release to recover grip. The handbrake continues slowing the vehicle even with throttle held. Nitro drains at **25% per second**, so a full tank lasts about 4 seconds. Brake and handbrake inputs take priority over boost.
 
 Jumps come from driving over crests, with no jump button. Airborne ground vehicles keep horizontal momentum and fall under gravity; tyre steering, braking and nitro resume on landing. The HUD reports airtime and height, while the camera avoids added shake.
 
-Flying cars have wings, hover thrusters and banking turns. They start with full boost energy and recharge **12% per second** when boost is released. Altitude is controlled manually; releasing ascent or descent settles the hover. Gate checks include height, direction and the circular opening. Missing a gate requires returning to it or recovering. Flying vehicles can pass through each other; low-altitude contact reduces condition.
+### Fighter jets
+
+| Aircraft | Type | Normal top speed |
+| --- | --- | --- |
+| SWIFT F2 | Light fighter | 880 km/h |
+| FALCON F4 | Multirole fighter | 1000 km/h |
+| COMET F6 | Fast interceptor | 1000 km/h |
+| NOMAD F9 | Heavy fighter | 840 km/h |
+| THUNDER F8 | Twin-engine interceptor | 980 km/h |
+| VORTEX F22 | Agile fighter | 1000 km/h |
+| SUMMIT F15 | Heavy multirole fighter | 800 km/h |
+
+Flight uses dedicated fighter jets with swept wings, enclosed canopies, twin tails and rear exhausts for the player, AI, historical ghosts and hangar previews. They start with full boost energy and recharge **12% per second** when boost is released. Altitude is controlled manually; releasing ascent or descent settles the hover. Gate checks include height, direction and the circular opening. Missing a gate automatically adds **5 seconds** and advances the target, including the final gate; no return is required. Each gate is penalized only once. Misses earn no gate points or survival time bonus, and timed challenges also deduct 5 seconds from the remaining time. Jets can pass through each other; low-altitude contact reduces condition.
 
 ### Longboards
 
@@ -153,11 +165,13 @@ Standard ground races require **5 checkpoints in order** and run one lap on circ
 
 | Route | Length | Gates | Layout |
 | --- | --- | --- | --- |
-| Cloud Gates / 云海空门 | 4.13 km | 10 | Broad S-bends and gentle altitude changes |
-| Canyon Wings / 峡湾穿梭 | 7.46 km | 14 | Linked turns, climbs and descents |
-| Sunset Skyway / 落日天环 | 6.74 km | 16 | Closed high-altitude circuit |
+| Cloud Gates / 云海空门 | 4.13 km | 10 | Low river-valley S-bends, wooded banks and grass slopes |
+| Canyon Wings / 峡湾穿梭 | 7.46 km | 14 | Low river turns between layered sandstone cliffs |
+| Sunset Skyway / 落日天环 | 6.74 km | 16 | Low wetland circuit, broad waterways and sunset sandbanks |
 
-The gold double ring marks the next required gate. The HUD shows direction, distance and altitude difference. In the obstacle event, gates move and red boxes are solid hazards.
+All three routes run roughly **30–50 m above the surface**, with flight ceilings of **90–96 m**. Smaller gates and their moving variants stay above the minimum flight height. Rivers, shorelines, trees and rocks provide nearby visual references; paired surface lights trace the route. Scenery uses static instances and spatial culling, with fewer trees at low quality and no extra texture downloads or real-time shadow maps.
+
+The gold double ring marks the next target gate. The HUD shows direction, distance and altitude difference. In the obstacle event, gates move and red boxes are solid hazards.
 
 ## Opponents, records and spectating
 

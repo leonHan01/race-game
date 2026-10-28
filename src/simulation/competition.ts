@@ -2,6 +2,7 @@ import { type EventId, type PursuitRole } from '../content/events';
 import type { Race } from './race';
 import { clamp, type TrackPoint } from './track';
 import { airObstacles, hitsAirObstacle } from './air-obstacles';
+import { FLIGHT_MISSED_GATE_PENALTY } from './flight';
 
 export interface CompetitionStep { distance: number; integrity: number; airborne: boolean; position: TrackPoint; gates: number }
 export const STUNT_GOALS = ['飞跃至少 35 米并安全落地', '腾空至少 1 秒并安全落地', '飞跃 25 米后在中心线 ±4 米落地'] as const;
@@ -67,12 +68,18 @@ export class Competition {
   update(race: Race, dt: number, before: CompetitionStep) {
     if (this.id === 'race' || this.outcome !== 'playing') return;
     this.remaining = Math.max(0, this.remaining - dt);
-    const crossed = race.splits.length - before.gates;
+    let missed = 0;
+    for (let i = before.gates; i < race.splits.length; i++) if (race.splits[i].missed) missed++;
+    const crossed = race.splits.length - before.gates - missed;
+    if (missed) {
+      this.remaining = Math.max(0, this.remaining - missed * FLIGHT_MISSED_GATE_PENALTY);
+      this.message(race, `漏过 ${missed} 座空门 · 罚时 +${missed * FLIGHT_MISSED_GATE_PENALTY} 秒 · 继续飞行`);
+    }
     const damaged = race.integrity < before.integrity - 1e-8;
     if (this.id === 'survival' && crossed > 0) {
       let bonus = 0;
       const factor = race.difficulty === 'easy' ? 1.2 : race.difficulty === 'hard' ? 0.88 : 1;
-      for (let i = before.gates; i < race.splits.length; i++) bonus += race.targetTime / race.checkpointCount * Math.max(0.7, 1.35 - i * 0.06) * factor;
+      for (let i = before.gates; i < race.splits.length; i++) if (!race.splits[i].missed) bonus += race.targetTime / race.checkpointCount * Math.max(0.7, 1.35 - i * 0.06) * factor;
       this.remaining += bonus; this.message(race, `检查点续时 +${bonus.toFixed(1)} 秒`);
     }
     if (this.id === 'drift') {
@@ -85,7 +92,7 @@ export class Competition {
     }
     if (this.id === 'stunt') this.updateStunt(race, dt, before, damaged);
     if (this.id === 'air-obstacles') {
-      if (crossed > 0) this.message(race, `空门通过 · ${Math.round(this.score)} 分`);
+      if (crossed > 0 && !missed) this.message(race, `空门通过 · ${Math.round(this.score)} 分`);
       airObstacles(race.track).forEach((obstacle, i) => {
         if ((this.obstacleCooldown.get(i) ?? -Infinity) > race.elapsed || !hitsAirObstacle(before.position, race.position, obstacle)) return;
         this.obstacleCooldown.set(i, race.elapsed + 2); this.hits++; this.score = Math.max(0, this.score - 200);
@@ -93,7 +100,7 @@ export class Competition {
         this.remaining = Math.max(0, this.remaining - 3); race.penalty += 3;
         this.message(race, '撞到红色障碍：−200 分 / −3 秒 / 状态 −20');
       });
-      if (race.integrity <= 0) this.finish(race, 'lost', '车辆状态耗尽');
+      if (race.integrity <= 0) this.finish(race, 'lost', '机体状态耗尽');
     }
     if (this.id === 'pursuit') this.updatePursuit(race, dt);
     if (this.outcome !== 'playing') return;
@@ -115,7 +122,8 @@ export class Competition {
       else this.finish(race, 'lost', '倒计时耗尽');
     } else if (race.phase === 'finished') {
       if (this.id === 'stunt') this.finish(race, 'lost', `到达终点，只完成 ${this.stage} / 3 关`);
-      else this.finish(race, 'won', this.id === 'pursuit' ? '成功抵达终点，摆脱追击' : '全部检查点完成！');
+      else this.finish(race, 'won', this.id === 'pursuit' ? '成功抵达终点，摆脱追击'
+        : race.isFlying ? `完成飞行航线 · 漏门 ${race.missedFlightGates} 次，罚时 ${race.missedFlightGates * FLIGHT_MISSED_GATE_PENALTY} 秒` : '全部检查点完成！');
     }
   }
   private updateStunt(race: Race, dt: number, before: CompetitionStep, damaged: boolean) {

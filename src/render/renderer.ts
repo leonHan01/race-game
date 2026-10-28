@@ -19,7 +19,7 @@ import { SprintView } from './sprint-view';
 import { spectatorFocus } from '../simulation/spectator';
 import { FreeCamera } from './free-camera';
 import { GhostFleet } from './ghost';
-import { updateFlightRig } from './flight-rig';
+import { FighterJet } from './fighter-jet';
 
 const DUST_COUNT = 160;
 interface Dust { x: number; y: number; z: number; vx: number; vz: number; life: number; maxLife: number; size: number; spread: number }
@@ -57,7 +57,7 @@ export class RallyRenderer {
   constructor(canvas: HTMLCanvasElement, public track: Track, onContext: (available: boolean) => void, vehicle?: VehicleDefinition) {
     const initialVehicle = vehicle ?? eventSelection(settings.eventId, settings.mode, track.definition.id,
       settings.mode === 'flight' ? settings.flightVehicleId : settings.mode === 'downhill' ? settings.downhillVehicleId : settings.vehicleId).vehicle;
-    this.car = createPlayerVehicle(initialVehicle); this.rivals = new RivalCars(initialVehicle.mode);
+    this.car = createPlayerVehicle(initialVehicle, Boolean(track.definition.flight)); this.rivals = new RivalCars(initialVehicle.mode, Boolean(track.definition.flight));
     this.motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -114,7 +114,7 @@ export class RallyRenderer {
     this.scene.environment = createVehicleEnvironment(theme.sky, theme.horizon, theme.ground, Boolean(this.track.definition.venue));
     const venue = this.track.definition.venue;
     const fog = this.scene.fog as THREE.Fog; fog.color.set(theme.fog);
-    fog.near = venue ? 100 : this.track.definition.flight ? 400 : 140; fog.far = venue ? 600 : this.track.definition.flight ? 1800 : 800;
+    fog.near = venue ? 100 : this.track.definition.flight ? 180 : 140; fog.far = venue ? 600 : this.track.definition.flight ? 1400 : 800;
     this.sky.visible = !venue; this.scene.background = venue ? new THREE.Color(theme.fog) : null;
     this.hemisphere.color.set(venue?.light ?? '#fff0d8'); this.hemisphere.groundColor.set(venue ? theme.ground : '#686e4f');
     this.hemisphere.intensity = venue ? 1.8 : 2.5;
@@ -132,14 +132,16 @@ export class RallyRenderer {
     this.applyTheme(); this.setQuality(); this.reset();
   }
   setVehicle(vehicle: VehicleDefinition) {
-    if (this.car.vehicle.id === vehicle.id) return;
+    const flying = Boolean(this.track.definition.flight);
+    const changedMode = (this.car instanceof FighterJet) !== flying || this.car.vehicle.mode !== vehicle.mode;
+    if (this.car.vehicle.id === vehicle.id && !changedMode) return;
     this.clearGhost();
-    if (this.car.vehicle.mode !== vehicle.mode) {
+    if (changedMode) {
       this.scene.remove(this.rivals.group); disposeObject(this.rivals.group);
-      this.rivals = new RivalCars(vehicle.mode); this.scene.add(this.rivals.group);
+      this.rivals = new RivalCars(vehicle.mode, flying); this.scene.add(this.rivals.group);
     }
     this.scene.remove(this.car.group); disposeObject(this.car.group);
-    this.car = createPlayerVehicle(vehicle); this.car.group.rotation.order = 'YXZ';
+    this.car = createPlayerVehicle(vehicle, flying); this.car.group.rotation.order = 'YXZ';
     this.scene.add(this.car.group); this.reset();
   }
   setQuality() {
@@ -185,7 +187,6 @@ export class RallyRenderer {
     this.car.group.rotation.y = bodyHeading;
     this.car.group.rotation.x = pose.pitch;
     this.car.group.rotation.z = race.isFlying ? -pose.steerVisual * 0.32 : 0;
-    updateFlightRig(this.car.group, race.isFlying, race.boosting);
     this.scenery.flight?.update(race.spectating ? Math.max(0, ...race.opponents.cars.map(car => car.gatesPassed)) : race.splits.length, race.elapsed, race.eventId === 'air-obstacles');
     const roadPitch = this.track.hasJumps ? Math.atan(this.track.grade(pose.distance, 1.3) * Math.cos(bodyHeading - frame.heading)) : 0;
     if (this.track.hasJumps) {
@@ -234,9 +235,9 @@ export class RallyRenderer {
       this.targetLook.set(p.x - frame.rx * (mobile ? 0 : 3.5) + frame.tx * 1.2, p.y + (mobile ? 3.4 : 1.2), p.z - frame.rz * (mobile ? 0 : 3.5) + frame.tz * 1.2);
     } else if (race.isFlying) {
       const fx = -Math.sin(pose.heading); const fz = -Math.cos(pose.heading);
-      const distance = settings.camera === 1 ? -1.5 : 13;
-      this.targetPosition.set(p.x - fx * distance, pose.cameraHeight + (settings.camera === 1 ? 1.5 : 4.5), p.z - fz * distance);
-      this.targetLook.set(p.x + fx * 55, pose.cameraHeight + 1.2 + Math.sin(pose.pitch) * 20, p.z + fz * 55);
+      const distance = settings.camera === 1 ? -2.1 : 15;
+      this.targetPosition.set(p.x - fx * distance, pose.cameraHeight + (settings.camera === 1 ? 1.65 : 3.2), p.z - fz * distance);
+      this.targetLook.set(p.x + fx * 55, pose.cameraHeight + 0.6 + Math.sin(pose.pitch) * 12, p.z + fz * 55);
     } else if (settings.camera === 1) {
       const noseOffset = (race.isLongboard ? 0.7 : motorcycle ? 0.78 : 1.55) * race.vehicle.scale[2];
       this.targetPosition.set(p.x + forwardX * noseOffset, pose.cameraHeight + 0.065 + (race.isLongboard ? 1.2 : motorcycle ? 1.65 : 1.31) * race.vehicle.scale[1], p.z + forwardZ * noseOffset);

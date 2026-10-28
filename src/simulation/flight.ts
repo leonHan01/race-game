@@ -6,6 +6,8 @@ export const FLIGHT_NITRO_SPEED_BONUS_KMH = NITRO_SPEED_BONUS_KMH * FLIGHT_SPEED
 export const FLIGHT_CLIMB_SPEED = 22;
 export const FLIGHT_RECHARGE = 12;
 export const FLIGHT_CLEARANCE = 3.2;
+export const FLIGHT_MIN_ALTITUDE = 8;
+export const FLIGHT_MISSED_GATE_PENALTY = 5;
 export interface FlightGate extends TrackFrame { distance: number }
 const gateCache = new WeakMap<Track, readonly FlightGate[]>();
 
@@ -44,8 +46,8 @@ export class FlightMotion {
     this.verticalSpeed += (target - this.verticalSpeed) * (1 - Math.exp(-dt * 4));
     if (Math.abs(this.verticalSpeed) < 0.001 && target === 0) this.verticalSpeed = 0;
     const wanted = position.y + this.verticalSpeed * dt;
-    position.y = clamp(wanted, floor + 8, ceiling);
-    const hitFloor = wanted < floor + 8;
+    position.y = clamp(wanted, floor + FLIGHT_MIN_ALTITUDE, ceiling);
+    const hitFloor = wanted < floor + FLIGHT_MIN_ALTITUDE;
     if (position.y !== wanted) this.verticalSpeed = 0;
     const pitch = clamp(Math.atan2(this.verticalSpeed, Math.max(22, speed)), -0.48, 0.48);
     this.pitch += (pitch - this.pitch) * (1 - Math.exp(-dt * 6));

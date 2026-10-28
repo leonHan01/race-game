@@ -2,30 +2,30 @@ import type { StageDefinition } from './stages';
 
 const points = (values: number[][]) => values.map(([x, y, z]) => ({ x, y, z }));
 
-/** Gate centres in world space. These courses have open air beneath them, not a road ribbon. */
+/** Low-altitude routes follow open river corridors; all heights are world-space metres. */
 export const FLIGHT_STAGES: readonly StageDefinition[] = [
   {
     id: 'cloud-gates', number: 'FL01', name: '云海空门', english: 'CLOUD GATES', level: '入门',
-    description: '沿云海上方的宽阔航线练习升降，穿过十座青色空门。舒展的 S 弯与缓慢高度变化，适合第一次驾驶飞行汽车。',
-    roadWidth: 80, grip: 1, goldSpeed: 43, surface: '开放空域', surfaceCode: 'AIR', weather: '晴空 · 云海',
-    flight: { gates: 10, radius: 38, floor: 0, ceiling: 300, accent: '#73e5e5' },
-    theme: { sky: '#679cc4', horizon: '#e9ebdf', fog: '#bad5df', road: '#73e5e5', shoulder: '#dae6d2', ground: '#7daba6', rock: '#b7cbc5', trees: '#709384', density: 0 },
-    points: points([[0,100,300],[0,100,0],[0,110,-350],[140,135,-700],[300,155,-1050],[170,180,-1400],[-100,165,-1750],[-260,125,-2100],[-120,100,-2450],[100,115,-2800],[160,140,-3150],[160,140,-3500]]),
+    description: '沿碧绿河谷低空掠过浅滩、树林和草坡，穿过十座青色空门。航线离地约 34–44 米，舒展的 S 弯适合练习贴近河面的升降与转向。',
+    roadWidth: 80, grip: 1, goldSpeed: 43, surface: '低空河谷', surfaceCode: 'AIR', weather: '晴空 · 河谷薄雾',
+    flight: { gates: 10, radius: 20, floor: 0, ceiling: 90, accent: '#73e5e5', landscape: 'river' },
+    theme: { sky: '#739fb2', horizon: '#e1e4cc', fog: '#b5cbbd', road: '#73e5e5', shoulder: '#d8caaa', ground: '#7e9662', rock: '#a2ac88', trees: '#456f55', density: 0 },
+    points: points([[0,34,300],[0,34,0],[0,36,-350],[140,38,-700],[300,41,-1050],[170,44,-1400],[-100,42,-1750],[-260,38,-2100],[-120,34,-2450],[100,36,-2800],[160,40,-3150],[160,40,-3500]]),
   },
   {
     id: 'canyon-wings', number: 'FL02', name: '峡湾穿梭', english: 'CANYON WINGS', level: '进阶',
-    description: '在赭金色台地上空连续换向，爬升越过高门，再俯冲对准低门。十四座门环交替改变方向与高度，减速能留出更多修正时间。',
-    roadWidth: 72, grip: 1, goldSpeed: 40, surface: '山间空域', surfaceCode: 'AIR', weather: '夕照 · 金色台地',
-    flight: { gates: 14, radius: 34, floor: 0, ceiling: 360, accent: '#ffc56f' },
-    theme: { sky: '#ac9cae', horizon: '#f0d2a9', fog: '#d4bbb0', road: '#ffc56f', shoulder: '#caab87', ground: '#ac8b71', rock: '#c19470', trees: '#827d64', density: 0 },
-    points: points([[0,120,300],[0,120,0],[80,145,-400],[400,180,-800],[580,220,-1200],[320,240,-1580],[-100,215,-1940],[-420,165,-2340],[-480,110,-2740],[-150,100,-3130],[280,140,-3480],[510,185,-3890],[320,220,-4320],[-80,190,-4700],[-250,135,-5110],[-100,115,-5510],[0,115,-5870]]),
+    description: '贴着峡湾河道，在赭金色岩壁之间低空连续换向。十四座门环沿离地约 32–48 米的航线起伏，两侧层叠台地提供清晰的速度与高度参照。',
+    roadWidth: 72, grip: 1, goldSpeed: 40, surface: '低空峡湾', surfaceCode: 'AIR', weather: '夕照 · 砂岩峡谷',
+    flight: { gates: 14, radius: 18, floor: 0, ceiling: 96, accent: '#ffc56f', landscape: 'canyon' },
+    theme: { sky: '#a9a8b6', horizon: '#f0d2a9', fog: '#d6bfa9', road: '#ffc56f', shoulder: '#d8b586', ground: '#ad926d', rock: '#b77f59', trees: '#7a8257', density: 0 },
+    points: points([[0,33,300],[0,33,0],[80,36,-400],[400,40,-800],[580,45,-1200],[320,48,-1580],[-100,44,-1940],[-420,38,-2340],[-480,32,-2740],[-150,32,-3130],[280,36,-3480],[510,42,-3890],[320,46,-4320],[-80,42,-4700],[-250,36,-5110],[-100,34,-5510],[0,34,-5870]]),
   },
   {
     id: 'sunset-skyway', number: 'FL03', name: '落日天环', english: 'SUNSET SKYWAY', level: '专家', closed: true,
-    description: '绕落日云台完成一圈，十六座空门串联高空长弧、下潜低门与再次爬升。所有门环必须依次通过，最后回到空中起终点。',
-    roadWidth: 76, grip: 1, goldSpeed: 42, surface: '高空环线', surfaceCode: 'AIR', weather: '落日 · 紫霞',
-    flight: { gates: 16, radius: 36, floor: 0, ceiling: 370, accent: '#d9a9ff' },
-    theme: { sky: '#858bb4', horizon: '#f0c8bc', fog: '#c6b8d1', road: '#d9a9ff', shoulder: '#d9c0b0', ground: '#8590a7', rock: '#b1b1c2', trees: '#777e99', density: 0 },
-    points: points([[-700,120,400],[-700,120,0],[-700,150,-400],[-600,190,-800],[-300,230,-1100],[100,245,-1150],[500,210,-950],[750,165,-600],[820,120,-200],[690,95,200],[410,115,540],[490,165,940],[260,215,1270],[-130,220,1400],[-500,180,1180],[-700,135,800]]),
+    description: '沿落日湿地低空绕行一圈，掠过开阔水道、金色浅滩与成簇树林。十六座空门串起离地约 33–46 米的长弧，最后回到共用起终点。',
+    roadWidth: 76, grip: 1, goldSpeed: 42, surface: '低空湿地环线', surfaceCode: 'AIR', weather: '落日 · 水岸霞光',
+    flight: { gates: 16, radius: 20, floor: 0, ceiling: 92, accent: '#d9a9ff', landscape: 'wetland' },
+    theme: { sky: '#949fbb', horizon: '#f1cbbb', fog: '#d1bfc0', road: '#d9a9ff', shoulder: '#d5bc94', ground: '#8f9b79', rock: '#9f9b8e', trees: '#65795d', density: 0 },
+    points: points([[-700,34,400],[-700,34,0],[-700,36,-400],[-600,40,-800],[-300,44,-1100],[100,46,-1150],[500,42,-950],[750,38,-600],[820,34,-200],[690,33,200],[410,35,540],[490,40,940],[260,44,1270],[-130,44,1400],[-500,40,1180],[-700,36,800]]),
   },
 ];

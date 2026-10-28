@@ -29,7 +29,7 @@ export interface StageDefinition {
   venue?: IndoorVenue;
   scenery?: { trees?: 'broadleaf' | 'conifer'; mountains?: 'mesa' | 'peak' };
   coaster?: { rail: string; accent: string };
-  flight?: { gates: number; radius: number; floor: number; ceiling: number; accent: string };
+  flight?: { gates: number; radius: number; floor: number; ceiling: number; accent: string; landscape?: 'river' | 'canyon' | 'wetland' };
   closed?: boolean;
   downhill?: boolean;
   jumps?: readonly JumpCrest[];

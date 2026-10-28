@@ -8,7 +8,7 @@ import { LongboardRider } from './longboard';
 import { Motorcycle, motorcycleExhaustPort } from './motorcycle';
 import { disposeObject } from './dispose';
 import { ExhaustFlames } from './exhaust-flames';
-import { updateFlightRig } from './flight-rig';
+import { buildFighterJet, FIGHTER_EXHAUST_PORTS } from './fighter-jet';
 
 /** A visual-only historical run: no collider, shadow or leaderboard entry. */
 export class GhostVehicle {
@@ -23,9 +23,11 @@ export class GhostVehicle {
   private time = 0;
   private exhaust?: ExhaustFlames;
 
-  constructor(readonly vehicle: VehicleDefinition, readonly index = 0) {
+  constructor(readonly vehicle: VehicleDefinition, readonly index = 0, readonly flying = false) {
     this.color = GHOST_COLORS[index] ?? GHOST_COLORS[0]; this.material.color.set(this.color);
-    if (vehicle.mode === 'longboard') {
+    if (flying) {
+      this.group = new THREE.Group(); this.group.add(buildFighterJet(this.color, this.color, this.material).group);
+    } else if (vehicle.mode === 'longboard') {
       this.rider = new LongboardRider(this.color, vehicle); this.group = this.rider.group;
     } else if (vehicle.mode === 'motorcycle') {
       this.bike = new Motorcycle(vehicle, 'rival'); this.group = this.bike.group;
@@ -46,7 +48,7 @@ export class GhostVehicle {
     const originals = new Set<THREE.Material>(); const textures = new Set<THREE.Texture>();
     this.group.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
-      for (const material of Array.isArray(object.material) ? object.material : [object.material]) originals.add(material);
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) if (material !== this.material) originals.add(material);
       object.material = this.material; object.castShadow = false; object.receiveShadow = false;
     });
     for (const material of originals) {
@@ -70,7 +72,6 @@ export class GhostVehicle {
     // Keep the player's vehicle readable when the two trajectories overlap.
     this.material.opacity = race.spectating ? 0.75 : THREE.MathUtils.lerp(0.07, 0.28, THREE.MathUtils.clamp(separation / 6, 0, 1));
     this.place(race, pose);
-    updateFlightRig(this.group, race.isFlying, Boolean(pose.boosting), this.material);
     if (this.rider) this.rider.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, false, false, pose.longboardPose);
     else if (this.bike) this.bike.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
     else this.wheels.forEach((wheel, i) => {
@@ -78,7 +79,7 @@ export class GhostVehicle {
       wheel.rotation.y = i < 2 ? THREE.MathUtils.clamp(-pose.steering * 0.3 - pose.driftAngle * 0.95, -0.52, 0.52) : 0;
     });
     if (!this.rider && pose.boosting && (!pose.airborne || race.isFlying) && race.phase === 'racing' && !this.exhaust) {
-      this.exhaust = new ExhaustFlames(this.bike ? [motorcycleExhaustPort(this.vehicle)] : CAR_EXHAUST_PORTS, this.color);
+      this.exhaust = new ExhaustFlames(this.flying ? FIGHTER_EXHAUST_PORTS : this.bike ? [motorcycleExhaustPort(this.vehicle)] : CAR_EXHAUST_PORTS, this.color);
       (this.bike?.suspension ?? this.group).add(this.exhaust.group);
     }
     if ((pose.airborne && !race.isFlying) || race.phase === 'countdown' || race.phase === 'finished') this.exhaust?.reset();
@@ -112,11 +113,11 @@ export class GhostFleet {
     }
     for (let i = 0; i < count; i++) {
       const vehicle = getVehicle(race.ghost.replays[i].vehicleId);
-      if (this.models[i]?.vehicle.id === vehicle.id) continue;
+      if (this.models[i]?.vehicle.id === vehicle.id && this.models[i]?.flying === race.isFlying) continue;
       if (this.models[i]) {
         this.group.remove(this.models[i].group); disposeObject(this.models[i].group);
       }
-      const model = new GhostVehicle(vehicle, i); this.models[i] = model; this.group.add(model.group);
+      const model = new GhostVehicle(vehicle, i, race.isFlying); this.models[i] = model; this.group.add(model.group);
     }
     this.models.forEach(model => model.update(race, elapsed, playerPosition));
   }

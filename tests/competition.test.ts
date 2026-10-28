@@ -35,6 +35,24 @@ function crossGate(race: Race) {
   race.update(STEP, { ...idleControls(), throttle: true });
 }
 
+test('missed flight gates penalize timed challenges without awarding points or survival time', () => {
+  for (const event of ['air-obstacles', 'survival'] as const) {
+    const race = challenge(event, 'escape', 'cloud-gates'); const time = race.challenge.remaining;
+    race.placeOnTrack(race.nextCheckpointDistance - 0.2);
+    race.position.y = race.track.definition.flight!.ceiling - 2; race.speed = 40;
+    race.update(STEP, idleControls());
+    assert.equal(race.splits.length, 1); assert.equal(race.missedFlightGates, 1);
+    assert.equal(race.penalty, 5); assert.equal(race.challenge.score, 0);
+    assert.ok(Math.abs(race.challenge.remaining - (time - STEP - 5)) < 1e-8);
+    assert.match(race.challenge.notice, /漏过 1 座空门/);
+    const remaining = race.challenge.remaining;
+    crossGate(race); assert.equal(race.splits.length, 2); assert.equal(race.splits[1].missed, false);
+    assert.equal(race.penalty, 5);
+    if (event === 'survival') assert.ok(race.challenge.remaining > remaining);
+    else assert.ok(race.challenge.score >= 100);
+  }
+});
+
 test('all seven choices match compatible courses, keep standard driving disciplines, and reject invalid IDs', () => {
   assert.equal(EVENT_IDS.length, 7); assert.equal(parseEvent('__proto__'), 'race'); assert.equal(parseEvent(null), 'race');
   for (const event of EVENT_IDS) for (const mode of ['classic', 'downhill', 'flight'] as const) {
@@ -169,8 +187,8 @@ test('air obstacles use the same moving gate centres and swept collision volume 
     assert.ok(hitsAirObstacle({ ...obstacle, x: obstacle.x - obstacle.tx * 100, z: obstacle.z - obstacle.tz * 100 }, { ...obstacle, x: obstacle.x + obstacle.tx * 100, z: obstacle.z + obstacle.tz * 100 }, obstacle));
     assert.equal(hitsAirObstacle({ ...obstacle, y: obstacle.y + 30 }, { ...obstacle, y: obstacle.y + 30 }, obstacle), false);
     let meshes = 0; let triangles = 0;
-    scene.traverse(object => { if (object instanceof THREE.Mesh) { meshes++; triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3 * (object instanceof THREE.InstancedMesh ? object.count : 1); } });
-    assert.ok(meshes <= 7 && triangles < 25000);
+    scene.getObjectByName('flight-course')!.traverse(object => { if (object instanceof THREE.Mesh) { meshes++; triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3 * (object instanceof THREE.InstancedMesh ? object.count : 1); } });
+    assert.ok(meshes <= 5 && triangles < 18000);
     race.elapsed = 2; race.position = { x: gate.x - gate.tx * 0.2, y: gate.y, z: gate.z - gate.tz * 0.2 };
     race.distance = gate.distance - 0.2; race.heading = gate.heading; race.speed = 40;
     race.update(STEP, idleControls()); assert.equal(race.splits.length, 1); assert.equal(race.challenge.score, 300);

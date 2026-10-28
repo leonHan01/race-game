@@ -12,6 +12,8 @@ import { SprintView } from '../src/render/sprint-view.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
 import { SceneryChunks } from '../src/render/scenery-chunks.ts';
 import { disposeObject } from '../src/render/dispose.ts';
+import { FighterJet } from '../src/render/fighter-jet.ts';
+import { getVehicle } from '../src/content/vehicles.ts';
 
 // Exercise the production scene/camera update with GPU submission and assets omitted.
 // No browser, canvas, WebGL context, or game server is created.
@@ -22,7 +24,7 @@ function cameraHarness(track: Track): RallyRenderer {
     scene, scenery: { treeCount: 0, chunks: new SceneryChunks(scene) },
     camera: new THREE.PerspectiveCamera(64, 1, 0.12, 6500),
     sprintView: new SprintView(),
-    car: { group: new THREE.Group(), update() {}, setLivery() {} },
+    car: track.definition.flight ? new FighterJet(getVehicle('falcon')) : { group: new THREE.Group(), update() {}, setLivery() {} },
     rivals: { update() {} },
     rearLeft: new THREE.Vector3(), rearRight: new THREE.Vector3(),
     targetPosition: new THREE.Vector3(), targetLook: new THREE.Vector3(),
@@ -31,7 +33,7 @@ function cameraHarness(track: Track): RallyRenderer {
   });
 }
 
-test('flying cars bank while both air cameras follow the player heading and preserve a usable horizon', () => {
+test('fighter jets bank while both air cameras follow the player heading and preserve a usable horizon', () => {
   const track = new Track(getStage('cloud-gates')); const previous = settings.camera;
   try {
     for (const camera of [0, 1]) {
@@ -44,7 +46,7 @@ test('flying cars bank while both air cameras follow the player heading and pres
       assert.ok(Math.abs(direction.x / length + Math.sin(race.heading)) < 1e-8);
       assert.ok(Math.abs(direction.z / length + Math.cos(race.heading)) < 1e-8);
       assert.ok(Math.abs(direction.y) < 0.15); assert.ok(view.camera.position.y > race.position.y);
-      assert.ok(view.car.group.rotation.z < 0); assert.ok(view.car.group.getObjectByName('flight-rig'));
+      assert.ok(view.car.group.rotation.z < 0); assert.ok(view.car.group.getObjectByName('fighter-airframe'));
       disposeObject(view.car.group);
     }
   } finally { settings.camera = previous; }
