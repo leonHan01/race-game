@@ -1,0 +1,921 @@
+import { groundCoverShader } from './ground-cover';
+import { graniteStream } from './granite-water';
+import * as THREE from 'three';
+import type { StageDefinition } from '../content/stages';
+import type { Weather } from '../settings';
+import { climbTrails } from '../simulation/climb-trails';
+import { RUT_LEVEL, RUT_UNITS, type MudRuts } from './mud-ruts';
+import { reliefNormal, surfaceRelief } from './road-surface';
+import { PASS_SUN } from './road-shade';
+import { noiseField } from './noise-field';
+import { horizonGeometry, panoramaFor, valleyFor, type Panorama, type Valley } from './horizon';
+
+// One repeatable single-channel field for clouds, terrain and water, shared across stages.
+function weatherNoise() {
+  const size = 256;
+  const field = noiseField(size, 381);
+  const texture = new THREE.DataTexture(Uint8Array.from(field, v => Math.min(255, v * 255)), size, size, THREE.RedFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+// Keep the existing colour, water and tyre masks in the same coordinate
+// frame as the ground normals, even when recycling or rebasing a tile.
+function trailSurface(granite: boolean, marsh: boolean) {
+  return `
+    vec3 groundSample = texture2D(map, landscapePosition.xz / 8.).rgb - .5;
+    if (!surfaceReady) groundSample = vec3(0.);
+    float pebble = smoothstep(.12, .42, groundSample.r + .42 * groundSample.b);
+    float surfaceHeight = .019 * groundSample.r + .029 * groundSample.b + .014 * pebble;
+    float surfaceFinish = .96 + .15 * groundSample.r;
+    float chips = .82 * groundSample.r + .48 * groundSample.b + .23 * pebble;
+    ${marsh ? `
+        // Faint older tracks remain under the fresh tyre impressions.
+        vec2 soil = landscapePosition.xz;
+        float flecks = texture2D(weather, soil / 8.).r - .5;
+        float lane = abs(roadSection.z) + 4. * (1. - roadSection.w);
+        float rutDist = abs(min(abs(roadSection.x), lane) + .24 * flecks - 1.05);
+        float focus = 1. - smoothstep(32., 100., length(vViewPosition));
+        float rut = focus * (1. - smoothstep(.19, .39 + fwidth(rutDist), rutDist));
+        float lip = focus * (1. - smoothstep(.03, .19, abs(rutDist - .48)));
+        float soaked = smoothstep(.48, .91, roadSection.y + .54 * flecks + .16 * rut);
+        vec2 rutUV = (soil - rutWindow.xy) / rutWindow.z;
+        vec2 border = abs(rutUV - .5);
+        float visibleRut = 1. - smoothstep(.4, .5, max(border.x, border.y));
+        float imprint = (texture2D(rutMap, rutUV).r * 255. - ${RUT_LEVEL}.) / ${RUT_UNITS}. * visibleRut;
+        float groove = smoothstep(.002, .035, imprint) * (.45 + .55 * smoothstep(.03, .36, imprint));
+        float ridge = smoothstep(.001, .038, -imprint);
+        surfaceHeight = surfaceHeight * (1. - .8 * soaked) - .018 * rut + .009 * lip - imprint;
+        // Moisture films collect in low tracks. Freshly displaced earth
+        // breaks into rough clumps above the smoother channel.
+        float curd = smoothstep(.03,.31,groundSample.r + .64*groundSample.b - .36*flecks);
+        float churn = focus * (ridge + lip*.56) * (.32 + .93*curd);
+        float silt = soaked * smoothstep(.12,.85,rut + groove + .73*flecks);
+        surfaceHeight += .018 * churn - .006 * silt;
+        surfaceFinish = mix(surfaceFinish, .31, soaked) + .27 * churn;
+        surfaceFinish = mix(surfaceFinish, .19, groove);
+        float dryFines = (1. - soaked) * (1. - groove) * churn;
+        chips *= 1. - .74 * soaked;` : granite ? `
+        // World-space ruts follow the sampled trail even on recycled tiles.
+        // Broken edges expose a pale strip of compacted grit beside each rut.
+        vec2 trailPos = landscapePosition.xz;
+        float grain = texture2D(weather, trailPos / 8.).r - .5;
+        float drag = texture2D(weather, trailPos / vec2(4., 32.)).r - .5;
+        float cycle = -trailPos.y * .130899694;
+        float wander = .14*sin(2.*cycle+.4) + .073*sin(5.*cycle) + .029*cos(11.*cycle);
+        float across = roadSection.x - wander + .11 * drag + .08 * grain;
+        float offset = abs(across);
+        float width = .29 + .16 * grain;
+        float rut = abs(offset - 1.04);
+        float aa = min(.65, fwidth(across));
+        float rutMask = 1. - smoothstep(width - .13, width + .18 + aa, rut);
+        float ridge = 1. - smoothstep(.01, .13 + aa, abs(rut - width - .19));
+        float dryRoad = smoothstep(-1., 2.3, roadSection.y + grain);
+        float focus = 1. - smoothstep(30., 95., length(vViewPosition));
+        float worn = dryRoad * focus * (.85 + .44 * drag);
+        float basin = smoothstep(.09,.91,roadSection.z + .19*grain + .14*groundSample.r)
+                    * (1. - smoothstep(4.,6.,offset));
+        float tread = (trailPos.y + .56 * rut + .027 * grain) * 4.;
+        float lug = (1. - smoothstep(.08,.52,fwidth(tread))) * worn * rutMask
+                  * smoothstep(.19,.81,cos(6.283185307*tread));
+        float crumble = smoothstep(-.08,.23,groundSample.b + .37*grain + .48*groundSample.r);
+        float spoil = worn * ridge * (.52 + .95 * crumble);
+        surfaceHeight = surfaceHeight * (1. - .68*basin) + .018*spoil - .016*worn*rutMask - .009*lug;
+        float dryFines = (1. - basin) * spoil;
+        chips += .22*spoil;
+        surfaceFinish -= .24 * worn * rutMask + .31 * (1. - dryRoad);
+        surfaceFinish = mix(surfaceFinish,.23,basin);
+        chips *= .72;` : `
+        vec2 distanceToRut = abs(abs(roadSection.xy + .19 * groundSample.b) - 1.02);
+        float path = min(distanceToRut.x, distanceToRut.y);
+        float focus = 1. - smoothstep(35., 105., length(vViewPosition));
+        float rut = focus * (1. - smoothstep(.12, .41 + fwidth(path), path));
+        float lip = focus * (1. - smoothstep(.012, .18, abs(path - .44)));
+        float spill = lip * smoothstep(.01,.31,groundSample.r + .74*groundSample.b);
+        float pack = rut * smoothstep(-.2,.26,groundSample.b + .24*groundSample.r);
+        surfaceHeight += .024 * lip - .048 * rut + .014 * spill - .006 * pack;
+        float dryFines = .56 * spill + .44 * lip;
+        chips += .2 * spill - .13 * pack;
+        surfaceFinish -= .19 * rut;
+        chips += .19 * lip - .35 * rut;`}
+    diffuseColor.rgb *= mix(vec3(1.), vec3(1.36,1.06,.62),
+      clamp(dryFines * smoothstep(.54, .95, roughness), 0., 1.));
+    vec2 reliefUV = landscapePosition.xz;
+    surfaceHeight += .012 * sin((reliefUV.x + reliefUV.y) * 1.57079633) * cos((reliefUV.x - reliefUV.y) * .78539816);
+    diffuseColor.rgb *= vec3(.38,.31,.23) * max(.2, 1. + chips);
+  `;
+}
+
+const skyFragment = `
+  varying vec3 direction;
+  uniform vec3 top, bottom, sunlight, sunDirection, haze;
+  uniform float cover, clockTime, phase, valleyMist, rangeHeight, clearPass;
+  uniform bool aurora, lightweight, night, rain, dust;
+  uniform sampler2D weather, panorama, valley;
+  uniform bool hasPanorama, hasValley;
+  // Wrap only the horizontal derivative at the cylindrical seam. Compute
+  // gradients before clipping to avoid mip seams along the top of a band.
+  vec4 sampleBand(sampler2D bandMap, vec2 uv) {
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    dx.x -= round(dx.x);
+    dy.x -= round(dy.x);
+    return uv.y > 0. && uv.y < 1. ? textureGrad(bandMap, uv, dx, dy) : vec4(0.);
+  }
+  void main() {
+    vec3 d = normalize(direction);
+    float h = max(d.y, 0.);
+    float sun = max(dot(d, sunDirection), 0.);
+    // Keep the warm band low, especially when most of the view is above red rock.
+    float gradient = smoothstep(0., (dust ? .69 : .84) - .24 * clearPass, sqrt(h));
+    vec3 sky = mix(bottom, top, gradient);
+    if (!night && !rain && !aurora) {
+      sky += vec3(.085, .12, .14) * (4. * gradient * (1. - gradient)) * (1. - sun) * (1. - .63 * clearPass);
+    }
+    vec2 uv = d.xz * 0.19 / (h + 0.16) + vec2(phase + clockTime * 0.002, phase);
+    float density = texture2D(weather, uv).r;
+    if (!lightweight) {
+      density += (texture2D(weather, uv * 3.7 - clockTime * 0.0014).r - 0.5) * 0.29;
+    }
+    float cloud = smoothstep(.46, .64, density + cover) * smoothstep(.045, .21, h);
+    float rim = 0.;
+    if (!lightweight) {
+      // Compare adjacent densities towards the sun to light the edge of the bank.
+      vec2 delta = (sunDirection.xz - d.xz) * .023;
+      float interior = texture2D(weather, uv + delta).r;
+      rim = smoothstep(.008, .13, density - interior);
+      float cirrus = texture2D(weather, uv * vec2(1.37, 4.2) + .13 + density * .08).r;
+      if (!night && !rain && !aurora) {
+        sky = mix(sky, mix(vec3(1.), sunlight, sun), .28 * smoothstep(.53, .77, cirrus) * smoothstep(.08, .32, h));
+      }
+    }
+    vec3 shade = mix(top, bottom, .55) * .67;
+    vec3 edge = mix(vec3(1.), sunlight, 0.56 + sun * 0.35);
+    vec3 vapor = mix(edge, shade, smoothstep(0.57, 0.84, density + cover));
+    if (rain) {
+      vapor = mix(bottom, top, smoothstep(0.35, 0.8, density)) * 0.86;
+    } else if (night) {
+      // Stereographic projection keeps the star field continuous across the horizon.
+      if (!lightweight) {
+        vec2 grid = d.xz * 98. / (1. + h);
+        vec3 seed = fract(floor(grid).xyx * vec3(.1031, .1030, .0973));
+        seed += dot(seed, seed.yzx + 33.33);
+        float star = fract((seed.x + seed.y) * seed.z);
+        sky += sunlight * smoothstep(.944, 1., star) * (1. - smoothstep(0., .12, length(fract(grid) - .5)));
+      }
+      sky += sunlight * (0.09 * pow(sun, 32.) + 0.19 * pow(sun, 490.) + 2.5 * smoothstep(.9994, .99955, sun));
+      vapor = shade + sunlight * (0.012 + 0.08 * pow(sun, 15.));
+    } else {
+      vapor += sunlight * rim * (.28 + .72 * pow(sun, 6.));
+      sky += sunlight * (.24 * pow(sun, 8.) + .74 * pow(sun, 185.) + 4. * smoothstep(.99969, .99985, sun));
+    }
+    sky = mix(sky, vapor, cloud * 0.91);
+    if (dust) {
+      float drift = texture2D(weather, d.xz * .37 + vec2(h * .22, clockTime * .003)).r;
+      float bank = 1. - smoothstep(.035, .24, h + .19 * (.5 - drift));
+      sky = mix(sky, mix(haze, bottom, drift) + sunlight * pow(sun, 8.) * .26, bank * .56);
+    }
+    if (aurora) {
+      float fold = texture2D(weather, d.xz * 0.32 + clockTime * 0.002).r;
+      float band = h - (0.19 + 0.48 * fold);
+      float veil = smoothstep(-0.035, 0., band) * (1. - smoothstep(0., 0.29, band));
+      float rays = texture2D(weather, d.xz / max(0.3, length(d.xz)) * 2.7 + clockTime * 0.004).r;
+      sky += mix(vec3(0.06, 0.84, 0.55), vec3(0.45, 0.18, 0.75), smoothstep(0., 0.17, band)) * rays * veil;
+    }
+    sky = mix(haze, sky, smoothstep(0., .09, h));
+    bool showValley = hasPanorama && hasValley;
+    float elevation = asin(clamp(d.y, -1., 1.));
+    float azimuth = atan(d.x, -d.z) * .15915494 + phase;
+    // The high passes look down onto the lake. Distant summits only shift
+    // a fraction as much as the foothills during the descent.
+    float descent = showValley ? clamp(cameraPosition.y / 5300., 0., .10) : 0.;
+    float altitude = elevation + .39 * descent;
+    if (hasPanorama) {
+      vec4 range = sampleBand(panorama, vec2(azimuth, altitude * 1.567 / rangeHeight));
+      vec3 slopes = range.rgb;
+      if (night) slopes *= vec3(.052, .094, .20);
+      else if (rain) slopes *= vec3(.55, .68, .82);
+      else if (aurora) slopes *= vec3(.32, .39, .64);
+      else {
+        slopes *= mix(vec3(1.), vec3(.69, .79, .92), clearPass * (1. - smoothstep(.45, .88, slopes.b)));
+        slopes += sunlight * (.035 * pow(sun, 13.) + .075 * pow(sun, 90.));
+      }
+      float mist = (rain ? .58 : .026) + .07 * cloud;
+      float bank = 1. - smoothstep(.012, .19, h + .045 * (density - .5));
+      slopes = mix(slopes, haze, min(.94, mist + valleyMist * bank * .42));
+      sky = mix(sky, slopes, range.a * smoothstep(.0, .033, altitude));
+    }
+    if (showValley) {
+      // Tangential camera travel gives the nearer tree line continuous
+      // parallax through hairpins without adding any meshes or draw calls.
+      float travel = dot(cameraPosition.xz, vec2(-d.z, d.x)) / 52000.;
+      float v = .39 + (elevation + descent) * 2.75;
+      vec4 valleyView = sampleBand(valley, vec2(azimuth + travel, v));
+      vec3 foothills = valleyView.rgb;
+      if (night) foothills *= vec3(.052, .094, .20);
+      else if (rain) foothills *= vec3(.55, .68, .82);
+      else foothills += sunlight * .052 * pow(sun, 10.);
+      float veil = smoothstep(.02, .88, v + .18 * (density - .5));
+      float mist = (rain ? .47 : .014) + valleyMist * (.06 + .24 * veil) * (1. - .66 * clearPass);
+      sky = mix(sky, mix(foothills, haze, mist), valleyView.a * smoothstep(0., .21, v));
+    }
+    gl_FragColor = vec4(sky, 1.);
+    #include <tonemapping_fragment>
+    // Three applies scene fog after tone mapping. Match it at the horizon.
+    float floorFade = showValley ? smoothstep(-.14, -.068, elevation + descent) : smoothstep(0., .045, h);
+    gl_FragColor.rgb = mix(haze, gl_FragColor.rgb, floorFade);
+    #include <colorspace_fragment>
+  }`;
+
+export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
+  private bands: Partial<Record<'panorama' | 'valley', { name: Panorama | Valley, texture: THREE.Texture }>> = {};
+  private groundTile?: THREE.Texture;
+  private cascadeTile?: THREE.Texture;
+  private currentTile?: THREE.Texture;
+  private readonly currentReady = { value: false };
+  private readonly flowMap = { value: null as THREE.Texture | null };
+  private readonly conifers = { value: null as THREE.Texture | null };
+  private readonly needlesReady = { value: false };
+  private needleAtlas?: THREE.Texture;
+  private beddingTile?: THREE.Texture;
+  private readonly beddingReady = { value: false };
+  private grassAtlas?: THREE.Texture;
+  private readonly grassReady = { value: false };
+  private readonly grasses = { value: null as THREE.Texture | null };
+  private branchAtlas?: THREE.Texture;
+  private readonly leavesReady = { value: false };
+  private readonly leaves = { value: null as THREE.Texture | null };
+  private readonly detailReady = { value: false };
+  needsPaint = false;
+  private ridges = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({
+    vertexColors: true, fog: false, depthWrite: false,
+  }));
+
+  constructor() {
+    const weather = weatherNoise();
+    super(new THREE.SphereGeometry(5800, 24, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false,
+      uniforms: {
+        top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, haze: { value: new THREE.Color() },
+        sunlight: { value: new THREE.Color() }, sunDirection: { value: new THREE.Vector3() },
+        panorama: { value: null }, hasPanorama: { value: false }, rangeHeight: { value: 1 },
+        valley: { value: null }, hasValley: { value: false }, clearPass: { value: 0 },
+        valleyMist: { value: 0 }, cover: { value: 0 }, phase: { value: 0 }, clockTime: { value: 0 }, weather: { value: weather },
+        dust: { value: false }, aurora: { value: false }, lightweight: { value: false }, night: { value: false }, rain: { value: false },
+      },
+      vertexShader: `varying vec3 direction;
+        void main() { direction = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+      fragmentShader: skyFragment,
+    }));
+    this.material.addEventListener('dispose', () => {
+      weather.dispose();
+      this.releaseUnusedTiles();
+      this.setBand('panorama', undefined);
+      this.setBand('valley', undefined);
+    });
+    // Fill only the sky pixels left after opaque scenery has written depth.
+    this.renderOrder = 10; this.ridges.renderOrder = 11; this.add(this.ridges);
+  }
+
+  // Only the active range is resident. The mesh horizon doubles as a loading
+  // and offline fallback. Late responses must never replace a newer selection.
+  private setBand(slot: 'panorama' | 'valley', name: Panorama | Valley | undefined) {
+    if (this.bands[slot]?.name === name) return;
+    this.bands[slot]?.texture.dispose();
+    delete this.bands[slot];
+    const u = this.material.uniforms;
+    const ready = slot === 'panorama' ? u.hasPanorama : u.hasValley;
+    u[slot].value = null;
+    ready.value = false;
+    if (slot === 'panorama') this.ridges.visible = true;
+    if (!name || typeof Image === 'undefined') return;
+    const pending = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/' + name + '.webp', texture => {
+      if (texture !== this.bands[slot]?.texture) return;
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      u[slot].value = texture;
+      ready.value = true;
+      if (slot === 'panorama') this.ridges.visible = false;
+      this.needsPaint = true;
+    }, undefined, () => {
+      if (pending === this.bands[slot]?.texture) this.setBand(slot, undefined);
+    });
+    this.bands[slot] = { name, texture: pending };
+  }
+
+  configure(stage: StageDefinition, sun: THREE.DirectionalLight, ambient: THREE.HemisphereLight,
+    { night, rain }: Weather = { night: false, rain: false }) {
+    this.visible = !stage.venue;
+    const { theme, weather, venue } = stage;
+    const granite = stage.id === 'granite-pass';
+    const range = panoramaFor(stage);
+    this.setBand('panorama', range);
+    this.setBand('valley', valleyFor(stage, range));
+    if (venue) {
+      ambient.color.set(venue.light); ambient.groundColor.set(theme.ground); ambient.intensity = 1.8;
+      sun.color.set(venue.light); sun.intensity = 1.9; sun.position.set(15, 60, 20);
+      return { sky: theme.sky, horizon: theme.horizon, fog: theme.fog };
+    }
+    ambient.intensity = 2.5;
+    const landscape = stage.scenery?.landscape;
+    const dust = landscape === 'wasteland';
+    const warm = dust || landscape === 'fields' || /夕照|落日|晚霞|晨光/.test(weather);
+    const overcast = !landscape && /阴|多云|山雾/.test(weather);
+    const aurora = !landscape && stage.id === 'aurora-ring' && !rain;
+    const u = this.material.uniforms;
+    u.rangeHeight.value = stage.coaster && !landscape ? .62 : stage.flight ? .72
+      : stage.downhill && range === 'mountains' ? .68 : range === 'wasteland' ? .85 : stage.downhill ? .9 : 1;
+    u.night.value = night;
+    u.rain.value = rain;
+    u.clearPass.value = !stage.downhill || night || rain || overcast ? 0 : warm || range === 'wasteland' ? .32 : 1;
+    u.dust.value = dust && !rain && !night;
+    u.valleyMist.value = granite ? .46 : !stage.downhill ? 0 : rain ? .93 : overcast ? .81 : dust || landscape === 'desert' ? .24 : .59;
+    let seed = 0;
+    for (const char of stage.id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) >>> 0;
+    u.phase.value = (seed % 997) / 997;
+    u.cover.value = aurora ? -0.12 : overcast ? 0.18 : /薄云|高云|雨后/.test(weather) ? 0.06 : /干/.test(weather) ? -0.12 : -0.035;
+    if (landscape) u.cover.value = { prairie: .018, fields: -.07, mountains: -.025, desert: -.21, wasteland: -.09 }[landscape];
+    u.cover.value -= .07 * u.clearPass.value;
+    u.aurora.value = aurora;
+    u.top.value.set(theme.sky).lerp(new THREE.Color(aurora ? '#142345' : warm ? '#535988' : '#357bb7'), aurora ? 0.94 : landscape ? .12 : overcast ? 0.08 : 0.46);
+    if (u.clearPass.value) u.top.value.lerp(new THREE.Color('#155ba7'), .46 * u.clearPass.value);
+    u.bottom.value.set(theme.horizon);
+    if (warm && !dust) u.bottom.value.lerp(new THREE.Color('#ffac72'), 0.58);
+    if (aurora) u.bottom.value.set('#817eac');
+    const fog = night ? (rain ? '#354761' : '#253659') : rain ? '#879baa' : theme.fog;
+    u.haze.value.set(fog);
+    sun.position.set(-220, dust ? 163 : warm ? 105 : aurora ? 150 : 330, -450);
+    sun.color.set(dust ? '#ffae65' : aurora ? '#bdd5ff' : warm ? '#ffbc83' : overcast ? '#e4efff' : '#ffe5bc');
+    sun.intensity = aurora ? 1.45 : overcast ? 2.15 : 3.5;
+    ambient.color.set(aurora ? '#a4beee' : warm ? '#ffe6dc' : '#edf6ff');
+    ambient.groundColor.set(theme.ground).multiplyScalar(0.65);
+    if (night || rain) {
+      u.cover.value = rain ? 0.39 : -0.14;
+      u.top.value.set(night ? (rain ? '#101d33' : '#080f29') : '#42566e');
+      u.bottom.value.set(night ? '#405781' : '#a4b4c2');
+      sun.position.set(-220, 230, -450);
+      sun.color.set(night ? '#abcaff' : '#d5e5f5');
+      sun.intensity = night ? (rain ? 0.34 : 0.85) : 0.86;
+      ambient.color.set(night ? '#829cdc' : '#d5e2ef');
+      ambient.groundColor.set(night ? '#293454' : '#656d75');
+      ambient.intensity = night ? 1.12 : 2.3;
+    }
+    if (stage.downhill) sun.position.set(PASS_SUN.x, PASS_SUN.y, PASS_SUN.z);
+    u.sunDirection.value.copy(sun.position).normalize(); u.sunlight.value.copy(sun.color);
+    if (rain) u.sunlight.value.multiplyScalar(0.08);
+    this.ridges.geometry.dispose();
+    this.ridges.geometry = horizonGeometry(stage, seed, u.sunDirection.value, u.haze.value, { night, rain });
+    return { sky: '#' + u.top.value.getHexString(), horizon: '#' + u.bottom.value.getHexString(), fog };
+  }
+
+  /** Bind a complete stage before retiring textures no longer in use. */
+  bindSurfaces(materials: Iterable<THREE.MeshStandardMaterial | THREE.MeshLambertMaterial>) {
+    const used = new Set<THREE.Texture>();
+    for (const material of materials) this.bindSurface(material, used);
+    this.releaseUnusedTiles(used);
+  }
+
+  private releaseUnusedTiles(used = new Set<THREE.Texture>()) {
+    if (this.currentTile && !used.has(this.currentTile)) {
+      this.currentTile.dispose();
+      this.currentTile = undefined;
+      this.currentReady.value = false;
+    }
+    if (this.cascadeTile && !used.has(this.cascadeTile)) {
+      this.cascadeTile.dispose();
+      this.cascadeTile = undefined;
+      this.flowMap.value = null;
+    }
+    if (this.groundTile && !used.has(this.groundTile)) {
+      this.groundTile.dispose();
+      this.groundTile = undefined;
+      this.detailReady.value = false;
+    }
+    if (this.beddingTile && !used.has(this.beddingTile)) {
+      this.beddingTile.dispose();
+      this.beddingTile = undefined;
+      this.beddingReady.value = false;
+    }
+    if (this.grassAtlas && !used.has(this.grassAtlas)) {
+      this.grassAtlas.dispose();
+      this.grassAtlas = undefined;
+      this.grasses.value = null;
+      this.grassReady.value = false;
+    }
+    if (this.branchAtlas && !used.has(this.branchAtlas)) {
+      this.branchAtlas.dispose();
+      this.branchAtlas = undefined;
+      this.leaves.value = null;
+      this.leavesReady.value = false;
+    }
+    if (this.needleAtlas && !used.has(this.needleAtlas)) {
+      this.needleAtlas.dispose();
+      this.needleAtlas = undefined;
+      this.conifers.value = null;
+      this.needlesReady.value = false;
+    }
+  }
+
+  // Sample in world space. All periods divide the 4096 m origin shift in free roam.
+  bindSurface(material: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial, used?: Set<THREE.Texture>) {
+    const water = material.name === 'water';
+    const creek = water && material.userData.creek;
+    const cascade = creek && material.userData.cascade;
+    const aerial = water && material.userData.aerial;
+    const currents = aerial || (creek && !cascade);
+    const { weather, clockTime, lightweight, sunDirection, sunlight, bottom, valleyMist } = this.material.uniforms;
+    // Raise the atmospheric veil below the camera, keeping the immediate
+    // road and trees clear. No transparent planes or depth prepass.
+    const mist = (shader: THREE.WebGLProgramParametersWithUniforms, altitude: string) => {
+      shader.uniforms.valleyMist = valleyMist;
+      shader.fragmentShader = 'uniform float valleyMist;\n' + shader.fragmentShader.replace(
+        '#include <fog_fragment>', `#include <fog_fragment>
+          #ifdef USE_FOG
+            float below = smoothstep(6., 91., cameraPosition.y - ${altitude});
+            float veil = valleyMist * smoothstep(45., 275., vFogDepth) * (.19 + .81 * below);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, veil);
+          #endif`);
+    };
+    if (currents && !this.currentTile && typeof Image !== 'undefined') {
+      this.currentTile = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/granite-current.png', texture => {
+        if (texture !== this.currentTile) return;
+        this.currentReady.value = true;
+        this.needsPaint = true;
+      });
+      this.currentTile.wrapS = this.currentTile.wrapT = THREE.RepeatWrapping;
+    }
+    if (cascade && !this.cascadeTile && typeof Image !== 'undefined') {
+      this.cascadeTile = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/cascade.png', texture => {
+        if (texture !== this.cascadeTile) return;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        this.flowMap.value = texture;
+        this.needsPaint = true;
+      });
+    }
+    if (currents && this.currentTile) used?.add(this.currentTile);
+    if (cascade && this.cascadeTile) used?.add(this.cascadeTile);
+    if (material.userData.spray) {
+      // A single transparent batch covers both impact zones. Wind moves
+      // through the opacity field without simulating individual droplets.
+      material.customProgramCacheKey = () => 'plunge-spray';
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, { weather, clockTime, lightweight });
+        shader.vertexShader = 'attribute float sprayOpacity; varying vec3 spray;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nspray = vec3(uv, sprayOpacity);');
+        shader.fragmentShader = 'varying vec3 spray; uniform sampler2D weather; uniform float clockTime; uniform bool lightweight;\n'
+          + shader.fragmentShader.replace('#include <opaque_fragment>', `
+            float billow = texture2D(weather, spray.xy * .17 - vec2(.035, .14) * clockTime).r;
+            float fade = 1. - smoothstep(70., 142., length(vViewPosition));
+            diffuseColor.a *= spray.z * fade * smoothstep(.16,.69,billow) * (lightweight ? .48 : 1.);
+            #include <opaque_fragment>`);
+      };
+      return;
+    }
+    if (material.name === 'turbine' || material.userData.freeLandmark) {
+      const turbine = material.name === 'turbine';
+      const fade = material.userData.freeLandmark;
+      material.customProgramCacheKey = () => `landmark-${turbine}-${fade}`;
+      material.onBeforeCompile = shader => {
+        // The open range has no collision walls. Fade the whole silhouette by
+        // distance to its base, including tall parts that would hide the player.
+        if (fade) {
+          shader.vertexShader = 'varying float clearance;\n' + shader.vertexShader.replace(
+            '#include <project_vertex>', `#include <project_vertex>
+              vec3 base = (modelMatrix * instanceMatrix[3]).xyz;
+              clearance = smoothstep(${fade}.0, ${fade * 2}.0, distance(cameraPosition.xz, base.xz));`);
+          shader.fragmentShader = 'varying float clearance;\n' + shader.fragmentShader.replace(
+            '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+              if (clearance < 1. && clearance <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;`);
+        }
+        if (!turbine) return;
+        Object.assign(shader.uniforms, { clockTime, lightweight });
+        shader.vertexShader = 'attribute float rotor; uniform float clockTime; uniform bool lightweight;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            if (rotor > .5) {
+              float spin = instanceMatrix[0].z * 4. + (lightweight ? 0. : clockTime * .72);
+              vec2 hub = vec2(0., 44.);
+              transformed.xy = hub + mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * (position.xy - hub);
+            }
+          #endif`);
+      };
+      return;
+    }
+    if (material.name === 'foliage') {
+      const spruce = !!material.userData.conifers;
+      const leafy = !!material.userData.broadleaf;
+      const grass = !!material.userData.understory;
+      if (grass && !this.grassAtlas && typeof Image !== 'undefined') {
+        this.grassAtlas = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/understory.png', texture => {
+          if (texture !== this.grassAtlas) return;
+          texture.colorSpace = THREE.SRGBColorSpace;
+          this.grasses.value = texture;
+          this.grassReady.value = true;
+          this.needsPaint = true;
+        });
+      }
+      if (grass && this.grassAtlas) used?.add(this.grassAtlas);
+      if (leafy && !this.branchAtlas && typeof Image !== 'undefined') {
+        this.branchAtlas = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/broadleaf.png', texture => {
+          if (texture !== this.branchAtlas) return;
+          texture.colorSpace = THREE.SRGBColorSpace;
+          this.leaves.value = texture;
+          this.leavesReady.value = true;
+          this.needsPaint = true;
+        });
+      }
+      if (spruce && !this.needleAtlas && typeof Image !== 'undefined') {
+        this.needleAtlas = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/conifers.png', texture => {
+          if (texture !== this.needleAtlas) return;
+          texture.colorSpace = THREE.SRGBColorSpace;
+          this.conifers.value = texture;
+          this.needlesReady.value = true;
+          this.needsPaint = true;
+        });
+      }
+      if (leafy && this.branchAtlas) used?.add(this.branchAtlas);
+      if (spruce && this.needleAtlas) used?.add(this.needleAtlas);
+      material.customProgramCacheKey = () => spruce ? 'needle-sprays' : leafy ? 'broadleaf' : grass ? 'understory' : 'foliage';
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, { clockTime, lightweight });
+        shader.vertexShader = 'varying float leafHeight;\n' + shader.vertexShader.replace(
+          '#include <project_vertex>', `#include <project_vertex>
+            #ifdef USE_INSTANCING
+              leafHeight = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).y;
+            #else
+              leafHeight = (modelMatrix * vec4(transformed, 1.)).y;
+            #endif`);
+        shader.fragmentShader = 'varying float leafHeight;\n' + shader.fragmentShader;
+        mist(shader, 'leafHeight');
+        if (grass) {
+          // The roots follow the bank, but the leaf volume stays upright.
+          // Three's default instance normal assumes an unsheared transform.
+          shader.vertexShader = shader.vertexShader.replace('#include <defaultnormal_vertex>', `
+            #ifdef USE_INSTANCING
+              vec2 across = normalize(instanceMatrix[0].xz);
+              vec2 outward = mat2(across, vec2(-across.y, across.x)) * objectNormal.xz;
+              vec3 transformedNormal = normalMatrix * vec3(outward.x, objectNormal.y, outward.y);
+            #else
+              #include <defaultnormal_vertex>
+            #endif`);
+        }
+        if (leafy || spruce || grass) {
+          // Atlas surfaces share the normal of their surrounding crown.
+          // Undo Three's back-face flip so the two sides light continuously.
+          Object.assign(shader.uniforms, { sunDirection, sunlight });
+          shader.fragmentShader = 'uniform vec3 sunDirection, sunlight; uniform bool lightweight;\n'
+            + shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+              #if defined(DOUBLE_SIDED) && !defined(FLAT_SHADED)
+                normal *= faceDirection;
+              #endif
+              if (!lightweight) {
+                vec3 leafSun = mat3(viewMatrix) * sunDirection;
+                float through = max(0., dot(-normalize(vViewPosition), leafSun));
+                float wrap = 1. - smoothstep(-.45, .65, dot(normal, leafSun));
+                totalEmissiveRadiance += diffuseColor.rgb * sunlight * vec3(1., .92, .64)
+                  * (.065 + .41 * through * through * wrap);
+              }`);
+        }
+        if (leafy || grass) {
+          shader.uniforms.branchAtlas = grass ? this.grasses : this.leaves;
+          shader.uniforms.leavesReady = grass ? this.grassReady : this.leavesReady;
+          shader.vertexShader = 'varying vec2 branchUV;\n' + shader.vertexShader.replace(
+            '#include <uv_vertex>', '#include <uv_vertex>\nbranchUV = uv;');
+          shader.fragmentShader = 'uniform sampler2D branchAtlas; uniform bool leavesReady; varying vec2 branchUV;\n'
+            + shader.fragmentShader.replace('#include <map_fragment>', `
+              if (leavesReady) {
+                vec4 leaf = texture2D(branchAtlas, branchUV);
+                if (leaf.a < .35) discard;
+                diffuseColor.rgb *= leaf.rgb;
+              } else {
+                ${grass ? 'discard;' : ''}
+                vec2 cluster = vec2(fract(branchUV.x*2.),branchUV.y) - .5;
+                if (dot(cluster,cluster) > .17) discard;
+              }`);
+        }
+        if (spruce) {
+          shader.uniforms.needleAtlas = this.conifers;
+          shader.uniforms.needlesReady = this.needlesReady;
+          shader.vertexShader = 'varying vec2 needleUV;\n' + shader.vertexShader.replace(
+            '#include <uv_vertex>', '#include <uv_vertex>\nneedleUV = uv;');
+          shader.fragmentShader = 'uniform sampler2D needleAtlas; uniform bool needlesReady; varying vec2 needleUV;\n' + shader.fragmentShader.replace(
+            '#include <map_fragment>', `if (needlesReady) {
+              vec4 needles = texture2D(needleAtlas, needleUV);
+              if (needles.a < .34) discard;
+              diffuseColor.rgb *= needles.rgb;
+            } else {
+              // Keep a tapered silhouette while the texture is loading.
+              vec2 tile = fract(needleUV * 2.);
+              if (needleUV.y >= .5 ? abs(tile.x - .5) > .36 * (1. - tile.y) : abs(tile.y - .5) > .39 * (1. - tile.x)) discard;
+              diffuseColor.rgb *= vec3(.043, .115, .071);
+            }`);
+        }
+        shader.vertexShader = 'uniform float clockTime; uniform bool lightweight;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            if (!lightweight) {
+              vec2 anchor = (modelMatrix * instanceMatrix[3]).xz;
+              float gust = clockTime * 1.6 + dot(anchor, vec2(85., 46.)) * (6.283185307 / 4096.);
+              float tip = smoothstep(0., ${grass ? '1.15' : spruce || leafy ? '10.' : '1.8'}, position.y);
+              float flutter = sin(2. * gust + .69 * clockTime + dot(position, vec3(.94, 2.17, .72)));
+              float bend = (.78 * sin(gust) + .22 * flutter) * tip * ${grass ? '.085' : '.15'};
+              vec2 wind = vec2(instanceMatrix[0].x, instanceMatrix[2].x);
+              transformed.xz += bend * wind / max(length(wind), .001);
+            }
+          #endif`);
+      };
+      return;
+    }
+    const surfaceReady = material.userData.surfaceReady;
+    const granite = !!material.userData.granite;
+    const marsh = !!material.userData.marsh;
+    const cliff = material.name === 'road-cut';
+    const rock = material.name === 'bedrock';
+    const masonry = material.name === 'pass-stone';
+    const detailed = cliff || rock || masonry || Boolean(material.userData.terrainDetail);
+    if ((granite || detailed) && !this.groundTile && typeof Image !== 'undefined') {
+      this.groundTile = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/ground.png', texture => {
+        if (texture !== this.groundTile) return;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        this.detailReady.value = true;
+        this.needsPaint = true;
+      });
+    }
+    if ((granite || detailed) && this.groundTile) used?.add(this.groundTile);
+    const floor = material.userData.bedding;
+    if (floor && !this.beddingTile && typeof Image !== 'undefined') {
+      this.beddingTile = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/forest-floor.png', texture => {
+        if (texture !== this.beddingTile) return;
+        this.beddingReady.value = true;
+        this.needsPaint = true;
+      });
+      this.beddingTile.wrapS = this.beddingTile.wrapT = THREE.RepeatWrapping;
+      this.beddingTile.anisotropy = 2;
+    }
+    if (floor && this.beddingTile) used?.add(this.beddingTile);
+    const landscape = material.userData.landscape;
+    // Use the same noise samples on every surface. Fade fine lines before they alias at speed.
+    const pattern = landscape === 'fields' ? `
+          float rows = dot(field, vec2(1577., 532.)) / 2048.;
+          diffuseColor.rgb *= 1. + .115 * cos(rows * 3.14159) * (1. - smoothstep(.16, .7, fwidth(rows)));`
+      : landscape === 'desert' ? `
+          float ripples = dot(field, vec2(2608., 4563.)) * (6.283185307 / 4096.) + 3. * detailTint + 12. * patchTint;
+          diffuseColor.rgb *= 1. + .085 * sin(ripples) * (1. - smoothstep(.45, 2., fwidth(ripples)));`
+      : landscape === 'wasteland' ? `
+          float strata = landscapePosition.y * .74 + dot(field, vec2(9., -17.)) * (6.283185307 / 4096.) + detailTint * .91;
+          float mineral = smoothstep(.17, .95, cos(strata)) * (1. - smoothstep(.36, 1.85, fwidth(strata)));
+          diffuseColor.rgb *= vec3(1., .97, .96) + mineral * vec3(.12, .17, .14);`
+      : landscape === 'prairie' ? `
+          float gust = sin(dot(field, vec2(117., 31.)) * (6.283185307 / 4096.) + patchTint * 7. - clockTime * 1.6);
+          diffuseColor.rgb *= 1. + vec3(.19, .095, .02) * smoothstep(.25, .95, gust + detailTint);` : '';
+    material.customProgramCacheKey = () => cascade ? 'mountain-cascade' : creek ? 'mountain-current' : aerial ? 'aerial-water' : water ? 'sunlit-water'
+      : `ground-${material.name}-${floor}-${landscape}-${detailed}-${granite}-${marsh}-${!!surfaceReady}`;
+    material.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, { weather, clockTime, lightweight, sunDirection, sunlight, bottom });
+      mist(shader, 'landscapePosition.y');
+      shader.vertexShader = 'varying vec3 landscapePosition;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>', `#include <project_vertex>
+          #ifdef USE_INSTANCING
+            landscapePosition = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+          #else
+            landscapePosition = (modelMatrix * vec4(transformed, 1.)).xyz;
+          #endif`);
+      if (floor) {
+        shader.uniforms.bedding = { value: this.beddingTile ?? null };
+        shader.uniforms.beddingReady = this.beddingReady;
+        shader.fragmentShader = 'uniform sampler2D bedding; uniform bool beddingReady;\n' + shader.fragmentShader;
+      }
+      if (granite || detailed) {
+        Object.assign(shader.uniforms, { groundTile: { value: this.groundTile ?? null }, detailReady: this.detailReady });
+        shader.fragmentShader = 'uniform sampler2D groundTile; uniform bool detailReady;\n' + shader.fragmentShader;
+      }
+      if (surfaceReady) {
+        shader.vertexShader = 'attribute vec4 trail; varying vec4 roadSection;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nroadSection = trail;');
+        shader.uniforms.surfaceReady = surfaceReady;
+        shader.fragmentShader = 'varying vec4 roadSection; uniform bool surfaceReady;\n' + shader.fragmentShader;
+        if (marsh) {
+          const ruts: MudRuts = material.userData.ruts;
+          shader.uniforms.rutMap = { value: ruts.texture };
+          shader.uniforms.rutWindow = { value: ruts.window };
+          shader.fragmentShader = 'uniform sampler2D rutMap; uniform vec3 rutWindow;\n' + shader.fragmentShader;
+        }
+        surfaceRelief(shader, trailSurface(granite, marsh));
+      }
+      if (detailed || granite) {
+        shader.vertexShader = 'varying vec3 groundAxis;\n' + shader.vertexShader.replace(
+          '#include <defaultnormal_vertex>', `#include <defaultnormal_vertex>
+          groundAxis = inverseTransformDirection(transformedNormal, viewMatrix);`);
+        shader.fragmentShader = 'varying vec3 groundAxis;\n' + shader.fragmentShader;
+      }
+      if (cliff) {
+        shader.vertexShader = 'varying float bedrock;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nbedrock = uv.x;');
+        shader.fragmentShader = 'varying float bedrock;\n' + shader.fragmentShader;
+      }
+      if (cascade) {
+        shader.uniforms.flowMap = this.flowMap;
+        shader.fragmentShader = 'uniform sampler2D flowMap;\n' + shader.fragmentShader;
+      }
+      if (currents) {
+        shader.uniforms.currentMap = { value: this.currentTile ?? null };
+        shader.uniforms.currentReady = this.currentReady;
+        shader.fragmentShader = 'uniform sampler2D currentMap; uniform bool currentReady;\n' + shader.fragmentShader;
+      }
+      if (creek && !cascade) {
+        shader.vertexShader = 'attribute vec4 hydro; varying vec4 streamInfo;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nstreamInfo = hydro;');
+        shader.fragmentShader = 'varying vec4 streamInfo;\n'
+          + shader.fragmentShader;
+      }
+      if (creek) {
+        shader.vertexShader = 'varying vec2 streamCoord;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nstreamCoord = uv;');
+        shader.fragmentShader = 'varying vec2 streamCoord;\n' + shader.fragmentShader;
+      }
+      if (!water) {
+        // Surface colour and relief must be available before direct lighting.
+        shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+        if (!lightweight) {
+          vec2 field = landscapePosition.xz;
+          float patchTint = texture2D(weather, field / 512.).r - 0.5;
+          float detailTint = texture2D(weather, field / 32.).r - 0.5;
+          // Break up broad colour bands with small patches of grit and dry grass.
+          // Project along a diagonal so steep faces retain grain at road level.
+          vec2 surfaceUV = field + landscapePosition.y * vec2(.56, -.81);
+          float grit = texture2D(weather, surfaceUV / 4.).r - .5;
+          float dry = smoothstep(.03, .27, detailTint + .48 * grit + .23 * patchTint);
+          diffuseColor.rgb *= 1. + patchTint * vec3(.78, .54, .35) + detailTint * .56 + grit * .58;
+          diffuseColor.rgb *= mix(vec3(1.), vec3(1.25, 1.08, .91), dry);
+          ${pattern}
+          ${floor ? groundCoverShader(floor, !!surfaceReady, granite) : ''}
+          ${detailed ? `
+          if (detailReady) {
+            vec3 axis = abs(normalize(groundAxis));
+            float exposure = 1. - axis.y + .19 * detailTint + .08 * grit;
+            float slope = smoothstep(.12, .63, exposure);
+            float rockMask = ${rock || masonry ? '1.' : cliff ? 'max(slope, bedrock)' : 'slope'};
+            // Triplanar projection keeps the stone scale consistent from
+            // horizontal shelves to vertical cuts, even around a hairpin.
+            // Exactly 341 repeats per floating-origin shift.
+            vec3 uvw = landscapePosition * (341. / 4096.) + .041 * vec3(detailTint, patchTint, grit);
+            axis *= axis;
+            axis *= axis;
+            axis /= max(.001, axis.x + axis.y + axis.z);
+            vec3 micro = axis.x * texture2D(groundTile, uvw.zy).rgb
+              + axis.y * texture2D(groundTile, uvw.xz).rgb
+              + axis.z * texture2D(groundTile, uvw.xy).rgb - .5;
+            float groundGrain = mix(micro.g, micro.b, ${landscape === 'desert' || landscape === 'wasteland' ? '1.' : 'dry'});
+            // Height in metres. Share the three filtered texels between the
+            // material tint and its lighting, including on vertical rock faces.
+            float surfaceHeight = mix(.026 * groundGrain, .105 * micro.r, rockMask)${floor ? ' + bedRelief * (1. - rockMask)' : ''};
+            ${reliefNormal}
+            // The fine grain fades with mip level. Keep the broad rock strata
+            // visible along steep faces and let finer grass cover the ledges.
+            diffuseColor.rgb *= 1. + mix(groundGrain * 1.04, micro.r * 1.19, rockMask);
+            // Use the existing triplanar samples for crevices, dry scree
+            // and moss on damp shelves. No additional texture lookup.
+            float cavity = smoothstep(.02, .33, -micro.r - .21 * detailTint);
+            float gritMask = smoothstep(-.14, .29, micro.b + detailTint + .42 * patchTint);
+            diffuseColor.rgb *= mix(vec3(1.), vec3(.78,.74,.69), cavity * rockMask);
+            ${landscape === 'wasteland' || landscape === 'desert' ? `
+            vec3 sandstone = mix(vec3(.87,.69,.68), vec3(1.21,1.09,.97), gritMask);
+            diffuseColor.rgb *= mix(vec3(1.), sandstone, rockMask);` : ''}
+            ${masonry || landscape === 'desert' || landscape === 'wasteland' ? '' : `
+            float moss = smoothstep(.01, .38, micro.g - patchTint - .38 * grit) * axis.y * (1. - dry);
+            diffuseColor.rgb *= mix(vec3(1.), vec3(.71,.97,.55), moss * (1. - .69 * gritMask));
+            diffuseColor.rgb *= mix(vec3(1.), vec3(1.09,.93,.78), gritMask * (1. - rockMask));`}
+
+          }` : ''}
+          ${cliff ? `
+          vec3 p = landscapePosition;
+          vec2 fault = vec2(p.x + .47*p.z, p.y - .39*p.z);
+          float grain = texture2D(weather, fault / 14.).r;
+          float erosion = texture2D(weather, fault.yx / 71.).r;
+          float band = p.y * .74 + p.x * .055 + p.z * .09 + erosion * 1.4 + grain * .27;
+          float seam = (1. - smoothstep(.01, .09, abs(fract(band) - .5))) * (1. - smoothstep(.06, .3, fwidth(band)));
+          float amount = smoothstep(.09, .82, bedrock * (1. + .8 * detailTint + .68 * (erosion - .5)));
+          float cleft = abs(grain + .22 * grit + .27 * (erosion - .5) - .43);
+          float crack = (1. - smoothstep(.008, .042, cleft)) * (1. - smoothstep(.035, .15, fwidth(cleft)));
+          diffuseColor.rgb *= 1. - .29 * amount * crack;
+          diffuseColor.rgb *= 1. + amount * (.67 * grain + .31 * erosion - seam * .32 - .43);
+          diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.83,.87,.94), vec3(1.16,1.08,.94), smoothstep(.3,.72,erosion)), amount);
+          ` : ''}
+        }
+          `);
+      }
+      shader.fragmentShader = `
+        varying vec3 landscapePosition;
+        uniform sampler2D weather;
+        uniform float clockTime;
+        uniform bool lightweight;
+        uniform vec3 sunDirection, sunlight, bottom;
+      ` + shader.fragmentShader.replace('#include <opaque_fragment>', (creek && !cascade ? graniteStream : water ? `
+        vec3 eye = normalize(cameraPosition - landscapePosition);
+        float grazing = 1. - clamp(eye.y, 0., 1.);
+        vec2 waves = landscapePosition.xz / vec2(128., 32.);
+        float swell = texture2D(weather, waves + clockTime * vec2(0.016, 0.025)).r - 0.5;
+        float ripple = lightweight ? 0. : texture2D(weather, waves.yx * 2. + clockTime * vec2(-0.032, 0.018)).r - 0.5;
+        ${creek ? `
+        // The vertical coordinate is elevation, so streaks run downhill
+        // even on return slopes. Banks and shoals break the current into foam.
+        vec2 flow = vec2(streamCoord.x * .064, streamCoord.y * .16 + clockTime * .068);
+        ${cascade ? `
+        vec3 waterFace = cross(dFdx(landscapePosition), dFdy(landscapePosition));
+        float plunge = smoothstep(.24, .81, 1. - abs(waterFace.y) / max(.000001, length(waterFace)));
+        // Derive the scroll from travel time, not projected screen height.
+        // Both falls and the connecting pools retain their own speed.
+        flow.x += .019 * ripple;
+        flow.y += clockTime * .092;
+        vec2 sprayUV = vec2(streamCoord.x * .17 + .018 * swell, (streamCoord.y + clockTime) * .66);
+        vec4 flowDetail = texture2D(flowMap, sprayUV);
+        if (flowDetail.a > .5) {
+          float turbulence = mix(flowDetail.g, flowDetail.r, plunge);
+          outgoingLight *= .45 + turbulence * 1.09;
+          if (!lightweight) {
+            float curls = texture2D(flowMap, sprayUV * 1.73 - vec2(.026,.24)*clockTime).g;
+            float foam = smoothstep(.49,.91,turbulence*.56 + .28*curls + .28*flowDetail.b);
+            outgoingLight += sunlight * vec3(.39,.47,.49) * foam * (.46 + plunge);
+          }
+        }` : ''}
+        float eddy = texture2D(weather, flow + vec2(swell * .035, 0.)).r;
+        float froth = smoothstep(.63, .83, eddy + .24 * ripple);
+        outgoingLight = mix(outgoingLight, vec3(.78,.89,.83) * sunlight,
+          froth * (.31 + .52 * smoothstep(2., 5., abs(streamCoord.x))));
+        swell += .44 * (eddy - .5);` : ''}
+        ${aerial ? `
+        // Use the same packed Blender slopes at a larger wavelength for flight.
+        // A 32 m repeat keeps the islands continuous when the origin shifts.
+        if (currentReady && !lightweight) {
+          vec3 riffle = texture2D(currentMap, landscapePosition.xz / 32.
+                        + vec2(.019, .054)*clockTime + .086*vec2(swell,ripple)).rgb;
+          float bank = .0;
+          #ifdef USE_COLOR
+            bank = smoothstep(1.2,1.52,vColor.r);
+          #endif
+          float foam = smoothstep(.33,.93,riffle.b + .32*swell) * (.19 + .67*bank);
+          outgoingLight = mix(outgoingLight, sunlight*vec3(.72,.83,.81),foam);
+          ripple += .56*(riffle.r-.5);
+          swell += .31*(riffle.g-.5);
+        }` : ''}
+        vec3 waterNormal = normalize(vec3(ripple * 0.33, 1., swell * 0.52));
+        float sparkle = max(0., dot(reflect(-eye, waterNormal), sunDirection));
+        outgoingLight = mix(outgoingLight * (1. + 0.45 * swell), bottom, 0.48 * pow(grazing, 4.) ${cascade ? '* (1. - plunge)' : ''});
+        outgoingLight += sunlight * (pow(sparkle, 48.) * 0.32 + pow(sparkle, 480.) * 1.6);
+      ` : `
+        ${marsh ? `
+        outgoingLight *= 1. + .08 * lip - .12 * rut;
+        vec3 eye = normalize(cameraPosition - landscapePosition);
+        float glint = pow(1. - clamp(eye.y + .12 * flecks, 0., 1.), 4.);
+        outgoingLight = mix(outgoingLight, bottom, soaked * (.033 + .45 * glint));
+        outgoingLight *= mix(vec3(1.),vec3(.68,.54,.42),silt);
+        outgoingLight *= 1. - .78 * groove + .26 * ridge + .24 * churn;
+        outgoingLight += bottom * (.038 * groove * glint);
+        ` : ''}
+        ${granite ? `
+        outgoingLight *= 1. + worn * (.18 * ridge - .41 * rutMask) - .18*lug;
+        outgoingLight *= mix(vec3(1.),vec3(.39,.29,.21),basin);
+        float mudGlint = pow(1.-clamp(normalize(cameraPosition-landscapePosition).y,0.,1.),5.);
+        outgoingLight += bottom * .19 * basin * mudGlint;
+        outgoingLight *= mix(vec3(1.), vec3(.74,.83,.86), (1. - dryRoad) * .76);
+        float fringe = smoothstep(3.1, 5.6, offset + grain + drag) * (1. - smoothstep(6., 9., offset));
+        float grassLine = fringe * dryRoad * (1. - smoothstep(46., 135., landscapePosition.y));
+        outgoingLight *= mix(vec3(1.), vec3(.63,.96,.61), grassLine);
+        if (!lightweight && detailReady) {
+          // Project the stone channel onto inclined faces. Grazing surfaces
+          // keep sharp cross-bedding while snow collects on the flatter lips.
+          float upright = abs(normalize(groundAxis).y);
+          float exposed = (1. - smoothstep(.56, .91, upright)) * (1. - roadSection.z);
+          vec2 stratum = trailPos + landscapePosition.y * vec2(.41, -.76);
+          vec3 gravel = texture2D(groundTile, stratum * (341. / 4096.)).rgb - .5;
+          float fissure = abs(fract(.38 * landscapePosition.y + dot(trailPos, vec2(197., 369.)) / 4096.
+            + .28 * drag + .15 * grain) - .5);
+          float seam = 1. - smoothstep(.014, .071 + fwidth(fissure), fissure);
+          outgoingLight *= 1. + exposed * (gravel.r * 1.31 - .29 * seam);
+          float frost = smoothstep(144., 184., landscapePosition.y + 11. * grain);
+          outgoingLight *= mix(vec3(1.), vec3(.61,.68,.74), frost * exposed);
+          float gravelMix = 1. - smoothstep(3., 6., offset + 1.7 * grain);
+          float fleck = mix(gravel.g, gravel.b, gravelMix);
+          outgoingLight *= 1. + fleck * 1.27 + gravel.r * (1. - dryRoad) * .72;
+          // Mud holds dark parallel grooves. The rock lane exposes tilted
+          // bands along the actual climb, with a mineral lip above each break.
+          float grooves = abs(abs(trailPos.x - ${climbTrails[1].x.toFixed(1)} + .54 * drag) - 1.23);
+          float clay = roadSection.z * (1. - smoothstep(.23, .62, grooves + .31 * grain));
+          outgoingLight *= mix(vec3(1.), vec3(.41,.49,.58), clay);
+          float ledge = fract(.73 * landscapePosition.y + .12 * trailPos.x + .41 * grain + .22 * drag);
+          float fault = smoothstep(.0, .15, ledge) - smoothstep(.65, 1., ledge);
+          outgoingLight *= 1. + roadSection.w * (fault * .37 - .21 + gravel.r * .72);
+        }` : ''}
+      `) + '\n#include <opaque_fragment>');
+    };
+  }
+
+  update(time: number, lightweight: boolean) {
+    this.needsPaint = false;
+    this.material.uniforms.clockTime.value = time;
+    this.material.uniforms.lightweight.value = lightweight;
+  }
+}

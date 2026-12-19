@@ -1,5 +1,6 @@
 import { bestTime, recordKey, saveRecord } from './settings';
 import { getVehicle } from './content/vehicles';
+import { getAircraft } from './content/aircraft';
 import type { Race } from './simulation/race';
 import { ghostRunId, ghostTrackSignature, rankGhosts, validGhost, validGhostRun, type GhostRun } from './simulation/ghost';
 
@@ -112,7 +113,7 @@ export class GhostRecords {
     const runs = [...stored.flatMap(candidates), ...[...this.session.values()].flat()]
       .filter((run): run is GhostRun => {
         if (!validGhostRun(run)) return false;
-        const vehicle = getVehicle(run.vehicleId);
+        const vehicle = category.track.definition.flight ? getAircraft(run.vehicleId) : getVehicle(run.vehicleId);
         return vehicle.id === run.vehicleId && validGhost(run, {
           track: category.track, vehicleId: vehicle.id, isLongboard: vehicle.mode === 'longboard',
         });
@@ -139,7 +140,7 @@ export class GhostRecords {
 
   /** Commit at the finish line; the delayed results dialog only presents the result. */
   save(race: Race): boolean {
-    if (race.eventId !== 'race') return false;
+    if (race.eventId !== 'race' || race.crashed) return false;
     if (race.spectating || race.phase !== 'finished' || !Number.isFinite(race.totalTime) || race.totalTime <= 0) return false;
     const best = this.best(race);
     const newRecord = best === null || race.totalTime < best;

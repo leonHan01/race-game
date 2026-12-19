@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { AUDI_VEHICLES, ELECTRIC_VEHICLES, RACING_VEHICLES, VEHICLES, getVehicle, roadSpec, fuelRoadSpec } from '../src/content/vehicles.ts';
+import { eventSelection } from '../src/content/modes.ts';
+import { createPlayerVehicle } from '../src/render/car.ts';
+import { RoadCar } from '../src/render/road-car.ts';
+import { GhostVehicle } from '../src/render/ghost.ts';
+import { disposeObject } from '../src/render/dispose.ts';
+import { vehicleThumbnail } from '../src/ui/vehicle-thumbnail.ts';
+import { vehicleBody } from '../src/simulation/vehicle-collision.ts';
+import { Race } from '../src/simulation/race.ts';
+import { Track } from '../src/simulation/track.ts';
+import { LIVERIES } from '../src/settings.ts';
+
+const near = (a: number, b: number, tolerance = .0001) => assert.ok(Math.abs(a-b) < tolerance, a + ' vs ' + b);
+for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...RACING_VEHICLES]) {
+  const { id } = vehicle;
+  const spec = roadSpec(vehicle)!;
+  const path = (vehicle.racer ? '/racers/' : vehicle.audi ? '/audi/' : '/electric/') + id;
+  test(id + ' is selectable in classic and free driving, with the correct drivetrain', () => {
+    assert.ok(VEHICLES.includes(vehicle));
+    assert.equal(getVehicle(id), vehicle);
+    for (const event of ['free','race','stunt','drift','pursuit'] as const)
+      assert.equal(eventSelection(event, 'classic', 'pine', id).vehicle, vehicle);
+    assert.notEqual(eventSelection('free','mountain','pine',id).vehicle, vehicle);
+    const bounds = vehicleBody(vehicle);
+    near(bounds.halfWidth, spec.bodyWidth / 2 + .18);
+    near(bounds.halfLength, Math.max(spec.nose, spec.tail));
+    near(bounds.height, spec.height);
+    const race = new Race(new Track(), vehicle);
+    for (const fraction of [0,.08,.25,.42,.58,.75,.92,1]) {
+      race.speed = vehicle.topSpeed / 3.6 * fraction;
+      const ratios = vehicle.electric ? 1 : 6;
+      const gear = Math.ceil(fraction * ratios);
+      assert.equal(race.gear, gear);
+      near(race.engineRevs, gear ? fraction * ratios - gear + 1 : 0);
+    }
+    race.speed = -2;
+    assert.equal(race.gear, -1);
+    assert.ok(vehicleThumbnail(vehicle).includes(path + '.png'));
+    const png = readFileSync(new URL('../public' + path + '.png', import.meta.url));
+    assert.equal(png.readUInt32BE(16), 528);
+    assert.equal(png.readUInt32BE(20), 254);
+  });
+
+  test(id + ' uses Blender geometry for both the driver and the historical ghost', async () => {
+    const file = readFileSync(new URL('../public' + path + '.glb', import.meta.url));
+    const load = () => new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
+    const asset = await load();
+    const replay = await load();
+    const original = GLTFLoader.prototype.loadAsync;
+    const root = new THREE.Group();
+    try {
+      GLTFLoader.prototype.loadAsync = async url => {
+        assert.equal(url, path + '.glb');
+        return asset;
+      };
+      const car = createPlayerVehicle(vehicle);
+      assert.ok(car instanceof RoadCar);
+      const fuel = fuelRoadSpec(vehicle);
+      if (fuel) {
+        const { exhaustX, exhaustY, tail, exhaustInset } = fuel;
+        assert.ok(car.exhaust);
+        assert.deepEqual(car.exhaust.group.children.map(jet => jet.position.toArray()),
+          [[-exhaustX, exhaustY, tail - exhaustInset], [exhaustX, exhaustY, tail - exhaustInset]]);
+      } else assert.equal(car.exhaust, undefined);
+      root.add(car.group);
+      car.setLivery(1);
+      GLTFLoader.prototype.loadAsync = async () => replay;
+      const ghost = new GhostVehicle(vehicle);
+      root.add(ghost.group);
+      await Promise.resolve();
+      assert.ok(car.needsPaint && !car.loadError);
+      const body = car.group.getObjectByName(id + '_body')!;
+      const meshes = body.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[];
+      const paint = meshes.find(m => m.material.name === 'Paint_' + id)!.material;
+      assert.equal(paint.color.getHex(), new THREE.Color(LIVERIES[1].color).getHex());
+      car.setLivery(0);
+      assert.equal(paint.color.getHexString(), spec.color);
+      const lens = meshes.find(m => m.material.name === 'Brake')!.material;
+      car.update(11,1,0,true,true,.1);
+      for (const [index, hub] of car.hubs.entries()) {
+        const caliper = hub.getObjectByName(id + '_caliper' + index)!;
+        assert.equal(caliper.parent, hub);
+        near(caliper.position.y, 0);
+        near(caliper.position.z, 0);
+        near(caliper.position.x, (index % 2 ? 1 : -1) * spec.width * .371 / 2);
+        near(caliper.rotation.x, 0);
+      }
+      assert.ok(lens.emissiveIntensity > 1);
+      assert.ok(car.hubs[1].rotation.y < car.hubs[0].rotation.y);
+      assert.ok(car.wheels[0].rotation.x < 0 && car.wheels[2].rotation.x === 0);
+      car.update(10,0,0,false,false,.1);
+      assert.ok(lens.emissiveIntensity < 1);
+      near(car.wheels[2].rotation.x, -1/spec.radius);
+      for (const [i, hub] of car.hubs.entries()) {
+        near(hub.position.x, (i%2 ? 1 : -1)*spec.halfTrack);
+        near(hub.position.z, (i<2 ? -1 : 1)*spec.halfBase);
+        near(new THREE.Box3().setFromObject(hub, true).min.y,0,.001);
+        assert.ok(hub.getObjectByName(id + '_hub' + i));
+      }
+      const ghostBody = ghost.group.getObjectByName(id + '_body')!;
+      assert.ok(ghostBody.children.length > 0);
+      ghostBody.traverse(node => {
+        if (node instanceof THREE.Mesh) assert.ok(node.material.transparent && node.material.isMeshBasicMaterial);
+      });
+      // Sample the tread core over the full steering sweep in model space.
+      for (const mesh of meshes) {
+        const p = mesh.geometry.getAttribute('position');
+        for (let i=0; i<p.count; i++) {
+          const x=Math.abs(p.getX(i))-spec.halfTrack, y=p.getY(i), z=Math.abs(p.getZ(i))-spec.halfBase;
+          if (Math.abs(y)>spec.radius || Math.abs(z)>.51) continue;
+          for (let j=-6; j<=6; j++) {
+            const a=p.getZ(i)<0 ? j*.52/6 : 0;
+            if (Math.abs(x*Math.cos(a)+z*Math.sin(a))<spec.width*.465)
+              assert.ok(Math.hypot(y,z*Math.cos(a)-x*Math.sin(a))>spec.radius-.006, mesh.material.name);
+          }
+        }
+      }
+    } finally {
+      GLTFLoader.prototype.loadAsync = original;
+      disposeObject(root);
+    }
+  });
+}

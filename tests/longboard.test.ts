@@ -13,6 +13,7 @@ import { longboardAcceleration } from '../src/simulation/longboard.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { LongboardRider } from '../src/render/longboard.ts';
 import { RivalCars } from '../src/render/rivals.ts';
+import { rivalDrivers } from '../src/simulation/opponents.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { bestTime, saveRecord } from '../src/settings.ts';
 
@@ -20,12 +21,21 @@ const step = 1 / 60;
 const boardRace = () => new Race(new Track(DOWNHILL_STAGE), LONGBOARD);
 const riding = () => { const race = boardRace(); race.phase = 'racing'; return race; };
 
-test('downhill tuning quintuples drive while reducing both brake styles by one fifth', () => {
+test('longboards gain another 10% acceleration without changing coasting losses or braking', () => {
   const grade = -.1;
   const gravity = -9.81 * grade / Math.sqrt(1 + grade * grade);
   const accelerating = longboardAcceleration(0, grade, true, false, false, false);
-  assert.ok(Math.abs(accelerating - (gravity * 5 + LONGBOARD.acceleration * 5 - .13)) < 1e-12);
-  const coast = longboardAcceleration(20, 0, false, false, false, false);
+  const previousStart = 1.1 * (gravity * 5 + LONGBOARD.acceleration * 5 - .13);
+  assert.ok(Math.abs(accelerating - previousStart * 1.1) < 1e-12);
+  for (const tuck of [false, true]) {
+    const rolling = longboardAcceleration(22, grade, false, tuck, false, false);
+    const air = 20 ** 2 * (tuck ? .00105 : .0025);
+    const previousRolling = 1.1 * (gravity * 5 - .13 - air);
+    assert.ok(Math.abs(rolling - previousRolling * 1.1) < 1e-12);
+    const flat = longboardAcceleration(22, 0, false, tuck, false, false);
+    assert.ok(Math.abs(flat - 1.1 * (-.13 - air)) < 1e-12);
+  }
+  const coast = -.13 - 20 ** 2 * .0025;
   const footbrake = longboardAcceleration(20, 0, false, false, true, false);
   const slide = longboardAcceleration(20, 0, false, false, false, true);
   assert.ok(Math.abs(footbrake - (coast - LONGBOARD.braking * .8)) < 1e-12);
@@ -146,6 +156,42 @@ test('downhill records cannot read or overwrite classic or legacy records', () =
     assert.equal(saveRecord(151, race), false); assert.equal(saveRecord(149, race), true);
     assert.equal(values.size, 1); assert.ok([...values.keys()][0].endsWith('-downhill'));
   } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
+});
+
+test('compact rivals share their kit without sharing poses or livery changes', () => {
+  const fleet = new RivalCars('longboard');
+  const [first, second] = fleet.group.children;
+  const mesh = (parent: THREE.Object3D, name: string) => parent.getObjectByName(name) as THREE.Mesh;
+  const a = mesh(first, 'rider-torso'), b = mesh(second, 'rider-torso');
+  assert.notEqual(a, b);
+  assert.equal(a.geometry.index, b.geometry.index);
+  assert.equal(a.geometry.attributes.position, b.geometry.attributes.position);
+  assert.equal(a.geometry.attributes.normal, b.geometry.attributes.normal);
+  assert.notEqual(a.geometry.attributes.color, b.geometry.attributes.color);
+  assert.notDeepEqual(a.geometry.attributes.color.array, b.geometry.attributes.color.array);
+  const visor = mesh(first, 'smoked-wraparound-visor');
+  assert.equal(visor.geometry, mesh(second, visor.name).geometry);
+  const driver = rivalDrivers('longboard')[1];
+  const reference = new LongboardRider(driver.color, driver.vehicle, 'leathers', 'compact');
+  reference.group.getObjectByName('downhill-athlete')!.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const shared = mesh(second, node.name);
+    assert.deepEqual(shared.geometry.index!.array, node.geometry.index!.array);
+    for (const key of ['position', 'normal', 'color']) {
+      assert.deepEqual(shared.geometry.attributes[key].array, node.geometry.attributes[key].array, node.name);
+    }
+  });
+  const saved = a.geometry.attributes.color.array.slice();
+  const previous = b.position.clone();
+  a.position.x++;
+  assert.ok(b.position.equals(previous));
+  b.geometry.attributes.color.setX(0, 0);
+  assert.deepEqual(a.geometry.attributes.color.array, saved);
+  let disposed = 0;
+  visor.geometry.addEventListener('dispose', () => disposed++);
+  disposeObject(reference.group);
+  disposeObject(fleet.group);
+  assert.equal(disposed, 1);
 });
 
 test('rider geometry supports tuck, footbrake and colored opponents without a browser or WebGL', () => {

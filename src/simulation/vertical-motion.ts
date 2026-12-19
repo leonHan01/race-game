@@ -17,6 +17,8 @@ export class VerticalMotion {
   clearance = 0;
   airTime = 0;
   lastAirTime = 0;
+  /** Closing speed relative to the landing slope, for the touchdown tick. */
+  landingSpeed = 0;
   jumpCount = 0;
   private groundHeight = 0;
   private unsupportedTime = 0;
@@ -24,7 +26,7 @@ export class VerticalMotion {
   reset(height: number, pitch = 0) {
     this.height = this.groundHeight = height;
     this.pitch = pitch; this.velocity = 0; this.airborne = false;
-    this.clearance = 0; this.airTime = 0; this.lastAirTime = 0; this.jumpCount = 0;
+    this.clearance = 0; this.airTime = 0; this.lastAirTime = 0; this.landingSpeed = 0; this.jumpCount = 0;
     this.unsupportedTime = 0;
   }
 
@@ -40,6 +42,7 @@ export class VerticalMotion {
 
   update(dt: number, ground: GroundMotion) {
     if (dt <= 0) return;
+    this.landingSpeed = 0;
     const wasAirborne = this.airborne;
     const velocity = wasAirborne ? this.velocity : ground.launchVelocity;
     const nextHeight = this.height + velocity * dt - GRAVITY * dt * dt / 2;
@@ -59,6 +62,7 @@ export class VerticalMotion {
         const previousGap = Math.max(0, this.height - this.groundHeight);
         const fraction = Math.min(1, previousGap / Math.max(1e-9, previousGap + ground.height - nextHeight));
         this.lastAirTime = this.airTime + dt * fraction;
+        this.landingSpeed = Math.max(0, ground.groundVelocity - velocity + GRAVITY * dt * fraction);
       }
       this.height = ground.height; this.velocity = ground.groundVelocity;
       this.airborne = false; this.airTime = 0;

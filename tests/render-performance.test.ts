@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SceneryChunks } from '../src/render/scenery-chunks.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { RivalCars } from '../src/render/rivals.ts';
+import { Driver } from '../src/render/driver.ts';
 import { Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { capturePose } from '../src/presentation.ts';
@@ -42,6 +43,23 @@ test('spatial chunks retain every triangle, normal and UV with tight local bound
   disposeObject(root);
 });
 
+test('chunk indices preserve the WebGL restart boundary and vertex IDs above it', () => {
+  const geometry = new THREE.BufferGeometry();
+  const positions = new THREE.BufferAttribute(new Float32Array(65537 * 3), 3);
+  positions.setX(65535, 600);
+  positions.setX(65536, 1200);
+  geometry.setAttribute('position', positions);
+  const ids = [1, 65535, 65536];
+  geometry.setIndex(Array.from({ length: 3000 }, (_, i) => ids[Math.floor(i / 3) % 3]));
+  const root = new THREE.Group();
+  root.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial()));
+  new SceneryChunks(root);
+  const parts = root.children[0].children as THREE.Mesh[];
+  assert.deepEqual(parts.map(mesh => mesh.geometry.index!.getX(0)), ids);
+  assert.deepEqual(parts.map(mesh => mesh.geometry.index!.array.BYTES_PER_ELEMENT), [2, 4, 4]);
+  disposeObject(root);
+});
+
 test('instanced quality changes retain the same original subset and restore all instances', () => {
   const geometry = new THREE.BoxGeometry(1, 2, 1); const material = new THREE.MeshStandardMaterial();
   const source = new THREE.InstancedMesh(geometry, material, 100); source.name = 'trees';
@@ -72,6 +90,64 @@ test('instanced quality changes retain the same original subset and restore all 
   disposeObject(root); assert.equal(geometryDisposals, 1); assert.equal(materialDisposals, 1);
 });
 
+test('paired scenery shares partitioned transforms without sharing tint, bounds or active count', () => {
+  const root = new THREE.Group(), material = new THREE.MeshBasicMaterial();
+  const crowns = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 6, 6), material, 100);
+  const trunks = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 4, 1), material, 100);
+  crowns.name = 'crowns'; trunks.name = 'trunks';
+  trunks.instanceMatrix = crowns.instanceMatrix;
+  const matrix = new THREE.Matrix4(), tint = new THREE.Color();
+  for (let i = 0; i < 100; i++) {
+    crowns.setMatrixAt(i, matrix.makeTranslation((i % 2) * 600, 0, i));
+    crowns.setColorAt(i, tint.setRGB(0, 1, 0));
+    trunks.setColorAt(i, tint.setRGB(1, 0, 0));
+  }
+  root.add(crowns, trunks);
+  const chunks = new SceneryChunks(root);
+  const tops = root.getObjectByName('crowns')!.children as THREE.InstancedMesh[];
+  const stems = root.getObjectByName('trunks')!.children as THREE.InstancedMesh[];
+  assert.equal(tops.length, 2);
+  chunks.setInstanceCount(trunks, 20);
+  tops.forEach((top, i) => {
+    const stem = stems[i];
+    assert.equal(stem.instanceMatrix, top.instanceMatrix);
+    assert.equal(stem.count, 10); assert.equal(top.count, 50);
+    assert.equal(stem.instanceColor!.getX(0), 1); assert.equal(top.instanceColor!.getX(0), 0);
+    assert.ok(stem.boundingBox!.max.x < top.boundingBox!.max.x);
+  });
+  disposeObject(root);
+});
+
+test('zero-scale scenery slots never draw or shift the selected quality subset', () => {
+  const root = new THREE.Group();
+  const source = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 90);
+  const empty = new THREE.InstancedMesh(source.geometry, source.material, 90);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < 90; i++) {
+    matrix.makeScale(0, 0, 0).setPosition(i * 17, i, 0);
+    empty.setMatrixAt(i, matrix);
+    if (i % 3) matrix.makeScale(1, 1, 0).setPosition(i * 17, i, 0);
+    source.setMatrixAt(i, matrix);
+  }
+  root.add(source, empty);
+  const chunks = new SceneryChunks(root);
+  for (const count of [90, 35, 0, 90]) {
+    chunks.setInstanceCount(source, count);
+    chunks.setInstanceCount(empty, count);
+    assert.equal(empty.count, 0);
+    const ids: number[] = [];
+    root.traverse(mesh => {
+      if (!(mesh instanceof THREE.InstancedMesh)) return;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        ids.push(matrix.elements[13]);
+      }
+    });
+    assert.deepEqual(ids.sort((a, b) => a - b), Array.from({ length: count }, (_, i) => i).filter(i => i % 3));
+  }
+  disposeObject(root);
+});
+
 test('fog culling follows camera depth and restores scenery after the camera moves', () => {
   const root = new THREE.Group();
   const side = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial()); side.position.set(500, 0, -700);
@@ -85,11 +161,99 @@ test('fog culling follows camera depth and restores scenery after the camera mov
   disposeObject(root);
 });
 
+test('all visible rival cabins retain full detail with shared geometry and independent poses', () => {
+  const race = new Race(new Track()); race.phase = 'racing';
+  const fleet = new RivalCars(); const poses = capturePose(race).rivals;
+  assert.equal(fleet.group.getObjectByName('driver'), undefined);
+  fleet.update(race, poses, 1 / 60);
+  const drivers = fleet.group.children.map(car => car.getObjectByName('driver') as THREE.SkinnedMesh);
+  assert.equal(drivers.length, 5);
+  assert.ok(drivers.every(driver => driver instanceof THREE.SkinnedMesh && driver.visible));
+  const { geometry, material } = drivers[0];
+  assert.ok(drivers.every(driver => driver.geometry === geometry && driver.material === material));
+  assert.equal(new Set(drivers.map(driver => driver.skeleton.bones[0])).size, drivers.length);
+  const reference = new Driver(race.opponents.cars[0].vehicle);
+  assert.deepEqual(geometry.index!.array, reference.mesh.geometry.index!.array);
+  for (const key of ['position', 'normal', 'color', 'skinIndex', 'skinWeight']) {
+    assert.deepEqual(geometry.getAttribute(key).array, reference.mesh.geometry.getAttribute(key).array);
+  }
+  let vehicleTriangles = 0, driverTriangles = 0, meshes = 0;
+  const buffers = new Set<THREE.BufferGeometry>();
+  fleet.group.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    meshes++;
+    buffers.add(node.geometry);
+    const triangles = (node.geometry.index?.count ?? node.geometry.getAttribute('position').count) / 3
+      * (node instanceof THREE.InstancedMesh ? node.count : 1);
+    if (node instanceof THREE.SkinnedMesh) driverTriangles += triangles;
+    else vehicleTriangles += triangles;
+  });
+  assert.ok(meshes <= 40 && vehicleTriangles < 24000);
+  assert.equal(driverTriangles, drivers.length * reference.mesh.geometry.index!.count / 3);
+  assert.ok(driverTriangles <= 19640, 'count the cost of drawing every animated driver');
+  assert.ok(buffers.size <= 34, 'matching wheel sets and driver geometry are shared');
+  const weights = geometry.getAttribute('skinWeight'), indices = geometry.getAttribute('skinIndex');
+  assert.ok(weights.normalized && weights.array instanceof Uint8Array && indices.array instanceof Uint8Array);
+  for (let i = 0; i < weights.count; i++) {
+    assert.equal(weights.getX(i), 1);
+    assert.equal(weights.getY(i) + weights.getZ(i) + weights.getW(i), 0);
+    assert.ok(indices.getX(i) < drivers[0].skeleton.bones.length);
+  }
+  const shader = { ...THREE.ShaderLib.standard } as THREE.WebGLProgramParametersWithUniforms;
+  assert.ok(material instanceof THREE.MeshStandardMaterial);
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+  assert.equal(shader.vertexShader.match(/getBoneMatrix\(/g)?.length, 1);
+  assert.doesNotMatch(shader.vertexShader, /#include <(?:skinbase|skinnormal|skinning)_vertex>/);
+  let disposed = 0;
+  geometry.addEventListener('dispose', () => disposed++);
+  disposeObject(reference.mesh);
+  disposeObject(fleet.group);
+  assert.equal(disposed, 1);
+});
+
+test('a cabin entering the camera frustum resumes the same pose as a continuously animated driver', () => {
+  const race = new Race(new Track()); race.phase = 'racing';
+  const fleet = new RivalCars(), poses = capturePose(race).rivals;
+  const car = fleet.group.children[0], rival = race.opponents.cars[0];
+  const reference = new Driver(rival.vehicle);
+  const camera = new THREE.PerspectiveCamera(65, 1, .1, 100);
+  const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
+  const pose = poses[0];
+  pose.speed = 24; pose.driftAngle = .2; pose.steering = .5;
+  camera.position.copy(pose.position).add(new THREE.Vector3(0, 1, 10));
+  let previous: THREE.SkinnedMesh | undefined;
+  for (const visible of [false, false, true, false, true]) {
+    camera.rotation.y = visible ? 0 : Math.PI;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    rival.braking = !visible;
+    reference.update(-pose.steering * .28, pose.driftAngle, pose.speed, rival.braking, false, 1 / 60);
+    fleet.update(race, poses, 1 / 60, false, frustum);
+    const pilot = car.getObjectByName('driver') as THREE.SkinnedMesh | undefined;
+    if (!visible) {
+      assert.equal(pilot, previous);
+      if (pilot) assert.equal(pilot.visible, false);
+      continue;
+    }
+    assert.ok(pilot?.visible);
+    if (previous) assert.equal(pilot, previous);
+    previous = pilot;
+    pilot.skeleton.bones.forEach((bone, i) => {
+      assert.ok(bone.position.equals(reference.mesh.skeleton.bones[i].position));
+      assert.ok(bone.quaternion.equals(reference.mesh.skeleton.bones[i].quaternion));
+    });
+  }
+  disposeObject(reference.mesh);
+  disposeObject(fleet.group);
+});
+
 test('hidden rivals skip wheel updates and resume using the current pose when visible', () => {
   const race = new Race(new Track()); race.phase = 'racing';
   const fleet = new RivalCars(); const poses = capturePose(race).rivals;
   const car = fleet.group.children[0];
   const wheels = car.children.filter((object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh);
+  assert.equal(wheels.length, 2);
+  assert.equal(wheels[0].instanceMatrix, wheels[1].instanceMatrix);
   fleet.update(race, poses, 1 / 60);
   const versions = wheels.map(wheel => wheel.instanceMatrix.version);
   poses[0].position.x += 1000;
@@ -99,6 +263,25 @@ test('hidden rivals skip wheel updates and resume using the current pose when vi
   fleet.update(race, poses, 1 / 60);
   assert.equal(car.visible, true); assert.equal(car.position.z, poses[0].position.z);
   wheels.forEach((wheel, i) => assert.ok(wheel.instanceMatrix.version > versions[i]));
+  const matrix = wheels[0].instanceMatrix, stopped = matrix.version;
+  fleet.update(race, poses, 0);
+  assert.equal(matrix.version, stopped, 'unchanged wheels do not trigger an upload');
+  poses[0].steering = .35;
+  fleet.update(race, poses, 0);
+  assert.equal(matrix.version, stopped + 1);
+  const left = new THREE.Matrix4(), right = new THREE.Matrix4();
+  wheels[0].getMatrixAt(0, left);
+  wheels[0].getMatrixAt(1, right);
+  assert.deepEqual(left.elements.slice(0, 12), right.elements.slice(0, 12));
+  assert.ok(left.elements[12] < 0 && right.elements[12] > 0);
+  poses[0].ride!.travel[1] += .03;
+  fleet.update(race, poses, 0);
+  assert.equal(matrix.version, stopped + 2);
+  const moved = new THREE.Matrix4();
+  wheels[0].getMatrixAt(1, moved);
+  assert.ok(moved.elements[13] > right.elements[13]);
+  wheels[0].getMatrixAt(0, moved);
+  assert.ok(moved.equals(left));
   disposeObject(fleet.group);
 });
 
@@ -109,7 +292,7 @@ test('representative long-course views submit less than half the scene geometry 
   const triangles = (mesh: THREE.Mesh) => (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3
     * (mesh instanceof THREE.InstancedMesh ? mesh.count : 1);
   try {
-    for (const id of ['pine', 'canyon-staircase', 'cyclone-ring'] as const) {
+    for (const id of ['pine', 'canyon-staircase', 'cyclone-ring', 'ridge-descent'] as const) {
       const root = new THREE.Group(); const track = new Track(getStage(id)); const scenery = buildWorld(root, track);
       root.updateMatrixWorld(true);
       let total = 0;
@@ -131,4 +314,41 @@ test('representative long-course views submit less than half the scene geometry 
       } finally { disposeObject(root); }
     }
   } finally { globalThis.document = original; }
+});
+
+test('short-range spray skips distant draws and reappears near the falls', () => {
+  const root = new THREE.Group();
+  const spray = new THREE.Mesh(new THREE.PlaneGeometry(12, 6), new THREE.MeshLambertMaterial());
+  spray.material.userData.drawDistance = 145;
+  spray.position.z = -180;
+  root.add(spray);
+  const camera = new THREE.PerspectiveCamera(65, 16 / 9, .1, 3000);
+  const chunks = new SceneryChunks(root);
+  chunks.update(camera, 800);
+  assert.equal(spray.visible, false);
+  camera.position.z = -50;
+  chunks.update(camera, 800);
+  assert.equal(spray.visible, true);
+  disposeObject(root);
+});
+
+test('short-range hillside patches are culled behind the camera and restored when turning', () => {
+  const root = new THREE.Group();
+  const material = new THREE.MeshLambertMaterial();
+  material.userData.drawDistance = 150;
+  const cliffs = new THREE.InstancedMesh(new THREE.BoxGeometry(2, 4, 5), material, 2);
+  cliffs.setMatrixAt(0, new THREE.Matrix4().makeTranslation(-98, 0, 32));
+  cliffs.setMatrixAt(1, new THREE.Matrix4().makeTranslation(98, 0, 32));
+  root.add(cliffs);
+  const camera = new THREE.PerspectiveCamera(65, 16 / 9, .1, 3000);
+  const chunks = new SceneryChunks(root);
+  chunks.update(camera, 800);
+  assert.equal(cliffs.visible, false);
+  camera.rotation.y = Math.PI;
+  chunks.update(camera, 800);
+  assert.equal(cliffs.visible, true);
+  camera.position.z = -164;
+  chunks.update(camera, 800);
+  assert.equal(cliffs.visible, false);
+  disposeObject(root);
 });

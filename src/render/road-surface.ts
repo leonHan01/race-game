@@ -1,0 +1,287 @@
+import { landscapeFor } from '../content/landscapes';
+import { roadProfile } from '../simulation/road-profile';
+import * as THREE from 'three';
+import type { Track } from '../simulation/track';
+
+// Linear data from blender-pavement.py. One tile per world, shared by the
+// carriageway and both shoulders, including their normal and roughness detail.
+export function surfaceTile() {
+  const ready = { value: false };
+  const map = typeof Image === 'undefined' ? new THREE.Texture() : new THREE.TextureLoader().load(
+    (import.meta.env?.BASE_URL ?? '/') + 'scenery/pavement.png', () => { ready.value = true; });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 4;
+  return { map, ready };
+}
+
+// Convert a height in metres to a surface gradient in view space. Using the
+// same filtered samples as the colour keeps shadows on the broken edges.
+// Limit slopes at grazing angles and fade subpixel relief before it shimmers.
+export const reliefNormal = `
+      vec3 reliefDx = dFdx(-vViewPosition), reliefDy = dFdy(-vViewPosition);
+      vec3 reliefX = cross(reliefDy, normal), reliefY = cross(normal, reliefDx);
+      float area = dot(reliefDx, reliefX);
+      vec3 slopeVector = (dFdx(surfaceHeight) * reliefX + dFdy(surfaceHeight) * reliefY)
+                       * sign(area) / max(abs(area), 1.e-9);
+      float strength = 1. - smoothstep(.0025, .09, max(dot(reliefDx,reliefDx), dot(reliefDy,reliefDy)));
+      normal = normalize(normal - slopeVector * strength * inversesqrt(1. + 4. * dot(slopeVector,slopeVector)));`;
+
+export function surfaceRelief(shader: THREE.WebGLProgramParametersWithUniforms, detail: string) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <map_fragment>', detail)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = clamp(roughnessFactor * surfaceFinish, .16, 1.);`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${reliefNormal}`);
+}
+
+export function wheelWear(track: Track, geometry: THREE.BufferGeometry) {
+  const wear = new Float32Array(geometry.attributes.uv.count * 4);
+  roadProfile(track).writeWear(wear);
+  geometry.setAttribute('wheelWear', new THREE.BufferAttribute(wear, 4));
+}
+
+const grain = (road: boolean) => `
+  vec2 metres = vMapUv * 5.;
+  vec2 repairUV = metres * tileScale.zw;
+  ${road ? 'repairUV.x += wear.z;' : ''}
+  vec3 patchData = texture2D(map, repairUV).rgb;
+  // Displace the small grains with the longer repair pattern. Both
+  // frequencies still wrap exactly at the finish line.
+  vec2 warp = (patchData.br-.5) * vec2(.072,.045);
+  vec3 grit = texture2D(map, metres * tileScale.xy + warp).rgb;
+  if (!pavementReady) { grit = vec3(.5); patchData = vec3(.5,.78,.5); }
+  float aggregate = grit.r - .5;
+  float drift = patchData.b - .5;
+  float chips = grit.b - .5;
+  float lateral = abs(metres.x);
+  float border = lateral - halfRoad;
+  float footprint = max(.001, fwidth(metres.x));
+  float span = max(.001, fwidth(metres.y));
+  float closeUp = 1. - smoothstep(.08, .48, max(footprint, span));
+  float surfaceHeight = .009 * aggregate + .014 * chips + .036 * drift;
+  float patina = smoothstep(-.19,.28,drift + .58*chips + .13*aggregate);
+  float surfaceFinish = .85 + .17 * aggregate + .14 * patina;
+`;
+
+// Isolated spalls with a rough mineral lip and a darker, recessed bed.
+// Jitter within each cell, keeping the whole rim inside its boundaries.
+const erosion = `
+  vec2 cell = metres * pitScale + surfaceOrigin;
+  vec2 id = floor(cell);
+  if (lapCells > 0.) id.y = mod(id.y, lapCells);
+  // Match pitSeed() in the fixed-step contact sampler, including negative cells.
+  highp uint seed = uint(int(id.x)) * 1597334677u ^ uint(int(id.y)) * 3812015801u;
+  seed = (seed ^ (seed >> 16u)) * 2246822519u;
+  seed ^= seed >> 13u;
+  vec3 scatter = vec3(uvec3(seed, seed >> 10u, seed >> 20u) & uvec3(1023u)) / 1024.;
+  vec2 pitPos = (fract(cell) - .5 - (scatter.xy - .5) * .58) / pitScale;
+  float radius = .17 + scatter.x * .28;
+  // Let a smaller adjacent chip break away from one side of the main cavity.
+  vec2 shear = vec2(pitPos.x + (scatter.y - .5) * pitPos.y, pitPos.y);
+  float bed = length(shear * vec2(1.15, .83)) - radius;
+  float flake = length(shear - radius * vec2(scatter.z - .5, 1.14)) - .54 * radius;
+  float broken = min(bed, flake) + .22 * chips + .075 * aggregate + .15 * drift;
+  float eroded = smoothstep(.68, .96, scatter.z + .12 * wear.w) * closeUp;
+  float pit = (1. - smoothstep(-.11, .045, broken)) * eroded;
+  float rim = (1. - smoothstep(.015, .12, abs(broken - .045))) * eroded;
+  surfaceHeight += .012 * rim - (.043 - .018 * aggregate) * pit;
+  surfaceFinish += .12 * rim - .17 * pit;
+  float undulation = sin(6.2831853 * jointRate * metres.y + 1.7 * metres.x) * cos(.87 * metres.x + wear.x);
+  surfaceHeight += roughHeight * undulation;
+  diffuseColor.rgb *= 1. + roughHeight * 5. * undulation;
+`;
+
+const asphalt = `
+  float tire = abs(abs(abs(metres.x - wear.x) - halfRoad * .5) - .83);
+  float polish = (1. - smoothstep(.05,.54,tire)) * wear.y;
+  float repairs = max(0., .78 - patchData.g) * (.81 + .42 * chips) * wear.w;
+  float dust = smoothstep(-.58, .03, border + .22 * drift + .074 * aggregate);
+  float tone = 1. + 1.03 * aggregate + .49 * drift + .22 * chips;
+  tone *= 1. - polish * (.31 + .19 * aggregate) - 1.52 * repairs;
+  tone *= 1. + rim * .39 - pit * (.62 - .38 * aggregate);
+  diffuseColor.rgb *= max(.16,tone) * mix(vec3(1.),vec3(1.41,1.25,1.08),dust);
+  surfaceHeight -= .038 * repairs + .012 * polish;
+  diffuseColor.rgb *= mix(vec3(.83,.86,.91), vec3(1.15,1.09,1.01),patina);
+  surfaceFinish -= .27 * polish + .34 * repairs;
+`;
+
+const concrete = `
+  vec2 slab = abs(fract(metres * vec2(.25, jointRate) + .5) - .5) / vec2(.25, jointRate);
+  float joint = (1. - smoothstep(.008, .036, min(slab.x, slab.y) + .019 * chips)) * closeUp;
+  diffuseColor.rgb *= max(.22, 1. + .64 * aggregate + .38 * drift - .47 * joint);
+  float spall = smoothstep(.11,.26,-aggregate-.29*chips)*closeUp;
+  float scuff = smoothstep(.04,.38,.78-patchData.g)*(.4+.6*patina);
+  diffuseColor.rgb *= mix(vec3(.83,.86,.89),vec3(1.13,1.07,.99),patina)
+                    * (1.-.23*spall-.27*scuff);
+  surfaceHeight -= .012*joint + .005*spall + .003*scuff;
+  surfaceFinish -= .14;
+`;
+
+// Wind combs loose sand across the track. Elsewhere the tread presses
+// staggered lugs into the fines, pushing darker crumbs against the rut walls.
+// Use the same two samples as the gravel, including the broader aggregate.
+const soilDetail = (sand: boolean, shoulder: boolean) => `
+  float fines = patchData.r - .5;
+  float exposed = closeUp * (1. - .73 * compact);
+  float scatters = smoothstep(.13,.39, aggregate + .38 * fines - .22 * chips) * exposed;
+  float crust = smoothstep(-.17, .28, .64 * chips + drift + .36 * fines);
+  float banked = ridge * (.46 + .8 * crust) + scatters;
+  ${sand ? `
+  float strand = rippleRate * metres.y + 4.1 * metres.x + 1.7 * drift + .46 * chips;
+  float duneFace = sin(2. * strand) * .65 + .35 * sin(strand * 4. - .85);
+  float windComb = duneFace * exposed * (.22 + .78 * crust) * (1. - smoothstep(.04,.15,span));
+  surfaceHeight += .009 * windComb + .006 * banked;
+  vec3 duneTint = mix(vec3(1.05,.94,.74),vec3(1.24,1.09,.58),clamp(.46 + windComb*.63 + .28*crust,0.,1.));
+  diffuseColor.rgb *= duneTint * (1. + .17 * windComb + .12 * banked);
+  ` : `
+  float clayLump = banked * (.47 + .84 * crust);
+  surfaceHeight += .013 * clayLump;
+  diffuseColor.rgb *= mix(vec3(.87,.79,.73),vec3(1.13,1.10,1.04),crust) * (1. + .18 * clayLump);
+  `}
+  ${shoulder ? '' : `
+  float tooth = 2. * rippleRate * metres.y + 9. * rutDistance + .9 * drift;
+  float bite = compact * (1. - smoothstep(.035,.13,span)) * smoothstep(.16,.83,cos(tooth) + .5 * aggregate);
+  float pressed = bite * (.28 + .72 * crust);
+  surfaceHeight -= .008 * pressed;
+  diffuseColor.rgb *= 1. - .19 * pressed;
+  `}
+  // Weather changes the material roughness at runtime. Wet wheel paths
+  // stay glossy while protruding crumbs and dry banks catch diffuse light.
+  float drySoil = smoothstep(.32,.82,roughness);
+  float puddle = (1. - drySoil) * smoothstep(.16,.94,compact + .88*pit + .41*crust);
+  // Windblown fines collect on the sheltered side of a broken rut edge.
+  // Preserve the darker tyre bed and the underlying colour of wet clay.
+  float deposit = drySoil * (1. - pit) * clamp(.54*banked + .32*crust*exposed, 0., 1.);
+  vec3 ochre = mix(vec3(1.16,.91,.57), vec3(1.34,1.13,.66), crust);
+  diffuseColor.rgb *= mix(vec3(1.), ochre, deposit);
+  surfaceHeight += .005 * deposit;
+  surfaceHeight *= 1. - .54 * puddle;
+  surfaceFinish = mix(surfaceFinish + .14 * banked, .57, puddle);
+  diffuseColor.rgb *= 1. - .23 * puddle;
+`;
+
+const loose = (snow: boolean, shoulder: boolean, sand: boolean) => `
+  ${shoulder ? 'float compact = 0., ridge = 0.;' : `
+  float rutDistance = abs(abs(abs(metres.x - wear.x + .14 * drift + .048 * chips) - 1.68) - .82);
+  float compact = (1. - smoothstep(.09, .41 + footprint, rutDistance)) * (.59 + .57 * wear.y);
+  float ridge = (1. - smoothstep(.015, .17, abs(rutDistance - .44))) * closeUp;`}
+  float crumbs = smoothstep(.12, .41, aggregate + .31 * chips);
+  float looseStone = (.62+.83*patina) * stoneAmount * (1. - .67 * compact) * (crumbs + .32 * ridge);
+  // Shallow washboard crests gather where braking displaces loose material.
+  float ripple = sin(rippleRate * metres.y + 1.7 * metres.x + .7 * drift)
+               * (1. - smoothstep(.04,.25,span)) * (.75 * wear.y + .45 * smoothstep(-.04,.29,drift));
+  surfaceHeight += .018 * looseStone + .008 * ripple + rutDepth * (.4 * ridge - compact);
+  surfaceFinish -= ${snow ? '.5' : '.21'} * compact;
+  ${snow ? `
+  float ice = clamp(compact * .86 + pit * .59, 0., 1.);
+  diffuseColor.rgb *= mix(vec3(.87,.89,.91),vec3(.47,.59,.68),ice);
+  diffuseColor.rgb *= 1. + .43 * aggregate + .25 * drift + .14 * ridge + .09 * ripple;` : `
+  ${soilDetail(sand, shoulder)}
+  float soil = 1. + (.51 + .31 * stoneAmount) * aggregate + .52 * drift + .34 * chips + .09 * ripple;
+  soil *= 1. + .32 * looseStone - .34 * compact + .19 * rim - .51 * pit;
+  diffuseColor.rgb *= max(.18, soil);`}
+`;
+
+const gutter = `
+  float joint = abs(fract(metres.y / 3.6 + step(0.,metres.x) * .37) - .5);
+  float groove = (1. - smoothstep(.003,.011,joint)) * (1. - smoothstep(.01,.13,span));
+  float lip = .24 + .15 * drift + .054 * aggregate;
+  float concrete = smoothstep(lip, lip + .045, border) * (1. - smoothstep(1.07,1.12,border));
+  float gravel = .48 + .81 * aggregate + .25 * drift;
+  float gutter = .72 + .31 * aggregate + .21 * drift - .26 * groove;
+  gutter -= .22 * (1. - smoothstep(.29,.35,abs(border - .675)));
+  diffuseColor.rgb *= max(.1, mix(gravel, gutter, concrete));
+  surfaceHeight += .018 * aggregate * (1. - concrete) - .012 * concrete * groove;
+`;
+
+const bendBars = `
+  float number = floor(sqrt(max(0., 2. * (approach.x - 3.))) + .5);
+  float delta = abs(approach.x - 3. - .5 * number * number);
+  float bar = clamp((.115 + chip + .5 * span - delta) / span, 0., min(1., .23 / span));
+  float inset = abs(border + .69);
+  if (number >= 5. && number <= 11. && approach.y > .99) {
+    white = max(white, bar * .84 * (1. - smoothstep(.29, .31 + footprint, inset)));
+  }
+`;
+
+const paint = (pass: boolean, venue: boolean) => `
+  float chip = .021 * chips + .012 * aggregate;
+  float intact = clamp(.89 + aggregate * .41 + .26 * drift - .94 * pit
+                    - .63 * (1. - smoothstep(.11,.36,grit.b)), .09, 1.);
+  ${venue ? `
+  float stripe = clamp((.12 + chip + .5 * footprint - abs(border + .35)) / footprint,
+                       0., min(1., .24 / footprint));
+  diffuseColor.rgb = mix(diffuseColor.rgb, accent, stripe * intact);` : `
+  // Integrate the stripe widths over a pixel, including the centre gap.
+  float yellow = clamp((.035 + chip + .5 * footprint - abs(lateral - .105)) / footprint,
+                       0., min(1., .07 / footprint));
+  float white = clamp((.06 + chip + .5 * footprint - abs(border + .22)) / footprint,
+                      0., min(1., .12 / footprint));
+  ${pass ? bendBars : ''}
+  vec3 pigment = mix(vec3(.82,.504,.095),vec3(.81,.825,.746),step(1.,lateral));
+  diffuseColor.rgb = mix(diffuseColor.rgb, pigment, max(yellow,white) * max(.09, intact - 1.2 * repairs));`}
+`;
+
+export function bindRoadSurface(track: Track, material: THREE.MeshStandardMaterial,
+  tile: ReturnType<typeof surfaceTile>, part: 'road' | 'shoulder' | 'floor') {
+  const { downhill, venue, surfaceCode } = track.definition;
+  const road = part === 'road', floor = part === 'floor';
+  const pass = !!downhill;
+  const snow = surfaceCode === 'SNOW';
+  const paved = road && (surfaceCode === 'ASPHALT' || surfaceCode === 'CONCRETE');
+  const packed = surfaceCode === 'CLAY' || surfaceCode === 'HARDPACK';
+  const dirt = surfaceCode === 'LOOSE DIRT';
+  const sand = dirt && landscapeFor(track.definition, 'auto') === 'desert';
+  const coarse = /QUARRY|VOLCANIC|RIDGE/.test(surfaceCode);
+  const size = paved || floor ? 3.27 : packed ? 4 : dirt ? 5 : coarse ? 8 : 6.5;
+  const rate = (period: number) => track.closed && !floor ? Math.round(track.length / period) / track.length : 1 / period;
+  const profile = roadProfile(track);
+  const shade = material.onBeforeCompile;
+  material.map = tile.map;
+  material.customProgramCacheKey = () => `surface-${part}-${surfaceCode}-${pass}-${!!venue}-${sand}`;
+  material.onBeforeCompile = (shader, renderer) => {
+    shade.call(material, shader, renderer);
+    Object.assign(shader.uniforms, {
+      halfRoad: { value: track.roadWidth / 2 }, pavementReady: tile.ready,
+      tileScale: { value: new THREE.Vector4(1 / size, rate(size), 1 / 15.7, rate(27.3)) },
+      pitScale: { value: new THREE.Vector2(1 / 5, profile.pitRate) },
+      surfaceOrigin: { value: new THREE.Vector2(profile.originX, profile.originY) },
+      stoneAmount: { value: packed ? .46 : dirt ? .64 : coarse ? 1.35 : 1 },
+      rutDepth: { value: profile.rutDepth },
+      roughHeight: { value: profile.roughness },
+      lapCells: { value: profile.lapCells },
+      rippleRate: { value: profile.rippleRate },
+      jointRate: { value: floor ? .2 : profile.jointRate },
+      accent: { value: new THREE.Color(venue?.accent ?? '#ffffff') },
+    });
+    if (road) {
+      shader.vertexShader = 'attribute vec4 wheelWear; varying vec4 wear;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\nwear = wheelWear;');
+      if (pass) {
+        shader.vertexShader = 'attribute vec2 bend; varying vec2 approach;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\napproach = bend;');
+        shader.fragmentShader = 'varying vec2 approach;\n' + shader.fragmentShader;
+      }
+    }
+    shader.fragmentShader = `
+      uniform float halfRoad, jointRate, lapCells, rippleRate, stoneAmount, rutDepth, roughHeight;
+      uniform bool pavementReady;
+      uniform vec4 tileScale;
+      uniform vec2 pitScale, surfaceOrigin;
+      uniform vec3 accent;
+      ${road ? 'varying vec4 wear;' : 'const vec4 wear = vec4(0.);'}
+    ` + shader.fragmentShader;
+    let detail = grain(road);
+    if (floor) detail += concrete;
+    else if (pass && !road) detail += gutter;
+    else {
+      detail += erosion;
+      if (!venue && !snow) detail += paved ? 'diffuseColor.rgb *= .49;\n' : 'diffuseColor.rgb *= vec3(.45,.39,.31);\n';
+      detail += paved ? asphalt : loose(snow, !road, sand);
+      if (surfaceCode === 'CONCRETE') detail += concrete;
+      if (road && (paved || venue)) detail += paint(pass, !!venue);
+    }
+    surfaceRelief(shader, detail);
+  };
+}

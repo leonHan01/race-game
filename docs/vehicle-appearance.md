@@ -1,6 +1,353 @@
 # 车辆外观与离线预览
 
-汽车与摩托车继续使用 Three.js 程序化几何，细节按现有材质合并。更新保留车型尺寸、轮胎接地点、换色、转向和排气火焰接口。
+## 360° 车辆欣赏
+
+在主菜单右上角或车库点 **360° 车辆欣赏**。按住鼠标左键或中键拖动可旋转和俯仰，滚动滚轮或双指捏合可缩放，聚焦画面后按回车恢复原来的距离。键盘可用方向键和加减键。双击画面或按 Home 复位，按 Esc 返回。下拉列表和左右按钮可以切换车辆，浏览时不会修改比赛用车、涂装或赛道。
+
+选择 **驾驶员特写**，再开启 **动作演示**，可以看到前轮原地左右转向、回正和刹车灯亮起。自动旋转和演示默认关闭，静止时不重复绘制展厅。展厅与比赛共用同一个 WebGL 上下文。
+
+[敞篷车驾驶员](previews/driver-solar.png) · [封闭座舱驾驶员](previews/driver-falcon.png)
+
+以上两张是单独布光的离线近景。45 款汽车的方向盘和驾驶员在运行时一起生成，使用一份骨骼网格。转向跟随两只前轮的平均转角，手掌固定在轮圈两侧，手肘按肩膀到握点的距离求解。驾驶员会随转弯和漂移调整视线，行驶中制动时身体轻微前倾。摩托车沿用原有骑手。下表的车身和车轮预算不包含驾驶员。
+
+## 45 款汽车和 5 款摩托车的细节
+
+[六款代表车型的静态棚拍](previews/vehicle-details.png) · [车轮特写](previews/blender-falcon-wheel.png) · [纯电车](electric.md) · [奥迪](audi.md) · [山地越野车](mountain.md) · [摩托车](previews/blender-road-bikes-front.png)
+
+- 13 款经典赛车采用带透光效果的挡风玻璃，封闭座舱增加前排头枕、方向盘、仪表台和内后视镜。前卡钳随转向节偏转，轮圈单独旋转。后卡钳仍与车身合批。
+- 4 款电车和 2 款奥迪增加胎肩细纹、气门嘴、制动盘磨痕和独立卡钳。雨刮和后窗加热线沿玻璃曲面布置。18 款越野车增加制动盘细节和避震器弹簧座，活塞与筒身共用原有悬挂安装点。
+- 5 款摩托车的前叉油封和油管随转向组件一起运动。制动盘增加金属摩擦带，前后轮继续共用几何。
+- 游戏根据轮距、轴距和胎宽生成接地阴影，室内外使用不同的静态反射环境。棚拍使用 Blender 的独立布光，实际赛道上的反光和颜色会随环境变化。
+
+### 车轮与制动器
+
+[六款攀爬车的六视角图册](previews/crawlers.html) · [六车对比图](previews/crawlers.png)
+
+[45 台车的车轮特写和整车侧面](previews/vehicle-wheels.html) · [车轮总览](previews/vehicle-wheel.png)
+
+每台车的特写都以左前轴心为基准，按轮胎半径调整机位。经典车共用车削纹和钻孔贴图，只有制动盘的摩擦带采样图案。32 台 GLB 汽车使用分层盘面、轮辋卷边和独立卡钳，卡钳随转向节运动，轮圈与制动盘绕轴旋转。KITE 保留光头胎，越野车保留立体胎块。
+
+### GT 赛车、长尾耐力车和爬山赛车的车身比例
+
+[正侧面对比](previews/track-bodies-side.png) · [斜前方对比](previews/track-bodies-front.png) · [斜后方对比](previews/track-bodies-rear.png)
+
+三张图均为左旧右新，正侧面使用正交投影。三车保留原有车长、轴距、轮距和轮胎尺寸。
+
+- [CHISEL GT3](previews/blender-chisel-front.png) 缩短座舱后段，拓宽后柱。前轮肩缓缓过渡到车门上缘，后轮肩与[尾盖](previews/blender-chisel-rear.png)之间的落差减小。
+- [CLIPPER LM](previews/blender-clipper-front.png) 降低车鼻中央，保留两侧高起的轮拱。座舱两端向内收，后窗沿中线缓缓落向[长尾和双侧尾鳍](previews/blender-clipper-rear.png)。
+- [SPIRE HX](previews/blender-spire-front.png) 延长平直车顶，立起后窗，保留短尾的掀背轮廓。[双层尾翼](previews/blender-spire-rear.png)每侧由两根分开的斜撑支承。
+
+[车身生成脚本](../scripts/blender_coachwork.py)分别控制机盖中线和翼子板的高度。CHISEL 收在[赛车模型库](../assets/blender/racers.blend)，CLIPPER 和 SPIRE 收在[传奇车模型库](../assets/blender/legends.blend)。下方全车侧面总览仍保留先前造型。
+
+### 沙漠赛车、漂移皮卡和短轴拉力车的车身比例
+
+[正侧面对比](previews/rally-bodies-side.png) · [斜前方对比](previews/rally-bodies-front.png) · [斜后方对比](previews/rally-bodies-rear.png)
+
+三张图均为左旧右新。正侧面使用正交投影，车轮中心和车身两端可以直接对齐。三车保留原有轴距、轮距和轮胎尺寸。
+
+- [DUNE XR](previews/blender-dune-front.png) 的前风挡向前延伸，短驾驶室后壁立起。两根直斜撑从顶梁延伸到后轮肩，中央的 V 形支撑落在[散热器后方的横梁](previews/blender-dune-rear.png)上。
+- [ANVIL 88](previews/blender-anvil-front.png) 抬高车头，延长机盖，拉直驾驶室后柱。[货斗边沿](previews/blender-anvil-rear.png)水平延伸到车尾，后轮拱只向外扩。
+- [QUARTZ 4R](previews/blender-quartz-front.png) 的前风挡倾角增大，后侧窗缩短，肩线缓慢上升。车顶经后柱收进[短尾门](previews/blender-quartz-rear.png)，保留四盏辅助灯和高位尾翼。
+
+DUNE 使用[经典车模型库](../assets/blender/dustline-fleet.blend)和[驾驶室生成脚本](../scripts/blender-utility.py)。ANVIL 和 QUARTZ 使用[赛车模型库](../assets/blender/racers.blend)和[车身曲面脚本](../scripts/blender_coachwork.py)。下方全车图册保留了本轮修改前的造型。
+
+### 肌肉车、楔形跑车和敞篷车的车身线条
+
+[侧面对比](previews/gt-lines-side.png) · [斜后方对比](previews/gt-lines-rear.png) · [斜前方对比](previews/gt-lines-front.png) · [Blender 模型库](../assets/blender/dustline-fleet.blend)
+
+三张图均为左旧右新。从上到下依次为 THUNDER、NEON 和 SOLAR。车长、轮距、轴距和轮胎尺寸保持不变。
+
+- [THUNDER V8](previews/blender-thunder-front.png) 将风挡和驾驶位后移，拉长机盖。宽后柱与后轮肩连成一体，行李厢盖向上翻出[一体式鸭尾](previews/blender-thunder-rear.png)。
+- [NEON RX](previews/blender-neon-front.png) 采用缓缓上升的直腰线和平直门槛。前风挡向前延伸，后窗上的[百叶](previews/blender-neon-rear.png)沿同一斜面排列。
+- [SOLAR S2](previews/blender-solar-front.png) 降低机盖中央，收窄敞篷座舱两侧。[双整流罩](previews/blender-solar-rear.png)从防滚环后方逐渐收低，融入后甲板。
+
+[车身截面](../src/render/classic-body.ts)分别控制轮拱外扩和肩线高度。车身曲面使用沿车长和横截面方向的切线计算法线，让疏密不同的网格保持连续反光。[Blender 脚本](../scripts/blender-classics.py)读取[车舱参数](../src/content/classic-cabs.json)，生成[玩家和对手网格](../src/render/generated/classics.json)。下方全车图册保留了先前的造型。
+
+### 掀背车、拉力车和旅行车的车身比例
+
+[侧面对比](previews/hatchbacks-side.png) · [斜后方对比](previews/hatchbacks-rear.png) · [斜前方对比](previews/hatchbacks-front.png) · [Blender 模型库](../assets/blender/dustline-fleet.blend)
+
+三张图均为左旧右新，自上而下依次为 SWIFT、FALCON、COAST。三车保留原来的轮胎、轴距和轮距。
+
+- [SWIFT F2](previews/blender-swift-front.png) 的风挡前移，车顶延伸到后轮上方，收紧[尾门](previews/blender-swift-rear.png)下沿，形成五门掀背轮廓。
+- [FALCON R4](previews/blender-falcon-front.png) 采用三门车身，前门加长，后侧窗向上收窄，宽轮肩托起后柱。[尾翼](previews/blender-falcon-rear.png)通过两块后掠支架连接后柱。
+- [COAST W6](previews/blender-coast-front.png) 的机盖加长，车顶平缓延伸到[行李厢](previews/blender-coast-rear.png)上方。后排和行李厢各有独立侧窗，冲浪板横杆跟随新的车顶位置。
+
+[座舱参数](../src/content/hatchbacks.json)控制风挡、车柱、车顶弧度和驾驶位。[Blender 脚本](../scripts/blender-hatchbacks.py)使用[共用窗框生成代码](../scripts/blender_glazing.py)生成[玩家和对手网格](../src/render/generated/hatchbacks.json)。下方全车图册保留了改动前的造型。
+
+### 皮卡、远征 SUV 和厢式车的车身比例
+
+[侧面对比](previews/utility-side.png) · [斜后方对比](previews/utility-rear.png) · [斜前方对比](previews/utility-front.png) · [Blender 模型库](../assets/blender/dustline-fleet.blend)
+
+三张图均为同机位拍摄，左旧右新。自上而下依次为以下三款车，轴距和轮胎尺寸保持不变。
+
+- [NOMAD T4](previews/blender-nomad-front.png) 抬高单排驾驶室，立起后窗。下沉的[货斗](previews/blender-nomad-rear.png)两侧留出轮包，备胎平放在斗沿以下。
+- [SUMMIT X4](previews/blender-summit-front.png) 将平直的车顶延伸到[尾门](previews/blender-summit-rear.png)，立起后柱，后排车窗和行李厢侧窗各有独立窗框。
+- [RELAY V5](previews/blender-relay-front.png) 将驾驶位前移，缩短车头。驾驶室和货厢共用连续的高顶，侧板一直延伸到[对开尾门](previews/blender-relay-rear.png)。
+
+[座舱参数](../src/content/utility-cabs.json)同时控制驾驶员位置和窗框轮廓。[Blender 脚本](../scripts/blender-utility.py)据此生成玩家和对手的[两套网格](../src/render/generated/utility.json)。全车图册和早期比例对比图保留了改动前的造型。
+
+### 三款跑车的车身比例
+
+[斜前方对比](previews/sports-front.png) · [侧面对比](previews/sports-side.png) · [Blender 模型库](../assets/blender/dustline-fleet.blend)
+
+两张图均为左旧右新，从上到下依次为 PULSE、VORTEX 和 COMET。三车保留各自的轴距、轮距和轮胎尺寸。
+
+- [PULSE P1](previews/blender-pulse-front.png) 的鼻锥向前探出，前轮舱高于中央通道。窄座舱两侧向内收，底板在[后轮前方](previews/blender-pulse-rear.png)向上翻起。
+- [VORTEX GT](previews/blender-vortex-front.png) 的风挡下沿前移，车顶两侧沿[后窗](previews/blender-vortex-rear.png)延伸到后轮拱。侧进气口下缘沿车门凹面向外翻出。
+- [COMET RS](previews/blender-comet-front.png) 的风挡和车顶后移，留出更长的机盖。车顶弧线经后窗过渡到[短尾厢](previews/blender-comet-rear.png)。
+
+[车身截面](../src/render/sports-body.ts)控制翼子板、车门和后肩。导出脚本把前轮拱之前的接缝传给 [Blender 脚本](../scripts/blender-sports.py)，由它生成车头、内凹风道和灯组。玩家和对手共用[这些网格](../src/render/generated/sports.json)。下方全车图册保留了重塑前的造型。
+
+### 车头和侧面
+
+[45 台车的前脸与车身图册](previews/vehicle-body.html) · [正前方](previews/vehicle-front.png) · [正侧面](previews/vehicle-side.png) · [前方斜视](previews/vehicle-angle.png)
+
+[FALCON 正面近景](previews/falcon-nose.png) · [FALCON 斜前方近景](previews/falcon-quarter.png)
+
+其余十款经典车的中网独立安装在平直的支承面上，外框、倒角和内缘共用左右镜像的轮廓。横条端点等高，竖条保持平行。保险杠在中网外侧转向翼子板，机盖和下唇各自收边。车门拉手、后视镜下盖和转向灯来自 Blender 部件库，侧窗密封条和中柱沿玻璃曲面定位。
+
+按住 **Q** 从汽车左侧看，按住 **E** 从右侧看。两键同时按住时以后按的键为准。松开两键恢复原镜头，保留 C 键选定的视角与山地环视角度。镜头跟随实际车头方向，包括漂移时的偏转。汽车侧视使用 38° 垂直视野，按画面宽高比和车身尺寸计算距离后再拉远 30%。贴近场地边界时镜头抬高，保持车辆在画面中心。
+
+本轮图册提供正面与斜前方两种角度，展示车头的安装位置和侧面反光。[上一轮三视角图册](previews/vehicle-studio.html)保留此前的车身设计。正侧面用长焦镜头展示轴距和腰线。下面两张图则使用游戏的左右侧视参数，车身位于平地，未叠加界面或加速特效。
+
+[Q 左侧](previews/quartz-q.png) · [E 右侧](previews/quartz-e.png)
+
+经典车的引擎盖从前轮拱渐变到车灯上缘。奥迪和纯电车型的中网饰条或贯穿灯带在车头中央保持等高，两端随翼子板向外过渡。公路车的车门下部向内收，门缝和把手按同一曲面定位。封闭轮拱的车型在轮胎内侧增加遮挡，保留转向和悬挂行程。KITE 保留外露悬挂和开放式车轮。
+
+### 车尾近景
+
+[45 台车的追车图册](previews/vehicle-chase.html) · [全部车尾对照图](previews/vehicle-chase-all.png) · [四款纯电车](previews/electric-rear.png) · [奥迪 A6L 和 A7](previews/audi-rear.png) · [FALCON R4](previews/blender-falcon-rear.png) · [VORTEX GT](previews/blender-vortex-rear.png)
+
+图册可以在 16∶9 完整画面和同机位车尾细节之间切换。Blender 与游戏共用[追车相机参数](../src/render/chase-camera.ts)。平地直行时垂直视野为 64°，标准机位在车身中心后方 9.5 米，高 3.9 米，望向前方 20 米。根据每辆车的车高或悬挂升程调整机位和目标点。画面采用默认涂装、平路和静止悬挂，不含加速视野变化、界面和天气特效。
+
+Blender 用同一机位分别渲染包含车辆和阴影的完整赛道画面与车尾特写。特写按 3840 × 2160 的投影裁切，缩小三倍后仅为 1280 × 720 全景的车身中心补充细节。灯光、测试直道和路肩由 Blender 搭建，远山来自游戏的全景贴图。
+
+- 四款纯电车和两款奥迪的后窗两侧向内收拢，后轮上方的肩线延伸至尾灯外缘。保险杠下沿向轮拱抬起，奥迪的双侧排气口嵌入扩散器。牌照嵌入钣金凹槽，SU7 的牌照位于尾门下方。灯罩从车尾延伸到后翼子板，保险杠反光片在刹车时保持原亮度。
+- 13 款经典赛车的玩家模型在尾门上压出梯形牌照槽。FALCON 的灯带沿翼子板回折，VORTEX 的斜向灯条延伸到贯穿灯下方，NEON RX 保留四圆灯。高底盘车型的后保险杠下方配有金属护板。经典车的追车预览使用与游戏相同的 DL 007 牌号。
+
+### 曲面、灯具和轮胎
+
+- 经典赛车的车头按横向和纵向曲率贴合格栅，车窗上沿加深。玩家车轮采用 40 段胎体和 48 段轮圈，公路、赛道和全地形胎各有一种 256 × 192 法线贴图。胎面沿周向重复四次，四个车轮共享贴图。对手与幽灵车沿用轻量车轮。Blender 模型库内已打包三种胎纹。
+- 奥迪与电车的前翼子板和车鼻共用接缝顶点，车头收窄部分避开前轮转向范围。灯具分层表现反射杯和透镜，轮胎侧壁增加沿圆弧排列的字样。越野轮胎用带倒角的立体胎块表现胎肩和沟槽。
+- 摩托车保留前叉、把手和骑手手臂的联动。头盔面罩有分区染色，护胫随小腿倾角收窄。EMBER 和 IRON 的圆灯分成日行灯环、反射腔、金属压圈和凸透镜。
+
+### 离线生成
+
+[烘焙脚本](../scripts/blender_occlusion.py)在 Blender 中对车身和车轮分别做短距离射线采样，把缝隙处的遮蔽写入顶点色。GLB 保留浮点顶点位置，颜色压缩到每通道 8 位，法线使用归一化 16 位整数。Three.js 加载时自动解析 `KHR_mesh_quantization`。23 个 GLB 均按需加载，游戏不执行烘焙。
+
+车库按需加载每款汽车和摩托车的 3D 渲染图，预览使用固定涂装。更新经典赛车和摩托车的 Blender 模型库后，运行以下命令即可重绘 `public/vehicles/` 下的 18 张 WebP 缩略图。脚本读取汽车库的 Road 分组和摩托车库，用集合名的第一个单词匹配车型编号。只更新部分车型时，可在 `--catalog` 后加上编号，例如 `swift falcon`。
+
+```sh
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-vehicle-gallery.py -- --catalog
+```
+
+下面前五条命令更新越野车、电车、奥迪和两组竞赛车及其 PNG 缩略图。只更新 GLB 和 Blender 模型库时可以传入 `--skip-gallery`。最后一条命令重绘棚拍。
+
+```sh
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --electric
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --audi
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --racers
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --legends
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-vehicle-gallery.py
+```
+
+六个 Blender 模型库更新后，在项目根目录运行以下命令即可重绘全车追车图册。只检查某几辆车的构图时，可在第一次渲染命令末尾加上 `--draft quartz titan`，并跳过后续合成。
+
+```sh
+out=$(mktemp -d)
+node --import tsx scripts/export-chase.ts "$out/view.json"
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out"
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --finish
+python3 scripts/chase-gallery.py "$out" "$out/view.json"
+cp "$out/vehicle-chase.html" "$out/vehicle-chase-all.png" docs/previews/
+```
+
+### 重绘车头和侧面
+
+以下命令复用六个模型库和驾驶员数据。第一遍生成每辆汽车的三个角度，第二遍生成总览图、图册图片和游戏车库缩略图。去掉 `--garage` 可以保留已有的车库缩略图。第三遍用游戏的侧视参数渲染 QUARTZ。只检查构图时，可在第一遍的命令末尾添加 `--draft quartz titan`，并跳过后续步骤。
+
+```sh
+out=$(mktemp -d)
+node --import tsx scripts/export-chase.ts "$out/view.json"
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --studio
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --studio --sheets --garage
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --studio --keys quartz
+python3 scripts/chase-gallery.py "$out" "$out/view.json" --studio
+cp "$out"/vehicle-*.png "$out"/quartz-q.png "$out"/quartz-e.png "$out/vehicle-studio.html" docs/previews/
+```
+
+前脸图册和近景使用相同的导出数据。使用 `--garage` 时会同步替换车库缩略图。
+
+```sh
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --studio --body
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --studio --body --sheets --garage
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --studio --fascia falcon
+python3 scripts/chase-gallery.py "$out" "$out/view.json" --body
+cp "$out/vehicle-angle.png" "$out/vehicle-front.png" "$out/vehicle-body.html" "$out/falcon-nose.png" "$out/falcon-quarter.png" docs/previews/
+```
+
+车轮图册复用以上的机位数据。只需特写时，在第一次渲染末尾加 `--wheel`，跳过拼图和图册步骤。
+
+```sh
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --studio --wheels
+nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-chase.py -- "$out/view.json" "$out" --studio --wheels --sheets
+python3 scripts/chase-gallery.py "$out" "$out/view.json" --wheels
+cp "$out/vehicle-wheel.png" "$out/vehicle-side.png" "$out/vehicle-wheels.html" docs/previews/
+```
+
+## 车尾横截面
+
+车库中有 45 款汽车。13 款经典车使用 Blender 零件与曲面装配，另外 8 款赛车、6 款公路车和 18 款越野车按车型加载 GLB。车尾设计保留后轮上方的轮眉，在尾门处逐渐收平。QUARTZ 的后窗下方采用中央略高的弧面，灯带、玻璃下沿和后围跟随同一条轮廓。
+
+[赛车后视图](previews/racers-rear.png) · [另四台赛车的后视图](previews/legends-rear.png) · [越野车后视图](previews/vehicle-chase.html)
+
+[车身几何测试](../tests/vehicle-detail.test.ts)沿车尾横截面每隔 10 厘米取样，检查 13 款经典车和 11 款有可见后盖的 Blender 车型。横截面检测只读取车漆网格，避开尾翼、雨刷和灯罩。灯光检查从每辆车的追车机位向尾灯面投射射线，确认双侧尾灯可见，KITE 单独检查中央雨灯。
+
+## Blender 模型库
+
+[打开模型库](../assets/blender/dustline-fleet.blend) · [查看四款模型的离线预览](previews/blender-fleet.png)
+
+[VORTEX GT 前视特写](previews/blender-vortex-front.png) · [THUNDER V8 后视特写](previews/blender-thunder-rear.png)
+
+Blender 5.2.3 文件中，`Air` 包含 16 款飞机，`Road` 包含 13 款汽车。每款模型都标记为单独的集合资产，汽车四轮保留各自的局部原点。文件展示静态网格与近似材质。可变翼以展开姿态保存，比赛中的后掠动画、车门号码、车牌和加速火焰由游戏生成。
+
+- 主翼、平尾、鸭翼和边条由多道截面在 Blender 中放样成型，翼尖逐渐变薄，前后缘收拢。舱盖前部斜升，后方整流罩逐渐融入机背。喷口内壁压暗，机身两端去掉了退化三角形。
+- 汽车使用分层轮圈、简化的胎面和后扩散器导流片。运动型车身增加侧裙、撞色嵌条和前分流板。高尾翼车型采用收尖的端板。对手继续使用低面数车身和车轮。
+- 机体、轮圈和车身配件沿用原有材质批次。游戏同步读取 [Blender 导出的共享部件](../src/render/generated/parts.json)，不加载完整模型库。导出的坐标为 Y 轴朝上，车头或机头指向 −Z。法线采用三分量有符号整数存储，加载时归一化。
+
+### 机身与座舱
+
+[查看 16 款机型的等比例三视图](previews/airframe-views.png) · [查看 12 款旧机型的 Blender 预览](previews/blender-airframes.png)
+
+三视图按游戏模型单位统一缩放，左侧为俯视，右上为侧视，右下为正视。LANCER 采用高置平尾，F-14 按展翼姿态展示。SWIFT 使用机腹进气口，F-14 的双发之间留有凹槽，MANTA 的机背向两侧延伸至飞翼。每款机型都有独立的截面、舱盖颜色和基础涂装。机翼面板沿前缘和后缘的折点分段，F-14 收翼时带动接缝、徽记与航行灯。
+
+[机体建模脚本](../scripts/blender-airframes.py)在 Blender 中生成机身、进气口卷边与内壁、垂尾根部、扁喷口和座舱内部。游戏读取[导出的索引网格](../src/render/generated/airframes.json)，座椅、仪表遮光罩和头盔沿用机体材质批次。F-14 是串列双座，其余机型是单座。旧机型每架 2,520 至 4,152 个三角面，均为 6 个材质批次，不含喷焰。预览使用单线程 Cycles 棚拍灯光，游戏内光照随地图变化。
+
+### 阵风与 F-35A
+
+[两款新机的 Blender 前后视角](previews/blender-rafale-f35a.png)。阵风采用银灰蓝尾涂装，双翼各有一枚圆形徽记。F-35A 采用烟金色无框舱盖和石墨灰折线涂装。两款游戏模型分别有 3,884 和 3,160 个三角面，各使用 6 个材质批次，不含喷焰。机库内的速度与操控数值为竞速玩法设定。
+
+所有带垂尾的机型都使用从根部向顶端收薄的截面，色带、编号和接地检查沿用该截面。没有垂尾的 MANTA 保留飞翼轮廓。
+
+### 歼-20 与苏-35
+
+[双机离线预览](previews/blender-jets.png)中，左侧是石墨灰的歼-20，右侧是冰蓝色的苏-35。两款机体以独立截面塑造机鼻、座舱背脊和尾锥，机翼迷彩、垂尾编号和喷口金属片都合入现有材质。歼-20 机体有 3,664 个三角面，苏-35 有 3,932 个，均为 6 个材质批次，不含加力喷焰。喷口亮度随空速变化，复用航行灯的颜色缓冲区。
+
+### 新增车型
+
+- **SOLAR S2** 的[开放式座舱](previews/blender-solar-front.png)保留方向盘、仪表和两张桶椅。[双防滚环](previews/blender-solar-rear.png)立在头枕后方。车手采用固定坐姿，头盔复用摩托车模型的部件。轻量后驱，适合连续变向。
+- **RELAY V5** 采用前移驾驶舱和封闭高顶货厢。[车尾特写](previews/blender-relay-rear.png)可见对开门、铰链和竖向尾灯。前驱，车身较重，急弯前需提前制动。
+- **PULSE P1** 的[前轮拱散热口](previews/blender-pulse-front.png)沿曲面排列，窄座舱上方的进气口向后延伸至[中央背鳍和宽幅尾翼](previews/blender-pulse-rear.png)。后驱，适合铺装路面的高速弯。
+- **NEON RX** 采用固定升起的[翻灯](previews/blender-neon-front.png)、五辐轮圈、七片后窗百叶和[四圆尾灯](previews/blender-neon-rear.png)。后驱，转向快，适合漂移。
+- **COAST W6** 采用加长车顶、独立后侧窗和[车顶冲浪板](previews/blender-coast-rear.png)。板身两端上翘，尾鳍朝上，绑带固定在两根横杆上。四驱，高速弯抓地较强。
+- **DUNE XR** 采用[四盏车顶辅助灯、护板和块状胎纹](previews/blender-dune-front.png)。短座舱后方的[V 形支撑与外露防滚架](previews/blender-dune-rear.png)围住倾斜的散热器。四驱，驶上路肩时速度损失较小。
+
+六款车共用[车型装配代码](../src/render/vehicle-variants.ts)，支持车库换色。低面数版本保留主要轮廓，回放可以使用。比赛沿用原有对手阵容。
+
+### 十三款汽车的比例与细节
+
+[Blender 同比例对比图](previews/blender-proportions.png)左列是调整前，右列是调整后，从上至下为 SUMMIT X4、FALCON R4、NOMAD T4。下文其他单车特写记录各部件初次制作时的外形。最新模型以模型库的 `Road` 集合为准。
+
+13 款车保留原车长和轴距，按车型调整宽高。SUMMIT 换用低矮的行李架和流线型顶箱，FALCON 的前风挡倾角加大，车顶进气口向后收窄。NOMAD 的货厢侧板顺着后翼子板下降，平放的备胎单独校正长宽比。车轮和车身一起降低，轮距随前轮眉和胎宽调整。碰撞宽度、高度和赛道边界余量使用更新后的车型比例。
+
+车轮通过独立的父节点抵消车身非等比缩放，转向和自转时保持圆形。轮拱按车型的纵高比开口，内侧增加深色衬板，轮距与刹车痕迹使用同一组数据。Blender 保存后重新打开，逐轮检查旋转轴的世界缩放和胎面最低点。
+
+车身重新塑造了前后包角、引擎盖凹面、肩线和车门下沿。进气口、尾灯边框、卡钳和卷边排气管由 Blender 生成。卡钳位于制动盘与轮辐之间，排气口中心仍与喷焰对齐。特写使用 Cycles 单线程棚拍光照，游戏内反射随场景变化。
+
+[FALCON R4 前灯与轮圈](previews/blender-falcon-front.png) · [轮辐与胎侧特写](previews/blender-falcon-wheel.png) · [VORTEX GT 分段尾灯](previews/blender-vortex-rear.png) · [SUMMIT X4 后灯组](previews/blender-summit-rear.png) · [THUNDER V8 三联尾灯](previews/blender-thunder-rear.png)
+
+Blender 生成带内凹镜片和卷边的后视镜、六种轮辐、沿胎侧弯曲的 DUSTLINE 字样、前灯反光杯和尾灯导光条。玩家车轮共用一份朝外的轮圈网格，左轮先绕竖轴旋转半圈再自转，省去车轮内侧重复的轮辐与制动盘。对手和备胎保留双面简化轮圈。尾翼端盖使用三角扇，避免中心顶点出现零法线。
+
+车身合并后和玩家车轮缩放后，将法线存为归一化的 16 位有符号整数。13 款玩家车的独立几何缓冲合计为 5,224,742 字节。单车的四轮共享缓冲只计算一次，不包含纹理、动态特效和引擎开销。
+
+| 车型 | 玩家三角面 | 对手三角面 | 玩家独立几何缓冲（KiB） |
+| --- | ---: | ---: | ---: |
+| SWIFT F2 | 15,156 | 4,166 | 381.0 |
+| FALCON R4 | 15,320 | 4,398 | 392.8 |
+| COMET RS | 15,398 | 4,586 | 383.4 |
+| NOMAD T4 | 15,076 | 4,334 | 366.5 |
+| THUNDER V8 | 15,052 | 4,512 | 375.5 |
+| VORTEX GT | 16,138 | 4,658 | 396.0 |
+| SUMMIT X4 | 14,960 | 4,566 | 368.5 |
+| NEON RX | 15,062 | 4,530 | 410.1 |
+| COAST W6 | 16,152 | 4,714 | 422.7 |
+| DUNE XR | 15,904 | 4,246 | 391.5 |
+| SOLAR S2 | 16,576 | 4,534 | 453.5 |
+| RELAY V5 | 14,902 | 4,176 | 385.3 |
+| PULSE P1 | 15,218 | 4,788 | 375.6 |
+
+上表三角面按车身与四轮合计，十三款玩家车共 200,914 面。玩家车身保留 7 个材质批次，带备胎的 NOMAD 为 8 个，对手为 5 个。以下是首次接入 Blender 时的历史数据。
+
+| 首次接入时的三角面合计 | 改动前 | 改动后 | 减少 |
+| --- | ---: | ---: | ---: |
+| 12 架飞机的机体，不含喷焰 | 37,598 | 32,242 | 14.2% |
+| 7 辆玩家汽车的车身和四轮 | 118,612 | 111,286 | 6.2% |
+
+### 离线重建
+
+几何源包括 [Blender 建模脚本](../scripts/blender-parts.py)、[汽车曲面与装配](../src/render/vehicle-model.ts) 和 [机体轮廓](../src/content/airframes.ts)。直接编辑模型库不会自动回写游戏。以下命令在项目根目录运行，生成的模型库与预览保存在临时目录中。只重建模型时可以省略两个 PNG 参数并跳过后续预览命令。特写支持车型代号与 `front`、`rear`、`side`、`wheel` 的组合。
+
+```sh
+work=$(mktemp -d)
+node --import tsx scripts/export-fleet.ts wings "$work/wings.json"
+blender -b -t 1 --factory-startup --python-exit-code 1 --python scripts/blender-parts.py -- "$work/wings.json" src/render/generated/parts.json
+blender -b -t 1 --factory-startup --python-exit-code 1 --python scripts/blender-bike-parts.py -- src/render/generated/bikes.json
+node --import tsx scripts/export-fleet.ts shells "$work/shells.json"
+blender -b -t 1 --factory-startup --python-exit-code 1 --python scripts/blender-airframes.py -- "$work/shells.json" src/render/generated/airframes.json
+blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-utility.py
+blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-hatchbacks.py
+blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-classics.py
+node --import tsx scripts/export-fleet.ts sports "$work/joints.json"
+blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-sports.py -- "$work/joints.json" src/render/generated/sports.json
+node --import tsx scripts/export-fleet.ts fleet "$work/fleet.json"
+blender -b -t 1 --factory-startup --python-exit-code 1 --python scripts/blender-fleet.py -- "$work/fleet.json" "$work/dustline-fleet.blend" "$work/preview.png" "$work/jets.png"
+blender -b -t 1 --factory-startup --python-exit-code 1 --python scripts/blender-air-studio.py -- "$work/fleet.json" "$work/airframes.png"
+blender -b -t 1 --factory-startup --python-exit-code 1 --python scripts/blender-air-studio.py -- "$work/fleet.json" "$work/rafale-f35a.png" rafale f35a f35a rafale
+blender -b "$work/dustline-fleet.blend" -t 1 --python-exit-code 1 --python scripts/blender-car-studio.py -- "$work" swift-front swift-rear falcon-front falcon-rear falcon-wheel comet-front comet-rear vortex-front vortex-rear nomad-front nomad-rear summit-front summit-rear thunder-front thunder-rear neon-front neon-rear coast-front coast-rear dune-front dune-rear solar-front solar-rear relay-front relay-rear pulse-front pulse-rear
+```
+
+## 摩托车与骑手
+
+[五款摩托车的 Blender 模型](../assets/blender/motorcycles.blend) · [运动与越野款前侧](previews/blender-bikes-front.png) · [后侧](previews/blender-bikes-rear.png)
+
+[新增三款前侧预览](previews/blender-road-bikes-front.png) · [后侧预览](previews/blender-road-bikes-rear.png)
+
+- **EMBER 750** 采用单圆灯、低车把、钢丝辐条和驼峰短尾，骑手前倾。换向灵敏，适合连续弯道。
+- **IRON V1200** 使用低座、前置脚踏、高车把、实心轮圈和包覆式后挡泥板。起步快，转向较缓。
+- **NORTH GT** 使用高风挡、双头灯、双边箱与直立骑姿。高速抓地较强，适合长距离路线。
+
+三款车的[车身与骑姿参数](../src/render/road-bikes.ts)共用手把和脚踏安装点。选车、自由驰骋与回放按车型编号加载，摩托车比赛的五名对手各使用一款。
+
+APEX R600 使用抬高的尾壳、双段尾灯、侧翼与六辐轮圈。TRAIL X450 使用长尾板、油箱护罩、交叉辐条和错列胎块。五款车的头盔与骑行夹克按网格分区换色，后摇臂、车牌支架和消声器沿用车身材质批次。前后轮共享几何，在转向与自转前抵消车身缩放，保持圆形。
+
+玩家车型增加了分色骑行靴、护膝滑块、头盔后排气口和前刹车卡钳。公路胎带有浅 V 形沟槽，越野胎在两侧增加倾斜胎块。骑手背号跟随涂装配色，APEX 和 TRAIL 的短尾牌也印有相同号码。
+
+游戏中，手套、握把和前轮绕前叉轴线一起转动。[手臂变形](../src/render/motorcycle-steering.ts)用两个权重抵消肩部转动，手肘随之弯曲。Blender 模型保存直行静态姿势。转向变化只影响外观，车辆操控参数保持原值。
+
+| 车型 | 背号 | 玩家三角面 | 对手三角面 | 玩家几何缓冲区 |
+| --- | ---: | ---: | ---: | ---: |
+| APEX R600 | 06 | 11,412 | 4,102 | 337 KiB |
+| TRAIL X450 | 45 | 10,844 | 4,166 | 327 KiB |
+| EMBER 750 | 75 | 10,682 | 3,536 | 311 KiB |
+| IRON V1200 | 12 | 10,620 | 3,596 | 319 KiB |
+| NORTH GT | 09 | 11,474 | 4,140 | 346 KiB |
+
+按完整模型统计，包含接地阴影和玩家喷焰。几何缓冲区按独立几何的索引、顶点属性与变形目标字节数计算，共享的前后轮只算一次。玩家仍为 15 个网格，对手为 14 个。
+
+游戏读取 [Blender 烘焙的摩托车部件](../src/render/generated/bikes.json)，再由 [摩托车装配代码](../src/render/motorcycle.ts) 合并材质、安装前叉与车轮。模型库保留各车的独立资产集合、转向轴和车轮轴心，省略动态喷焰与地面阴影。要同步修改游戏，请编辑部件脚本或装配代码，直接编辑模型库不会回写。以下命令在项目根目录执行。前两个 PNG 对应新增三款，后两个对应运动与越野款。只生成模型时可以省略全部 PNG 参数。
+
+```sh
+work=$(mktemp -d)
+blender -b -t 1 --factory-startup --python-exit-code 1 --python scripts/blender-bike-parts.py -- src/render/generated/bikes.json
+node --import tsx scripts/export-fleet.ts bikes "$work/bikes.json"
+blender -b -t 1 --factory-startup --python-exit-code 1 --python scripts/blender-motorcycles.py -- "$work/bikes.json" "$work/motorcycles.blend" "$work/road-front.png" "$work/road-rear.png" "$work/front.png" "$work/rear.png"
+```
+
+## 早期车型建模记录
+
+汽车与摩托车使用 Three.js 程序化几何，细节按现有材质合并。更新保留车型尺寸、轮胎接地点、换色、转向和排气火焰接口。
 
 - 汽车：区分小钢炮短尾翼、拉力车车顶进气、跑车低位格栅与贯穿尾灯、皮卡护板与竖向尾灯；补充机盖散热口、双辐轮毂和卡钳。
 - 前后保险杠上的格栅、灯组和下包围按横向细分后弯曲，避免大三角面穿入车壳。细分面没有增加材质批次。
@@ -63,7 +410,7 @@
 - 玩家轮胎增加沿多边形胎肩贴合的斜向胎纹，皮卡与 SUV 的纹路更宽、更密。胎纹使用原橡胶材质的顶点颜色，四只车轮仍共享几何，轮胎接地半径保持 0.46。顶点着色只在汽车装配时启用，摩托车继续使用原橡胶材质设置。
 - 选车页 SVG 同步流线后视镜、分段尾灯、下进气口和越野胎纹。前后离线预览及三款新增车辆的展示图均已更新。
 
-当前模型统计如下。汽车车身保持玩家 7 个材质批次（带备胎的 NOMAD 为 8 个）、对手 5 个，四轮和排气接口保持原样；玩家仍低于 18,000 面、对手低于 4,800 面的原预算。
+下表为七款车型完成雨刷与胎纹细化时的历史数据。汽车车身保持玩家 7 个材质批次（带备胎的 NOMAD 为 8 个）、对手 5 个，四轮和排气接口保持原样；玩家仍低于 18,000 面、对手低于 4,800 面的原预算。
 
 | 车型 | 玩家三角面 | 玩家独立几何缓冲（KiB） | 对手三角面 |
 | --- | ---: | ---: | ---: |

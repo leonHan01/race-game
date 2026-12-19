@@ -1,67 +1,244 @@
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import { getAircraft } from '../content/aircraft';
+import { AIRFRAME_NOZZLE_PROFILE, getAirframe,
+  airframeSurfaces, airframeSurfacePoint, canopyBows, canopyRise, airframeFinPoint, airframeExhaustPorts,
+  airframeWingSweep, airframeWingTransform, finProfile, finHalfWidth,
+  type AirframeDefinition, type AirframePoint, type FlightFrame } from '../content/airframes';
 import { LIVERIES } from '../settings';
-import { mergeVehicleGeometry as merge } from './vehicle-geometry';
+import { mergeVehicleGeometry as merge, tintGeometry, vehicleSurface } from './vehicle-geometry';
+import { blenderPart, flatNozzle, jetPart, wingPart } from './blender-parts';
+import { cockpit, finNumber, sculptedBody, wingPanels } from './jet-details';
+import { buildSkyboard } from './skyboard';
 import { ExhaustFlames } from './exhaust-flames';
 
-export const FIGHTER_EXHAUST_PORTS = [[-0.46, 0.36, 3.28], [0.46, 0.36, 3.28]] as const;
+export const fighterExhaustPorts = (id: unknown) => airframeExhaustPorts(getAirframe(id));
+export const fighterExhaust = (frame: FlightFrame, color?: THREE.ColorRepresentation) =>
+  new ExhaustFlames(airframeExhaustPorts(frame), color, frame.engineScale, frame.nozzle === 'rectangular', 'deck' in frame ? .4 : 1);
+const tube = (points: readonly AirframePoint[], radius: number, segments = 12) => new THREE.TubeGeometry(
+  new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point))), segments, radius, radius < 0.013 ? 3 : 4, false);
+const lerp = THREE.MathUtils.lerp;
 
-/** A closed, thin wing in the X/Z plane. Local forward is -Z. */
-function wing(outline: number[][], thickness: number, height: number) {
-  const shape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));
-  return new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, steps: 1 })
-    .rotateX(-Math.PI / 2).translate(0, height - thickness / 2, 0);
+/** Thin painted strips follow the bevels instead of extruding additional solids. */
+function finBand(frame: AirframeDefinition, x: number, low: number, high: number) {
+  const [a, b, c, d] = frame.fin;
+  return [-1, 1].map(side => vehicleSurface(1, finProfile.length - 1, (u, v) => {
+    const t = lerp(low, high, u);
+    const [chord, width] = finProfile[Math.round(v * (finProfile.length - 1))];
+    const z = lerp(lerp(a[0], b[0], t), lerp(d[0], c[0], t), chord);
+    return [...airframeFinPoint(frame, x, z, t * b[1], side * (width * finHalfWidth(t) + 0.003))];
+  }, side < 0));
 }
 
-/** Independent aircraft geometry; no car chassis, wheels, decals or hover pods. */
-export function buildFighterJet(color: THREE.ColorRepresentation, accent: THREE.ColorRepresentation, ghostMaterial?: THREE.Material) {
-  const group = new THREE.Group(); group.name = 'fighter-airframe';
-  const paint = ghostMaterial ?? new THREE.MeshStandardMaterial({ color, metalness: 0.48, roughness: 0.4 });
-  const trim = ghostMaterial ?? new THREE.MeshStandardMaterial({ color: '#26343e', metalness: 0.72, roughness: 0.48 });
-  const canopy = ghostMaterial ?? new THREE.MeshPhysicalMaterial({ color: '#183b50', metalness: 0.35, roughness: 0.12, clearcoat: 1 });
+export function airframeLivery(frame: FlightFrame, index: number) {
+  return index === 0 ? frame.finish : LIVERIES[index];
+}
+
+/** Six material batches; movable wings reuse their existing position/normal buffers. */
+export function buildFighterJet(frame: FlightFrame, color: THREE.ColorRepresentation, accent: THREE.ColorRepresentation, ghostMaterial?: THREE.Material) {
+  if ('deck' in frame) return buildSkyboard(color, accent, ghostMaterial);
+  const group = new THREE.Group(); group.name = 'fighter-airframe'; group.userData.airframeId = frame.id;
+  const paint = ghostMaterial ?? new THREE.MeshStandardMaterial({ color, vertexColors: true, metalness: frame.id === 'lancer' ? 0.55 : 0.25, roughness: 0.51 });
+  const trim = ghostMaterial ?? new THREE.MeshStandardMaterial({ color: '#182733', metalness: 0.25, roughness: 0.68 });
+  const metal = ghostMaterial ?? new THREE.MeshStandardMaterial({ color: '#9baab4', metalness: 0.78, roughness: 0.38, vertexColors: true });
+  const canopy = ghostMaterial ?? new THREE.MeshPhysicalMaterial({ color: frame.finish.glass, metalness: 0.32,
+    roughness: 0.14, clearcoat: 1, vertexColors: true, transparent: true, opacity: 0.47, depthWrite: false });
   const marking = ghostMaterial ?? new THREE.MeshStandardMaterial({ color: accent, metalness: 0.3, roughness: 0.4 });
-  const parts: THREE.BufferGeometry[] = [];
-  // Elliptical fuselage loft: a pointed radome, broad shoulders and a narrow engine bay.
-  const profile = [[0, -4.6], [0.2, -3.7], [0.47, -2.5], [0.63, -1.2], [0.72, 0.5], [0.63, 2.4], [0.44, 3.2], [0, 3.2]];
-  parts.push(new THREE.LatheGeometry(profile.map(([radius, z]) => new THREE.Vector2(radius, z)), 16)
-    .rotateX(Math.PI / 2).scale(1, 0.72, 1).translate(0, 0.48, 0));
-  for (const side of [-1, 1]) {
-    parts.push(wing([[side * 0.52, -1.7], [side * 3.05, 1.1], [side * 3.05, 1.65], [side * 0.55, 1.15]], 0.13, 0.42));
-    parts.push(wing([[side * 0.42, 1.7], [side * 1.85, 2.65], [side * 1.7, 3.3], [side * 0.42, 2.85]], 0.1, 0.58));
-    const fin = new THREE.Shape([new THREE.Vector2(1.2, 0), new THREE.Vector2(2.2, 1.7), new THREE.Vector2(2.8, 1.7), new THREE.Vector2(3.1, 0)]);
-    parts.push(new THREE.ExtrudeGeometry(fin, { depth: 0.09, bevelEnabled: false }).rotateY(-Math.PI / 2)
-      .rotateZ(-side * 0.19).translate(side * 0.52, 0.6, 0));
+  const parts: THREE.BufferGeometry[] = [], fittings: THREE.BufferGeometry[] = [], metals: THREE.BufferGeometry[] = [];
+  const stripes: THREE.BufferGeometry[] = [], navigation: THREE.BufferGeometry[] = [];
+  sculptedBody(frame, parts, fittings, metals);
+
+  for (const surface of airframeSurfaces(frame)) for (const side of [-1, 1]) {
+    const moving = (geometry: THREE.BufferGeometry) => {
+      if (surface.kind === 'wing' && frame.sweep) geometry.userData.wingSide = side;
+      return geometry;
+    };
+    parts.push(moving(wingPart(frame.id, surface.kind, side)));
+    if (surface.kind === 'strake') continue;
+    wingPanels(frame, surface, side, parts, fittings, stripes);
+    if (surface.kind === 'wing') {
+      const [x, y, z] = airframeSurfacePoint(surface, 0.975, 0.6);
+      navigation.push(moving(tintGeometry(new THREE.IcosahedronGeometry(0.048, 0)
+        .translate(side * x, y, z), side < 0 ? '#ff594a' : '#80efb5')));
+    }
   }
-  const body = new THREE.Mesh(merge(parts), paint); body.name = 'fighter-fuselage-wings-tail'; group.add(body);
-  const fittings: THREE.BufferGeometry[] = []; const stripes: THREE.BufferGeometry[] = [];
-  for (const side of [-1, 1]) {
-    fittings.push(new THREE.BoxGeometry(0.42, 0.32, 1.45).translate(side * 0.64, 0.24, -0.25));
-    fittings.push(new THREE.CylinderGeometry(0.29, 0.34, 0.55, 12, 1, true).rotateX(Math.PI / 2).translate(side * 0.46, 0.36, 3));
-    fittings.push(new THREE.CircleGeometry(0.255, 12).translate(side * 0.46, 0.36, 3.18));
-    stripes.push(wing([[side * 2.4, 0.66], [side * 2.84, 0.96], [side * 2.84, 1.56], [side * 2.4, 1.47]], 0.015, 0.5));
-    stripes.push(new THREE.BoxGeometry(0.11, 0.015, 1.7).translate(side * 0.3, 0.94, 0.6));
+  if (frame.sweep) for (const side of [-1, 1]) metals.push(new THREE.CircleGeometry(0.16, 12).rotateX(-Math.PI / 2)
+    .translate(side * frame.sweep.pivotX, 0.505, frame.sweep.pivotZ));
+  for (const x of frame.finX) {
+    finNumber(frame, x, frame.finish.number, stripes);
+    parts.push(jetPart(frame.id, 'root').rotateZ(-Math.sign(x) * frame.cant).translate(x, 0.6, 0));
+    const darkTail = frame.sweep || frame.id === 'nomad' || frame.id === 'thunder';
+    (darkTail ? fittings : parts).push(jetPart(frame.id, 'fin').rotateZ(-Math.sign(x) * frame.cant).translate(x, 0.6, 0));
+    fittings.push(...finBand(frame, x, 0.92, 1));
+    stripes.push(...finBand(frame, x, frame.sweep ? 0.76 : 0.81, 0.87));
+    if (frame.sweep) stripes.push(...finBand(frame, x, 0.17, 0.21));
+    const [a, b, c, d] = frame.fin;
+    for (const side of [-1, 1]) {
+      const hinge = [0.12, 0.86].map(t => airframeFinPoint(frame, x, lerp(lerp(a[0], b[0], t), lerp(d[0], c[0], t), 0.772), b[1] * t, side * finHalfWidth(t)));
+      fittings.push(tube(hinge, 0.01, 1));
+    }
   }
-  const engines = new THREE.Mesh(merge(fittings), trim); engines.name = 'fighter-intakes-exhausts'; group.add(engines);
-  const glass = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10).scale(0.38, 0.43, 1.08).translate(0, 0.94, -1.62), canopy);
-  glass.name = 'fighter-canopy'; group.add(glass);
-  const insignia = new THREE.Mesh(merge(stripes), marking); insignia.name = 'fighter-markings'; group.add(insignia);
-  return { group, paint, marking };
+  const coldCore = new THREE.Color('#402021');
+  const lightCount = navigation.reduce((count, part) => count + part.getAttribute('position').count, 0);
+  for (const x of frame.engineX) {
+    const k = frame.engineScale, l = frame.length;
+    if (frame.nozzle === 'rectangular') {
+      const w = 0.36 * k, h = 0.22 * k;
+      navigation.push(tintGeometry(new THREE.PlaneGeometry(w * 1.3, h * 0.38).translate(x, 0.36, 3.03 * l), coldCore));
+      const collar = (inside: boolean) => flatNozzle(inside).scale(k, k, l).translate(x, 0.36, 0);
+      metals.push(tintGeometry(collar(false), '#817e79'));
+      fittings.push(collar(true));
+      for (let i = -2; i <= 2; i++) {
+        const plate = vehicleSurface(1, 1, (u, v) => [
+          x + (i + (v - 0.5) * 0.89) * lerp(0.115, 0.11, u) * k,
+          0.36 + lerp(0.219, 0.186, u) * k, lerp(2.91, 3.39, u) * l,
+        ]);
+        metals.push(tintGeometry(plate, i % 2 ? '#a79483' : '#aaa79f'));
+      }
+      continue;
+    }
+    navigation.push(tintGeometry(new THREE.RingGeometry(0.095 * k, 0.188 * k, 20).translate(x, 0.36, 3.15 * l), coldCore));
+    const sleeve = new THREE.LatheGeometry(AIRFRAME_NOZZLE_PROFILE.map(([r, z]) => new THREE.Vector2(r * k, z * l)), 20)
+      .rotateX(Math.PI / 2).translate(x, 0.36, 0);
+    const finish = tintGeometry(sleeve, '#ffffff').getAttribute('color');
+    for (let i = 0; i < finish.count; i++) {
+      const row = i % AIRFRAME_NOZZLE_PROFILE.length;
+      if (row === 5) finish.setXYZ(i, 0.065, 0.083, 0.11);
+      else if (row < 3) finish.setXYZ(i, 0.32, 0.38, 0.46);
+    }
+    metals.push(sleeve);
+    fittings.push(new THREE.CircleGeometry(0.235 * k, 20).translate(x, 0.36, 3.13 * l));
+    metals.push(tintGeometry(new THREE.ConeGeometry(0.075 * k, 0.15 * l, 12).rotateX(Math.PI / 2).translate(x, 0.36, 3.225 * l), '#b69b7c'));
+    metals.push(tintGeometry(new THREE.TorusGeometry(0.205 * k, 0.012 * k, 3, 14).translate(x, 0.36, 3.17 * l), '#776e64'));
+    for (let vane = 0; vane < 8; vane++) metals.push(tintGeometry(new THREE.BoxGeometry(0.025 * k, 0.12 * k, 0.018 * l).rotateY(0.35)
+      .translate(0, 0.135 * k, 3.18 * l).rotateZ(vane / 8 * Math.PI * 2).translate(x, 0.36, 0), '#8d8273'));
+    for (let panel = 0; panel < 20; panel++) metals.push(tintGeometry(vehicleSurface(1, 1, (u, v) => {
+      const radius = lerp(0.365, 0.304, u) * k; const angle = (panel + 0.04 + v * 0.92) / 20 * Math.PI * 2;
+      return [x + Math.cos(angle) * radius, 0.36 + Math.sin(angle) * radius, (2.9 + u * 0.55) * l];
+    }, true), panel % 2 ? '#85817e' : '#afa8a1'));
+  }
+  const c = frame.canopy;
+  cockpit(frame, fittings, metals);
+  fittings.push(tube(Array.from({ length: 25 }, (_, i): AirframePoint => {
+    const a = i / 24 * Math.PI * 2; return [Math.cos(a) * (c.width + 0.006), 0.94, c.z + Math.sin(a) * (c.length + 0.005)];
+  }), 0.018, 24));
+  const bows = canopyBows(frame);
+  for (const t of bows) fittings.push(tube(Array.from({ length: 13 }, (_, i): AirframePoint => {
+    const a = i / 12 * Math.PI; const r = Math.sqrt(1 - t * t);
+    return [Math.cos(a) * (c.width + 0.006) * r, 0.94 + Math.sin(a) * (c.height + 0.007) * canopyRise(t), c.z + t * c.length];
+  }), 0.019, 12));
+  if (!c.frameless) metals.push(tube(Array.from({ length: 13 }, (_, i): AirframePoint => {
+    const t = bows[0] + i / 12 * (bows.at(-1)! - bows[0]); return [0, 0.94 + (c.height + 0.007) * canopyRise(t), c.z + t * c.length];
+  }), 0.009, 12));
+  // The lower fairing closes the gap under the cockpit, with no buried glass hemisphere.
+  parts.push(blenderPart('saddle').scale(c.width, 0.42, c.length).translate(0, 0.94, c.z));
+  const glass = blenderPart(frame.faceted && !c.frameless ? 'stealth' : 'glass').scale(c.width, c.height, c.length).translate(0, 0.94, c.z);
+  const glaze = glass.getAttribute('position');
+  const tones = new THREE.BufferAttribute(new Float32Array(glaze.count * 3), 3);
+  for (let i = 0; i < glaze.count; i++) {
+    const t = (glaze.getY(i) - 0.94) / c.height;
+    const reflection = Math.max(0, 1 - Math.abs(t - 0.72) * 3.5);
+    tones.setXYZ(i, 0.06 + t * 0.34 + reflection * 0.51, 0.09 + t * 0.42 + reflection * 0.46, 0.14 + t * 0.58 + reflection * 0.43);
+  }
+  glass.setAttribute('color', tones);
+  const add = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material) => {
+    const mesh = new THREE.Mesh(geometry, material); mesh.name = name; group.add(mesh);
+  };
+  const movingBatches: { geometry: THREE.BufferGeometry; position: THREE.BufferAttribute; normal: THREE.BufferAttribute;
+    positions: Float32Array; normals: Float32Array; ranges: { start: number; count: number; side: number }[] }[] = [];
+  const batch = (name: string, geometries: THREE.BufferGeometry[], material: THREE.Material) => {
+    const ranges: { start: number; count: number; side: number }[] = []; let start = 0;
+    for (const geometry of geometries) {
+      const count = geometry.getAttribute('position').count;
+      if (geometry.userData.wingSide) ranges.push({ start, count, side: geometry.userData.wingSide });
+      start += count;
+    }
+    const geometry = merge(geometries); add(name, geometry, material);
+    if (!ranges.length) return geometry;
+    const position = geometry.getAttribute('position') as THREE.BufferAttribute, normal = geometry.getAttribute('normal') as THREE.BufferAttribute;
+    position.setUsage(THREE.DynamicDrawUsage); normal.setUsage(THREE.DynamicDrawUsage);
+    // Conservative bounds cover the complete hinge arc; camera culling stays valid during a sweep.
+    let radius = 0;
+    for (let i = 0; i < position.count; i++) radius = Math.max(radius, Math.hypot(position.getX(i), position.getY(i), position.getZ(i)));
+    for (const range of ranges) for (let i = range.start; i < range.start + range.count; i++) {
+      const x = range.side * frame.sweep!.pivotX, z = frame.sweep!.pivotZ;
+      radius = Math.max(radius, Math.hypot(position.getX(i) - x, position.getY(i), position.getZ(i) - z) + Math.hypot(x, z));
+    }
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius);
+    movingBatches.push({ geometry, position, normal, positions: Float32Array.from(position.array), normals: Float32Array.from(normal.array), ranges });
+    return geometry;
+  };
+  batch('fighter-fuselage-wings-tail', parts, paint);
+  batch('fighter-panel-lines-intakes', fittings, trim);
+  batch('fighter-canopy-frame-nozzles', metals, metal);
+  add('fighter-canopy', glass, canopy);
+  batch('fighter-markings', stripes, marking);
+  const lights = batch('fighter-navigation-lights', navigation, ghostMaterial ?? new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  // Wing lights and recessed hot cores share one small colour buffer. Leave the tips untouched.
+  const colors = lights.getAttribute('color') as THREE.BufferAttribute;
+  colors.setUsage(THREE.DynamicDrawUsage);
+  let lastHeat = 0;
+  const setHeat = (speed: number) => {
+    if (ghostMaterial) return;
+    const heat = Math.round(THREE.MathUtils.smoothstep(speed, 0, 290) * 32) / 32;
+    if (heat === lastHeat) return;
+    lastHeat = heat;
+    for (let i = lightCount; i < colors.count; i++) {
+      colors.setXYZ(i, coldCore.r + 0.94 * heat, coldCore.g + 0.31 * heat * heat, coldCore.b + 0.045 * heat);
+    }
+    colors.needsUpdate = true;
+  };
+  let lastSweep = airframeWingSweep(frame, 0); group.userData.wingSweep = lastSweep;
+  const setSpeed = (speed: number) => {
+    setHeat(speed);
+    const sweep = airframeWingSweep(frame, speed);
+    if (!frame.sweep || sweep === lastSweep) return;
+    const left = airframeWingTransform(frame, speed, -1), right = airframeWingTransform(frame, speed, 1);
+    for (const batch of movingBatches) {
+      for (const range of batch.ranges) {
+        const t = range.side < 0 ? left : right;
+        for (let i = range.start; i < range.start + range.count; i++) {
+          const n = i * 3, x = batch.positions[n] - t.x, z = batch.positions[n + 2] - t.z;
+          batch.position.setXYZ(i, t.x + t.cos * x + t.sin * z, batch.positions[n + 1], t.z - t.sin * x + t.cos * z);
+          const nx = batch.normals[n], nz = batch.normals[n + 2];
+          batch.normal.setXYZ(i, t.cos * nx + t.sin * nz, batch.normals[n + 1], -t.sin * nx + t.cos * nz);
+        }
+      }
+      batch.position.needsUpdate = batch.normal.needsUpdate = true;
+      batch.geometry.boundingBox = null;
+    }
+    lastSweep = sweep; group.userData.wingSweep = sweep;
+  };
+  return { group, paint, marking, setSpeed };
 }
 
 export class FighterJet {
   readonly group = new THREE.Group();
   readonly vehicle: VehicleDefinition;
-  readonly exhaust = new ExhaustFlames(FIGHTER_EXHAUST_PORTS);
+  readonly exhaust: ExhaustFlames;
   private readonly airframe;
+  private readonly frame: FlightFrame;
+  private crashed = false;
   constructor(vehicle: VehicleDefinition, color?: THREE.ColorRepresentation, accent?: THREE.ColorRepresentation) {
     this.vehicle = getAircraft(vehicle.id); this.group.name = 'fighter-jet';
-    this.airframe = buildFighterJet(color ?? LIVERIES[0].color, accent ?? LIVERIES[0].accent);
+    const frame = this.frame = getAirframe(this.vehicle.id);
+    const livery = airframeLivery(frame, 0);
+    this.airframe = buildFighterJet(frame, color ?? livery.color, accent ?? livery.accent);
+    this.exhaust = fighterExhaust(frame);
     this.group.add(this.airframe.group, this.exhaust.group);
   }
   setLivery(index: number) {
-    (this.airframe.paint as THREE.MeshStandardMaterial).color.set(LIVERIES[index].color);
-    (this.airframe.marking as THREE.MeshStandardMaterial).color.set(LIVERIES[index].accent);
+    const livery = airframeLivery(this.frame, index);
+    if ('rider' in this.airframe) this.airframe.rider.setLivery(index);
+    (this.airframe.paint as THREE.MeshStandardMaterial).color.set(this.crashed ? '#30312e' : livery.color);
+    (this.airframe.marking as THREE.MeshStandardMaterial).color.set(this.crashed ? '#4c4439' : livery.accent);
   }
-  update(_speed: number, _steering: number, _driftAngle: number, _brake: boolean, _handbrake: boolean, _dt: number) {}
+  setCrashed(crashed: boolean) {
+    this.crashed = crashed;
+    this.airframe.group.getObjectByName('fighter-navigation-lights')!.visible = !crashed;
+    if (crashed) this.exhaust.reset();
+  }
+  update(speed: number, steering: number, _driftAngle: number, _brake: boolean, _handbrake: boolean, _dt: number) {
+    if (!this.crashed) this.airframe.setSpeed(speed, steering);
+  }
 }

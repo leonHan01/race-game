@@ -13,6 +13,8 @@ export interface GhostFrame {
   airborne: boolean; braking: boolean; handbrake: boolean; cut: boolean;
   /** Version 1 trajectories predate boost recording. */
   boosting?: boolean;
+  /** Optional for older recordings; unwrapped so full rolls survive interpolation. */
+  flightRoll?: number;
   longboardPose?: LongboardPose;
 }
 export interface GhostRun {
@@ -32,6 +34,7 @@ function capture(race: Race, braking: boolean, cut: boolean): GhostFrame {
     speed: race.speed, steering: race.steerVisual, driftAngle: race.driftAngle,
     pitch: race.pitch, airHeight: race.airHeight, distance: race.distance,
     airborne: race.airborne, braking, handbrake: race.handbrake, cut, boosting: race.boosting,
+    ...(race.isFlying ? { flightRoll: race.flightRoll } : {}),
     ...(race.isLongboard ? { longboardPose: { ...race.longboardPose } } : {}) };
 }
 
@@ -72,7 +75,7 @@ export class RaceGhost {
   }
 
   finish(race: Race): GhostRun | null {
-    if (!this.valid || race.phase !== 'finished' || race.elapsed <= 0 || this.frames.length < 2) return null;
+    if (!this.valid || race.crashed || race.phase !== 'finished' || race.elapsed <= 0 || this.frames.length < 2) return null;
     this.runId ??= globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     return { version: 2, id: this.runId, track: ghostTrackSignature(race.track), vehicleId: race.vehicleId,
       totalTime: race.totalTime, duration: race.elapsed, frames: this.frames.slice() };
@@ -105,6 +108,7 @@ export class RaceGhost {
     pose.airborne = a.airborne || (alpha > 0 && b.airborne);
     pose.braking = a.braking; pose.handbrake = a.handbrake; pose.cut = a.cut;
     pose.boosting = a.boosting ?? false;
+    pose.flightRoll = (a.flightRoll ?? 0) + ((b.flightRoll ?? 0) - (a.flightRoll ?? 0)) * alpha;
     if (pose.longboardPose && a.longboardPose && b.longboardPose) {
       for (const key of longboardPoseKeys) pose.longboardPose[key] = a.longboardPose[key] + (b.longboardPose[key] - a.longboardPose[key]) * alpha;
     }
@@ -127,6 +131,7 @@ export function validGhostRun(value: unknown): value is GhostRun {
       || !['x', 'y', 'z'].every(axis => Number.isFinite(frame.position[axis as keyof TrackPoint]))
       || !['airborne', 'braking', 'handbrake', 'cut'].every(key => typeof frame[key as keyof GhostFrame] === 'boolean')
       || ((run.version === 2 || frame.boosting !== undefined) && typeof frame.boosting !== 'boolean')
+      || (frame.flightRoll !== undefined && !Number.isFinite(frame.flightRoll))
       || frame.time < previousTime || frame.time < 0 || frame.time > run.duration!) return false;
     if (run.frames[0].longboardPose && (!frame.longboardPose || !longboardPoseKeys.every(key => Number.isFinite(frame.longboardPose![key])))) return false;
     previousTime = frame.time;

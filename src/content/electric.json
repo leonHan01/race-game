@@ -1,0 +1,6 @@
+{
+  "model3": { "halfTrack": 0.792, "halfBase": 1.4375, "radius": 0.337, "width": 0.235, "nose": 2.3055, "tail": 2.4145, "bodyWidth": 1.848, "height": 1.442, "color": "a71929" },
+  "su7":    { "halfTrack": 0.844, "halfBase": 1.5,    "radius": 0.357, "width": 0.255, "nose": 2.47,   "tail": 2.527,  "bodyWidth": 1.963, "height": 1.44,  "color": "49b5c4" },
+  "g6":     { "halfTrack": 0.82,  "halfBase": 1.445,  "radius": 0.367, "width": 0.255, "nose": 2.346,  "tail": 2.412,  "bodyWidth": 1.92,  "height": 1.65,  "color": "e88737" },
+  "mega":   { "halfTrack": 0.851, "halfBase": 1.65,   "radius": 0.373, "width": 0.245, "nose": 2.635,  "tail": 2.715,  "bodyWidth": 1.965, "height": 1.85,  "color": "bec4c7" }
+}

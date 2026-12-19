@@ -7,11 +7,56 @@ import * as THREE from 'three';
 import { Track } from '../src/simulation/track.ts';
 import { Race } from '../src/simulation/race.ts';
 import { RaceTimeline } from '../src/presentation.ts';
-import { getStage } from '../src/content/stages.ts';
-import { getVehicle } from '../src/content/vehicles.ts';
+import { DOWNHILL_STAGE, getStage } from '../src/content/stages.ts';
+import { LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
+import { AIRCRAFT } from '../src/content/aircraft.ts';
 import { settings } from '../src/settings.ts';
 import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { disposeObject } from '../src/render/dispose.ts';
+import { UI } from '../src/ui/ui.ts';
+import { longboardDriveState } from '../src/ui/longboard-ui.ts';
+
+test('spectator standings reuse unchanged markup and skip hidden driving instruments', () => {
+  const previous = globalThis.document;
+  const race = new Race(new Track());
+  race.spectating = true;
+  race.phase = 'racing';
+  let writes = 0;
+  const element = {
+    classList: { toggle() {} }, getAttribute() {}, setAttribute() {},
+    set innerHTML(_value: string) { writes++; },
+  };
+  const ui = Object.assign(Object.create(UI.prototype), {
+    phase: 'racing', nextLeaderboardUpdate: 0,
+    get(id: string) { assert.notEqual(id, 'race-map'); return element; },
+    updateMap() { assert.fail('hidden map was updated'); },
+  });
+  try {
+    globalThis.document = { body: element } as unknown as Document;
+    ui.update(race);
+    race.elapsed = .2;
+    ui.update(race);
+    assert.equal(writes, 1);
+    race.opponents.cars[0].distance = race.track.length / 2;
+    race.elapsed = .25;
+    ui.update(race);
+    assert.equal(writes, 1);
+    race.elapsed = .4;
+    ui.update(race);
+    assert.equal(writes, 2);
+  } finally { globalThis.document = previous; }
+});
+
+test('downhill status yields to course warnings and only samples grade for slope labels', () => {
+  const race = new Race(new Track(DOWNHILL_STAGE), LONGBOARD);
+  race.track.grade = () => -.125;
+  assert.equal(longboardDriveState(race), '重力滑行 · 下坡 12.5%');
+  race.track.grade = () => assert.fail('unused slope was sampled');
+  race.pushing = true;
+  assert.equal(longboardDriveState(race), '蹬地起步');
+  race.lane = race.track.roadWidth;
+  assert.equal(longboardDriveState(race), undefined);
+});
 
 test('menu selections update the real race, timeline, renderer and HUD together; active runs reject swaps', () => {
   const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
@@ -24,7 +69,7 @@ test('menu selections update the real race, timeline, renderer and HUD together;
   };
   const ui = { race, track, setSelection(next: Race) { this.race = next; this.track = next.track; }, closeDialog() {}, toast() {} };
   const context = vm.createContext({
-    Track, Race, RaceTimeline, getStage, getVehicle, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), view, ui,
+    Track, Race, RaceTimeline, getStage, getVehicle, AIRCRAFT, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), view, ui,
     settings: { ...settings, stageId: 'pine', vehicleId: 'falcon' }, saveSettings() { saved++; },
     input: { clear() {} }, audio: { reset() {} }, performance: { now: () => 1000 }, dirty: false, lastFrame: 0,
   });
@@ -40,7 +85,8 @@ test('menu selections update the real race, timeline, renderer and HUD together;
   assert.equal(context.race.stageId, 'depot'); assert.ok(context.race.track.venueBounds);
   assert.equal(context.race.opponents.cars.length, 5); assert.equal(ui.track, view.track);
   assert.equal(context.settings.stageId, 'depot');
-  for (const id of ['thunder', 'vortex', 'summit']) {
+  const additions = ['thunder', 'vortex', 'summit', 'neon', 'coast', 'dune', 'solar', 'relay', 'pulse'];
+  for (const id of additions) {
     context.ui.onSelect('vehicle', id);
     assert.equal(context.race.vehicleId, id); assert.equal(context.settings.vehicleId, id);
     assert.equal(view.vehicle, getVehicle(id)); assert.equal(ui.race, context.race);
@@ -49,7 +95,8 @@ test('menu selections update the real race, timeline, renderer and HUD together;
   }
   const active = context.race; active.start();
   context.ui.onSelect('stage', 'valley'); active.pause(); context.ui.onSelect('vehicle', 'swift');
-  assert.equal(context.race, active); assert.equal(saved, 6); assert.equal(resets, 6);
+  assert.equal(context.race, active);
+  assert.equal(saved, 3 + additions.length); assert.equal(resets, saved);
 });
 
 test('replaced scenes release instance buffers and shared geometry, materials and textures exactly once', () => {
@@ -89,7 +136,7 @@ test('garage switches motorcycle classes and cars while preserving race rules an
     },
   };
   const context = vm.createContext({
-    Track, Race, RaceTimeline, getStage, getVehicle, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui,
+    Track, Race, RaceTimeline, getStage, getVehicle, AIRCRAFT, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui,
     view: { contextAvailable: true, setVehicle() {}, setStage() {}, reset() {} },
     settings: { ...settings, stageId: 'pine', vehicleId: 'falcon', mode: 'classic' }, saveSettings() {},
     input: { clear() {} }, audio: { reset() {} }, performance: { now: () => 1000 }, dirty: false, lastFrame: 0,
@@ -97,7 +144,7 @@ test('garage switches motorcycle classes and cars while preserving race rules an
   vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);
   context.ui.onSelect('vehicle', 'apex');
   assert.equal(reopened, 1); assert.equal(ui.dialog.open, true);
-  for (const id of ['apex', 'trail', 'falcon']) {
+  for (const id of ['apex', 'trail', 'ember', 'iron', 'north', 'falcon']) {
     context.ui.onSelect('vehicle', id);
     assert.equal(context.settings.vehicleId, id); assert.equal(context.race.vehicleId, id);
     assert.equal(context.race.mode, 'classic'); assert.equal(context.race.stageId, 'pine');

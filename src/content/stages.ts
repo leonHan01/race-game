@@ -1,3 +1,6 @@
+import { mountainRoad } from './road-curve';
+import type { Landscape } from './landscapes';
+import { freeStage, OFFROAD_STAGES } from './free-roam';
 import { ENDURANCE_STAGES, ENDURANCE_DOWNHILL_STAGES } from './endurance-stages';
 import { ADVENTURE_STAGES } from './adventure-stages';
 import { CHALLENGE_CIRCUITS } from './challenge-circuits';
@@ -14,7 +17,7 @@ export type StageId = 'pine' | 'valley' | 'canyon' | 'alpine' | 'hangar' | 'dome
   | 'windmill-ring' | 'redstone-ring' | 'frostwood-ring' | 'twin-jump-ring'
   | 'sky-plunge' | 'cyclone-ring' | 'candy-wave'
   | 'pinball-ring' | 'aurora-ring' | 'comet-ring' | 'cloudfall-run'
-  | 'cloud-gates' | 'canyon-wings' | 'sunset-skyway';
+  | 'cloud-gates' | 'canyon-wings' | 'sunset-skyway' | 'open-range' | 'open-sky' | 'granite-pass' | 'mud-flats';
 /** A rounded earth crest, measured along the road in metres. */
 export interface JumpCrest { distance: number; height: number; approach: number; landing: number }
 export interface IndoorVenue {
@@ -26,8 +29,10 @@ export interface StageDefinition {
   roadWidth: number; grip: number; goldSpeed: number; surface: string; surfaceCode: string; weather: string;
   theme: { sky: string; horizon: string; fog: string; road: string; shoulder: string; ground: string; rock: string; trees: string; density: number };
   points: readonly { x: number; y: number; z: number }[];
+  freeRoam?: boolean;
+  offroad?: 'granite' | 'mud';
   venue?: IndoorVenue;
-  scenery?: { trees?: 'broadleaf' | 'conifer'; mountains?: 'mesa' | 'peak' };
+  scenery?: { landscape?: Landscape; trees?: 'broadleaf' | 'conifer'; mountains?: 'mesa' | 'peak' };
   coaster?: { rail: string; accent: string };
   flight?: { gates: number; radius: number; floor: number; ceiling: number; accent: string; landscape?: 'river' | 'canyon' | 'wetland' };
   closed?: boolean;
@@ -141,49 +146,83 @@ export const STAGES: readonly StageDefinition[] = [
 ];
 export const DOWNHILL_STAGE: StageDefinition = {
   id: 'ridge-descent', number: 'DH01', name: '云脊速降', english: 'RIDGELINE DESCENT', level: '标准', downhill: true,
-  description: '从山脊沿柏油公路一路滑向谷底，落差 260 米。连续长弯连接急弯，直道收身，入弯提前减速。',
-  roadWidth: 14.4, grip: 1.3, goldSpeed: 17.5, surface: '细粒柏油', surfaceCode: 'ASPHALT', weather: '18°C 山风',
-  theme: { sky: '#739da9', horizon: '#f1dfbd', fog: '#bacabd', road: '#697277', shoulder: '#b6ab89', ground: '#74866b', rock: '#8c9588', trees: '#4d6c5a', density: 0.55 },
-  points: points([[0,300,360],[0,280,-80],[130,259,-490],[360,237,-840],[400,217,-1210],[110,195,-1540],[-240,174,-1810],[-380,151,-2180],[-140,128,-2540],[230,106,-2860],[360,84,-3250],[120,61,-3650],[0,40,-4090]]),
+  description: '从山顶沿双黄线公路滑向谷底，落差 260 米。沿山腰连续折返，看到弯外的黄黑箭头时提前减速。',
+  roadWidth: 11.4, grip: 1.3, goldSpeed: 17.5, surface: '细粒柏油', surfaceCode: 'ASPHALT', weather: '18°C 山风',
+  theme: { sky: '#739da9', horizon: '#f1dfbd', fog: '#bacabd', road: '#697277', shoulder: '#83817a', ground: '#74866b', rock: '#8c9588', trees: '#4d6c5a', density: 0.55 },
+  points: mountainRoad([
+    [0,360],[0,205],[0,55],[90,-80],[300,-176],[510,-201],[626,-270],[632,-380],
+    [526,-450],[265,-492],[10,-556],[-198,-666],[-262,-780],[-197,-883],[15,-944],
+    [241,-962],[427,-1038],[486,-1156],[396,-1252],[124,-1309],[-209,-1442],[-415,-1626],
+    [-380,-1830],[-165,-2012],[-66,-2220],[-66,-2470],
+  ], 260, 5240.97891288926, 40),
 };
 export const DOWNHILL_STAGES: readonly StageDefinition[] = [
   DOWNHILL_STAGE,
   {
     id: 'bamboo-descent', number: 'DH02', name: '青岚林道', english: 'JADE FOREST', level: '入门', downhill: true,
-    description: '青翠林间的宽路缓坡，落差 150 米。舒展的 S 弯留足转向空间，适合练习收身与脚刹。',
-    roadWidth: 19.2, grip: 1.42, goldSpeed: 14, surface: '平整柏油', surfaceCode: 'ASPHALT', weather: '21°C 晨光',
-    theme: { sky: '#93b9b0', horizon: '#e8ecd3', fog: '#c1d5b5', road: '#707b77', shoulder: '#a8b48c', ground: '#729568', rock: '#89947e', trees: '#3f7453', density: 0.85 },
-    points: points([[0,195,360],[0,180,-40],[70,165,-440],[170,150,-820],[210,135,-1220],[100,120,-1620],[-70,105,-2010],[-150,90,-2400],[-90,75,-2800],[30,60,-3200],[30,45,-3620]]),
+    description: '从青岚山顶沿林间公路下山，落差 150 米。宽缓的回头弯留足转向空间，适合练习收身与脚刹。',
+    roadWidth: 13.2, grip: 1.42, goldSpeed: 14, surface: '平整柏油', surfaceCode: 'ASPHALT', weather: '21°C 晨光',
+    theme: { sky: '#93b9b0', horizon: '#e8ecd3', fog: '#c1d5b5', road: '#707b77', shoulder: '#83817a', ground: '#729568', rock: '#89947e', trees: '#3f7453', density: 0.85 },
+    points: mountainRoad([
+      [0,360],[0,165],[0,-40],[-104,-240],[-343,-375],[-481,-540],[-456,-703],
+      [-276,-825],[-25,-916],[261,-972],[412,-1108],[399,-1298],[231,-1450],
+      [-41,-1555],[-200,-1726],[-188,-1935],[-69,-2145],[20,-2360],[20,-2600],
+    ], 150, 4088.560163589775),
   },
   {
     id: 'sunset-descent', number: 'DH03', name: '落日山麓', english: 'SUNSET FOOTHILLS', level: '标准', downhill: true,
     description: '暖金草坡下的高速长弯，落差 300 米。长直道适合收身追赶，终段连续弯前要提前站起减速。',
-    roadWidth: 16.8, grip: 1.3, goldSpeed: 19, surface: '干燥柏油', surfaceCode: 'ASPHALT', weather: '24°C 夕照',
-    theme: { sky: '#ba9f94', horizon: '#ffddaa', fog: '#d9bba0', road: '#716c70', shoulder: '#c5ab7a', ground: '#a59a65', rock: '#b29b83', trees: '#787954', density: 0.22 },
-    points: points([[0,345,360],[0,320,-120],[20,295,-620],[130,270,-1130],[330,245,-1580],[410,220,-2060],[220,195,-2500],[-70,170,-2920],[-270,145,-3350],[-190,120,-3800],[120,95,-4170],[230,70,-4610],[40,45,-5080]]),
+    roadWidth: 12, grip: 1.3, goldSpeed: 19, surface: '干燥柏油', surfaceCode: 'ASPHALT', weather: '24°C 夕照',
+    theme: { sky: '#ba9f94', horizon: '#ffddaa', fog: '#d9bba0', road: '#716c70', shoulder: '#83817a', ground: '#a59a65', rock: '#b29b83', trees: '#787954', density: 0.22 },
+    points: mountainRoad([
+      [0,360],[0,100],[0,-180],[140,-430],[465,-620],[694,-783],[744,-981],
+      [611,-1133],[270,-1220],[-117,-1352],[-351,-1510],[-554,-1693],[-574,-1864],
+      [-460,-2006],[-152,-2098],[172,-2182],[369,-2375],[312,-2610],[48,-2842],
+      [-86,-3074],[-99,-3340],[-99,-3620],
+    ], 300, 5874.291445639726),
   },
   {
     id: 'maple-descent', number: 'DH04', name: '枫谷回旋', english: 'AMBER SWITCHBACKS', level: '进阶', downhill: true,
-    description: '秋色山谷里接连反向的技术弯，落差 280 米。短直道后立即换边，适合灵活板型练习扶地刹滑。',
-    roadWidth: 14.4, grip: 1.24, goldSpeed: 16.5, surface: '山路柏油', surfaceCode: 'ASPHALT', weather: '17°C 秋晴',
-    theme: { sky: '#91a7ad', horizon: '#f1dfbe', fog: '#c8bea2', road: '#706d66', shoulder: '#c39c70', ground: '#a28b60', rock: '#97877a', trees: '#ac6945', density: 0.7 },
-    points: points([[0,325,360],[0,305,0],[200,285,-350],[450,265,-610],[370,245,-920],[-30,225,-1070],[-410,205,-1290],[-450,185,-1610],[-50,165,-1780],[390,145,-1980],[440,125,-2310],[40,105,-2480],[-340,85,-2720],[-210,65,-3080],[0,45,-3520]]),
+    description: '秋色山谷里接连反向的技术弯，落差 280 米。短直道后立即换边，适合灵活板型练习低位刹滑。',
+    roadWidth: 11.4, grip: 1.24, goldSpeed: 16.5, surface: '山路柏油', surfaceCode: 'ASPHALT', weather: '17°C 秋晴',
+    theme: { sky: '#91a7ad', horizon: '#f1dfbe', fog: '#c8bea2', road: '#706d66', shoulder: '#83817a', ground: '#a28b60', rock: '#97877a', trees: '#ac6945', density: 0.7 },
+    points: mountainRoad([
+      [0,360],[0,190],[0,30],[-80,-94],[-252,-176],[-418,-180],[-531,-256],
+      [-513,-372],[-368,-438],[-126,-460],[114,-560],[292,-584],[423,-655],[427,-766],
+      [303,-828],[57,-868],[-150,-932],[-289,-1025],[-278,-1137],[-142,-1199],[92,-1225],
+      [300,-1302],[352,-1396],[293,-1499],[72,-1573],[-170,-1672],[-302,-1815],
+      [-301,-1980],[-151,-2160],[-72,-2318],[-72,-2500],
+    ], 280, 5738.956332302677),
   },
   {
     id: 'canyon-descent', number: 'DH05', name: '赤壁天路', english: 'RED CLIFF DROP', level: '专家', downhill: true,
     description: '赭红岩壁间的陡降公路，落差 390 米。窄路快弯与大幅折返交错，长直道末端需要果断制动。',
-    roadWidth: 12, grip: 1.17, goldSpeed: 19, surface: '粗粒柏油', surfaceCode: 'ASPHALT', weather: '29°C 干热',
-    theme: { sky: '#9bafba', horizon: '#f1cfad', fog: '#d5b398', road: '#696465', shoulder: '#bb8c65', ground: '#ad825e', rock: '#bd7857', trees: '#8b8258', density: 0.08 },
-    points: points([[0,435,360],[0,405,-90],[90,375,-530],[390,345,-850],[510,315,-1190],[190,285,-1390],[-310,255,-1580],[-490,225,-1910],[-190,195,-2230],[300,165,-2440],[490,135,-2800],[180,105,-3180],[-130,75,-3600],[0,45,-4080]]),
+    roadWidth: 10.8, grip: 1.17, goldSpeed: 19, surface: '粗粒柏油', surfaceCode: 'ASPHALT', weather: '29°C 干热',
+    theme: { sky: '#9bafba', horizon: '#f1cfad', fog: '#d5b398', road: '#696465', shoulder: '#83817a', ground: '#ad825e', rock: '#bd7857', trees: '#8b8258', density: 0.08 },
+    points: mountainRoad([
+      [0,360],[0,182],[0,14],[82,-120],[346,-212],[566,-240],[697,-300],[706,-398],
+      [597,-463],[355,-478],[83,-551],[-225,-636],[-424,-651],[-539,-729],[-516,-823],
+      [-392,-864],[-177,-882],[65,-951],[306,-1022],[466,-1042],[561,-1108],[533,-1211],
+      [382,-1260],[96,-1303],[-170,-1378],[-366,-1496],[-384,-1636],[-253,-1774],
+      [-98,-1898],[-45,-2064],[-45,-2250],
+    ], 390, 5962.461098099747),
   },
   {
     id: 'mist-descent', number: 'DH06', name: '雾岭长降', english: 'MIST RIDGE ENDURO', level: '耐力', downhill: true,
     description: '冷色高山林带中的长距离速降，落差 480 米。湿润柏油抓地较低，连续长弯考验控速与路线规划。',
-    roadWidth: 14.4, grip: 1.06, goldSpeed: 18, surface: '微湿柏油', surfaceCode: 'ASPHALT', weather: '12°C 山雾',
-    theme: { sky: '#8196a9', horizon: '#d0dce1', fog: '#aebec9', road: '#616d79', shoulder: '#9da9a0', ground: '#718782', rock: '#89969d', trees: '#49685f', density: 0.6 },
-    points: points([[0,525,360],[0,495,-120],[150,465,-560],[400,435,-970],[460,405,-1430],[170,375,-1830],[-250,345,-2180],[-470,315,-2600],[-290,285,-3050],[120,255,-3430],[410,225,-3860],[330,195,-4320],[-40,165,-4720],[-380,135,-5120],[-310,105,-5600],[-60,75,-6040],[0,45,-6540]]),
+    roadWidth: 11.4, grip: 1.06, goldSpeed: 18, surface: '微湿柏油', surfaceCode: 'ASPHALT', weather: '12°C 山雾',
+    theme: { sky: '#8196a9', horizon: '#d0dce1', fog: '#aebec9', road: '#616d79', shoulder: '#83817a', ground: '#718782', rock: '#89969d', trees: '#49685f', density: 0.6 },
+    points: mountainRoad([
+      [0,360],[0,138],[0,-75],[92,-257],[314,-408],[549,-486],[710,-617],[698,-768],
+      [518,-878],[210,-969],[-94,-1072],[-286,-1235],[-387,-1430],[-577,-1577],
+      [-726,-1693],[-740,-1828],[-615,-1916],[-364,-1938],[-55,-2030],[245,-2176],
+      [452,-2209],[595,-2315],[588,-2461],[414,-2552],[137,-2612],[-120,-2755],
+      [-303,-2960],[-320,-3166],[-156,-3367],[97,-3519],[217,-3724],[145,-3950],[0,-4170],[0,-4400],
+    ], 480, 8064.053993555344),
   },
   ...ENDURANCE_DOWNHILL_STAGES,
 ];
 export const stageDrop = (stage: StageDefinition) => Math.round(stage.points[0].y - stage.points[stage.points.length - 1].y);
-export const getStage = (id: unknown): StageDefinition => FLIGHT_STAGES.find(stage => stage.id === id) ?? DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? STAGES[1];
+export const getStage = (id: unknown): StageDefinition => id === 'open-range' || id === 'open-sky'
+  ? freeStage(id === 'open-sky')
+  : OFFROAD_STAGES.find(stage => stage.id === id) ?? FLIGHT_STAGES.find(stage => stage.id === id) ?? DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? STAGES[1];

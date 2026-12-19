@@ -10,7 +10,7 @@ export function bestEventRecord(race: Race): EventRecord | null {
   } catch { return null; }
 }
 export function saveEventRecord(race: Race) {
-  if (race.eventId === 'race' || race.spectating || race.phase !== 'finished' || !['won', 'complete'].includes(race.challenge.outcome)) return false;
+  if (race.isFree || race.eventId === 'race' || race.crashed || race.spectating || race.phase !== 'finished' || !['won', 'complete'].includes(race.challenge.outcome)) return false;
   const record = { score: Math.floor(race.challenge.score), time: race.totalTime };
   if (!Number.isFinite(record.score) || record.score < 0 || !Number.isFinite(record.time) || record.time <= 0) return false;
   const best = bestEventRecord(race);

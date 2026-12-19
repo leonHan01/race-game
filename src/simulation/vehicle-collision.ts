@@ -1,20 +1,34 @@
-import type { VehicleDefinition } from '../content/vehicles';
+import { roadSpec, type VehicleDefinition } from '../content/vehicles';
 import type { TrackFrame, TrackPoint } from './track';
 
 const EPSILON = 1e-7;
 const SEPARATION = 1e-4;
 const RESTITUTION = 0.12;
 
-/** Horizontal body bounds, plus the height needed to reject over/under passes. */
-export function vehicleBody(vehicle: VehicleDefinition) {
+// Physical dimensions are fixed for the lifetime of a vehicle definition.
+const footprints = new WeakMap<VehicleDefinition, ReturnType<typeof footprint>>();
+
+function footprint(vehicle: VehicleDefinition) {
+  const spec = roadSpec(vehicle);
   const bike = vehicle.mode === 'motorcycle'; const board = vehicle.mode === 'longboard';
-  return {
-    halfWidth: (board ? Math.max(0.32, (vehicle.board?.width ?? 0.4) / 2) : bike ? 0.58 : 1.25) * vehicle.scale[0],
-    halfLength: (board ? (vehicle.board?.length ?? 1.4) / 2 : bike ? 1.55 : 2.35) * vehicle.scale[2],
-    height: (board ? 1.4 : bike ? 1.8 : 1.65) * vehicle.scale[1],
+  const bounds = {
+    halfWidth: spec ? spec.bodyWidth / 2 + .18 : (board ? Math.max(0.32, (vehicle.board?.width ?? 0.4) / 2) : bike ? 0.58 : 1.25) * vehicle.scale[0],
+    halfLength: spec ? Math.max(spec.nose, spec.tail) : (board ? (vehicle.board?.length ?? 1.4) / 2 : bike ? 1.55 : 2.35) * vehicle.scale[2],
+    height: spec?.height ?? (board ? 1.4 : bike ? 1.8 : 1.65) * vehicle.scale[1],
     // Equipment-only weights exclude the rider in the bike/board catalog.
     mass: vehicle.weight + (vehicle.mode === 'car' ? 0 : 75),
   };
+  return { ...bounds, radius: Math.hypot(bounds.halfWidth, bounds.halfLength) } as const;
+}
+
+/** Horizontal body bounds, plus the height needed to reject over/under passes. */
+export function vehicleBody(vehicle: VehicleDefinition) {
+  let bounds = footprints.get(vehicle);
+  if (!bounds) {
+    bounds = footprint(vehicle);
+    footprints.set(vehicle, bounds);
+  }
+  return bounds;
 }
 
 export interface VehicleMovement {
@@ -37,7 +51,7 @@ interface Body extends CollisionResult {
   source: VehicleMovement;
   vy: number;
   inverseMass: number;
-  halfWidth: number; halfLength: number; height: number;
+  halfWidth: number; halfLength: number; height: number; radius: number;
   fx: number; fz: number; rx: number; rz: number;
 }
 interface Contact { a: Body; b: Body; time: number; nx: number; nz: number; depth: number }
@@ -47,11 +61,13 @@ function contact(a: Body, b: Body, duration: number): Contact | null {
   const dx = b.position.x - a.position.x; const dz = b.position.z - a.position.z;
   const vx = b.vx - a.vx; const vz = b.vz - a.vz;
   // Cheap swept broad phase before the four separating-axis tests.
-  const radius = Math.hypot(a.halfWidth, a.halfLength) + Math.hypot(b.halfWidth, b.halfLength);
+  const radius = a.radius + b.radius;
   if (Math.abs(dx) > radius + Math.abs(vx) * duration || Math.abs(dz) > radius + Math.abs(vz) * duration) return null;
   let enter = -Infinity; let leave = duration;
   let nx = 0; let nz = 0; let overlap = Infinity; let ox = 0; let oz = 0;
-  for (const [x, z] of [[a.fx, a.fz], [a.rx, a.rz], [b.fx, b.fz], [b.rx, b.rz]]) {
+  for (let axis = 0; axis < 4; axis++) {
+    const body = axis < 2 ? a : b;
+    const x = axis % 2 ? body.rx : body.fx, z = axis % 2 ? body.rz : body.fz;
     const span = a.halfLength * Math.abs(a.fx * x + a.fz * z) + a.halfWidth * Math.abs(a.rx * x + a.rz * z)
       + b.halfLength * Math.abs(b.fx * x + b.fz * z) + b.halfWidth * Math.abs(b.rx * x + b.rz * z);
     const offset = dx * x + dz * z; const velocity = vx * x + vz * z;
@@ -108,12 +124,14 @@ function finishTime(body: Body, finish: CollisionFinish, duration: number) {
 export function resolveVehicleCollisions(movements: VehicleMovement[], dt: number, constrain?: Constrain, finish?: CollisionFinish): { elapsed: number; bodies: CollisionResult[] } {
   const bodies: Body[] = movements.map(source => {
     const bounds = vehicleBody(source.vehicle);
+    const sin = Math.sin(source.heading), cos = Math.cos(source.heading);
     return { source, id: source.id, position: { ...source.before },
       vx: dt > 0 ? (source.after.x - source.before.x) / dt : 0,
       vz: dt > 0 ? (source.after.z - source.before.z) / dt : 0,
       vy: dt > 0 ? (source.after.y - source.before.y) / dt : 0,
-      ...bounds, inverseMass: 1 / bounds.mass,
-      fx: -Math.sin(source.heading), fz: -Math.cos(source.heading), rx: Math.cos(source.heading), rz: -Math.sin(source.heading),
+      halfWidth: bounds.halfWidth, halfLength: bounds.halfLength, height: bounds.height,
+      radius: bounds.radius, inverseMass: 1 / bounds.mass,
+      fx: -sin, fz: -cos, rx: cos, rz: -sin,
       collided: false, impact: 0, finishTime: null };
   }).sort((a, b) => a.id.localeCompare(b.id));
   let elapsed = 0;
@@ -136,7 +154,8 @@ export function resolveVehicleCollisions(movements: VehicleMovement[], dt: numbe
         const time = finishTime(a, finish, remaining);
         if (time < crossing) { crossing = time; finisher = a; }
       }
-      for (const b of bodies.slice(i + 1)) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const b = bodies[j];
         if (b.finishTime !== null) continue;
         const candidate = contact(a, b, remaining);
         if (candidate && (!hit || candidate.time < hit.time)) hit = candidate;

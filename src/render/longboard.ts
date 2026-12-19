@@ -1,34 +1,35 @@
 import * as THREE from 'three';
 import { LONGBOARD, type VehicleDefinition } from '../content/vehicles';
 import { boardOutline } from '../content/board-outline';
-import { LIVERIES } from '../settings';
-import { idleLongboardPose, longboardCarve, type LongboardPose } from '../simulation/longboard-motion';
+import { LIVERIES, type RiderOutfit } from '../settings';
+import { idleLongboardPose, longboardCarve, updateLowSlide, updateStance, type LongboardPose } from '../simulation/longboard-motion';
 import { RiderModel } from './longboard-rider-model';
 import { RiderRig } from './longboard-rider-pose';
+import { contactShadow } from './ground-shadow';
 
 /** Articulated downhill athlete and drop-through deck. Forward is -Z. */
 export class LongboardRider {
   readonly group = new THREE.Group();
   readonly suspension = new THREE.Group();
   readonly wheels: THREE.Mesh[] = [];
+  private readonly trucks: THREE.Mesh[] = [];
   private rider: RiderModel;
   private rig: RiderRig;
   private fallbackPose = idleLongboardPose();
   private accent = new THREE.MeshStandardMaterial({ color: LIVERIES[0].accent, roughness: 0.5 });
-  private clock = 0;
-  private tuck = 0;
   private lean = 0;
-  private slide = 0;
-  private handDown = 0;
-  private footbrake = 0;
-  private push = 0;
-  constructor(color?: string, readonly vehicle: VehicleDefinition = LONGBOARD) {
+  private glideTime = 0;
+  private roadShadow?: THREE.Mesh;
+  constructor(color?: string, readonly vehicle: VehicleDefinition = LONGBOARD, readonly outfit: RiderOutfit = 'leathers',
+    readonly detail: 'player' | 'compact' = 'player', shared?: LongboardRider) {
     this.group.name = 'longboard-rider'; this.group.rotation.order = 'YXZ';
-    this.rider = new RiderModel(color); this.rig = new RiderRig(this.rider);
+    const board = vehicle.board ?? LONGBOARD.board!;
+    const template = shared?.detail === 'compact' && shared.outfit === 'leathers' ? shared.rider : undefined;
+    this.rider = new RiderModel(color, outfit, detail === 'player', template);
+    this.rig = new RiderRig(this.rider, board);
     this.group.add(this.suspension); this.suspension.add(this.rider.root);
     const dark = new THREE.MeshStandardMaterial({ color: '#202b34', roughness: 0.88 });
     const metal = new THREE.MeshStandardMaterial({ color: '#9ba7ad', metalness: 0.65, roughness: 0.4 });
-    const board = vehicle.board ?? LONGBOARD.board!;
     const wood = new THREE.MeshStandardMaterial({ color: board.deckColor, roughness: board.shape === 'race' ? 0.42 : 0.8 });
     const shape = new THREE.Shape();
     boardOutline(board).forEach(([x, z], i) => { if (i === 0) shape.moveTo(x, -z); else shape.lineTo(x, -z); });
@@ -45,7 +46,7 @@ export class LongboardRider {
     const wheelMaterial = new THREE.MeshStandardMaterial({ color: board.wheelColor, roughness: 0.8 });
     const truckGeometry = new THREE.BoxGeometry(board.width * 0.825, 0.035, 0.055);
     for (const z of [-board.wheelbase / 2, board.wheelbase / 2]) {
-      const truck = new THREE.Mesh(truckGeometry, metal); truck.position.set(0, board.wheelRadius + 0.02, z); this.group.add(truck);
+      const truck = new THREE.Mesh(truckGeometry, metal); truck.position.set(0, board.wheelRadius + 0.02, z); this.group.add(truck); this.trucks.push(truck);
       for (const side of [-1, 1]) {
         const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial); wheel.position.set(side * board.width * 0.45, board.wheelRadius, z);
         wheel.name = 'urethane-wheel'; this.wheels.push(wheel); this.group.add(wheel);
@@ -58,24 +59,51 @@ export class LongboardRider {
     this.accent.color.set(LIVERIES[index].accent); this.rider.setLivery(index);
   }
 
-  update(speed: number, steering: number, driftAngle: number, brake: boolean, sliding: boolean, dt: number, tucking = false, pushing = false, pose?: LongboardPose) {
-    this.clock += dt;
+  /** Project the road normal into the board's yaw frame, including slides
+   * and Switch. Keep deck lean on the suspension, above the four wheels. */
+  alignToRoad(surfaceY: number, grade: number, roadHeading: number, shadow = true) {
+    const delta = this.group.rotation.y - roadHeading;
+    const pitch = Math.atan(grade * Math.cos(delta));
+    this.group.rotation.x = pitch;
+    this.group.rotation.z = Math.atan(grade * Math.sin(delta) * Math.cos(pitch));
+    // The asphalt ribbon sits 4 cm above the sampled track.
+    this.group.position.y = surfaceY + .045;
+    if (shadow && !this.roadShadow) {
+      const board = this.vehicle.board ?? LONGBOARD.board!;
+      this.roadShadow = contactShadow(board.width * .65, board.length * .52,
+        board.width * .45, board.wheelbase / 2, .065);
+      this.roadShadow.name = 'longboard-contact-shadow';
+      this.roadShadow.position.y = .014;
+      this.group.add(this.roadShadow);
+    }
+  }
+
+  setTravel(travel: readonly number[]) {
+    const radius = this.vehicle.board!.wheelRadius;
+    for (let i = 0; i < 4; i++) this.wheels[i].position.y = radius + travel[i];
+    for (let i = 0; i < 2; i++) {
+      const left = travel[2*i], right = travel[2*i+1];
+      this.trucks[i].position.y = radius + .02 + (left + right) * .5;
+      this.trucks[i].rotation.z = Math.atan2(right - left, this.vehicle.board!.width * .9);
+    }
+  }
+
+  update(speed: number, steering: number, driftAngle: number, brake: boolean, sliding: boolean, dt: number, tucking = false, pushing = false, pose?: LongboardPose, reduced = false) {
     const damping = dt > 0 ? 1 - Math.exp(-dt * 9) : 1;
-    this.tuck = pose?.tuck ?? this.tuck + (Number(tucking) - this.tuck) * damping;
-    this.slide = pose?.slide ?? this.slide + (Number(sliding) - this.slide) * damping;
-    this.handDown = pose?.handsDown ?? this.handDown + (Number(sliding) - this.handDown) * damping;
-    this.footbrake = pose?.footbrake ?? this.footbrake + (Number(brake) - this.footbrake) * damping;
-    this.push = pose?.push ?? this.push + (Number(pushing) - this.push) * damping;
-    const leanTarget = -steering * Math.cos(pose?.stanceYaw ?? 0) * Math.min(1, speed / 7) * (0.28 - this.handDown * 0.22);
+    const state = pose ?? this.fallbackPose;
+    if (!pose) {
+      const carve = brake || sliding || pushing ? 0 : longboardCarve(speed, steering);
+      const support = sliding ? Math.sign(driftAngle || -steering || -1) : state.supportSide;
+      updateLowSlide(state, dt, Number(sliding), support);
+      state.slide += (Number(sliding) - state.slide) * damping;
+      updateStance(state, dt, speed, carve, tucking && !sliding && !brake, brake, pushing);
+    }
+    const leanTarget = -steering * Math.cos(state.stanceYaw) * Math.min(1, speed / 7) * (0.28 - state.handsDown * 0.22);
     this.lean = pose ? leanTarget : this.lean + (leanTarget - this.lean) * damping;
     this.suspension.rotation.z = this.lean * 0.16;
-    this.wheels.forEach(wheel => { wheel.rotation.x -= speed * dt * (1 - this.slide * 0.85) / (this.vehicle.board?.wheelRadius ?? 0.055); });
-    Object.assign(this.fallbackPose, { tuck: this.tuck, slide: this.slide, handsDown: this.handDown,
-      footbrake: this.footbrake, push: this.push, pushPhase: this.clock * 7 });
-    const carve = brake || sliding || pushing ? 0 : longboardCarve(speed, steering);
-    const carveResponse = carve * this.fallbackPose.carve < 0 ? 3 : 7;
-    this.fallbackPose.carve += (carve - this.fallbackPose.carve) * (dt > 0 ? 1 - Math.exp(-dt * carveResponse) : 1);
-    if (sliding) this.fallbackPose.supportSide = Math.sign(driftAngle || -steering || -1);
-    this.rig.update(pose ?? this.fallbackPose, this.lean, driftAngle);
+    this.wheels.forEach(wheel => { wheel.rotation.x -= speed * dt * (1 - state.slide * 0.85) / (this.vehicle.board?.wheelRadius ?? 0.055); });
+    if (!reduced && dt > 0) this.glideTime += dt;
+    this.rig.update(state, this.lean, driftAngle, speed, reduced ? 0 : this.glideTime);
+    this.rider.shirt?.update(speed, dt, state.stanceYaw + driftAngle, steering, state.tuck, reduced, this.rider.legs);
   }
 }

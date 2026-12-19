@@ -13,6 +13,7 @@ import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track, clamp } from '../src/simulation/track.ts';
 import { movingFlightGate, airObstacles, hitsAirObstacle } from '../src/simulation/air-obstacles.ts';
 import { RaceTimeline } from '../src/presentation.ts';
+import { flightTurnRate } from '../src/simulation/flight.ts';
 import { buildFlightWorld } from '../src/render/flight-world.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { competitionDialog, competitionCourses } from '../src/ui/competition-ui.ts';
@@ -53,8 +54,8 @@ test('missed flight gates penalize timed challenges without awarding points or s
   }
 });
 
-test('all seven choices match compatible courses, keep standard driving disciplines, and reject invalid IDs', () => {
-  assert.equal(EVENT_IDS.length, 7); assert.equal(parseEvent('__proto__'), 'race'); assert.equal(parseEvent(null), 'race');
+test('all nine choices match compatible courses, keep standard driving disciplines, and reject invalid IDs', () => {
+  assert.equal(EVENT_IDS.length, 9); assert.equal(parseEvent('__proto__'), 'race'); assert.equal(parseEvent(null), 'race');
   for (const event of EVENT_IDS) for (const mode of ['classic', 'downhill', 'flight'] as const) {
     const selection = eventSelection(event, mode, 'pine', 'apex');
     assert.ok(eventStageAllowed(event, selection.stage), `${event}/${mode}`);
@@ -177,6 +178,11 @@ test('air obstacles use the same moving gate centres and swept collision volume 
   try {
     world.flight!.update(0, 2, true);
     const rings = scene.getObjectByName('flight-gates') as THREE.InstancedMesh;
+    const centres = scene.getObjectByName('air-bonus-centres') as THREE.InstancedMesh;
+    assert.equal(centres.instanceMatrix, rings.instanceMatrix);
+    const version = rings.instanceMatrix.version;
+    world.flight!.update(0, 2, true);
+    assert.equal(rings.instanceMatrix.version, version, 'paused motion skips both uploads');
     const matrix = new THREE.Matrix4(); rings.getMatrixAt(0, matrix);
     const gate = movingFlightGate(race.track, 0, 2); const centre = new THREE.Vector3().setFromMatrixPosition(matrix);
     assert.ok(centre.distanceTo(new THREE.Vector3(gate.x, gate.y, gate.z)) < 0.001);
@@ -196,7 +202,14 @@ test('air obstacles use the same moving gate centres and swept collision volume 
     race.update(0.1, idleControls()); assert.equal(race.challenge.hits, 1); assert.equal(race.integrity, 80);
     const hits = race.challenge.hits; race.update(STEP, idleControls()); assert.equal(race.challenge.hits, hits);
     world.flight!.update(0, 0, false); assert.equal(blockers.visible, false); assert.equal(scene.getObjectByName('air-bonus-centres')!.visible, false);
+    const restored = rings.instanceMatrix.version;
+    world.flight!.update(1, 1, false);
+    assert.equal(rings.instanceMatrix.version, restored, 'stationary gates only change tint and target');
     world.flight!.update(0, 3, true); assert.equal(scene.getObjectByName('air-obstacles'), blockers, 'switches reuse instance buffers');
+    assert.equal(rings.instanceMatrix.version, restored + 1);
+    centres.getMatrixAt(0, matrix);
+    const next = movingFlightGate(race.track, 0, 3);
+    assert.ok(centre.setFromMatrixPosition(matrix).distanceTo(new THREE.Vector3(next.x, next.y, next.z)) < .001);
   } finally { disposeObject(scene); }
 });
 
@@ -211,7 +224,7 @@ test('every obstacle course can be flown with ordinary steering and lift control
       const turn = Math.atan2(Math.sin(desired - race.heading), Math.cos(desired - race.heading));
       const grade = (height(race.distance + 1) - height(race.distance - 1)) / 2;
       race.update(STEP, { ...idleControls(), throttle: race.speed < 48, brake: race.speed > 50,
-        steering: clamp(-turn * 3 * (1 + race.speed * 0.012) / (0.95 * race.vehicle.steering), -1, 1),
+        steering: clamp(-turn * 3 / flightTurnRate(race.speed, race.vehicle.steering), -1, 1),
         lift: clamp((grade * race.speed + (height(race.distance) - race.position.y) * 1.5) / 22, -1, 1) });
     }
     assert.equal(race.challenge.outcome, 'won', `${stage.id}: ${race.challenge.reason}`);
@@ -276,11 +289,28 @@ test('challenge records are isolated by rules and pursuit role, reject failures,
   } finally { if (previous) globalThis.localStorage = previous; else delete (globalThis as { localStorage?: Storage }).localStorage; }
 });
 
+test('the menu groups racing and exploration presets and offers one action per pursuit role', () => {
+  const presets = { race: ['classic', 'downhill', 'flight'], free: ['classic', 'mountain', 'flight'] };
+  for (const [eventId, modes] of Object.entries(presets)) for (const mode of modes) {
+    const menu = competitionDialog('events', { phase: 'menu', mode, eventId } as Race, String)!;
+    assert.ok(menu.includes(`data-action="event-${eventId}" data-mode="${mode}" aria-pressed="true"`));
+    assert.equal(menu.match(/aria-pressed="true"/g)?.length, 1);
+    assert.equal(menu.includes('data-action="spectate"'), eventId === 'race');
+    assert.doesNotMatch(menu, / disabled|undefined|NaN/);
+  }
+  for (const id of EVENT_IDS.filter(id => id !== 'race' && id !== 'free')) {
+    for (const role of ['escape', 'chase']) {
+      const menu = competitionDialog('events', { phase: 'menu', eventId: id, challenge: { role } } as Race, String)!;
+      const action = id === 'pursuit' ? `pursuit-${role}` : `event-${id}`;
+      assert.match(menu, new RegExp(`data-action="${action}" +aria-pressed="true"`));
+      assert.equal(menu.match(/aria-pressed="true"/g)?.length, 1);
+      assert.doesNotMatch(menu, /data-action="spectate"/);
+    }
+  }
+});
+
 test('challenge menus explain actual rules, restrict maps, and distinguish failed results from wins', () => {
-  const chooser = competitionDialog('events', challenge('race'), String)!;
-  for (const id of EVENT_IDS) assert.ok(chooser.includes(`data-action="event-${id}"`));
-  assert.match(chooser, /pursuit-escape/); assert.match(chooser, /pursuit-chase/);
-  for (const id of EVENT_IDS.filter(id => id !== 'race')) {
+  for (const id of EVENT_IDS.filter(id => id !== 'race' && id !== 'free')) {
     const race = challenge(id); race.phase = 'menu';
     assert.doesNotMatch(competitionDialog('controls', race, String)!, /undefined|NaN/);
     const menu = competitionDialog('stage', race, String)!;

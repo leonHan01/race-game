@@ -1,6 +1,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+type Point = [number, number, number];
+
+/** Bevelled small fittings; the body itself is a continuous, wheel-cut surface. */
+export function fitting(size: Point, position: Point, radius = 0.02) {
+  const [w, h, d] = size; const r = Math.min(radius, w / 3, h / 3, d / 3);
+  const shape = new THREE.Shape();
+  shape.moveTo(-w / 2 + r, -h / 2 + r);
+  shape.lineTo(w / 2 - r, -h / 2 + r); shape.lineTo(w / 2 - r, h / 2 - r);
+  shape.lineTo(-w / 2 + r, h / 2 - r); shape.closePath();
+  return new THREE.ExtrudeGeometry(shape, { depth: d - 2 * r, steps: 1, bevelEnabled: true,
+    bevelSegments: 2, bevelSize: r, bevelThickness: r, curveSegments: 1 }).translate(position[0], position[1], position[2] - d / 2 + r);
+}
+
+export function tube(points: Point[], radius: number, segments = 12) {
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), segments, radius, 4, false);
+}
+
 /** A small indexed patch; winding stays explicit for mirrored body surfaces. */
 export function vehicleSurface(rows: number, columns: number, point: (u: number, v: number) => [number, number, number], reverse = false) {
   const positions: number[] = [], uv: number[] = [], indices: number[] = [];

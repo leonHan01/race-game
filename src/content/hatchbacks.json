@@ -1,0 +1,17 @@
+{
+  "swift": {
+    "frontBase": -1.193, "roofFront": -0.534, "roofRear": 1.509, "rearBase": 1.96,
+    "roofHeight": 1.801, "roofWidth": 0.777, "belt": 1.196, "baseWidth": 0.946, "seatZ": 0.128,
+    "post": [0.236, 0.165], "drop": 0.026
+  },
+  "falcon": {
+    "frontBase": -1.089, "roofFront": -0.387, "roofRear": 1.218, "rearBase": 1.954,
+    "roofHeight": 1.697, "roofWidth": 0.73, "belt": 1.194, "baseWidth": 0.929, "seatZ": 0.177,
+    "post": [0.549, 0.448], "drop": 0.083
+  },
+  "coast": {
+    "frontBase": -0.854, "roofFront": -0.184, "roofRear": 1.636, "rearBase": 2.008,
+    "roofHeight": 1.708, "roofWidth": 0.784, "belt": 1.168, "baseWidth": 0.953, "seatZ": 0.244,
+    "post": [0.316, 0.268], "drop": 0.025
+  }
+}

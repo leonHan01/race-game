@@ -7,7 +7,9 @@ import type { Input } from '../src/input.ts';
 import { idleControls } from '../src/simulation/race.ts';
 import { Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
-import { DOWNHILL_STAGE } from '../src/content/stages.ts';
+import { MOUNTAIN } from '../src/content/free-roam.ts';
+import { OFFROAD_VEHICLES } from '../src/content/vehicles.ts';
+import { DOWNHILL_STAGE, getStage } from '../src/content/stages.ts';
 import { LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
 
 class Button extends EventTarget {
@@ -33,14 +35,15 @@ function setup() {
   const nitro = new Button('Nitro'); const throttle = new Button('ArrowUp'); const steer = new Button('ArrowLeft');
   const standup = new Button('Standup'); const slide = new Button('Space');
   const ascend = new Button('Ascend'); const descend = new Button('Descend');
-  const buttons = [nitro, throttle, steer, standup, slide, ascend, descend];
+  const fire = new Button('Fire'); const missile = new Button('Missile');
+  const buttons = [nitro, throttle, steer, standup, slide, ascend, descend, fire, missile];
   const context = vm.createContext({
-    window, HTMLElement: Button, exports: {}, require: () => ({ idleControls }),
+    window, AbortController, HTMLElement: Button, exports: {}, require: () => ({ idleControls }),
     document: { querySelectorAll: (selector: string) => buttons.filter(button => !selector.includes('.pressed') || button.classes.has('pressed')) },
   });
   vm.runInContext(source, context);
   const input: Input = new context.exports.Input(); input.enabled = true;
-  return { window, input, nitro, throttle, steer, standup, slide, ascend, descend };
+  return { window, input, nitro, throttle, steer, standup, slide, ascend, descend, fire, missile };
 }
 
 function dispatch(target: EventTarget, type: string, fields: Record<string, unknown> = {}) {
@@ -49,6 +52,131 @@ function dispatch(target: EventTarget, type: string, fields: Record<string, unkn
   target.dispatchEvent(event);
   return event;
 }
+
+test('mountain orbit uses only middle drag, preserves driving and ends on release, cancellation or blur', () => {
+  const { input, window } = setup();
+  const race = new Race(new Track(MOUNTAIN), OFFROAD_VEHICLES[0]);
+  let captured = false;
+  const canvas = Object.assign(new Button(''), {
+    setPointerCapture() { captured = true; }, hasPointerCapture() { return captured; },
+    releasePointerCapture() { captured = false; },
+  });
+  const dispose = input.bindOrbit(canvas as unknown as HTMLCanvasElement,
+    () => race.phase === 'racing', (x, y) => race.orbitCamera(x, y), pixels => race.zoomCamera(pixels));
+  const down = (button = 1) => dispatch(canvas, 'pointerdown', { pointerId: 2, button, clientX: 0, clientY: 0 });
+  const move = (pointerId = 2) => dispatch(canvas, 'pointermove', { pointerId, buttons: 4, clientX: 50, clientY: 10 });
+  assert.equal(down().defaultPrevented, false);
+  race.start(); race.cycleMountainCamera();
+  dispatch(window, 'keydown', { code: 'KeyW' });
+  for (const button of [0, 2]) assert.equal(down(button).defaultPrevented, false);
+  assert.equal(down().defaultPrevented, true);
+  move(3);
+  assert.equal(race.cameraOrbit, undefined);
+  move();
+  assert.equal(input.read().throttle, true);
+  assert.equal(race.mountainCameraLabel, '自由环视');
+  const held = { ...race.cameraOrbit };
+  assert.ok(held.yaw! > 0 && held.pitch! > .055);
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) {
+    if (end === 'blur') dispatch(window, end); else dispatch(canvas, end, { pointerId: 2 });
+    assert.equal(captured, false);
+    move();
+    assert.deepEqual(race.cameraOrbit, held);
+    down();
+  }
+  race.pause(); move();
+  assert.equal(captured, false); assert.deepEqual(race.cameraOrbit, held);
+  race.resume(); down();
+  dispose(); assert.equal(captured, false);
+  assert.equal(down().defaultPrevented, false);
+  race.recover(); assert.deepEqual(race.cameraOrbit, held);
+  race.cycleMountainCamera(); assert.equal(race.mountainCameraLabel, '右侧观轮');
+  race.cycleMountainCamera(); assert.equal(race.mountainCameraLabel, '左侧观轮');
+  race.orbitCamera(0, -5000);
+  assert.equal(race.cameraOrbit?.pitch, 0);
+  race.orbitCamera(10000, 5000);
+  assert.ok(race.cameraOrbit!.pitch < Math.PI / 2 && Math.abs(race.cameraOrbit!.yaw) < 2 * Math.PI);
+  race.reset(); assert.equal(race.mountainCameraLabel, '跟随视角');
+});
+
+test('Enter restores zoom and orbit without switching presets or spectator targets, and C still works', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const bindings = main.slice(main.indexOf('const disposeOrbit ='), main.indexOf('let dirty ='))
+    + main.slice(main.indexOf('ui.onAction ='), main.indexOf('ui.onSetting ='))
+    + main.slice(main.indexOf('input.onCommand ='), main.indexOf('function onHidden'));
+  const script = new vm.Script(ts.transpile(bindings, { target: ts.ScriptTarget.ES2022 }));
+  const spectator = new Race(new Track()); spectator.spectating = true;
+  for (const race of [new Race(new Track()), new Race(new Track(), getVehicle('apex')),
+    new Race(new Track(DOWNHILL_STAGE), LONGBOARD), new Race(new Track(getStage('cloud-gates'))),
+    new Race(new Track(MOUNTAIN), OFFROAD_VEHICLES[0]), spectator]) {
+    const { input, window } = setup();
+    const canvas = Object.assign(new Button(''), { hasPointerCapture: () => false });
+    const ui = { canvas, dialog: { open: false }, toast() {} };
+    const view = { contextAvailable: true, freeCamera: { active: false, reset() {} } };
+    const settings = { camera: 1 };
+    script.runInContext(vm.createContext({ input, ui, view, race, settings, saveSettings() {}, dirty: false,
+      climbKeys: {}, cameraInput: { setEnabled() {} } }));
+    const pressC = () => {
+      dispatch(window, 'keydown', { code: 'KeyC' });
+      dispatch(window, 'keyup', { code: 'KeyC' });
+    };
+    const down = () => dispatch(canvas, 'pointerdown', { pointerId: 1, button: 1, clientX: 0, clientY: 0 });
+    const wheel = (deltaY: number, deltaMode = 0) => dispatch(canvas, 'wheel', { deltaY, deltaMode });
+    assert.equal(wheel(-100).defaultPrevented, false);
+    race.phase = 'racing';
+    if (race.spectating) {
+      view.freeCamera.active = true; assert.equal(down().defaultPrevented, false);
+      assert.equal(wheel(-100).defaultPrevented, false);
+      view.freeCamera.active = false;
+    }
+    ui.dialog.open = true; assert.equal(down().defaultPrevented, false);
+    assert.equal(wheel(-100).defaultPrevented, false);
+    ui.dialog.open = false;
+    assert.equal(wheel(-3, 1).defaultPrevented, true);
+    assert.ok(race.cameraDistanceScale < 1);
+    assert.equal(race.cameraOrbit, undefined);
+    wheel(48); assert.equal(race.cameraDistanceScale, 1);
+    wheel(1, 2); assert.ok(race.cameraDistanceScale > 1);
+    assert.equal(dispatch(window, 'keydown', { code: 'Enter' }).defaultPrevented, true);
+    dispatch(window, 'keyup', { code: 'Enter' });
+    assert.equal(race.cameraDistanceScale, 1);
+    assert.equal(down().defaultPrevented, true);
+    dispatch(canvas, 'pointermove', { pointerId: 1, buttons: 4, clientX: 20, clientY: 10 });
+    dispatch(canvas, 'pointerup', { pointerId: 1 });
+    assert.ok(race.cameraOrbit);
+    ui.dialog.open = true;
+    assert.equal(dispatch(window, 'keydown', { code: 'Enter' }).defaultPrevented, false);
+    dispatch(window, 'keyup', { code: 'Enter' });
+    assert.ok(race.cameraOrbit);
+    ui.dialog.open = false;
+    for (const code of ['Enter', 'NumpadEnter']) {
+      wheel(-100);
+      assert.ok(race.cameraDistanceScale < 1);
+      assert.equal(dispatch(window, 'keydown', { code }).defaultPrevented, true);
+      assert.equal(dispatch(window, 'keydown', { code, repeat: true }).defaultPrevented, true);
+      dispatch(window, 'keyup', { code });
+      assert.equal(race.cameraOrbit, undefined);
+      assert.equal(race.cameraDistanceScale, 1);
+      assert.equal(settings.camera, 1); assert.equal(race.mountainCamera, 'chase');
+      assert.equal(race.spectatorTarget, -1);
+      dispatch(canvas, 'pointermove', { pointerId: 1, buttons: 4, clientX: 60, clientY: 10 });
+      assert.equal(race.cameraOrbit, undefined, 'a reset ends an ongoing drag');
+      assert.equal(dispatch(window, 'keydown', { code }).defaultPrevented, false);
+      dispatch(window, 'keyup', { code });
+      down();
+      dispatch(canvas, 'pointermove', { pointerId: 1, buttons: 4, clientX: 40, clientY: 10 });
+      assert.ok(race.cameraOrbit);
+    }
+    pressC();
+    assert.equal(race.cameraOrbit, undefined);
+    assert.equal(settings.camera, 1); assert.equal(race.mountainCamera, 'chase');
+    assert.equal(race.spectatorTarget, -1);
+    pressC();
+    if (race.spectating) assert.equal(race.spectatorTarget, 0);
+    else if (race.isMountain) assert.equal(race.mountainCamera, 'right');
+    else assert.equal(settings.camera, 0);
+  }
+});
 
 test('flight lift combines keyboard and touch holds, cancels opposite directions and clears on blur', () => {
   const { window, input, ascend, descend } = setup(); input.flightMode = true;
@@ -65,6 +193,54 @@ test('flight lift combines keyboard and touch holds, cancels opposite directions
   dispatch(window, 'keyup', { code: 'Enter' }); assert.equal(input.read().lift, 0);
   input.flightMode = false; dispatch(window, 'keydown', { code: 'KeyQ', repeat: false });
   assert.equal(input.read().lift, undefined, 'ground modes must retain their original controls');
+});
+
+test('the app maps double Space to one directional flight roll while preserving ascent holds', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const binding = main.slice(main.indexOf('input.onDoubleSpace ='), main.indexOf('input.onCommand ='));
+  for (const left of [false, true]) for (const focused of [false, true]) {
+    const { input, window, ascend } = setup(); input.flightMode = true;
+    const race = new Race(new Track(getStage('cloud-gates'))); race.phase = 'racing'; race.speed = 80;
+    const ui = { dialog: { open: false }, onAction() { assert.fail('flight must not request a board stance switch'); } };
+    vm.runInContext(ts.transpile(binding, { target: ts.ScriptTarget.ES2022 }), vm.createContext({ input, race, ui }));
+    const target = focused ? ascend : window;
+    if (left) dispatch(window, 'keydown', { code: 'KeyA', timeStamp: 90 });
+    dispatch(target, 'keydown', { code: 'Space', timeStamp: 100 });
+    assert.equal(input.read().lift, 1); assert.equal(race.flight.rolling, false);
+    dispatch(window, 'keyup', { code: 'Space', timeStamp: 155 });
+    dispatch(target, 'keydown', { code: 'Space', timeStamp: 260 });
+    assert.equal(race.flight.rolling, true); assert.equal(input.read().lift, 1);
+    dispatch(target, 'keydown', { code: 'Space', timeStamp: 300, repeat: true });
+    for (let tick = 0; tick < 60; tick++) race.update(1 / 60, input.read());
+    assert.equal(race.flight.rolling, false); assert.equal(race.flightRoll, (left ? 1 : -1) * Math.PI * 2);
+    assert.equal(input.read().lift, 1, 'holding the second press still climbs');
+    dispatch(window, 'keyup', { code: 'Space', timeStamp: 1400 });
+    dispatch(target, 'keydown', { code: 'Space', timeStamp: 1500 });
+    assert.equal(race.flight.rolling, false, 'a third tap is the start of a new pair');
+    dispatch(window, 'blur'); assert.equal(input.read().lift, 0);
+  }
+});
+
+test('long ascent holds, slow taps, dialogs, spectators and inactive flight phases cannot start a roll', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const binding = main.slice(main.indexOf('input.onDoubleSpace ='), main.indexOf('input.onCommand ='));
+  for (const variant of ['hold', 'slow', 'dialog', 'spectator', 'countdown', 'paused', 'finished', 'clear']) {
+    const { input, window } = setup(); input.flightMode = true;
+    const race = new Race(new Track(getStage('cloud-gates'))); race.phase = 'racing';
+    const ui = { dialog: { open: variant === 'dialog' }, onAction() { assert.fail('unexpected stance switch'); } };
+    vm.runInContext(ts.transpile(binding, { target: ts.ScriptTarget.ES2022 }), vm.createContext({ input, race, ui }));
+    if (variant === 'spectator') race.spectating = true;
+    if (variant === 'countdown' || variant === 'paused' || variant === 'finished') race.phase = variant;
+    dispatch(window, 'keydown', { code: 'Space', timeStamp: 100 });
+    if (variant === 'hold') {
+      dispatch(window, 'keydown', { code: 'Space', timeStamp: 900, repeat: true });
+    } else {
+      dispatch(window, 'keyup', { code: 'Space', timeStamp: 155 });
+      if (variant === 'clear') input.clear();
+      dispatch(window, 'keydown', { code: 'Space', timeStamp: variant === 'slow' ? 450 : 260 });
+    }
+    assert.equal(race.flight.rolling, false, variant); assert.equal(input.read().lift, 1, variant);
+  }
 });
 
 test('either Shift key holds boost, releasing one preserves the other, and blur clears input', () => {
@@ -124,7 +300,7 @@ test('focused nitro supports Space and Enter holds without drifting or issuing m
 });
 
 
-test('Q requests one switch per press and focused switch accepts Space/Enter without braking', () => {
+test('Q requests one switch per press and a focused switch accepts Enter but leaves Space for braking', () => {
   const { window, input } = setup(); const commands: string[] = [];
   input.onCommand = command => commands.push(command);
   dispatch(window, 'keydown', { code: 'KeyQ', repeat: false });
@@ -135,9 +311,10 @@ test('Q requests one switch per press and focused switch accepts Space/Enter wit
   for (const code of ['Space', 'Enter']) {
     const event = Object.assign(new Event('keydown', { cancelable: true }), { code, repeat: false });
     Object.defineProperty(event, 'target', { value: button }); window.dispatchEvent(event);
-    assert.equal(event.defaultPrevented, true); assert.equal(input.read().drift, false);
+    assert.equal(event.defaultPrevented, true); assert.equal(input.read().drift, code === 'Space');
+    dispatch(window, 'keyup', { code });
   }
-  assert.deepEqual(commands, ['KeyQ', 'KeyQ', 'KeyQ']);
+  assert.deepEqual(commands, ['KeyQ', 'KeyQ']);
 });
 
 test('X and touch standing-slide holds combine with steering and clear on release, blur and capture loss', () => {
@@ -153,106 +330,90 @@ test('X and touch standing-slide holds combine with steering and clear on releas
   dispatch(window, 'blur'); assert.deepEqual({ ...input.read() }, idleControls());
 });
 
-test('a released double-tap consumes only the second Space hold and cannot retrigger on repeat or a third tap', () => {
-  const { input, window } = setup(); let switches = 0;
-  input.onDoubleSpace = () => { switches++; return true; };
-  dispatch(window, 'keydown', { code: 'Space', timeStamp: 100 }); assert.equal(input.read().drift, true);
-  dispatch(window, 'keyup', { code: 'Space', timeStamp: 155 });
-  dispatch(window, 'keydown', { code: 'Space', timeStamp: 260 });
-  assert.equal(switches, 1); assert.equal(input.read().drift, false);
-  dispatch(window, 'keydown', { code: 'Space', timeStamp: 300, repeat: true });
-  dispatch(window, 'keydown', { code: 'Space', timeStamp: 315, repeat: false });
-  assert.equal(switches, 1); assert.equal(input.read().drift, false);
-  dispatch(window, 'keyup', { code: 'Space', timeStamp: 400 });
-  dispatch(window, 'keydown', { code: 'Space', timeStamp: 450 });
-  assert.equal(switches, 1); assert.equal(input.read().drift, true);
-});
-
-test('slow taps, inactive input and cleared gestures do not trigger an immediate switch', () => {
-  for (const variant of ['slow', 'disabled', 'clear', 'blur']) {
-    const { input, window } = setup(); let switches = 0;
-    input.onDoubleSpace = () => { switches++; return true; };
-    dispatch(window, 'keydown', { code: 'Space', timeStamp: 100 });
-    dispatch(window, 'keyup', { code: 'Space', timeStamp: 150 });
-    if (variant === 'disabled') input.enabled = false;
-    if (variant === 'clear') input.clear();
-    if (variant === 'blur') dispatch(window, 'blur');
-    dispatch(window, 'keydown', { code: 'Space', timeStamp: variant === 'slow' ? 450 : 260 });
-    assert.equal(switches, 0, variant);
-    assert.equal(input.read().drift, variant !== 'disabled');
-  }
-});
-
-test('holding Space begins as a brake and transitions to one Switch after 0.6 seconds', () => {
-  const { input, window } = setup(); let switches = 0;
-  input.onLongSpace = () => { switches++; return true; };
-  dispatch(window, 'keydown', { code: 'Space', timeStamp: 100 });
-  input.advance(699); assert.equal(switches, 0); assert.equal(input.read().drift, true);
-  input.advance(700); assert.equal(switches, 1); assert.equal(input.read().drift, false);
-  input.advance(1700); assert.equal(switches, 1, 'one held key cannot repeat a switch');
-  dispatch(window, 'keyup', { code: 'Space', timeStamp: 1800 });
-  dispatch(window, 'keydown', { code: 'Space', timeStamp: 2000 }); input.advance(2600);
-  assert.equal(switches, 2, 'release arms the next long switch');
-});
-
-test('a rejected long Space remains a brake until release and does not repeatedly request Switch', () => {
-  const { input, window } = setup(); let attempts = 0;
-  input.onLongSpace = () => { attempts++; return false; };
-  dispatch(window, 'keydown', { code: 'Space', timeStamp: 100 }); input.advance(700); input.advance(1700);
-  assert.equal(attempts, 1); assert.equal(input.read().drift, true);
-  dispatch(window, 'keyup', { code: 'Space', timeStamp: 1800 }); assert.equal(input.read().drift, false);
-});
-
-test('Space on the focused slide button supports double-tap but other focused controls keep their own action', () => {
-  const { input, window, slide, nitro } = setup(); let switches = 0;
-  input.onDoubleSpace = () => { switches++; return true; };
-  for (const [target, time] of [[nitro, 100], [nitro, 220], [slide, 500], [slide, 650]] as const) {
-    dispatch(target, 'keydown', { code: 'Space', timeStamp: time });
-    if (time === 650) { assert.equal(input.read().drift, false); assert.equal(switches, 1); }
-    else assert.equal(switches, 0);
-    dispatch(window, 'keyup', { code: 'Space', timeStamp: time + 50 });
-  }
-});
-
-test('the app maps double or held Space from a brake into a persistent downhill 180 only', () => {
-  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  const binding = main.slice(main.indexOf('input.onDoubleSpace ='), main.indexOf('input.onCommand ='));
+test('double taps, repeats and long Space holds keep braking on the ground without a stance change', () => {
   for (const vehicle of [LONGBOARD, getVehicle('falcon'), getVehicle('trail')]) {
     const { input, window } = setup();
     const race = new Race(new Track(DOWNHILL_STAGE), vehicle); race.phase = 'racing'; race.speed = 22;
-    let actions = 0;
-    const ui = { dialog: { open: false }, onAction(action: string) {
-      assert.equal(action, 'switch-stance'); actions++; race.switchLongboardStance();
-    } };
-    vm.runInContext(ts.transpile(binding, { target: ts.ScriptTarget.ES2022 }), vm.createContext({ input, race, ui }));
-    const doubleTap = (start: number) => {
-      dispatch(window, 'keydown', { code: 'Space', timeStamp: start });
-      dispatch(window, 'keyup', { code: 'Space', timeStamp: start + 55 });
-      dispatch(window, 'keydown', { code: 'Space', timeStamp: start + 180 });
-    };
-    const heading = race.heading;
-    doubleTap(100);
-    assert.equal(input.read().drift, !race.isLongboard);
-    for (let frame = 0; frame < 60; frame++) race.update(1 / 60, input.read());
-    assert.equal(actions, race.isLongboard ? 1 : 0);
-    assert.equal(race.longboard.stance, race.isLongboard ? 'switch' : 'regular');
-    assert.equal(race.heading, heading);
-    dispatch(window, 'keyup', { code: 'Space', timeStamp: 1300 });
-    dispatch(window, 'keydown', { code: 'Space', timeStamp: 1500 });
-    for (let frame = 0; frame < 36; frame++) race.update(1 / 60, input.read());
-    if (!race.isLongboard) {
-      input.advance(2100); assert.equal(actions, 0); assert.equal(input.read().drift, true);
-      dispatch(window, 'keyup', { code: 'Space', timeStamp: 2200 });
-      continue;
+    input.longboardMode = race.isLongboard;
+    input.onDoubleSpace = () => assert.fail('only flight accepts a double tap');
+    input.onCommand = () => assert.fail('Space cannot request Switch');
+    for (const timeStamp of [100, 260]) {
+      dispatch(window, 'keydown', { code: 'Space', timeStamp });
+      for (let tick = 0; tick < (timeStamp === 100 ? 3 : 75); tick++) {
+        if (tick === 40) dispatch(window, 'keydown', { code: 'Space', timeStamp: 930, repeat: true });
+        assert.equal(input.read().drift, true);
+        race.update(1 / 60, input.read());
+        assert.equal(race.handbrake, true);
+        assert.equal(race.longboard.switching, false);
+        assert.equal(race.longboard.stance, 'regular');
+      }
+      dispatch(window, 'keyup', { code: 'Space', timeStamp: timeStamp === 100 ? 155 : 1600 });
+      assert.equal(input.read().drift, false);
+      race.update(1 / 60, input.read());
     }
-    assert.equal(race.longboard.style, 'hands-down');
-    input.advance(2100); assert.equal(actions, 2); assert.equal(input.read().drift, false);
-    race.update(1 / 60, input.read()); assert.equal(race.longboard.switching, true);
-    for (let frame = 0; frame < 60; frame++) race.update(1 / 60, input.read());
-    assert.equal(race.longboard.stance, 'regular');
-    dispatch(window, 'keyup', { code: 'Space', timeStamp: 2700 });
-    ui.dialog.open = true; doubleTap(3000); assert.equal(actions, 2);
-    dispatch(window, 'keyup', { code: 'Space', timeStamp: 3300 });
-    ui.dialog.open = false; race.phase = 'paused'; doubleTap(3500); assert.equal(actions, 2);
   }
+});
+
+test('combat buttons and J/K allow simultaneous holds only during an air battle', () => {
+  const { window, input, fire, missile } = setup();
+  input.flightMode = true;
+  dispatch(window, 'keydown', { code: 'KeyJ' });
+  assert.equal(input.read().fire, undefined);
+  input.clear(); input.combatMode = true;
+  assert.ok(dispatch(window, 'keydown', { code: 'KeyJ' }).defaultPrevented);
+  dispatch(missile, 'pointerdown', { pointerId: 5, button: 0 });
+  assert.ok(input.read().fire && input.read().missile);
+  dispatch(window, 'keyup', { code: 'KeyJ' });
+  dispatch(missile, 'pointercancel', { pointerId: 5 });
+  assert.ok(!input.read().fire && !input.read().missile);
+  dispatch(fire, 'pointerdown', { pointerId: 6, button: 0 });
+  dispatch(window, 'keydown', { code: 'KeyK' });
+  assert.ok(input.read().fire && input.read().missile);
+  dispatch(window, 'blur');
+  assert.ok(!input.read().fire && !input.read().missile);
+});
+
+test('Q and E give momentary side views without changing driver controls', () => {
+  const { window, input } = setup();
+  dispatch(window, 'keydown', { code: 'KeyW' });
+  dispatch(window, 'keydown', { code: 'KeyA' });
+  const driving = input.read();
+  assert.equal(input.sideView, 0);
+  for (const first of ['KeyQ', 'KeyE']) {
+    const side = first === 'KeyQ' ? -1 : 1;
+    const second = first === 'KeyQ' ? 'KeyE' : 'KeyQ';
+    assert.ok(dispatch(window, 'keydown', { code: first }).defaultPrevented);
+    assert.equal(input.sideView, side);
+    dispatch(window, 'keydown', { code: second });
+    dispatch(window, 'keydown', { code: first, repeat: true });
+    assert.equal(input.sideView, -side);
+    assert.deepEqual(input.read(), driving);
+    dispatch(window, 'keyup', { code: second });
+    assert.equal(input.sideView, side);
+    dispatch(window, 'keyup', { code: first });
+    assert.equal(input.sideView, 0);
+  }
+  dispatch(window, 'keydown', { code: 'KeyQ' });
+  input.flightMode = true;
+  assert.equal(input.sideView, 0);
+  assert.equal(input.read().lift, -1);
+  input.flightMode = false;
+  input.enabled = false;
+  assert.equal(input.sideView, 0);
+  dispatch(window, 'blur');
+  input.enabled = true;
+  assert.equal(input.sideView, 0);
+});
+
+test('mountain equipment commands only trigger on the first keydown', () => {
+  const { input,window } = setup();
+  const commands: string[] = [];
+  input.onCommand = code => commands.push(code);
+  const keys = ['KeyZ','KeyX','KeyH','KeyG','KeyT'];
+  for (const code of keys) {
+    dispatch(window,'keydown',{code});
+    dispatch(window,'keydown',{code,repeat:true});
+    dispatch(window,'keyup',{code});
+  }
+  assert.deepEqual(commands,keys);
 });

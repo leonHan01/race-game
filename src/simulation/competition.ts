@@ -1,5 +1,6 @@
 import { type EventId, type PursuitRole } from '../content/events';
-import type { Race } from './race';
+import type { Race, Controls } from './race';
+import { AirCombat, TOTAL_DRONES } from './air-combat';
 import { clamp, type TrackPoint } from './track';
 import { airObstacles, hitsAirObstacle } from './air-obstacles';
 import { FLIGHT_MISSED_GATE_PENALTY } from './flight';
@@ -21,21 +22,23 @@ export class Competition {
   stage = 0;
   private jump?: { start: TrackPoint; seconds: number; integrity: number; ramp: number };
   private usedRamps = new Set<number>();
+  combat?: AirCombat;
   hits = 0;
   private obstacleCooldown = new Map<number, number>();
   lock = 0;
   notice = '';
   noticeUntil = 0;
   constructor(readonly id: EventId = 'race', readonly role: PursuitRole = 'escape') {}
-  get solo() { return ['survival', 'drift', 'stunt', 'air-obstacles'].includes(this.id); }
+  get solo() { return ['free', 'survival', 'drift', 'stunt', 'air-obstacles', 'air-combat'].includes(this.id); }
   get looping() { return this.id === 'elimination' || this.id === 'drift'; }
-  get scored() { return this.id === 'drift' || this.id === 'stunt' || this.id === 'air-obstacles'; }
+  get scored() { return this.id === 'drift' || this.id === 'stunt' || this.id === 'air-obstacles' || this.id === 'air-combat'; }
   reset(race: Race) {
     this.outcome = 'playing'; this.reason = ''; this.nextElimination = 30; this.eliminated = []; this.laps = 0;
     this.score = this.combo = this.comboSeconds = this.quiet = this.stage = this.hits = this.lock = 0; this.multiplier = 1;
     this.jump = undefined; this.usedRamps.clear(); this.obstacleCooldown.clear(); this.notice = ''; this.noticeUntil = 0;
     const factor = race.difficulty === 'easy' ? 1.2 : race.difficulty === 'hard' ? 0.88 : 1;
-    this.remaining = this.id === 'survival' ? (race.targetTime / race.checkpointCount * 1.8 + 10) * factor
+    this.combat = this.id === 'air-combat' ? new AirCombat(race) : undefined;
+    this.remaining = this.combat ? 90 * factor : this.id === 'survival' ? (race.targetTime / race.checkpointCount * 1.8 + 10) * factor
       : this.id === 'drift' ? 90 : this.id === 'stunt' ? race.targetTime * 2 + 60
       : this.id === 'pursuit' || this.id === 'air-obstacles' ? (race.targetTime * 1.65 + 30) * factor : Infinity;
     race.opponents.cars.forEach((car, i) => {
@@ -43,8 +46,8 @@ export class Competition {
       if (this.id !== 'pursuit') return;
       car.distance = this.role === 'escape' ? -45 - i * 18 : 80;
       car.lane = this.role === 'escape' ? (i % 3 - 1) * 4 : 0; car.targetLane = car.lane;
-      Object.assign(car.position, race.track.position(car.distance, car.lane));
-      car.heading = race.track.sample(car.distance).heading; car.vertical.reset(car.position.y);
+      car.heading = race.track.positionInto(car.position, car.distance, car.lane);
+      car.vertical.reset(car.position.y);
     });
     if (this.id === 'stunt' || this.id === 'pursuit') race.nitro = 100;
   }
@@ -65,9 +68,20 @@ export class Competition {
     // Lock is deliberately retained: rescue cannot clear a pursuit in progress.
     this.message(race, '救援：连击中断，限时挑战扣除 5 秒');
   }
-  update(race: Race, dt: number, before: CompetitionStep) {
+  update(race: Race, dt: number, before: CompetitionStep, controls?: Controls) {
     if (this.id === 'race' || this.outcome !== 'playing') return;
     this.remaining = Math.max(0, this.remaining - dt);
+    if (this.combat) {
+      if (dt > 0 && controls) this.combat.update(race, dt, controls);
+      const { kills, score, damage } = this.combat;
+      this.score = score; this.hits = damage;
+      if (race.integrity <= 0) this.finish(race, 'lost', '机体状态耗尽');
+      else if (kills === TOTAL_DRONES) {
+        this.score += Math.floor(this.remaining) * 10 + Math.round(race.integrity) * 5;
+        this.finish(race, 'won', '三波编队全部清除，剩余时间和机体状态已折算为奖励分。');
+      } else if (this.remaining <= 1e-7) this.finish(race, 'lost', '空战倒计时耗尽');
+      return;
+    }
     let missed = 0;
     for (let i = before.gates; i < race.splits.length; i++) if (race.splits[i].missed) missed++;
     const crossed = race.splits.length - before.gates - missed;

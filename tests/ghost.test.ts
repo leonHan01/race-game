@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { getStage } from '../src/content/stages.ts';
-import { getVehicle, LONGBOARD } from '../src/content/vehicles.ts';
+import { getVehicle, LONGBOARD, VEHICLES } from '../src/content/vehicles.ts';
+import { getAircraft } from '../src/content/aircraft.ts';
 import { MAX_GHOST_FRAMES, validGhost, rankGhosts } from '../src/simulation/ghost.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { GhostFleet, GhostVehicle } from '../src/render/ghost.ts';
@@ -57,6 +58,32 @@ test('playback interpolates world position and takes the short path across wrapp
   assert.equal(race.ghost.sample(run.duration + 0.001), null);
   assert.equal(race.ghost.sample(-1), null); assert.equal(race.ghost.sample(NaN), null);
   assert.equal(race.ghost.sample(0)!.position.z, 0, 'rewinding must not retain the last cursor');
+});
+
+test('flight ghosts preserve a full roll while older flight recordings remain upright and valid', () => {
+  const stage = getStage('cloud-gates');
+  const track = new Track({ ...stage, points: [{ x: 0, y: 30, z: 0 }, { x: 0, y: 30, z: -400 }],
+    flight: { ...stage.flight!, gates: 2 } });
+  const race = new Race(track); race.start(); race.phase = 'racing'; race.speed = 180;
+  race.rollFlight();
+  for (let tick = 0; tick < 300 && race.phase === 'racing'; tick++) race.update(1 / 60, idleControls());
+  const run = race.ghost.finish(race); assert.ok(run && validGhost(run, race));
+  assert.equal(run.frames[0].flightRoll, 0); assert.equal(run.frames.at(-1)!.flightRoll, -Math.PI * 2);
+  assert.ok(run.frames.some(frame => (frame.flightRoll ?? 0) < -3 && (frame.flightRoll ?? 0) > -3.3));
+  race.ghost.setReplays([run]);
+  assert.ok(Math.abs(race.ghost.sample(0.45)!.flightRoll! + Math.PI) < 1e-9);
+  race.phase = 'racing'; race.spectating = true;
+  const view = new GhostVehicle(race.vehicle, 0, true);
+  try {
+    view.update(race, 0.45, race.position); assert.ok(Math.abs(view.group.rotation.z + Math.PI) < 1e-9);
+    view.update(race, 1, race.position); assert.equal(view.group.rotation.z, -Math.PI * 2);
+    const invalid = structuredClone(run); invalid.frames[1].flightRoll = NaN;
+    assert.equal(validGhost(invalid, race), false);
+    const legacy = structuredClone(run); legacy.frames.forEach(frame => { delete frame.flightRoll; });
+    assert.equal(validGhost(legacy, race), true);
+    race.ghost.setReplays([legacy]); view.update(race, 0.45, race.position);
+    assert.equal(view.group.rotation.z, 0); assert.equal(race.ghost.sample(0.45)!.flightRoll, 0);
+  } finally { disposeObject(view.group); }
 });
 
 test('countdown and pause freeze the race clock; restart drops the aborted recording', () => {
@@ -124,8 +151,10 @@ test('endurance recordings stay bounded while preserving the start, finish and r
 });
 
 test('car, bike and board ghosts use translucent isolated materials and follow recorded poses', () => {
-  for (const vehicle of [getVehicle('falcon'), getVehicle('apex'), LONGBOARD]) {
+  const bikes = VEHICLES.filter(vehicle => vehicle.mode === 'motorcycle');
+  for (const vehicle of [getVehicle('falcon'), ...bikes, LONGBOARD]) {
     const race = new Race(shortTrack(), vehicle); const run = finishRun(race);
+    assert.equal(run.vehicleId, vehicle.id);
     race.start(); race.phase = 'racing'; race.ghost.setReplays([run]);
     const view = new GhostVehicle(vehicle);
     try {
@@ -135,10 +164,16 @@ test('car, bike and board ghosts use translucent isolated materials and follow r
       view.group.traverse(object => {
         if (!(object instanceof THREE.Mesh)) return;
         meshes++; assert.ok(object.material instanceof THREE.MeshBasicMaterial);
+        assert.deepEqual(Object.keys(object.geometry.attributes), ['position']);
+        assert.equal(object.geometry.morphAttributes.normal, undefined);
         assert.equal(object.material.transparent, true); assert.equal(object.material.depthWrite, false);
         assert.ok(object.material.opacity < 0.5); assert.equal(object.castShadow, false);
       });
       assert.ok(meshes > 0); assert.equal(view.group.getObjectByName('motorcycle-shadow'), undefined);
+      if (vehicle.mode === 'motorcycle') {
+        const trim = view.group.getObjectsByProperty('name', 'motorcycle-trim');
+        assert.ok(trim.some(part => part instanceof THREE.Mesh && part.geometry.morphAttributes.position?.length === 2));
+      }
       view.update(race, run.duration + 0.01, race.position); assert.equal(view.group.visible, false);
       view.update(race, 1.5, { x: 1000, y: 0, z: 0 }); assert.equal(view.group.visible, false);
       view.reset(); assert.equal(view.group.visible, false);
@@ -405,6 +440,38 @@ test('driving fleet uses original vehicle models and replaces them when the top 
   assert.notEqual(fleet.group.children[0], old);
   assert.deepEqual(fleet.group.children[0].scale.toArray(), getVehicle('vortex').scale);
   assert.equal(fleet.group.children[0].visible, true);
+});
+
+for (const ids of [
+  ['manta', 'kestrel', 'specter', 'lancer', 'tomcat'],
+  ['j20', 'su35', 'rafale', 'f35a', 'skyboard'],
+]) test(`aircraft records reload their chosen models and stay out of ground replays (${ids.join(', ')})`, async t => {
+  localScores(t);
+  const stage = getStage('cloud-gates');
+  const track = new Track({ ...stage, points: [{ x: 0, y: 40, z: 0 }, { x: 0, y: 40, z: -120 }] });
+  const storage = new MemoryGhostStorage(); const records = new GhostRecords(storage);
+  for (const [i, id] of ids.entries()) {
+    const race = new Race(track, getAircraft(id));
+    finishRun(race, 4 + i); assert.equal(records.save(race), true);
+    assert.equal(bestTime(race), 4 + i);
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(storage.values.size, ids.length);
+  const watching = new Race(track); watching.spectating = true;
+  const runs = await new GhostRecords(storage).load(watching);
+  assert.deepEqual(runs.map(run => run.vehicleId), ids);
+  watching.start(); watching.phase = 'racing'; watching.ghost.setReplays(runs);
+  const fleet = new GhostFleet(); t.after(() => disposeObject(fleet.group));
+  fleet.update(watching, 1, watching.position);
+  assert.deepEqual(fleet.group.children.map(model => model.getObjectByName('fighter-airframe')!.userData.airframeId), ids);
+  assert.ok(fleet.group.children.every(model => model.visible));
+
+  const groundRun = finishRun(new Race(shortTrack()));
+  const rejected = ids.map(id => ({ ...groundRun, id, vehicleId: id }));
+  const groundRecords = new GhostRecords({ async load() { return []; }, async save() { return []; }, async loadAll() { return rejected; } });
+  assert.deepEqual(await groundRecords.load(new Race(shortTrack())), []);
+  storage.values.set('unknown-flight-aircraft', { ...runs[0], id: 'unknown', vehicleId: 'missing' });
+  assert.deepEqual((await new GhostRecords(storage).load(watching)).map(run => run.vehicleId), ids);
 });
 
 test('spectator loading rejects stale layouts and reports unavailable storage instead of an empty history', async () => {

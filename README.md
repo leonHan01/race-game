@@ -2,9 +2,9 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly a winged car through airborne gates.
+A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly fighter jets through low-altitude gates.
 
-**49 routes · 7 event types · 7 cars · 2 motorcycles · 6 longboards**
+**49 routes · 8 event types · 27 race cars · 18 mountain off-roaders · 5 motorcycles · 6 longboards · 16 fighter jets · 1 skyboard**
 
 Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver speech are in Chinese. Races run locally against AI; preferences, records and replays are stored in your browser.
 
@@ -42,17 +42,30 @@ The build goes to `dist/`; preview prints its own URL. Deploy the contents of `d
 
 ## Choose a race
 
-Select a driving mode, an event, a compatible route and a vehicle in the main menu. Changing an event automatically selects compatible content when needed. Return to the main menu before changing the active race setup.
+Start with the current setup or open **选择玩法** to choose a race, free exploration or a challenge. Select the route or vehicle name at the bottom to see map details, switch routes, change vehicles or pick a livery. The **?** button opens the controls for the current event.
 
 | Driving mode | Content | Driving style |
 | --- | --- | --- |
-| Classic racing / 经典竞速 | 38 routes, 7 cars and 2 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Classic racing / 经典竞速 | 38 routes, 27 cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
 | Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, tucking, foot braking and slides |
-| Fighter jet races / 战斗机低空竞速 | 3 air courses and 7 fighter profiles | Manual steering and altitude control; missed gates add 5 seconds automatically |
+| Flight races / 低空飞行竞速 | 3 air courses, 16 fighter jets and 1 skyboard | Manual steering and altitude control; missed gates add 5 seconds automatically |
+
+### Free exploration
+
+- **Electric cars** appear first in the car garage for classic racing and ground exploration. [View all four models](docs/previews/electric.png). They use a single forward ratio and a speed-dependent motor sound.
+- [Audi A6L and A7 Sportback](docs/audi.md) follow the four EVs. The A6L has steadier handling and the A7 turns in more quickly.
+- [Four original race cars](docs/racers.md) follow the Audis. Choose a single-seater, a wide-body GT, a short-wheelbase rally hatch or a drift pickup.
+- [The second set of race cars](docs/legends.md) adds a vintage roadster, a longtail endurance car, a hillclimb special and a cab-over racing truck.
+- **Mountain off-road (山地越野)** offers two maps and [18 off-road vehicles, including six crawlers and the three-axle BEHEMOTH 6X6](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
+- **山地越野 → 选择越野地图 → 芦湾泥地** opens Reed Marsh. Follow the cyan flags or use `G` to switch between shallow mud, a deep trench and staggered ridges. Each wheel sinks independently. Deep mud, slow travel and wheelspin increase the risk of getting stuck. The HUD shows the deepest wheel in centimetres. Each tyre leaves a groove in the mud with raised edges that grow as the wheel sinks. Recent tracks survive recovery and lane switches. Restarting clears them. Try low range (`L`), front and rear differential locks (`Z` and `X`) or the winch (`H`) near a flagpole. The game remembers your off-road map and vehicle.
+- **Free roam (自由驰骋)** lets cars and motorcycles jump the rolling crests of the Open Range. Hold `W` straight from the start for a first jump at about 145 m. Approach slowly to stay grounded, or line up your landing before takeoff.
+- **Free flight (自由飞行)** opens the Sky Islands. Fly and roll in any direction with automatic terrain clearance and a 900 m altitude ceiling.
+
+All four maps extend indefinitely in every horizontal direction. Start immediately with no opponents, timer, checkpoints or finish line. The compass and odometer appear at the top left. Press `R` to return to the starting point while keeping your mileage. Press `Esc` or `P` to pause. Pick the corresponding mode under **选择玩法 → 标准竞速** to restore your previous course.
 
 ### Events
 
-Open the event selector beside the selected event name. Standard racing supports spectating and historical ghosts; the six other events use their own objectives and records.
+Changing the event automatically selects compatible content when needed. Standard racing supports spectating and historical ghosts; the seven other events use their own objectives and records.
 
 | Event | Compatible content | Objective |
 | --- | --- | --- |
@@ -61,29 +74,41 @@ Open the event selector beside the selected event name. Standard racing supports
 | Time survival / 极限续时赛 | All driving modes; solo | Reach checkpoints for progressively smaller time extensions and finish before time expires |
 | Drift score / 漂移积分赛 | Cars on ground circuits; solo | Score forward-moving drifts for 90 seconds, build up to ×5 and bank a combo after 1.2 seconds without scoring a drift |
 | Stunt challenge / 特技闯关 | Cars on routes with at least 3 jumps; solo | Complete a 35 m jump, 1 second of airtime, then a 25 m jump landing within 4 m of the centreline, using different ramps |
-| Air obstacles / 空中障碍赛 | Fighter jets; solo | Pass moving gates and avoid red obstacles before time or vehicle condition runs out |
+| Air combat / 空战模式 | Any aircraft on Sky Islands | Clear three waves of three drones before the timer or aircraft condition runs out |
+| Air obstacles / 空中障碍赛 | Any aircraft, solo | Pass moving gates and avoid red obstacles before time or vehicle condition runs out |
 | Pursuit / 追逐逃脱 | Cars on open ground routes | Escape five pursuers or chase one target; choose your role in the event selector |
 
 In drift events, damage or recovery discards the unbanked combo. Stunts require a safe landing and must be completed before the finish or timeout. Air gates award **300 points** within 12 m of the centre and **100 points** elsewhere inside the opening; an obstacle hit costs **200 points, 3 seconds and 20 condition points**. Pursuit locks accumulate within **14 m**: 3 seconds catches the target when chasing, while 4 seconds loses the race when escaping. Moving away gradually reduces the lock; recovery does not clear it.
 
+### Air combat
+
+Select **选择玩法 → 赛事挑战 → 空战模式**. The aircraft enters at cruising speed. Turn with A/D and change altitude with Space/Q. Hold J to fire when the reticle turns cyan. A gold target frame means a missile is ready to track that drone. Press K to launch when the four-second cooldown is clear. Touch buttons provide both attacks. Turn, change altitude or double-tap Space to roll away from incoming red orbs. There are no gates or route recovery in this mode.
+
+Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% condition. Clearing all nine drones adds 10 points per whole second left and 5 per remaining percentage point of condition. The normal time limit is 90 seconds.
+
 ## Controls
 
-| Input | Cars / motorcycles | Longboard | Fighter jet |
+| Input | Cars / motorcycles | Longboard | Aircraft |
 | --- | --- | --- | --- |
 | `W` / `↑` | Accelerate | Push at low speed | Accelerate |
 | `S` / `↓` | Brake; keep holding after stopping to reverse | Foot brake | Slow to a hover |
 | `A` / `D`, `←` / `→` | Steer | Lean and steer | Turn |
-| Hold `Space` | Handbrake / rear-wheel slide | Hands-down slide | Ascend |
+| Hold `Space` | Handbrake / rear-wheel slide | Brake with a random hand-down or hands-free slide | Ascend |
+| Double-tap `Space` | — | Two brake presses | 360° roll |
 | Hold `Shift` | Nitro | Tuck to reduce drag | Boost |
-| `Q` | — | 180° stance switch | Descend |
+| `Q` | Hold for left profile (cars) | 180° stance switch | Descend |
+| `E` | Hold for right profile (cars) | — | — |
+| `J` / `K` | — | — | Air combat only · hold to fire pulses / launch a locked missile |
 | Hold `X` | — | Stand-up speed check | — |
 | `C` | Switch chase / low camera | Switch chase / low camera | Switch air camera |
 | `R` | Recover to the route, with a 5-second penalty | Same | Recover before the next gate |
 | `Esc` / `P` | Pause / resume | Pause / resume | Pause / resume |
 
+In every mode, **scroll up to zoom in or down to zoom out**. Hold the middle mouse button and drag horizontally to orbit 360° or vertically to tilt. Press **`Enter`** to restore the original angle and distance. This also works when following a racer as a spectator.
+
 Touch controls provide the corresponding driving buttons. Automatic throttle or automatic pushing assists acceleration; steering stays manual. Recovery also deducts 5 seconds from timed challenges.
 
-Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop reversing before moving ahead. Longboards can also switch stance with a double tap or a 0.6-second hold of `Space` once moving above roughly 11 km/h. See the [longboard action guide](docs/longboard-actions.md) for the slide and stance system.
+Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop reversing before moving ahead. On a longboard, each press of `Space` selects one brake style until release. Use `Q` or the Switch button above roughly 11 km/h to change stance. See the [longboard action guide](docs/longboard-actions.md) for the slide and stance system.
 
 ## Driving and vehicles
 
@@ -98,28 +123,75 @@ Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop
 | THUNDER V8 | RWD muscle car | 245 km/h |
 | VORTEX GT | RWD mid-engine supercar | 250 km/h |
 | SUMMIT X4 | AWD expedition SUV | 200 km/h |
+| NEON RX | RWD retro coupe with pop-up lights | 235 km/h |
+| COAST W6 | AWD performance wagon | 240 km/h |
+| DUNE XR | AWD desert racer | 215 km/h |
+| SOLAR S2 | RWD two-seat roadster | 225 km/h |
+| RELAY V5 | FWD high-roof racing van | 195 km/h |
+| PULSE P1 | RWD endurance prototype | 250 km/h |
+| Tesla Model 3 | RWD electric sedan | 200 km/h |
+| Xiaomi SU7 | AWD electric sports sedan | 250 km/h |
+| XPENG G6 | AWD electric SUV | 202 km/h |
+| Li MEGA | AWD electric MPV | 180 km/h |
+| Audi A6L | AWD long-wheelbase sedan | 250 km/h |
+| Audi A7 Sportback | AWD fastback | 250 km/h |
+| KITE F9 | RWD single-seater | 250 km/h |
+| CHISEL GT3 | RWD mid-engine GT | 250 km/h |
+| QUARTZ 4R | AWD short-wheelbase rally hatch | 218 km/h |
+| ANVIL 88 | RWD drift pickup | 238 km/h |
+| LAUREL 62 | RWD vintage roadster | 222 km/h |
+| CLIPPER LM | RWD longtail endurance racer | 250 km/h |
+| SPIRE HX | AWD hillclimb special | 232 km/h |
+| MAMMOTH T16 | RWD cab-over racing truck | 176 km/h |
 | APEX R600 | Sport motorcycle | 250 km/h |
 | TRAIL X450 | Enduro motorcycle | 215 km/h |
+| EMBER 750 | Café racer | 232 km/h |
+| IRON V1200 | Cruiser | 220 km/h |
+| NORTH GT | Touring motorcycle | 242 km/h |
 
-These are normal limits for undamaged vehicles. Ground nitro adds **70 km/h**, up to **320 km/h**. Flight speed limits have increased by **300% to 4× their original values**: normal limits are **800–1000 km/h**, and boost adds **280 km/h**, up to **1280 km/h**. Ground speed limits and longboard limits are separate.
+These are normal limits for undamaged vehicles. Ground nitro adds **70 km/h**, up to **320 km/h**. Flight uses a **4× speed multiplier (+300%)**. With the expanded fleet, normal limits range from **800–1100 km/h**; boost adds **280 km/h**, reaching **1380 km/h** in the LANCER F104. Ground speed limits and longboard limits are separate.
 
 On the ground, steer while holding `Space` to drift and build nitro. Longer holds deepen the slide; countersteer to control it, then release to recover grip. The handbrake continues slowing the vehicle even with throttle held. Nitro drains at **25% per second**, so a full tank lasts about 4 seconds. Brake and handbrake inputs take priority over boost.
 
 Jumps come from driving over crests, with no jump button. Airborne ground vehicles keep horizontal momentum and fall under gravity; tyre steering, braking and nitro resume on landing. The HUD reports airtime and height, while the camera avoids added shake.
 
-### Fighter jets
+### Aircraft
 
-| Aircraft | Type | Normal top speed |
-| --- | --- | --- |
-| SWIFT F2 | Light fighter | 880 km/h |
-| FALCON F4 | Multirole fighter | 1000 km/h |
-| COMET F6 | Fast interceptor | 1000 km/h |
-| NOMAD F9 | Heavy fighter | 840 km/h |
-| THUNDER F8 | Twin-engine interceptor | 980 km/h |
-| VORTEX F22 | Agile fighter | 1000 km/h |
-| SUMMIT F15 | Heavy multirole fighter | 800 km/h |
+| Aircraft | Distinct airframe | Engines | Normal top speed |
+| --- | --- | --- | --- |
+| SWIFT F2 | Compact light fighter with one vertical tail | Single | 880 km/h |
+| FALCON F4 | Swept wings and canted twin tails | Twin | 1000 km/h |
+| COMET F6 | Delta wing and forward canards | Single | 1000 km/h |
+| NOMAD F9 | Forward-swept experimental fighter with canards | Twin | 840 km/h |
+| THUNDER F8 | Long nose, extended canopy and sharply swept wings | Twin | 980 km/h |
+| VORTEX F22 | Faceted stealth body, diamond wings and rectangular nozzles | Twin | 1000 km/h |
+| SUMMIT F15 | Broad straight wings and widely spaced twin tails | Twin | 800 km/h |
+| MANTA X48 | Tailless flying wing with a notched trailing edge | Twin | 920 km/h |
+| KESTREL F7 | Double-delta wing and a single vertical tail | Single | 900 km/h |
+| SPECTER F23 | Strongly canted V-tail and diamond wings | Twin | 1000 km/h |
+| LANCER F104 | Slender fuselage, short blade wings and a tall vertical tail | Single | 1100 km/h |
+| F-14 TOMCAT · 雄猫 | Variable-sweep wings, tandem cockpit, twin nacelles and vertical tails | Twin | 1060 km/h |
+| J-20 · 歼-20 威龙 | Canard delta, canted twin fins and graphite camouflage | Twin | 1080 km/h |
+| SU-35 · 苏-35 侧卫 | Broad wing roots, extended tail cone and ice-blue camouflage | Twin | 1020 km/h |
+| RAFALE · 阵风 | Silver delta wing, close-coupled canards and a single fin | Twin | 980 km/h |
+| F-35A · 闪电 II | Broad fuselage, gold-tinted frameless canopy and twin canted fins | Single | 1040 km/h |
+| SKYBOARD · 飞行滑板 | Stand-up flight deck with short swept wings and side-mounted jets | Twin | 880 km/h |
 
-Flight uses dedicated fighter jets with swept wings, enclosed canopies, twin tails and rear exhausts for the player, AI, historical ghosts and hangar previews. They start with full boost energy and recharge **12% per second** when boost is released. Altitude is controlled manually; releasing ascent or descent settles the hover. Gate checks include height, direction and the circular opening. Missing a gate automatically adds **5 seconds** and advances the target, including the final gate; no return is required. Each gate is penalized only once. Misses earn no gate points or survival time bonus, and timed challenges also deduct 5 seconds from the remaining time. Jets can pass through each other; low-altitude contact reduces condition.
+[Preview the 12 remodeled jets](docs/previews/blender-airframes.png) · [View the J-20 and Su-35](docs/previews/blender-jets.png) · [Rafale and F-35A front and rear views](docs/previews/blender-rafale-f35a.png)
+
+The J-20 favors acceleration on straights and the Su-35 favors tight turns. Speeds are tuned for the game.
+
+Select **选择玩法 → 飞行模式**, then open **选择飞行器** at the bottom of the main menu. Choose **SKYBOARD · 飞行滑板** to stand sideways with your left foot leading. The rider looks along the flight path and spreads their arms for balance in turns. Use the usual flight controls and double-tap Space to roll with the board.
+
+The hangar also offers 16 fighter jets. MANTA favors steady turns and strong braking, KESTREL is the most agile, SPECTER balances speed and agility, and LANCER has the fastest acceleration and top speed. Cards compare steering and thrust against FALCON = 100. Aircraft selection survives reloads and switches to other modes; flight-only IDs appear only in the hangar.
+
+The selectable **F-14 Tomcat** takes its twin-engine, two-seat variable-wing layout from the [U.S. Navy fighter](https://www.history.navy.mil/content/history/museums/nnam/explore/collections/aircraft/f/f-14a-tomcat.html). Its game wing schedule keeps the wings at **20° below 400 km/h**, progressively sweeps them to **68° by 950 km/h**, and reopens them as speed drops. The HUD shows the current angle. Seams, markings and navigation lights move with the wings; water contact during banks and rolls follows the current wing position. Historical replays reconstruct the same pose from their recorded speed. Both poses keep six material batches without loading textures or rebuilding geometry every frame.
+
+Hangar previews, player models and historical ghosts use the matching design; AI rivals retain their existing fleet. Details include wing leading edges, control-surface seams, canopy frames, intake ducts, underbody service panels and nozzle internals. Exhaust positions and ground contact during a roll follow the selected airframe. Existing saved selections, handling profiles and independent records are retained.
+
+Steering responds quickly, reverses promptly and retains more authority at high speed. Full input banks the aircraft about **40°**; releasing it levels the wings quickly while keeping the new heading. The camera banks gently into turns and stays upright during rolls. A low wingtip can still cause a crash. Double-tap `Space` for a **360° roll lasting about 0.9 seconds**: right by default, or left while holding `A` / `←`. Another roll can start after it finishes. Holding Space still climbs, and ground or water contact during a roll still crashes the aircraft.
+
+They start with full boost energy and recharge **12% per second** when boost is released. Altitude is controlled manually; releasing ascent or descent settles the hover. Gate checks include height, direction and the circular opening. Missing a gate automatically adds **5 seconds** and advances the target, including the final gate; no return is required. Each gate is penalized only once. Misses earn no gate points or survival time bonus, and timed challenges also deduct 5 seconds from the remaining time. Jets can pass through each other; touching the ground or water immediately crashes the aircraft and ends the run. Crashes do not save a best time or replay; restart to fly again.
 
 ### Longboards
 
@@ -132,7 +204,7 @@ Flight uses dedicated fighter jets with swept wings, enclosed canopies, twin tai
 | CARBON AERO | Long-wheelbase racing board with steady high-speed handling |
 | ATLAS ENDURANCE | Wide, durable board with strong foot braking |
 
-All six boards have a **270 km/h** speed cap when undamaged. Gravity supplies acceleration, pushing helps below about 32 km/h, and tucking reduces drag without consuming energy. Foot braking and slides take priority over pushing and tucking. This discipline has no nitro. Riders animate leaning, pushing, braking, glove contact and Regular / Switch stance changes.
+All six boards have a **297 km/h** speed cap when undamaged. Gravity supplies acceleration, pushing helps below about 36 km/h, and tucking reduces drag without consuming energy. Foot braking and slides take priority over pushing and tucking. This discipline has no nitro. Riders animate leaning, pushing, braking, glove contact and Regular / Switch stance changes.
 
 ## Course guide
 
@@ -149,6 +221,8 @@ The 38 ground routes include **35 outdoor routes and 3 indoor venues**. Overlapp
 Standard ground races require **5 checkpoints in order** and run one lap on circuits. Elimination and drift events continue into additional laps. Catalog categories overlap and are filters, not extra routes.
 
 ### Longboard descents
+
+All eight paved mountain roads descend from the summit to the valley, with steeper upper slopes and gentler runouts. Yellow chevrons mark the outside of tight bends. Start with the broad turns of Jade Forest before taking on the switchbacks of Red Cliff Drop.
 
 | Route | Length | Descent |
 | --- | --- | --- |
@@ -171,7 +245,9 @@ Standard ground races require **5 checkpoints in order** and run one lap on circ
 
 All three routes run roughly **30–50 m above the surface**, with flight ceilings of **90–96 m**. Smaller gates and their moving variants stay above the minimum flight height. Rivers, shorelines, trees and rocks provide nearby visual references; paired surface lights trace the route. Scenery uses static instances and spatial culling, with fewer trees at low quality and no extra texture downloads or real-time shadow maps.
 
-The gold double ring marks the next target gate. The HUD shows direction, distance and altitude difference. In the obstacle event, gates move and red boxes are solid hazards.
+The gold double ring marks the next gate. The winged circle projects your current velocity onto the gate plane. Within four seconds of arrival it turns mint when aligned and orange when a correction is needed. It accounts for gate motion, but you still need to avoid red obstacles. A rapid descent triggers an earlier pull-up warning.
+
+The field of view and wind noise increase with airspeed. Standard quality adds wingtip vapor to the chase camera during turns and boosts. Low quality disables the trails. The system’s reduced-motion preference disables trails, camera banking and dynamic field of view.
 
 ## Opponents, records and spectating
 
@@ -181,12 +257,14 @@ Standard-race best times are separated by **driving mode, route, vehicle, diffic
 
 A standard race replays the **five fastest compatible historical runs on the same route**, regardless of vehicle, difficulty or throttle setting. Ghosts are coloured cyan, gold, pink, green and violet and reproduce movement, jumps, stance changes and recorded boosts without collisions or affecting live standings. Only completed runs with saved trajectories can be replayed.
 
-Choose **空中观赛** from a standard-race menu to watch AI and the route's fastest five compatible historical runs across vehicle, difficulty and throttle settings. `C` cycles follow targets; `F` toggles the free camera. In free-camera mode, `WASD` moves, `Q / E` lowers/raises the camera, `Shift` moves faster, dragging or arrow keys changes the view, and the wheel adjusts height. Touch camera controls are also available.
+Choose **选择玩法 → 空中观赛** with a standard race selected to watch AI and the route's fastest five compatible historical runs across vehicle, difficulty and throttle settings. `C` cycles follow targets; `F` toggles the free camera. In free-camera mode, `WASD` moves, `Q / E` lowers/raises the camera, `Shift` moves faster, dragging or arrow keys changes the view, and the wheel moves along the viewing direction. Press `Enter` to undo mouse look and zoom while keeping keyboard movement. Touch camera controls are also available.
 
 Saves stay in the current browser and site origin. There is no account or cloud sync; clearing site data removes local records and replays.
 
 ## Settings and performance
 
+- **选择地图 → 赛道背景** defaults to following the route. Try Quarry Run for rusting oil derricks, Green Valley for prairie wind turbines, Pine Ridge for snowy peaks, Meadow Hills for farms, and Crescent Dunes for sandstone pillars. Choose any of the five landscapes or the original scenery for outdoor racing, longboarding and free driving. In free driving, open **地图与背景**. The preference is saved. Indoor venues, flight and both off-road maps keep their own scenery.
+- Under **游戏设置 → 驾驶偏好**, toggle **夜晚模式** (night) and **下雨模式** (rain) independently or together. Both preferences are saved. Indoor venues stay dry with their original lighting. Weather changes visuals only and leaves grip and record categories unchanged. Lightweight quality draws fewer raindrops.
 - **Graphics:** standard quality targets 60 fps; lightweight quality reduces pixel density and vegetation and targets 30 fps. These are scheduling targets, not guaranteed frame rates.
 - **Driving:** three difficulty levels, optional automatic throttle/pushing, three liveries and two follow-camera views. Driving mode selections are remembered separately.
 - **Audio:** synthesised engine and road sounds, plus optional Chinese pace-note speech where the browser supports it.
@@ -236,3 +314,5 @@ This is a local arcade game with AI, without online multiplayer or a backend ser
 If graphics cannot initialise, check WebGL 2 and hardware acceleration. On a slower device, choose lightweight graphics and keep only one game tab open. Co-driver speech depends on browser and system voices. A port conflict requires freeing port `5175`; the development server does not switch ports automatically.
 
 Further references: [vehicle appearance](docs/vehicle-appearance.md), [longboard actions](docs/longboard-actions.md), [screenshot notes](docs/screenshots/README.md).
+
+Aircraft geometry is defined in [airframes.ts](src/content/airframes.ts), shared by the models, hangar previews, exhaust positions and ground contacts. Run `node --import tsx scripts/preview-aircraft.ts /tmp/aircraft-preview.json` to export the actual model geometry for offline inspection without starting the game or WebGL.

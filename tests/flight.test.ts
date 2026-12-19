@@ -6,11 +6,12 @@ import ts from 'typescript';
 import * as THREE from 'three';
 import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
 import { getStage, STAGES } from '../src/content/stages.ts';
-import { getVehicle, VEHICLES } from '../src/content/vehicles.ts';
+import { getVehicle } from '../src/content/vehicles.ts';
+import { AIRCRAFT } from '../src/content/aircraft.ts';
 import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track, clamp } from '../src/simulation/track.ts';
-import { flightGates, flightGateCrossing, FLIGHT_CLIMB_SPEED, FLIGHT_MISSED_GATE_PENALTY } from '../src/simulation/flight.ts';
+import { flightGates, flightGateCrossing, flightTurnRate, FLIGHT_CLIMB_SPEED, FLIGHT_MISSED_GATE_PENALTY, FLIGHT_SPEED_MULTIPLIER, FLIGHT_NITRO_SPEED_BONUS_KMH } from '../src/simulation/flight.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { validGhost, ghostTrackSignature } from '../src/simulation/ghost.ts';
 import { bestTime, saveRecord, settings } from '../src/settings.ts';
@@ -29,7 +30,7 @@ function pilot(race: Race) {
   const turn = Math.atan2(Math.sin(heading - race.heading), Math.cos(heading - race.heading));
   const heightError = race.track.sample(race.distance).y - race.position.y;
   return { ...idleControls(), throttle: race.speed < 48, brake: race.speed > 50,
-    steering: clamp(-turn * 3 * (1 + race.speed * 0.012) / (0.95 * race.vehicle.steering), -1, 1),
+    steering: clamp(-turn * 3 / flightTurnRate(race.speed, race.vehicle.steering), -1, 1),
     lift: clamp((race.track.grade(race.distance) * race.speed + heightError * 1.5) / FLIGHT_CLIMB_SPEED, -1, 1) };
 }
 
@@ -54,7 +55,7 @@ test('flight courses and car-only selection remain separate from classic and lon
 });
 
 test('flight inputs turn and change altitude without following the route automatically', () => {
-  for (const vehicle of VEHICLES.filter(vehicle => vehicle.mode === 'car')) {
+  for (const vehicle of AIRCRAFT) {
     const race = flying(undefined, vehicle); const startHeight = race.position.y; race.speed = 45;
     const initialHeading = race.heading;
     for (let i = 0; i < 120; i++) race.update(STEP, { ...idleControls(), throttle: true });
@@ -71,7 +72,7 @@ test('flight inputs turn and change altitude without following the route automat
   }
 });
 
-test('flight boost drains and recharges, braking wins, and floor/ceiling limits stay finite', () => {
+test('flight boost drains and recharges, braking wins, and the ceiling stays finite', () => {
   const race = flying(); race.speed = 50;
   for (let i = 0; i < 60; i++) race.update(STEP, { ...idleControls(), nitro: true });
   assert.ok(race.nitro < 100 && race.speed > 65 && race.boosting);
@@ -83,9 +84,53 @@ test('flight boost drains and recharges, braking wins, and floor/ceiling limits 
   race.position.y = race.track.definition.flight!.ceiling - 0.1;
   for (let i = 0; i < 60; i++) race.update(STEP, { ...idleControls(), lift: 1 });
   assert.equal(race.position.y, race.track.definition.flight!.ceiling);
-  race.position.y = race.track.definition.flight!.floor + 8.1; race.flight.reset();
-  for (let i = 0; i < 60; i++) race.update(STEP, { ...idleControls(), lift: -1 });
-  assert.equal(race.airHeight, 8); assert.ok(race.integrity < 100); assert.equal(race.flight.verticalSpeed, 0);
+});
+
+test('every aircraft reaches its advertised cruise and boost limits independently of the ground speed cap', () => {
+  const stage = { ...FLIGHT_STAGES[0], points: [{ x: 0, y: 40, z: 0 }, { x: 0, y: 40, z: -50000 }] };
+  for (const aircraft of AIRCRAFT) {
+    const race = flying(stage, aircraft);
+    for (let tick = 0; tick < 1800; tick++) race.update(STEP, { ...idleControls(), throttle: true });
+    const limit = aircraft.topSpeed * FLIGHT_SPEED_MULTIPLIER;
+    assert.equal(race.phase, 'racing');
+    assert.ok(Math.abs(race.speed * 3.6 - limit) < 0.001, `${aircraft.id}: advertised cruise speed`);
+    for (let tick = 0; tick < 230; tick++) race.update(STEP, { ...idleControls(), throttle: true, nitro: true });
+    assert.ok(Math.abs(race.speed * 3.6 - limit - FLIGHT_NITRO_SPEED_BONUS_KMH) < 0.001, `${aircraft.id}: advertised boost speed`);
+    assert.equal(race.crashed, false);
+  }
+});
+
+test('every fighter can make tighter turns at cruise and boost speeds with symmetric analog control', () => {
+  for (const vehicle of AIRCRAFT) {
+    for (const [speed, minimumDegrees, maximumDegrees] of [[45, 55, 80], [200, 35, 50], [350, 26, 38]]) {
+      const turn = (steering: number) => {
+        const race = flying(undefined, vehicle); race.speed = speed;
+        const initial = race.heading;
+        for (let tick = 0; tick < 60; tick++) race.update(STEP, { ...idleControls(), steering });
+        assert.equal(race.crashed, false); assert.equal(race.phase, 'racing');
+        return Math.atan2(Math.sin(race.heading - initial), Math.cos(race.heading - initial));
+      };
+      const right = turn(1); const left = turn(-1); const fine = turn(0.25);
+      const degrees = -right * 180 / Math.PI / vehicle.steering;
+      assert.ok(degrees > minimumDegrees && degrees < maximumDegrees, `${vehicle.id}/${speed}: ${degrees} degrees per handling unit`);
+      assert.ok(Math.abs(right + left) < 1e-9, 'left and right have equal authority');
+      assert.ok(Math.abs(fine - right * 0.25) < 1e-9, 'small analog corrections remain proportional');
+    }
+  }
+});
+
+test('flight steering engages quickly, reverses promptly and stops turning after release', () => {
+  const race = flying(); race.speed = 200;
+  for (let tick = 0; tick < 12; tick++) race.update(STEP, { ...idleControls(), steering: 1 });
+  assert.ok(race.steerVisual > 0.93, 'reach over 93% steering within 200 ms');
+  for (let tick = 0; tick < 6; tick++) race.update(STEP, { ...idleControls(), steering: -1 });
+  assert.ok(race.steerVisual < -0.6, 'reverse direction within 100 ms');
+  for (let tick = 0; tick < 12; tick++) race.update(STEP, idleControls());
+  assert.ok(Math.abs(race.steerVisual) < 0.01, 'release should quickly level the wings');
+  for (let tick = 0; tick < 12; tick++) race.update(STEP, idleControls());
+  const heading = race.heading; assert.equal(race.steerVisual, 0);
+  for (let tick = 0; tick < 30; tick++) race.update(STEP, idleControls());
+  assert.equal(race.heading, heading, 'no residual heading drift after release');
 });
 
 test('flight gate misses add one penalty and advance the target without requiring a retry', () => {
@@ -199,35 +244,38 @@ test('flight movement and interpolated attitude are deterministic at 30, 60 and 
   assert.deepEqual(results[0], results[1]); assert.deepEqual(results[1], results[2]);
 });
 
-test('switching modes and selecting flight cars/maps preserves independent saved choices', () => {
+test('switching modes preserves a flight-only aircraft and independent ground choices', () => {
   const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const track = new Track(getStage('depot')); const race = new Race(track, getVehicle('trail'));
   const ui = { setSelection() {}, closeDialog() {}, toast() {} };
-  const context = vm.createContext({ Track, Race, RaceTimeline, getVehicle, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui,
+  const context = vm.createContext({ Track, Race, RaceTimeline, getVehicle, AIRCRAFT, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui,
     settings: { ...settings, mode: 'classic', stageId: 'depot', vehicleId: 'trail' }, saveSettings() {},
     view: { contextAvailable: true, setStage() {}, setVehicle() {}, reset() {} },
     input: { clear() {} }, audio: { reset() {} }, performance: { now: () => 1000 }, dirty: false, lastFrame: 0 });
   vm.runInContext(ts.transpile(source.slice(source.indexOf('function setRaceMode('), source.indexOf('ui.onAction =')), { target: ts.ScriptTarget.ES2022 }), context);
   vm.runInContext(ts.transpile(source.slice(source.indexOf('ui.onSelect ='), source.indexOf('input.onCommand =')), { target: ts.ScriptTarget.ES2022 }), context);
   context.setRaceMode('flight'); assert.equal(context.race.isFlying, true);
-  context.ui.onSelect('stage', 'canyon-wings'); context.ui.onSelect('vehicle', 'vortex');
-  assert.equal(context.settings.flightStageId, 'canyon-wings'); assert.equal(context.settings.flightVehicleId, 'vortex');
+  context.ui.onSelect('stage', 'canyon-wings'); context.ui.onSelect('vehicle', 'lancer');
+  assert.equal(context.settings.flightStageId, 'canyon-wings'); assert.equal(context.settings.flightVehicleId, 'lancer');
   context.setRaceMode('classic'); assert.equal(context.race.stageId, 'depot'); assert.equal(context.race.vehicleId, 'trail');
   context.setRaceMode('downhill'); assert.equal(context.race.isLongboard, true);
-  context.setRaceMode('flight'); assert.equal(context.race.stageId, 'canyon-wings'); assert.equal(context.race.vehicleId, 'vortex');
+  context.setRaceMode('flight'); assert.equal(context.race.stageId, 'canyon-wings'); assert.equal(context.race.vehicleId, 'lancer');
   const active = context.race; active.start(); context.setRaceMode('classic'); assert.equal(context.race, active);
 });
 
 test('flight menus show fighter aircraft, explain automatic penalties, and keep records separate', () => {
   const race = flying(); race.phase = 'menu';
   const content = { innerHTML: '' };
-  const ui = { stageFilter: 'all', get: () => content, dialog: { dataset: {}, open: true, querySelectorAll: () => [] } };
+  const grid = { insertAdjacentHTML(_where: string, html: string) { content.innerHTML += html; } };
+  const ui = { stageFilter: 'all', get: () => content, dialog: { dataset: {}, open: true, querySelectorAll: () => [],
+    querySelector: (selector: string) => selector === '.catalog-grid' ? grid : null } };
   UI.prototype.openDialog.call(ui as unknown as UI, 'stage', race);
   assert.deepEqual([...content.innerHTML.matchAll(/data-stage="([^"]+)"/g)].map(match => match[1]), FLIGHT_STAGES.map(stage => stage.id));
   assert.match(content.innerHTML, /飞行高度/); assert.doesNotMatch(content.innerHTML, /NaN|undefined/);
   UI.prototype.openDialog.call(ui as unknown as UI, 'garage', race);
-  assert.deepEqual([...content.innerHTML.matchAll(/data-vehicle="([^"]+)"/g)].map(match => match[1]), VEHICLES.filter(vehicle => vehicle.mode === 'car').map(vehicle => vehicle.id));
+  assert.deepEqual([...content.innerHTML.matchAll(/data-vehicle="([^"]+)"/g)].map(match => match[1]), AIRCRAFT.map(vehicle => vehicle.id));
   assert.match(content.innerHTML, /data-aircraft="falcon"/); assert.match(content.innerHTML, /FALCON F4/);
+  assert.match(content.innerHTML, /aria-label="海雾蓝灰"/);
   assert.doesNotMatch(content.innerHTML, /飞行汽车|小钢炮|皮卡|车轮|car-falcon/);
   UI.prototype.openDialog.call(ui as unknown as UI, 'controls', race);
   assert.match(content.innerHTML, /SPACE/); assert.match(content.innerHTML, /下降/); assert.match(content.innerHTML, /每漏过一门自动罚时 5 秒/);

@@ -1,8 +1,9 @@
-import { getVehicle, LONGBOARDS, vehicleClearance, type VehicleDefinition, type VehicleMode } from '../content/vehicles';
+import { RoadRide, type RidePose } from './road-ride';
+import { getVehicle, LONGBOARDS, VEHICLES, vehicleClearance, type VehicleDefinition, type VehicleMode } from '../content/vehicles';
 import { getAircraft } from '../content/aircraft';
 import { clamp, type Track, type TrackPoint } from './track';
 import type { Race } from './race';
-import { longboardAcceleration } from './longboard';
+import { LONGBOARD_ACCELERATION_SCALE, longboardAcceleration, PUSH_SPEED_LIMIT } from './longboard';
 import { VerticalMotion } from './vertical-motion';
 import { moveWithinTrack } from './track-collision';
 import { difficultyProfile, type Difficulty, type DifficultyProfile } from '../content/difficulties';
@@ -18,11 +19,16 @@ export const RIVAL_DRIVERS = [
   { id: 'rival-4', name: '苏禾', vehicle: 'summit', color: '#80a17d', pace: 1.04 },
   { id: 'rival-5', name: '周野', vehicle: 'thunder', color: '#b592b7', pace: 1.02 },
 ] as const;
-export const rivalDrivers = (mode: VehicleMode) => RIVAL_DRIVERS.map((driver, i) => ({
-  ...driver, vehicle: mode === 'longboard' ? LONGBOARDS[i % LONGBOARDS.length] : getVehicle(mode === 'motorcycle' ? (i % 2 === 0 ? 'apex' : 'trail') : driver.vehicle),
-}));
-export interface RivalPose { position: TrackPoint; heading: number; speed: number; steering: number; pitch: number; airHeight: number; airborne: boolean; driftAngle: number; drifting: boolean; boosting: boolean }
+const motorcycles = VEHICLES.filter(vehicle => vehicle.mode === 'motorcycle');
+export const rivalDrivers = (mode: VehicleMode) => {
+  const lineup = mode === 'motorcycle' ? motorcycles : mode === 'longboard' ? LONGBOARDS : null;
+  return RIVAL_DRIVERS.map((driver, i) => ({
+    ...driver, vehicle: lineup ? lineup[i % lineup.length] : getVehicle(driver.vehicle),
+  }));
+};
+export interface RivalPose { ride?: RidePose; position: TrackPoint; heading: number; speed: number; steering: number; pitch: number; airHeight: number; airborne: boolean; driftAngle: number; drifting: boolean; boosting: boolean }
 export interface Rival extends RivalPose {
+  ride?: RoadRide;
   id: string; name: string; color: string; vehicle: VehicleDefinition; pace: number;
   distance: number; lane: number; targetLane: number; planIn: number;
   acceleration: number; laneVelocity: number; laneHold: number;
@@ -37,7 +43,7 @@ export interface Rival extends RivalPose {
 export interface Standing { id: string; name: string; color: string; vehicle: string; distance: number; finishTime: number | null; player: boolean }
 export interface Traffic {
   distance: number; lane: number; targetLane: number; speed: number; id: string;
-  halfWidth: number; halfLength: number; driftAngle: number;
+  radius: number; lateralExtent: number;
 }
 export const startingGrid = (track: Track) => {
   const lane = Math.min(4.2, track.roadWidth * 0.28);
@@ -48,10 +54,12 @@ export const startingGrid = (track: Track) => {
 /** Deterministic, road-following opponents. Player controls are never changed here. */
 export class Opponents {
   readonly cars: Rival[];
+  private readonly traffic: Traffic[] = [];
   private readonly laneSpacing: number;
   constructor(readonly track: Track, mode: VehicleMode = 'car') {
     this.laneSpacing = Math.min(4.2, track.roadWidth * 0.28);
-    this.cars = rivalDrivers(mode).map(driver => ({ ...driver,
+    this.cars = track.definition.freeRoam ? [] : rivalDrivers(mode).map(driver => ({ ...driver,
+      ride: track.definition.flight ? undefined : new RoadRide(track, driver.vehicle),
       vehicle: track.definition.flight ? getAircraft(driver.vehicle.id) : driver.vehicle,
       position: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0, steering: 0, distance: 0, lane: 0,
       targetLane: 0, planIn: 0, acceleration: 0, laneVelocity: 0, laneHold: 0, finishTime: null, braking: false, gatesPassed: 0,
@@ -63,6 +71,7 @@ export class Opponents {
   reset(difficulty: Difficulty = 'medium') {
     const grid = startingGrid(this.track);
     this.cars.forEach((car, i) => {
+      car.ride?.reset();
       car.distance = grid[i + 1].distance; car.lane = grid[i + 1].lane;
       car.targetLane = car.lane; car.planIn = i * 0.06;
       car.speed = 0; car.steering = 0; car.braking = false; car.finishTime = null;
@@ -73,8 +82,7 @@ export class Opponents {
       car.driftPhase = 'grip'; car.driftCooldown = 0;
       car.nitro = difficulty === 'hard' && car.vehicle.mode !== 'longboard' ? 60 : 0;
       car.collisionVelocity.x = car.collisionVelocity.z = 0;
-      Object.assign(car.position, this.track.position(car.distance, car.lane));
-      car.heading = this.track.sample(car.distance).heading;
+      car.heading = this.track.positionInto(car.position, car.distance, car.lane);
       car.pitch = this.track.hasJumps ? Math.atan(this.track.grade(car.distance)) : 0;
       car.airHeight = 0; car.airborne = false; car.vertical.reset(car.position.y, car.pitch);
       if (this.track.definition.flight) {
@@ -84,20 +92,25 @@ export class Opponents {
     });
   }
 
-  private targetSpeed(car: Rival, difficulty: DifficultyProfile, limit = car.vehicle.topSpeed / 3.6) {
+  private targetSpeed(car: Rival, difficulty: DifficultyProfile, limit: number, currentCurvature: number) {
     const pace = car.pace * difficulty.pace;
-    let target = limit * pace;
+    let target = Math.min(limit, limit * pace);
     // Include braking build-up in the preview; fast cars need more than 100 m.
     const braking = car.vehicle.braking * this.track.definition.grip * (difficulty.id === 'hard' ? 0.6 : 0.45);
     const anticipation = car.speed * (difficulty.id === 'hard' ? 1.2 : 1);
     const horizon = clamp(car.speed ** 2 / (2 * braking) + anticipation + 30, 100, 500);
+    const cornerGrip = 8.4 * difficulty.cornerGrip * this.track.definition.grip * car.vehicle.grip;
     for (let sample = 0; sample <= 12; sample++) {
       const ahead = horizon * (sample / 12) ** 2;
-      const curvature = Math.abs(this.track.curvature(car.distance + ahead));
-      const cornerSpeed = Math.sqrt(8.4 * difficulty.cornerGrip * this.track.definition.grip * car.vehicle.grip / Math.max(0.0005, curvature)) * pace;
-      target = Math.min(target, Math.sqrt(cornerSpeed ** 2 + 2 * braking * Math.max(0, ahead - anticipation)));
+      // Even a full stop at this distance cannot lower the target speed.
+      // Later samples only increase the available braking distance.
+      const brakingTerm = 2 * braking * Math.max(0, ahead - anticipation);
+      if (brakingTerm >= target * target) break;
+      const curvature = sample === 0 ? currentCurvature : this.track.curvature(car.distance + ahead);
+      const cornerSpeed = Math.sqrt(cornerGrip / Math.max(0.0005, Math.abs(curvature))) * pace;
+      if (cornerSpeed < target) target = Math.min(target, Math.sqrt(cornerSpeed ** 2 + brakingTerm));
     }
-    return Math.min(limit, target);
+    return target;
   }
 
   /** Outside on entry, inside at the apex, then open the exit. Traffic still has priority. */
@@ -146,36 +159,56 @@ export class Opponents {
     if (best !== car.targetLane) { car.targetLane = best; car.laneHold = difficulty.laneHold; }
   }
 
+  private snapshot(index: number, id: string, car: Rival | Race, targetLane: number, speed: number) {
+    const { distance, lane, driftAngle } = car;
+    const { halfWidth, halfLength, radius } = vehicleBody(car.vehicle);
+    // All opponents see the same projected width for this tick.
+    const lateralExtent = driftAngle === 0 ? halfWidth
+      : halfWidth * Math.abs(Math.cos(driftAngle)) + halfLength * Math.abs(Math.sin(driftAngle));
+    const row = this.traffic[index];
+    if (!row) {
+      this.traffic.push({ id, distance, lane, targetLane, speed, radius, lateralExtent });
+      return;
+    }
+    row.id = id; row.distance = distance; row.lane = lane; row.targetLane = targetLane;
+    row.speed = speed; row.radius = radius; row.lateralExtent = lateralExtent;
+  }
+
   update(dt: number, player: Race, startTime: number, deferFinish = false) {
     if (dt <= 0) return;
     for (const car of this.cars) if (car.active && car.finishTime === null) car.lapSpeed = car.speed;
     if (player.isFlying) { this.updateFlight(dt, player.difficulty, startTime); return; }
     const difficulty = difficultyProfile(player.difficulty);
     // Snapshot traffic first: the result does not depend on opponent iteration order.
-    const traffic: Traffic[] = this.cars.filter(car => car.active && car.finishTime === null).map(car => ({ id: car.id, distance: car.distance,
-      lane: car.lane, targetLane: car.targetLane, speed: car.speed, ...vehicleBody(car.vehicle), driftAngle: car.driftAngle }));
-    if (!player.spectating && Math.abs(player.lane) < this.track.roadWidth / 2 + 1.5) {
-      const roadHeading = this.track.sample(player.distance).heading;
-      traffic.push({ id: 'player', distance: player.distance, lane: player.lane, targetLane: player.lane,
-        speed: Math.max(0, player.speed * Math.cos(player.travelHeading - roadHeading)), ...vehicleBody(player.vehicle), driftAngle: player.driftAngle });
+    const traffic = this.traffic;
+    let count = 0;
+    for (const car of this.cars) {
+      if (car.active && car.finishTime === null) this.snapshot(count++, car.id, car, car.targetLane, car.speed);
     }
+    if (!count) { traffic.length = 0; return; }
+    if (!player.spectating && Math.abs(player.lane) < this.track.roadWidth / 2 + 1.5) {
+      const roadHeading = this.track.headingAt(player.distance);
+      this.snapshot(count++, 'player', player, player.lane, Math.max(0, player.speed * Math.cos(player.travelHeading - roadHeading)));
+    }
+    traffic.length = count;
     for (const car of this.cars) {
       if (!car.active || car.finishTime !== null) continue;
       const expert = difficulty.id === 'hard';
       const powered = expert && car.vehicle.mode !== 'longboard';
-      const clearLine = traffic.every(other => other.id === car.id
-        || Math.abs(other.distance - car.distance) > Math.max(expert ? 60 : 28, car.speed * 1.2, other.speed * 0.8,
-          other.distance > car.distance ? Math.max(0, car.speed - other.speed) * 3.5 + 12 : 0));
       if (Math.abs(car.targetLane - car.lane) < 0.2) car.laneHold = Math.max(0, car.laneHold - dt);
       car.planIn -= dt;
       if (car.planIn <= 0) {
-        if (expert && clearLine && car.speed > 8 && !car.airborne) car.targetLane = this.racingLine(car);
+        const clearLine = expert && car.speed > 8 && !car.airborne && traffic.every(other => other.id === car.id
+          || Math.abs(other.distance - car.distance) > Math.max(60, car.speed * 1.2, other.speed * 0.8,
+            other.distance > car.distance ? Math.max(0, car.speed - other.speed) * 3.5 + 12 : 0));
+        if (clearLine) car.targetLane = this.racingLine(car);
         else this.chooseLane(car, traffic, difficulty);
         car.planIn = expert ? 0.2 : 0.45;
       }
       const normalLimit = car.vehicle.topSpeed / 3.6;
       const nitroLimit = normalLimit + (powered ? NITRO_SPEED_BONUS_KMH / 3.6 : 0);
-      const roadTarget = this.targetSpeed(car, difficulty, nitroLimit);
+      const curvature = this.track.curvature(car.distance);
+      const roadTarget = this.targetSpeed(car, difficulty, nitroLimit, curvature);
       let target = Math.min(normalLimit, roadTarget);
       if (player.eventId === 'pursuit') {
         if (player.challenge.role === 'escape' && Math.abs(car.distance - player.distance) < 100) {
@@ -205,8 +238,7 @@ export class Opponents {
           available = Math.min(available, Math.max(0, gap - 5.5));
         }
       }
-      const curvature = this.track.curvature(car.distance);
-      const driftCharge = updateRivalDrift(car, this.track, traffic, difficulty.driftSkill, emergencyBrake, dt);
+      const driftCharge = updateRivalDrift(car, this.track, traffic, difficulty.driftSkill, emergencyBrake, dt, curvature);
       if (powered) car.nitro = Math.min(NITRO_CAPACITY, car.nitro + NITRO_CHARGE_PER_SECOND * driftCharge * dt);
       car.nitroCooldown = Math.max(0, car.nitroCooldown - dt);
       const wasUsingNitro = car.usingNitro;
@@ -230,8 +262,9 @@ export class Opponents {
       // A controlled power slide costs traction, but still allows exit acceleration.
       if (car.drifting && acceleration > 0) acceleration *= 1 - Math.abs(car.driftAngle) * (expert ? 0.35 : 0.5);
       if (car.vehicle.mode === 'longboard') {
-        const natural = longboardAcceleration(car.speed, this.track.grade(car.distance), car.speed < 9, car.speed >= 9, false, false, 1, car.vehicle);
-        acceleration = Math.min(natural * car.pace * difficulty.acceleration, clamp((target - car.speed) * 1.4, -car.vehicle.braking, 5));
+        const natural = longboardAcceleration(car.speed, this.track.grade(car.distance), car.speed < PUSH_SPEED_LIMIT, car.speed >= PUSH_SPEED_LIMIT, false, false, 1, car.vehicle);
+        acceleration = Math.min(natural * car.pace * difficulty.acceleration,
+          clamp((target - car.speed) * 1.4, -car.vehicle.braking, 5 * LONGBOARD_ACCELERATION_SCALE));
       }
       // Limit jerk during normal driving. Sudden obstructions retain braking priority.
       car.acceleration += clamp(acceleration - car.acceleration, -(expert ? 24 : 14) * dt,
@@ -263,29 +296,33 @@ export class Opponents {
       }
       car.laneVelocity = laneStep / dt;
       car.lane += laneStep;
-      Object.assign(car.position, this.track.position(car.distance, car.lane));
+      let roadHeading = this.track.positionInto(car.position, car.distance, car.lane);
       if (Math.hypot(car.collisionVelocity.x, car.collisionVelocity.z) > 0.001) {
         const movement = moveWithinTrack(this.track, car.position, car.collisionVelocity.x, car.collisionVelocity.z,
           dt, vehicleClearance(car.vehicle), car.distance);
         car.distance = movement.road.distance; car.lane = movement.road.lane;
+        roadHeading = movement.road.heading;
         car.position.y = this.track.surfaceHeight(car.position.x, car.position.z, movement.road);
         const decay = Math.exp(-dt * (car.airborne ? 0.3 : 5));
         car.collisionVelocity.x = movement.vx * decay; car.collisionVelocity.z = movement.vz * decay;
       } else car.collisionVelocity.x = car.collisionVelocity.z = 0;
-      const frame = this.track.sample(car.distance);
       const laneSpeed = dt > 0 ? (car.lane - previousLane) / dt : 0;
-      const heading = frame.heading - Math.atan2(laneSpeed, Math.max(1, car.speed));
+      const heading = roadHeading - Math.atan2(laneSpeed, Math.max(1, car.speed));
       car.heading += Math.atan2(Math.sin(heading - car.heading), Math.cos(heading - car.heading)) * (1 - Math.exp(-dt * 9));
       const steering = clamp(-this.track.curvature(car.distance + car.speed * 0.15) * 35 + laneSpeed * 0.2 + car.driftAngle * 1.1, -1, 1);
       car.steering += (steering - car.steering) * (1 - Math.exp(-dt * 7));
       if (this.track.hasJumps) {
+        const grade = this.track.grade(car.distance, 1.3);
         car.vertical.update(dt, { height: car.position.y, speed: car.speed,
           launchVelocity: this.track.grade(previousDistance, 1.3) * car.speed,
-          groundVelocity: this.track.grade(car.distance, 1.3) * car.speed,
-          pitch: Math.atan(this.track.grade(car.distance, 1.3)) });
+          groundVelocity: grade * car.speed, pitch: Math.atan(grade) });
         car.position.y = car.vertical.height; car.pitch = car.vertical.pitch;
         car.airHeight = car.vertical.clearance; car.airborne = car.vertical.airborne;
         if (car.airborne) { car.boosting = false; car.usingNitro = false; car.drifting = false; car.driftPhase = 'exit'; car.driftCooldown = 0.25; }
+      }
+      // Keep distant traffic on the coarse trajectory, outside the draw range.
+      if (player.spectating || (car.position.x - player.position.x) ** 2 + (car.position.z - player.position.z) ** 2 < 230 ** 2) {
+        car.ride?.update(dt, car.lane, car.distance, car.heading + car.driftAngle - roadHeading, car.airborne, car.vertical.landingSpeed);
       }
       if (!deferFinish && car.distance >= this.track.length) {
         const fraction = advance > 0 ? (this.track.length - previousDistance) / advance : 1;
@@ -313,9 +350,7 @@ export class Opponents {
       car.braking = car.acceleration < -1;
       car.speed = clamp(car.speed + car.acceleration * dt, 0, limit);
       car.distance += car.speed * dt;
-      Object.assign(car.position, this.track.position(car.distance, car.lane));
-      const frame = this.track.sample(car.distance);
-      car.heading = frame.heading;
+      car.heading = this.track.positionInto(car.position, car.distance, car.lane);
       car.pitch = Math.atan(this.track.grade(car.distance));
       car.steering = clamp(-this.track.curvature(car.distance) * car.speed * 1.8, -1, 1);
       car.airborne = true; car.airHeight = car.position.y - space.floor;

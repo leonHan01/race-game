@@ -13,6 +13,7 @@ class Element extends EventTarget {
   classList = { add: (key: string) => this.classes.add(key), remove: (key: string) => this.classes.delete(key),
     toggle: (key: string, value: boolean) => value ? this.classes.add(key) : this.classes.delete(key) };
   setPointerCapture(_id: number) {}
+  hasPointerCapture(_id: number) { return false; }
   closest() { return null; }
 }
 const source = ts.transpileModule(readFileSync(new URL('../src/free-camera-input.ts', import.meta.url), 'utf8'), {
@@ -50,10 +51,38 @@ test('canvas drag and wheel are consumed once; pointer cancellation stops rotati
   dispatch(canvas, 'pointerdown', { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
   dispatch(canvas, 'pointermove', { pointerId: 1, clientX: 120, clientY: 90 });
   dispatch(canvas, 'wheel', { deltaY: -50, deltaMode: 0 });
-  const controls = input.read(); assert.equal(controls.lookX, 20); assert.equal(controls.lookY, -10); assert.equal(controls.lift, 7.5);
-  assert.equal(input.read().lookX, 0); assert.equal(input.read().lift, 0);
+  const controls = input.read(); assert.equal(controls.lookX, 20); assert.equal(controls.lookY, -10); assert.equal(controls.dolly, 7.5);
+  assert.equal(input.read().lookX, 0); assert.equal(input.read().dolly, 0);
   dispatch(canvas, 'pointercancel', { pointerId: 1 }); dispatch(canvas, 'pointermove', { pointerId: 1, clientX: 180, clientY: 90 });
   assert.equal(input.read().lookX, 0); input.dispose();
+});
+
+test('free spectator camera accepts middle drag only while enabled', () => {
+  const { input, canvas } = setup();
+  const down = () => dispatch(canvas, 'pointerdown', { button: 1, pointerId: 1, clientX: 10, clientY: 20 });
+  assert.equal(down().defaultPrevented, false);
+  input.setEnabled(true);
+  assert.equal(down().defaultPrevented, true);
+  dispatch(canvas, 'pointermove', { pointerId: 1, clientX: 16, clientY: 10 });
+  const look = input.read();
+  assert.equal(look.lookX, 6); assert.equal(look.lookY, -10);
+  dispatch(canvas, 'pointerup', { pointerId: 1 });
+  assert.equal(dispatch(canvas, 'auxclick', { button: 1 }).defaultPrevented, true);
+  dispatch(canvas, 'pointermove', { pointerId: 1, clientX: 25, clientY: 35 });
+  assert.deepEqual({ ...input.read() }, idleCameraControls());
+  input.dispose();
+});
+
+test('cancelling a free look drops pending mouse motion without interrupting movement', () => {
+  const { input, canvas, window } = setup(); input.setEnabled(true);
+  dispatch(window, 'keydown', { code: 'KeyW' });
+  dispatch(canvas, 'pointerdown', { button: 1, pointerId: 1, clientX: 0, clientY: 0 });
+  dispatch(canvas, 'pointermove', { pointerId: 1, clientX: 10, clientY: 10 });
+  dispatch(canvas, 'wheel', { deltaY: -40, deltaMode: 0 });
+  assert.equal(input.cancelLook(), true);
+  dispatch(canvas, 'pointermove', { pointerId: 1, clientX: 20, clientY: 30 });
+  assert.deepEqual({ ...input.read() }, { ...idleCameraControls(), forward: 1 });
+  input.dispose();
 });
 
 test('touch elevation holds release on capture loss and native keyboard activation works', () => {

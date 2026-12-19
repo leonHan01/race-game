@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { VEHICLES } from '../src/content/vehicles.ts';
+import { PROCEDURAL_VEHICLES as VEHICLES } from '../src/content/vehicles.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
 import { SprintView } from '../src/render/sprint-view.ts';
 import { CAR_EXHAUST_PORTS, buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-model.ts';
@@ -71,6 +71,30 @@ test('flames pulse behind fixed ports, fade on release and share one geometry an
   materials.forEach(material => material.addEventListener('dispose', () => releasedMaterials++));
   disposeObject(flames.group);
   assert.equal(releasedGeometry, 1); assert.equal(releasedMaterials, 1);
+});
+
+test('drift bends both flames together, release warms the tips and reduced motion stops flicker', () => {
+  const flames = new ExhaustFlames(CAR_EXHAUST_PORTS);
+  try {
+    const [left, right] = flames.group.children;
+    const mesh = left.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    const u = mesh.material.uniforms;
+    flames.update(true, 80, .1, false, .3);
+    assert.ok(u.bend.value < 0);
+    assert.notEqual(left.scale.z, right.scale.z);
+    assert.ok(left.children[0].quaternion.equals(right.children[0].quaternion));
+    flames.update(true, 80, .1, false, -.3);
+    assert.ok(u.bend.value > 0);
+    const time = u.time.value;
+    flames.update(true, 80, .1, true, .3);
+    assert.equal(u.bend.value, 0); assert.equal(u.motion.value, 0);
+    assert.equal(u.time.value, time); assert.equal(left.scale.z, right.scale.z);
+    const length = left.scale.z;
+    flames.update(false, 80, .05, true);
+    assert.ok(u.release.value > 0 && left.scale.z < length);
+    flames.reset();
+    assert.equal(u.release.value, 0); assert.equal(u.strength.value, 0);
+  } finally { disposeObject(flames.group); }
 });
 
 test('sprint camera easing agrees at different refresh rates and reduced motion disables distortion', () => {

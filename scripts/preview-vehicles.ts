@@ -1,8 +1,8 @@
 /** Export actual vehicle geometry for offline inspection; no game, DOM or WebGL. */
 import { writeFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { VEHICLES } from '../src/content/vehicles.ts';
-import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, WHEEL_RADIUS } from '../src/render/vehicle-model.ts';
+import { PROCEDURAL_VEHICLES as VEHICLES } from '../src/content/vehicles.ts';
+import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, playerWheelYaw } from '../src/render/vehicle-model.ts';
 import { Motorcycle } from '../src/render/motorcycle.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
@@ -14,10 +14,12 @@ const views = VEHICLES.map(vehicle => {
     root.scale.set(...vehicle.scale);
     root.add(buildVehicleBody(vehicle, materials));
     const wheel = buildWheelGeometry('player', vehicle.body);
-    for (const z of [-1.3, 1.29]) for (const side of [-1, 1]) {
+    const { scale, centers } = wheelLayout(vehicle);
+    for (const center of centers) {
       for (const [geometry, material] of [[wheel.tyre, materials.rubber], [wheel.rim, materials.alloy]] as const) {
         const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(side * 1.035, WHEEL_RADIUS, z); root.add(mesh);
+        mesh.rotation.y = playerWheelYaw(center);
+        mesh.scale.copy(scale); mesh.position.copy(center).multiply(scale); root.add(mesh);
       }
     }
   }
@@ -50,6 +52,7 @@ const views = VEHICLES.map(vehicle => {
     }
   });
   const geometryBytes = [...geometries].reduce((sum, geometry) => sum + (geometry.index?.array.byteLength ?? 0)
+    + Object.values(geometry.morphAttributes).flat().reduce((bytes, attribute) => bytes + attribute.array.byteLength, 0)
     + Object.values(geometry.attributes).reduce((bytes, attribute) => bytes + attribute.array.byteLength, 0), 0);
   disposeObject(root);
   return { name: vehicle.name, mode: vehicle.mode, meshes, geometryBytes, triangles };

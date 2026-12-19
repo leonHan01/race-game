@@ -1,8 +1,11 @@
+import { understoryMaterial, understoryPatch } from './ecology';
+import { mapGeometry } from './map-details';
 import * as THREE from 'three';
 import type { Track } from '../simulation/track';
+import { bindRoadSurface, surfaceTile, wheelWear } from './road-surface';
 import { ribbon } from './road';
 
-/** Build enclosed venues without outdoor terrain, textures, or extra light sources. */
+/** Build enclosed venues without outdoor terrain or extra light sources. */
 export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
   const venue = track.definition.venue; const bounds = track.venueBounds;
   if (!venue || !bounds) throw new Error('An indoor stage is required');
@@ -15,6 +18,7 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
   const material = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.92 });
   const wall = material(venue.wall); const structure = material(venue.structure);
   const accent = material(venue.accent); const concrete = material(track.definition.theme.ground);
+  const floorMaterial = concrete.clone();
   const dark = material('#41453f'); const light = new THREE.MeshBasicMaterial({ color: venue.light });
   const roofMaterial = material(venue.kind === 'depot' ? '#8b9284' : '#989e93');
   const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -30,7 +34,13 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
     const mesh = new THREE.Mesh(cube, mat); mesh.name = name;
     mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); root.add(mesh);
   };
-  solid('venue-floor', concrete, centerX, floor - 0.28, centerZ, width + 2, 0.5, length + 2);
+  const slab = new THREE.BoxGeometry(width + 2, .5, length + 2);
+  const uv = slab.attributes.uv, position = slab.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 5, position.getZ(i) / 5);
+  const baseSlab = new THREE.Mesh(slab, floorMaterial);
+  baseSlab.name = 'venue-floor';
+  baseSlab.position.set(centerX, floor - .28, centerZ);
+  root.add(baseSlab);
   solid('wall-west', wall, minX - 0.5, floor + height / 2, centerZ, 1, height, length + 2);
   solid('wall-east', wall, maxX + 0.5, floor + height / 2, centerZ, 1, height, length + 2);
   for (const [name, z] of [['wall-north', minZ - 0.5], ['wall-south', maxZ + 0.5]] as const) {
@@ -48,6 +58,66 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
 
   // Spread fixtures across larger halls while keeping decoration geometry bounded.
   const rows = Math.min(24, Math.ceil(length / 34)); const columns = Math.min(16, Math.ceil(width / 36));
+  // A single strip of panes inside the solid walls. The dome uses illuminated fascia instead.
+  const panes: number[] = [], colors: number[] = [], indices: number[] = [];
+  const dome = venue.kind === 'dome';
+  const depot = venue.kind === 'depot';
+  const base = new THREE.Color(dome ? venue.accent : depot ? '#819694' : '#679bc0');
+  const glow = new THREE.Color(venue.light).multiplyScalar(dome ? 1.6 : 2.1);
+  const frame = new THREE.Color(venue.structure).multiplyScalar(.55);
+  const skyline = new THREE.Color(depot ? '#566267' : '#6c8896');
+  const shade = new THREE.Color();
+  const paneHeight = dome ? 1.45 : depot ? 1.8 : 5.2;
+  const sill = floor + height * (dome ? 0.46 : 0.76) - paneHeight / 2;
+  for (const side of [-1, 1]) for (const alongZ of [true, false]) {
+    const bays = alongZ ? rows : columns;
+    const span = (alongZ ? length : width) / bays;
+    const wallOffset = side * ((alongZ ? width : length) / 2 - 0.22);
+    const divisions = dome ? 9 : 6;
+    const pitch = (span - 3) / divisions;
+    // Join adjacent bands at the same edge so the scenery, glazing bars and
+    // illuminated strips share the window draw without overlapping polygons.
+    const band = (left: number, right: number, low: number, high: number,
+      bottom: THREE.Color, top: THREE.Color, lowRise = 0, highRise = 0) => {
+      const start = panes.length / 3;
+      for (const upper of [false, true]) for (const offset of [left, right]) {
+        const rise = offset === left ? 0 : upper ? highRise : lowRise;
+        const y = sill + ((upper ? high : low) + rise) * paneHeight;
+        panes.push(centerX + (alongZ ? wallOffset : offset), y, centerZ + (alongZ ? offset : wallOffset));
+        const color = upper ? top : bottom;
+        colors.push(color.r, color.g, color.b);
+      }
+      indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
+    };
+    for (let bay = 0; bay < bays; bay++) for (let pane = 0; pane < divisions; pane++) {
+      const left = (bay - bays / 2) * span + 1.5 + pane * pitch;
+      const right = left + pitch - (dome ? .06 : .16);
+      const brightness = .88 + .12 * Math.cos(bay * 13 + pane * 7);
+      if (dome) {
+        shade.copy(base).multiplyScalar(brightness * (pane % 3 ? .85 : .36));
+        band(left, right, 0, .09, glow, base);
+        band(left, right, .09, .91, shade, frame);
+        band(left, right, .91, 1, base, glow);
+        continue;
+      }
+      // A cool mountain silhouette outside the hangar, stepped warehouse
+      // roofs outside the depot. Endpoints line up across pane dividers.
+      const crest = (n: number) => .19 + .075 * Math.sin(n * .57 + side) + .04 * Math.cos(1.4 * n);
+      const n = bay * divisions + pane;
+      const low = depot ? crest(2 * Math.floor(n / 2)) : crest(n);
+      const delta = depot ? 0 : crest(n + 1) - low;
+      shade.copy(base).lerp(glow, .33).multiplyScalar(brightness);
+      band(left, right, 0, low, frame, skyline, 0, delta);
+      band(left, right, low, .49, glow, shade, delta);
+      band(left, right, .49, .52, frame, frame);
+      band(left, right, .52, 1, shade, base);
+    }
+  }
+  const glass = new THREE.BufferGeometry();
+  glass.setAttribute('position', new THREE.Float32BufferAttribute(panes, 3));
+  glass.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); glass.setIndex(indices);
+  const windows = new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  windows.name = 'venue-windows'; root.add(windows);
   for (let row = 0; row <= rows; row++) {
     const z = minZ + length * row / rows;
     for (const x of [minX + 1.2, maxX - 1.2]) {
@@ -67,14 +137,29 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
     }
   }
 
-  const asphalt = material(track.definition.theme.road);
+  const road = material(track.definition.theme.road);
+  // Match the pools of light to the rows of ceiling fixtures, including across the road edge.
+  const grid = new THREE.Vector4(minX, minZ, columns / width, rows / length);
+  for (const surface of [floorMaterial, road]) {
+    surface.onBeforeCompile = shader => {
+      shader.uniforms.lampGrid = { value: grid };
+      shader.vertexShader = 'uniform vec4 lampGrid; varying vec2 lampCell;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>', `#include <project_vertex>
+          lampCell = ((modelMatrix * vec4(transformed, 1.)).xz - lampGrid.xy) * lampGrid.zw;`);
+      shader.fragmentShader = 'varying vec2 lampCell;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+        vec2 delta = fract(lampCell + vec2(0., 0.5)) - 0.5;
+        outgoingLight *= 0.78 + 0.52 * (1. - smoothstep(0., 0.38, dot(delta, delta)));
+        #include <opaque_fragment>`);
+    };
+  }
   const start = track.closed ? 0 : -24; const end = track.length + (track.closed ? 0 : 32);
-  const route = ribbon(track, -track.roadWidth / 2, track.roadWidth / 2, 0.04, asphalt, 2, start, end);
+  const route = ribbon(track, -track.roadWidth / 2, track.roadWidth / 2, 0.04, road, 2, start, end);
+  const tile = surfaceTile();
+  bindRoadSurface(track, road, tile, 'road');
+  bindRoadSurface(track, floorMaterial, tile, 'floor');
+  wheelWear(track, route.geometry);
   route.name = 'indoor-road'; root.add(route);
-  const paint = new THREE.MeshBasicMaterial({ color: venue.accent, side: THREE.DoubleSide });
   for (const side of [-1, 1]) {
-    const edge = side * (track.roadWidth / 2 - 0.35);
-    root.add(ribbon(track, edge - 0.12, edge + 0.12, 0.055, paint, 2, start, end));
     const barrierStart = track.closed ? 0 : 28; const barrierEnd = track.length - (track.closed ? 0 : 15);
     const barrierCount = Math.ceil((barrierEnd - barrierStart) / 4);
     for (let i = 0; i < barrierCount; i++) {
@@ -102,7 +187,7 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
       box('grandstands', concrete, x, floor + h / 2, centerZ, 3.5, h, length - 30);
       for (let seat = 0; seat < seatCount; seat++) {
         const z = minZ + 18 + seat * (length - 36) / seatCount;
-        box('grandstand-seats', accent, x, floor + h + 0.3, z, 1.2, 0.6, 1.6);
+        box('grandstand-seats', accent, x, floor + h + 0.3, z, 1.2, 0.6, 1.6, side > 0 ? Math.PI : 0);
       }
     }
   } else {
@@ -114,15 +199,41 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
         for (const y of [0.25, 3.3, 6.5]) box('storage-shelves', accent, x, floor + y, z, 5.5, 0.25, 12.5);
         for (const dy of [1.5, 4.6]) for (const dz of [-3.2, 2.8]) box('cargo', crate, x, floor + dy, z + dz, 4, 2.5, 4.4);
       } else {
-        box('service-containers', crate, x, floor + 2, z, 6, 4, 12);
-        for (let dz = -5; dz <= 5; dz += 2) box('container-ribs', structure, x + (side < 0 ? 3.1 : -3.1), floor + 2, z + dz, 0.15, 4, 0.14);
+        box('service-containers', crate, x, floor + 2, z, 6, 4, 12, side > 0 ? Math.PI : 0);
       }
     }
     for (const x of [minX + 9, maxX - 9]) box('overhead-ducts', structure, x, floor + height - 2, centerZ, 1.2, 0.8, length);
   }
 
+  // Wall-mounted planters flank the shutter bays above vehicle height.
+  // Reuse the dark steel batch for the troughs and their raised lips.
+  const plants = new THREE.InstancedMesh(understoryPatch(3), understoryMaterial(180), 24);
+  plants.name = 'venue-planters';
+  let index = 0;
+  for (const side of [-1, 1]) for (const sign of [-1, 1]) {
+    const z = side < 0 ? minZ + 1 : maxZ - 1;
+    const x = sign < 0 ? minX + 36 : maxX - 36;
+    box('shutter-ribs', dark, x, floor + 3.36, z, 9.8, .77, 1.77);
+    box('shutter-ribs', dark, x, floor + 3.75, z, 10, .12, 1.94);
+    for (let j = 0; j < 6; j++) {
+      transform.position.set(x + (j-2.5)*1.53, floor+3.72, z);
+      transform.rotation.set(0, j%2 ? Math.PI : 0, 0);
+      transform.scale.set(.96, .91 + .28*Math.sin(j*2.41), .63);
+      transform.updateMatrix();
+      plants.setMatrixAt(index, transform.matrix);
+      plants.setColorAt(index++, new THREE.Color(j%2 ? '#94ab54' : '#618447'));
+    }
+  }
+  root.add(plants);
+
   for (const [name, batch] of batches) {
-    const mesh = new THREE.InstancedMesh(cube, batch.material, batch.matrices.length); mesh.name = name;
+    // Reuse the existing rows and batches. Generator panels and seat backs face the course.
+    const model = name === 'service-containers' ? 'generator' : name === 'grandstand-seats' ? 'seat'
+      : name === 'cargo' ? 'pallet' : undefined;
+    const finish = model ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .81,
+      flatShading: true, side: THREE.DoubleSide }) : batch.material;
+    const mesh = new THREE.InstancedMesh(model ? mapGeometry(model) : cube, finish, batch.matrices.length);
+    mesh.name = name;
     batch.matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix)); root.add(mesh);
   }
   return root;

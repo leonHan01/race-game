@@ -6,6 +6,51 @@ import ts from 'typescript';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { PaintClock, RaceTimeline } from '../src/presentation.ts';
+import { getStage } from '../src/content/stages.ts';
+
+test('skipped paints keep the same final interpolated driver, camera and opponent poses', () => {
+  const track = new Track();
+  const race = new Race(track);
+  race.phase = 'racing';
+  race.speed = 28;
+  const timeline = new RaceTimeline(race);
+  const displayed = timeline.pose;
+  const controls = { ...idleControls(), throttle: true, steering: .25 };
+  for (let i = 0; i < 5; i++) timeline.advance(1 / 120, controls);
+  assert.equal(displayed.elapsed, 0, 'skipped paints leave the output buffer untouched');
+  const final = timeline.pose;
+  assert.equal(final, displayed);
+  assert.ok(final.elapsed > 0);
+  const other = new Race(track);
+  other.phase = 'racing';
+  other.speed = 28;
+  const everyFrame = new RaceTimeline(other);
+  for (let i = 0; i < 5; i++) {
+    everyFrame.advance(1 / 120, controls);
+    void everyFrame.pose;
+  }
+  assert.deepEqual(final, everyFrame.pose);
+});
+
+test('visibility and page cache restoration share one frame request', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const callbacks = main.slice(main.indexOf('function stopFrames()'), main.indexOf("document.addEventListener('visibilitychange'"));
+  let requests = 0;
+  const context = vm.createContext({
+    view: undefined, document: { hidden: false }, animationFrame: 0, performance, lastFrame: 0, dirty: false,
+    frame() {}, requestAnimationFrame() { return ++requests; }, cancelAnimationFrame() {},
+  });
+  vm.runInContext(ts.transpile(callbacks, { target: ts.ScriptTarget.ES2022 }), context);
+  context.resumeFrames();
+  assert.equal(requests, 0);
+  context.view = {};
+  context.resumeFrames(); context.resumeFrames();
+  assert.equal(requests, 1);
+  context.stopFrames(); context.document.hidden = true; context.resumeFrames();
+  assert.equal(requests, 1);
+  context.document.hidden = false; context.resumeFrames();
+  assert.equal(requests, 2);
+});
 
 // Run the real frame callback with DOM/GPU/audio sinks replaced. No app is booted.
 function runFrames(hz: number, quality = 'standard') {
@@ -47,6 +92,32 @@ test('rendered position advances continuously instead of alternating physical ti
     const variation = Math.max(...speeds) - Math.min(...speeds);
     assert.ok(variation < 0.01, `${hz} Hz / ${quality}: motion varies by ${variation.toFixed(3)} m/s`);
   }
+});
+
+test('a crash skips record saving, reveals a failure promptly and keeps only the visual effect animating', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const callback = main.slice(main.indexOf('function frame(now:'), main.indexOf('// Let the lightweight'));
+  const race = new Race(new Track(getStage('cloud-gates'))); race.start(); race.phase = 'racing';
+  race.position.y = 0; race.speed = 100;
+  let resultCalls = 0; let paints = 0; let delay = 0; let reveal: (() => void) | undefined;
+  const context = vm.createContext({
+    race, track: race.track, input: { advance() {}, read: () => ({ ...idleControls(), lift: -1 }), clear() {} },
+    cameraInput: { setEnabled() {}, read() { return {}; } },
+    settings: { quality: 'standard' }, document: { hidden: false },
+    window: { setTimeout(callback: () => void, ms: number) { reveal = callback; delay = ms; return 1; } },
+    requestAnimationFrame() { return 1; }, animationFrame: 0, lastFrame: 1000, lastPaint: 1000,
+    timeline: new RaceTimeline(race), paintClock: new PaintClock(), dirty: false,
+    ui: { dialog: { open: false }, update() {}, toast() {} }, audio: { update() {}, silence() {} },
+    ghostRecords: { save() { assert.fail('a crash must not save a record'); } },
+    recordResult(newRecord: boolean) { assert.equal(newRecord, false); resultCalls++; },
+    view: { contextAvailable: true, animating: true, freeCamera: { active: false, update() { return false; } }, render() { paints++; } }, generation: 0,
+  });
+  vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);
+  context.frame(1020); assert.equal(race.crashed, true); assert.equal(delay, 1200);
+  const elapsed = race.elapsed; const position = { ...race.position };
+  for (let i = 0; i < 60; i++) context.frame(1040 + i * 20);
+  assert.ok(paints > 50); assert.equal(race.elapsed, elapsed); assert.deepEqual(race.position, position);
+  assert.equal(resultCalls, 0); reveal!(); assert.equal(resultCalls, 1);
 });
 
 test('result screen waits three seconds after the finish transition', () => {

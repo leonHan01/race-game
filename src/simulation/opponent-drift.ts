@@ -4,41 +4,44 @@ import type { Rival, Traffic } from './opponents';
 
 export type DriftPhase = 'grip' | 'entry' | 'hold' | 'transition' | 'exit';
 
+// Both drivers need space to correct their line during an overtake (metres).
+const LATERAL_MARGIN_PER_VEHICLE = 0.4;
+
 /** Reserve space for the rotated body, including vehicles converging within the next 0.6 seconds. */
 function slideRoom(car: Rival, track: Track, traffic: readonly Traffic[]) {
   const body = vehicleBody(car.vehicle);
   const laneMin = Math.min(car.lane, car.targetLane);
   const laneMax = Math.max(car.lane, car.targetLane);
   let room = track.roadWidth / 2 - Math.max(Math.abs(laneMin), Math.abs(laneMax)) - 0.25;
+  if (room <= body.halfWidth) return 0;
   for (const other of traffic) {
     if (other.id === car.id) continue;
     const gap = other.distance - car.distance;
     const futureGap = gap + (other.speed - car.speed) * 0.6;
-    const reach = Math.hypot(body.halfWidth, body.halfLength) + Math.hypot(other.halfWidth, other.halfLength) + 3;
+    const reach = body.radius + other.radius + 3;
     if (Math.min(gap, futureGap) > reach || Math.max(gap, futureGap) < -reach) continue;
     const separation = Math.max(0, Math.min(other.lane, other.targetLane) - laneMax,
       laneMin - Math.max(other.lane, other.targetLane));
-    const otherWidth = other.halfWidth * Math.abs(Math.cos(other.driftAngle)) + other.halfLength * Math.abs(Math.sin(other.driftAngle));
-    room = Math.min(room, separation - otherWidth - 0.4);
+    room = Math.min(room, separation - other.lateralExtent - 2 * LATERAL_MARGIN_PER_VEHICLE);
+    if (room <= body.halfWidth) return 0;
   }
   const turningYaw = Math.atan2(Math.abs(car.laneVelocity), Math.max(1, car.speed));
   return Math.max(0, Math.asin(clamp((room - body.halfWidth) / body.halfLength, 0, 1)) - turningYaw);
 }
 
 /** Predict, sustain, link and release a slide. Returns actual cornering intensity eligible for nitro. */
-export function updateRivalDrift(car: Rival, track: Track, traffic: readonly Traffic[], skill: number, emergencyBrake: boolean, dt: number) {
+export function updateRivalDrift(car: Rival, track: Track, traffic: readonly Traffic[], skill: number, emergencyBrake: boolean,
+  dt: number, current: number) {
   car.driftCooldown = Math.max(0, car.driftCooldown - dt);
   if (car.airborne || Math.hypot(car.collisionVelocity.x, car.collisionVelocity.z) > 1) {
     car.driftCooldown = Math.max(car.driftCooldown, 0.25);
   }
   const enabled = skill > 0 && car.vehicle.mode !== 'longboard' && !car.airborne
     && car.driftCooldown === 0 && !emergencyBrake && car.speed > (car.drifting ? 11 : 16);
-  const room = slideRoom(car, track, traffic);
+  const room = enabled || car.driftAngle !== 0 ? slideRoom(car, track, traffic) : 0;
   let angle = 0;
-  let current = 0;
   car.driftPhase = Math.abs(car.driftAngle) > 0.001 ? 'exit' : 'grip';
   if (enabled && room > 0.1) {
-    current = track.curvature(car.distance);
     const near = track.curvature(car.distance + clamp(car.speed * 0.45, 8, 26));
     const far = track.curvature(car.distance + clamp(car.speed * 0.8, 14, 46));
     const currentBend = Math.abs(current) > (car.drifting ? 0.0018 : 0.0032);

@@ -8,6 +8,7 @@ export function shoulderBlend(lateral: number, edge = 8) {
 }
 
 export function terrainOffset(x: number, z: number, lateral: number) {
-  const fade = Math.max(0, Math.abs(lateral) - 20);
+  const fade = Math.abs(lateral) - 20;
+  if (fade <= 0) return -1.1;
   return -1.1 + Math.min(1, fade / 25) * (3 + terrainNoise(x, z) * 5) + Math.max(0, fade - 30) * 0.11;
 }

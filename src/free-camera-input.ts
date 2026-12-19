@@ -11,7 +11,7 @@ export class FreeCameraInput {
   private drag?: { id: number; x: number; y: number };
   private lookX = 0;
   private lookY = 0;
-  private lift = 0;
+  private dolly = 0;
   private readonly buttons: HTMLButtonElement[];
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -25,9 +25,12 @@ export class FreeCameraInput {
     window.addEventListener('blur', () => this.clear(), { signal });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.clear(); }, { signal });
     canvas.addEventListener('pointerdown', event => {
-      if (!this.active || event.button !== 0 || this.drag) return;
+      if (!this.active || (event.button !== 0 && event.button !== 1) || this.drag) return;
       event.preventDefault(); canvas.setPointerCapture(event.pointerId);
       this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    }, { signal });
+    canvas.addEventListener('auxclick', event => {
+      if (this.active && event.button === 1) event.preventDefault();
     }, { signal });
     canvas.addEventListener('pointermove', event => {
       if (!this.active || this.drag?.id !== event.pointerId) return;
@@ -37,10 +40,10 @@ export class FreeCameraInput {
     const release = (event: PointerEvent) => { if (this.drag?.id === event.pointerId) this.drag = undefined; };
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(name, release, { signal });
     canvas.addEventListener('wheel', event => {
-      if (!this.active) return;
+      if (!this.active || !event.deltaY || event.ctrlKey) return;
       event.preventDefault();
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 200 : 1);
-      this.lift -= Math.max(-100, Math.min(100, pixels)) * 0.15;
+      this.dolly -= Math.max(-100, Math.min(100, pixels)) * 0.15;
     }, { signal, passive: false });
     for (const button of this.buttons) {
       button.addEventListener('pointerdown', event => {
@@ -70,9 +73,16 @@ export class FreeCameraInput {
     this.active = enabled; this.clear();
     this.canvas.classList.toggle('free-camera-active', enabled);
   }
+  cancelLook() {
+    const pending = !!(this.lookX || this.lookY || this.dolly);
+    const drag = this.drag;
+    this.drag = undefined;
+    if (drag && this.canvas.hasPointerCapture(drag.id)) this.canvas.releasePointerCapture(drag.id);
+    this.lookX = this.lookY = this.dolly = 0;
+    return pending;
+  }
   clear() {
-    this.keys.clear(); this.touches.clear(); this.drag = undefined;
-    this.lookX = this.lookY = this.lift = 0;
+    this.keys.clear(); this.touches.clear(); this.cancelLook();
     this.buttons.forEach(button => button.classList.remove('pressed'));
   }
   read(): FreeCameraControls {
@@ -81,9 +91,9 @@ export class FreeCameraInput {
     const controls = {
       forward: held('KeyW') - held('KeyS'), right: held('KeyD') - held('KeyA'), up: held('KeyE') - held('KeyQ'),
       yaw: held('ArrowRight') - held('ArrowLeft'), pitch: held('ArrowUp') - held('ArrowDown'),
-      lookX: this.lookX, lookY: this.lookY, lift: this.lift, fast: Boolean(held('ShiftLeft') || held('ShiftRight')),
+      lookX: this.lookX, lookY: this.lookY, dolly: this.dolly, fast: Boolean(held('ShiftLeft') || held('ShiftRight')),
     };
-    this.lookX = this.lookY = this.lift = 0;
+    this.lookX = this.lookY = this.dolly = 0;
     return controls;
   }
   dispose() { this.setEnabled(false); this.clear(); this.events.abort(); }

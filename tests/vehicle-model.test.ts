@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { VEHICLES, getVehicle } from '../src/content/vehicles.ts';
-import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials } from '../src/render/vehicle-model.ts';
+import { PROCEDURAL_VEHICLES as VEHICLES, getVehicle } from '../src/content/vehicles.ts';
+import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials,
+  sportsNoseJoint, wheelLayout, playerWheelYaw, halfTrack, WHEEL_RADIUS } from '../src/render/vehicle-model.ts';
+import { sportsBody } from '../src/render/sports-body.ts';
+import { classicBody, classicSection } from '../src/render/classic-body.ts';
+import { sportsNose } from '../src/render/blender-parts.ts';
+import { driverSeat } from '../src/render/driver.ts';
 import { createVehicleEnvironment } from '../src/render/vehicle-environment.ts';
 import { disposeObject } from '../src/render/dispose.ts';
-import { vehicleThumbnail } from '../src/ui/vehicle-thumbnail.ts';
 import { mergeVehicleGeometry, tintGeometry } from '../src/render/vehicle-geometry.ts';
 
 // Pure geometry/material checks: no browser, game loop or WebGL context.
@@ -53,13 +57,33 @@ test('curved wings have visible upper and lower skins and supercar intake panels
 test('wheel spoke bevels face out on both sides of the wheel', () => {
   const wheel = buildWheelGeometry('player', 'muscle');
   const material = new THREE.MeshBasicMaterial(), mesh = new THREE.Mesh(wheel.rim, material);
-  mesh.updateMatrixWorld(true);
   for (const side of [-1, 1]) for (const edge of [-1, 1]) {
+    mesh.rotation.y = playerWheelYaw(new THREE.Vector3(side, 0, 0));
+    mesh.updateMatrixWorld(true);
     const ray = new THREE.Raycaster(new THREE.Vector3(side * 0.138, 0.18, edge * 0.08), new THREE.Vector3(0, 0, -edge), 0, 0.15);
     const hit = ray.intersectObject(mesh)[0];
     assert.ok(hit && hit.point.z * edge > 0.015, 'visible bevel must be the near side, not the back of the opposite edge');
   }
   wheel.tyre.dispose(); wheel.rim.dispose(); material.dispose();
+});
+
+test('all four player rims present the machined face to the road side through spin and steering', () => {
+  for (const car of VEHICLES.filter(v => v.mode === 'car')) {
+    const wheel = buildWheelGeometry('player', car.body);
+    wheel.rim.computeBoundingBox();
+    const bounds = wheel.rim.boundingBox!;
+    assert.ok(bounds.max.x > 0.17 && bounds.min.x > -0.13, car.id);
+    for (const center of wheelLayout(car).centers) {
+      const steering = new THREE.Group(), hub = new THREE.Group();
+      steering.add(hub);
+      steering.rotation.y = center.z < 0 ? 0.48 : 0;
+      hub.rotation.set(1.13, playerWheelYaw(center), 0);
+      const outer = hub.localToWorld(new THREE.Vector3(bounds.max.x, 0, 0));
+      assert.ok(Math.sign(center.x) * outer.x > 0.149, car.id);
+      assert.ok(Math.abs(outer.y) < 1e-6, 'spin stays coaxial');
+    }
+    wheel.tyre.dispose(); wheel.rim.dispose();
+  }
 });
 
 test('new cars keep distinct hood, cabin and roof silhouettes in player and opponent models', () => {
@@ -75,15 +99,46 @@ test('new cars keep distinct hood, cabin and roof silhouettes in player and oppo
       if (id === 'vortex') assert.ok(topAt(1.1) < 1.3, 'mid-engine coupe has a short cabin and low rear deck');
       disposeObject(body); Object.values(materials).forEach(material => material.dispose());
     }
-    assert.ok(heights.get('thunder')! > heights.get('vortex')! + 0.25);
-    assert.ok(heights.get('summit')! > heights.get('thunder')! + 0.4);
+    assert.ok(heights.get('thunder')! > heights.get('vortex')! + 0.25, 'muscle car sits above the GT');
+    assert.ok(heights.get('summit')! > heights.get('thunder')! + 0.4, 'SUV retains its taller profile');
   }
-  const previews = ['thunder', 'vortex', 'summit', 'comet', 'nomad'].map(id => {
-    const svg = vehicleThumbnail(getVehicle(id));
-    assert.ok(!/NaN|undefined/.test(svg));
-    return svg.replaceAll(id, 'vehicle');
-  });
-  assert.equal(new Set(previews).size, previews.length, 'garage art distinguishes each body beyond its SVG ID');
+});
+
+test('road-only variants keep their defining parts visible on both player and replay bodies', () => {
+  for (const id of ['neon', 'coast', 'dune']) {
+    const car = getVehicle(id);
+    assert.equal(car.id, id);
+    for (const detail of ['player', 'rival'] as const) {
+      const materials = createVehicleMaterials('#dedbd0', '#d77c35', detail);
+      const body = buildVehicleBody(car, materials, detail);
+      body.updateMatrixWorld(true);
+      const front = (x: number, y: number) => new THREE.Raycaster(new THREE.Vector3(x, y, -3),
+        new THREE.Vector3(0, 0, 1)).intersectObject(body)[0];
+      const top = (x: number, z: number) => new THREE.Raycaster(new THREE.Vector3(x, 3, z),
+        new THREE.Vector3(0, -1, 0)).intersectObject(body)[0];
+      if (id === 'neon') {
+        for (const x of [-0.608, 0.608]) assert.equal(front(x, 1.24).object.name, 'vehicle-light');
+        assert.equal(top(0, 0.72).object.name, 'vehicle-trim', 'louvre over rear glass');
+      } else if (id === 'coast') {
+        assert.ok(top(0, 0.38).point.y > 1.91, 'board above the roof');
+        assert.ok(top(0, 1.32).point.y > 2.04, 'fin above the board');
+        assert.ok(top(0.51, 1.29).point.y > 1.67, 'extended passenger cell');
+      } else {
+        for (const x of [-0.398, -0.133, 0.133, 0.398]) {
+          assert.equal(front(x + 0.04, 1.99).object.name, 'vehicle-light');
+        }
+        for (const side of [-1,1]) {
+          const rail = Array.from({length:9},(_,i) => top(side*.738,.771+i*.106).point.y);
+          assert.ok(rail[0]>1.7 && rail[8]<1.4,'rear cage slopes down over the radiator');
+          rail.forEach((y,i) => assert.ok(Math.abs(y-THREE.MathUtils.lerp(rail[0],rail[8],i/8))<.001,
+            'straight rear stay on both sides'));
+        }
+        assert.ok(top(0, 1.52).point.y < 1.48, 'short cabin with exposed rear deck');
+      }
+      disposeObject(body);
+      Object.values(materials).forEach(material => material.dispose());
+    }
+  }
 });
 
 test('all vehicle silhouettes leave open wheel wells and face their glazing outward', () => {
@@ -98,13 +153,74 @@ test('all vehicle silhouettes leave open wheel wells and face their glazing outw
         assert.equal(ray.intersectObject(paint).length, 0, `${vehicle.id}/${detail}: blocked wheel well`);
       }
       const window = new THREE.Raycaster(new THREE.Vector3(side * 1.5, 1.4, 0), new THREE.Vector3(-side, 0, 0), 0, 1);
-      assert.ok(window.intersectObject(glass).length > 0, `${vehicle.id}/${detail}: inward-facing side glass`);
+      if (vehicle.body === 'roadster') {
+        assert.equal(window.intersectObject(glass).length, 0, 'open side above the roadster door');
+        const windshield = new THREE.Raycaster(new THREE.Vector3(side * 0.43, 1.4, -2), new THREE.Vector3(0, 0, 1));
+        assert.ok(windshield.intersectObject(glass)[0].point.z < -0.26);
+      } else assert.ok(window.intersectObject(glass).length > 0, `${vehicle.id}/${detail}: inward-facing side glass`);
       const door = new THREE.Raycaster(new THREE.Vector3(side * 1.5, 0.8, 0), new THREE.Vector3(-side, 0, 0), 0, 1);
       assert.ok(door.intersectObject(paint).length > 0, `${vehicle.id}/${detail}: missing door skin`);
     }
     const roof = new THREE.Raycaster(new THREE.Vector3(0, 3, 0), new THREE.Vector3(0, -1, 0));
-    assert.ok(roof.intersectObject(paint)[0].point.y > 1.58);
+    if (vehicle.body === 'roadster') {
+      assert.ok(roof.intersectObject(body)[0].point.y < 1.1, 'open cockpit above the centre console');
+    } else assert.ok(roof.intersectObject(paint)[0].point.y > 1.58);
     disposeObject(body); Object.values(materials).forEach(material => material.dispose());
+  }
+});
+
+test('new silhouettes retain their cockpit, cargo roof and aero parts at both detail levels', () => {
+  for (const id of ['solar', 'relay', 'pulse']) {
+    const car = getVehicle(id);
+    assert.equal(car.id, id);
+    for (const detail of ['player', 'rival'] as const) {
+      const materials = createVehicleMaterials('#dedbd0', '#d77c35', detail);
+      const body = buildVehicleBody(car, materials, detail);
+      body.updateMatrixWorld(true);
+      const top = (x: number, z: number) => new THREE.Raycaster(new THREE.Vector3(x, 3, z),
+        new THREE.Vector3(0, -1, 0)).intersectObject(body)[0].point.y;
+      if (id === 'solar') assert.ok(top(-0.346, 0.132) > 1.55, 'closed helmet crown');
+      for (const side of [-1, 1]) {
+        if (id === 'solar') {
+          assert.ok(top(side * 0.348, 0.58) > 1.5, 'twin roll hoops');
+          assert.ok(top(side * 0.348, 0.4) > 1.39, 'seat headrest');
+        } else if (id === 'relay') {
+          assert.ok(top(side * 0.65, 1.87) > 2.16, 'full-height cargo area');
+          const rear = new THREE.Raycaster(new THREE.Vector3(side * 0.42, 1.74, 3), new THREE.Vector3(0, 0, -1));
+          assert.equal(rear.intersectObject(body)[0].object.name, 'vehicle-glass', 'split rear door glazing');
+        } else {
+          assert.ok(top(0, 1.09) > top(side * 0.35, 1.09) + 0.22, 'fin above engine cover');
+          assert.ok(top(side * 1.06, 1.91) > 1.8, 'outer endplate');
+        }
+      }
+      disposeObject(body);
+      Object.values(materials).forEach(material => material.dispose());
+    }
+  }
+});
+
+test('body scaling preserves round tyres, road contact and axle positions through steering and spin', () => {
+  for (const car of VEHICLES.filter(v => v.mode === 'car')) {
+    const { scale, centers } = wheelLayout(car);
+    const root = new THREE.Group(), axles = new THREE.Group(), wheel = new THREE.Group();
+    root.scale.set(...car.scale); axles.scale.copy(scale);
+    root.add(axles); axles.add(wheel);
+    assert.equal(centers.length, 4);
+    for (const [i, center] of centers.entries()) {
+      wheel.position.copy(center);
+      wheel.rotation.set(0.83, i < 2 ? 0.52 : 0, 0, 'YXZ');
+      root.updateMatrixWorld(true);
+      const hub = wheel.getWorldPosition(new THREE.Vector3());
+      const radius = car.scale[1] * WHEEL_RADIUS;
+      assert.ok(Math.abs(hub.y - radius) < 1e-6);
+      assert.ok(Math.abs(hub.x - (i % 2 ? 1 : -1) * halfTrack(car) * car.scale[0]) < 1e-6);
+      assert.ok(Math.abs(hub.z - (i < 2 ? -1.30 : 1.29) * car.scale[2]) < 1e-6);
+      for (let j = 0; j < 12; j++) {
+        const angle = j * Math.PI / 6;
+        const tread = new THREE.Vector3(0, Math.cos(angle), Math.sin(angle)).multiplyScalar(WHEEL_RADIUS);
+        assert.ok(Math.abs(wheel.localToWorld(tread).distanceTo(hub) - radius) < 1e-6, car.id);
+      }
+    }
   }
 });
 
@@ -123,6 +239,12 @@ test('rounded models keep bounded geometry, vehicle clearance and the original t
       assert.ok(geometry.index, `${vehicle.id}/${detail}: retain indexed geometry`);
       bytes += geometry.index!.array.byteLength + Object.values(geometry.attributes).reduce((sum, attribute) => sum + attribute.array.byteLength, 0);
       for (const attribute of ['position', 'normal', 'uv']) assert.ok(Array.from(geometry.getAttribute(attribute).array).every(Number.isFinite));
+      const normals = geometry.getAttribute('normal');
+      if (detail === 'player') assert.ok(normals.normalized && normals.array instanceof Int16Array);
+      for (let i = 0; i < normals.count; i++) {
+        const length = Math.hypot(normals.getX(i), normals.getY(i), normals.getZ(i));
+        assert.ok(Math.abs(length - 1) < 0.00004, vehicle.id + ': decoded normal');
+      }
       if (geometry.hasAttribute('color')) assert.ok(Array.from(geometry.getAttribute('color').array).every(value => Number.isFinite(value) && value >= 0 && value <= 1));
       triangles += (geometry.index?.count ?? geometry.getAttribute('position').count) / 3 * (geometry === wheels.tyre || geometry === wheels.rim ? 4 : 1);
     }
@@ -130,8 +252,22 @@ test('rounded models keep bounded geometry, vehicle clearance and the original t
     assert.ok(bytes < (detail === 'player' ? 600000 : 180000), `${vehicle.id}/${detail}: shared geometry buffer budget`);
     assert.ok(body.children.length <= (detail === 'player' ? 8 : 5));
     const bounds = new THREE.Box3().setFromObject(body);
-    assert.ok(bounds.min.x > -1.3 && bounds.max.x < 1.3, 'body must fit existing race spacing');
+    assert.ok(bounds.min.x > -1.25 && bounds.max.x < 1.25, 'mirrors must fit inside collision width');
     assert.ok(bounds.min.z > -2.4 && bounds.max.z < 2.4);
+    // Evaluate the assembled silhouette including roof accessories, in world units.
+    const [sx, sy, sz] = vehicle.scale;
+    const length = (bounds.max.z - bounds.min.z) * sz;
+    const width = (bounds.max.x - bounds.min.x) * sx;
+    if (vehicle.body === 'truck' && detail === 'player') {
+      const spare = new THREE.Box3().setFromObject(body.getObjectByName('vehicle-rubber')!);
+      const size = spare.getSize(new THREE.Vector3());
+      const diameter = WHEEL_RADIUS * 2 * sy;
+      assert.ok(Math.abs(size.x * sx - diameter) < 1e-5 && Math.abs(size.z * sz - diameter) < 1e-5,
+        'horizontal spare keeps the same round profile as the running wheels');
+    }
+    const tall = ['suv', 'raid', 'truck', 'van'].includes(vehicle.body);
+    assert.ok(width / length < 0.50, vehicle.id + ': width including mirrors');
+    assert.ok(bounds.max.y * sy / length < (tall ? 0.44 : 0.39), vehicle.id + ': height including attachments');
     wheels.tyre.computeBoundingBox();
     assert.ok(Math.abs(wheels.tyre.boundingBox!.min.y + 0.46) < 1e-6);
     assert.ok(Math.abs(wheels.tyre.boundingBox!.max.y - 0.46) < 1e-6);
@@ -139,8 +275,208 @@ test('rounded models keep bounded geometry, vehicle clearance and the original t
   }
 });
 
+test('pickup bed, long SUV roof and forward van cab retain their proportions at both detail levels', () => {
+  for (const detail of ['player', 'rival'] as const) for (const id of ['nomad', 'summit', 'relay']) {
+    const car = getVehicle(id), materials = createVehicleMaterials('#eee', '#222', detail);
+    const body = buildVehicleBody(car, materials, detail);
+    body.updateMatrixWorld(true);
+    const paint = body.getObjectByName('vehicle-paint')!;
+    const top = (x: number, z: number) => new THREE.Raycaster(new THREE.Vector3(x, 3, z),
+      new THREE.Vector3(0, -1, 0)).intersectObject(paint)[0].point.y;
+    const rear = (y: number) => new THREE.Raycaster(new THREE.Vector3(.42, y, 3),
+      new THREE.Vector3(0, 0, -1)).intersectObject(body)[0];
+    for (const side of [-1, 1]) {
+      const panel = (z: number) => new THREE.Raycaster(new THREE.Vector3(1.5*side, 1.56, z),
+        new THREE.Vector3(-side, 0, 0), 0, .8).intersectObject(body)[0]?.object.name;
+      if (id === 'nomad') {
+        const floor = top(0, 1.29), tub = top(.805*side, 1.29), rail = top(.89*side, 1.29);
+        assert.ok(tub > floor + .19 && rail > tub + .2, 'wheel tubs stand above a recessed bed');
+        assert.ok(rear(1.56).point.z < .55, 'the cab ends before the load floor');
+        if (detail === 'player') {
+          const spare = new THREE.Box3().setFromObject(body.getObjectByName('vehicle-rubber')!);
+          assert.ok(spare.max.y < rail && spare.min.y > floor, 'spare stays inside the box');
+        }
+      } else if (id === 'summit') {
+        for (const z of [-.28, .59, 1.45]) assert.equal(panel(z), 'vehicle-glass');
+        assert.ok(top(.46*side, 1.74) > 1.86, 'roof continues above the rear quarter');
+        assert.ok(rear(1.45).point.z - rear(1.74).point.z < .12, 'upright tailgate');
+      } else {
+        assert.ok(driverSeat(car).z < -.39, 'driver sits ahead of the centre of the van');
+        assert.equal(panel(-.55), 'vehicle-glass');
+        assert.equal(panel(.59), 'vehicle-paint');
+        const heights = [-.55, 0, .19, .59, 1.74].map(z => top(.46*side, z));
+        assert.ok(Math.max(...heights) - Math.min(...heights) < .045, 'continuous cargo roof');
+      }
+    }
+    disposeObject(body);
+    Object.values(materials).forEach(material => material.dispose());
+  }
+});
+
+test('classic shoulder lines rise smoothly across both wheel arches and end in convex caps', () => {
+  for (const car of VEHICLES.filter(classicBody)) {
+    for (const z of [-2.16,2.12]) {
+      const end = classicSection(z,car,.304,1);
+      for (let j=1; j<=8; j++) {
+        assert.ok(end[j][1]>end[j-1][1],car.id+' folded end panel at '+z);
+      }
+    }
+    const heights = Array.from({length:57},(_,i) => {
+      const z = (i-28)*.05;
+      const row = classicSection(z,car,.304,1);
+      assert.equal(row[3][1],row[13][1]);
+      return row[3][1];
+    });
+    const slopes = heights.slice(1).map((y,i) => (y-heights[i])/.05);
+    for (const [i,slope] of slopes.entries()) {
+      assert.ok(slope>=0 && slope<.12,car.id+' reversed shoulder');
+      if (i) assert.ok(Math.abs(slope-slopes[i-1])<.022,car.id+' abrupt change in shoulder slope');
+    }
+  }
+});
+
+test('classic cabins and rear fairings keep their profiles in both detail levels', () => {
+  for (const id of ['thunder','neon','solar']) for (const detail of ['player','rival'] as const) {
+    const materials = createVehicleMaterials('#fff','#abc',detail);
+    const body = buildVehicleBody(getVehicle(id),materials,detail);
+    body.updateMatrixWorld(true);
+    for (const side of [-1,1]) {
+      const front = new THREE.Raycaster(new THREE.Vector3(side*.36,1.4,-3),new THREE.Vector3(0,0,1));
+      const hit = front.intersectObject(body)[0];
+      assert.equal(hit.object.name,'vehicle-glass',id+' clear windshield');
+      if (id === 'thunder') assert.ok(hit.point.z>-.45,'long hood');
+      if (id === 'neon') assert.ok(hit.point.z<-.49,'raked screen');
+      if (id === 'solar') {
+        const top = (z: number) => new THREE.Raycaster(new THREE.Vector3(side*.348,3,z),
+          new THREE.Vector3(0,-1,0)).intersectObject(body)[0].point.y;
+        assert.ok(top(.89)>1.35 && top(.89)>top(1.12) && top(1.12)>top(1.34),'taper behind each hoop');
+      }
+    }
+    disposeObject(body);
+    Object.values(materials).forEach(material => material.dispose());
+  }
+});
+
+test('hatches keep different windshield positions, roof lengths and quarter windows at both detail levels', () => {
+  for (const detail of ['player', 'rival'] as const) {
+    for (const [id,screenZ] of [['swift',-1],['falcon',-.81],['coast',-.61]] as const) {
+      const materials = createVehicleMaterials('#fff','#abc',detail);
+      const body = buildVehicleBody(getVehicle(id),materials,detail);
+      body.updateMatrixWorld(true);
+      const front = new THREE.Raycaster(new THREE.Vector3(.36,1.4,-3),new THREE.Vector3(0,0,1));
+      const windscreen = front.intersectObject(body)[0];
+      assert.equal(windscreen.object.name,'vehicle-glass',id);
+      assert.ok(Math.abs(windscreen.point.z-screenZ)<.055,id+' windshield rake');
+      const down = new THREE.Raycaster(new THREE.Vector3(.34,3,1.36),new THREE.Vector3(0,-1,0));
+      const roof = down.intersectObject(body.getObjectByName('vehicle-paint')!)[0].point.y;
+      if (id === 'swift') assert.ok(roof>1.74,'full-height rear seats');
+      if (id === 'coast') assert.ok(roof>1.67 && roof<1.74,'long, low load bay');
+      if (id === 'falcon') assert.ok(roof<1.4,'roof rolls into the backlight ahead of the wing');
+      for (const side of [-1,1]) {
+        const windowAt = (z: number) => new THREE.Raycaster(new THREE.Vector3(side*2,1.401,z),
+          new THREE.Vector3(-side,0,0)).intersectObject(body)[0].object.name;
+        assert.equal(windowAt(.755),'vehicle-glass',id);
+        assert.equal(windowAt(1.358),id === 'falcon' ? 'vehicle-paint' : 'vehicle-glass',id);
+        if (id === 'coast') assert.equal(windowAt(1.016),'vehicle-trim','separate cargo window');
+        if (id === 'falcon') {
+          const back = new THREE.Raycaster(new THREE.Vector3(side*.68,1.414,3),new THREE.Vector3(0,0,-1));
+          const hits = back.intersectObject(body);
+          assert.equal(hits[0].object.name,'vehicle-trim','wing mount');
+          assert.ok(hits.some(hit => hit.object.name==='vehicle-paint' && hit.distance-hits[0].distance<.12),
+            'mount overlaps the rear pillar');
+        }
+      }
+      disposeObject(body);
+      Object.values(materials).forEach(material => material.dispose());
+    }
+  }
+});
+
+test('each Blender front clip meets the wheel housing on the full section', () => {
+  for (const car of VEHICLES.filter(sportsBody)) for (const mirror of [false,true]) {
+    const nose = sportsNose(car.body,mirror);
+    const position = nose.paint.getAttribute('position');
+    const vertices = Array.from({length:position.count},(_,i) => new THREE.Vector3().fromBufferAttribute(position,i));
+    for (const [x,y,z] of sportsNoseJoint(car)) {
+      const joint = new THREE.Vector3(mirror ? -x : x,y,z);
+      assert.ok(vertices.some(v => v.distanceTo(joint) < 1e-6), car.id+' missing joint '+joint.toArray());
+    }
+    Object.values(nose).forEach(part => part?.dispose());
+  }
+});
+
+test('closed sports, hatchback and utility windscreens and side glazing clear the driver at eye height', () => {
+  for (const car of VEHICLES.filter(v => sportsBody(v) || ['nomad', 'relay', 'summit', 'dune', 'swift', 'falcon', 'coast', 'neon', 'thunder'].includes(v.id))) {
+    const materials = createVehicleMaterials('#fff', '#abc');
+    const body = buildVehicleBody(car, materials, 'player', undefined, true);
+    body.updateMatrixWorld(true);
+    const eye = driverSeat(car);
+    for (const direction of [new THREE.Vector3(0,0,1), new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0)]) {
+      const from = eye.clone().addScaledVector(direction, -4);
+      const first = new THREE.Raycaster(from, direction, 0, 4).intersectObject(body)[0];
+      assert.equal(first?.object.name, 'vehicle-glass', car.id + ' ' + direction.toArray());
+    }
+    disposeObject(body);
+    Object.values(materials).forEach(material => material.dispose());
+  }
+});
+
+test('sports noses have distinct profiles, recessed ducts and exposed fender lamps at both detail levels', () => {
+  for (const detail of ['player','rival'] as const) {
+    const heights: number[] = [];
+    for (const [id,x,opening,brow,lamp] of [
+      ['pulse',.42,.366,.472,.79], ['vortex',.13,.426,.58,.845], ['comet',.13,.55,.74,.98],
+    ] as const) {
+      const car = getVehicle(id);
+      const materials = createVehicleMaterials('#fff','#abc',detail);
+      const body = buildVehicleBody(car,materials,detail);
+      body.updateMatrixWorld(true);
+      const front = (x: number,y: number) => new THREE.Raycaster(new THREE.Vector3(x,y,-3),
+        new THREE.Vector3(0,0,1),0,1.3).intersectObject(body)[0];
+      const top = (x: number,z: number) => new THREE.Raycaster(new THREE.Vector3(x,3,z),
+        new THREE.Vector3(0,-1,0)).intersectObject(body)[0].point.y;
+      heights.push(top(0,-1.95)*car.scale[1]);
+      for (const side of [-1,1]) {
+        const core = front(side*x,opening), lip = front(side*x,brow);
+        assert.equal(core?.object.name,'vehicle-trim',id);
+        assert.equal(lip?.object.name,'vehicle-paint',id);
+        assert.ok(core.distance > lip.distance+.08, id+' intake returns behind the leading edge');
+        assert.equal(front(side*.78,lamp)?.object.name,'vehicle-light',id);
+        assert.ok(top(side*.9,-1.6) > top(0,-1.6)+.06, id+' raised wheel pod');
+      }
+      disposeObject(body);
+      Object.values(materials).forEach(material => material.dispose());
+    }
+    assert.ok(heights[1] > heights[0]+.04 && heights[2] > heights[1]+.12, detail+' nose height separation');
+  }
+});
+
+test('radiator blades stay level, centred and coplanar across the curved nose', () => {
+  for (const vehicle of VEHICLES.filter(v => v.mode === 'car' && !sportsBody(v))) {
+    const body = buildVehicleBody(vehicle, createVehicleMaterials('#fff', '#abc'));
+    const metal = body.getObjectByName('vehicle-alloy') as THREE.Mesh;
+    const position = metal.geometry.getAttribute('position');
+    // Each blade has four vertices per end. Pair by height on each
+    // side, ignoring the diagonals connecting the bevel faces.
+    const ends = [-1, 1].map(side => {
+      const points = [];
+      for (let i=0; i<position.count; i++) {
+        const x = position.getX(i)*side, y = position.getY(i), z = position.getZ(i);
+        if (x > .43 && x < .71 && y < .9 && Math.abs(z + 2.189) < 1e-6) {
+          points.push([x,y,z]);
+        }
+      }
+      return points.sort((a,b) => a[1]-b[1]);
+    });
+    const expected = ['truck','suv','raid','muscle'].includes(vehicle.body) ? 3 : 4;
+    assert.equal(ends[0].length, expected, vehicle.id);
+    assert.deepEqual(ends[0], ends[1], vehicle.id);
+    disposeObject(body);
+  }
+});
+
 test('grilles and LED signatures stay ahead of the curved bumper on both sides', () => {
-  for (const vehicle of VEHICLES.filter(vehicle => vehicle.mode === 'car')) for (const detail of ['player', 'rival'] as const) {
+  for (const vehicle of VEHICLES.filter(vehicle => vehicle.mode === 'car' && !sportsBody(vehicle))) for (const detail of ['player', 'rival'] as const) {
     const materials = createVehicleMaterials('#dedbd0', '#d77c35', detail);
     const body = buildVehicleBody(vehicle, materials, detail); body.updateMatrixWorld(true);
     for (const x of [-0.4, -0.2, 0, 0.2, 0.4]) {
@@ -150,7 +486,7 @@ test('grilles and LED signatures stay ahead of the curved bumper on both sides',
       assert.ok(trim && paint && trim.distance < paint.distance, `${vehicle.id}/${detail}: grille buried at x=${x}`);
     }
     for (const side of [-1, 1]) {
-      const y = vehicle.body === 'muscle' ? 0.93 : ['truck', 'coupe', 'supercar', 'suv'].includes(vehicle.body) ? 0.99 : 0.965;
+      const y = vehicle.body === 'muscle' ? 0.93 : ['truck', 'suv'].includes(vehicle.body) ? 0.99 : 0.965;
       const ray = new THREE.Raycaster(new THREE.Vector3(side * 0.74, y, -3), new THREE.Vector3(0, 0, 1));
       assert.equal(ray.intersectObject(body)[0]?.object.name, 'vehicle-light', `${vehicle.id}/${detail}: LED hidden by its housing`);
     }

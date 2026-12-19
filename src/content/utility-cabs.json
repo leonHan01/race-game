@@ -1,0 +1,18 @@
+{
+  "truck": {
+    "frontBase": -1.015, "roofFront": -0.471, "roofRear": 0.447, "rearBase": 0.51,
+    "roofHeight": 1.916, "roofWidth": 0.85, "belt": 1.312, "baseWidth": 0.961, "seatZ": 0.148
+  },
+  "suv": {
+    "frontBase": -1.088, "roofFront": -0.593, "roofRear": 1.814, "rearBase": 2.001,
+    "roofHeight": 1.935, "roofWidth": 0.864, "belt": 1.272, "baseWidth": 0.968, "seatZ": 0.149
+  },
+  "raid": {
+    "frontBase": -1.163, "roofFront": -0.511, "roofRear": 0.447, "rearBase": 0.568,
+    "roofHeight": 1.847, "roofWidth": 0.787, "belt": 1.292, "baseWidth": 0.952, "seatZ": 0.139
+  },
+  "van": {
+    "frontBase": -1.645, "roofFront": -0.864, "roofRear": 2.039, "rearBase": 2.069,
+    "roofHeight": 2.223, "roofWidth": 0.917, "belt": 1.298, "baseWidth": 0.985, "seatZ": -0.308
+  }
+}

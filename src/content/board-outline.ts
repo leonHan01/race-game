@@ -8,4 +8,5 @@ const outlines: Record<BoardDefinition['shape'], readonly (readonly [number, num
   race: [[-.27,-.5],[.27,-.5],[.5,-.35],[.5,.14],[.38,.38],[.19,.5],[-.19,.5],[-.38,.38],[-.5,.14],[-.5,-.35]],
 };
 
-export const boardOutline = (board: BoardDefinition) => outlines[board.shape].map(([x, z]) => [x * board.width, z * board.length] as const);
+export type Deck = Pick<BoardDefinition, 'shape' | 'width' | 'length'>;
+export const boardOutline = (board: Deck) => outlines[board.shape].map(([x, z]) => [x * board.width, z * board.length] as const);

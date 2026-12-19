@@ -1,14 +1,8 @@
+import { mountainRoad } from './road-curve';
 import type { StageDefinition } from './stages';
 import { TOURING_CIRCUITS } from './touring-circuits';
 
 const points = (values: number[][]) => values.map(([x, y, z]) => ({ x, y, z }));
-// Distribute the drop by distance so short technical corners do not become steep steps.
-function descent(values: number[][], drop: number) {
-  const distances = [0];
-  for (let i = 1; i < values.length; i++) distances.push(distances[i - 1]
-    + Math.hypot(values[i][0] - values[i - 1][0], values[i][1] - values[i - 1][1]));
-  return values.map(([x, z], i) => ({ x, y: 45 + drop * (1 - distances[i] / distances[distances.length - 1]), z }));
-}
 
 /** Individually authored long courses. Coordinates are metres, without runtime scaling. */
 export const ENDURANCE_STAGES: readonly StageDefinition[] = [
@@ -145,9 +139,9 @@ export const ENDURANCE_DOWNHILL_STAGES: readonly StageDefinition[] = [
   {
     id: 'cedar-descent', number: 'DH07', name: '苍杉长降', english: 'CEDAR DESCENT', level: '耐力', downhill: true,
     description: '苍翠杉林中的超长柏油速降，落差 540 米。宽幅长弯与密集 S 弯交错，沿途不断换向，收身加速后及时站起控速。',
-    roadWidth: 16.8, grip: 1.28, goldSpeed: 18, surface: '细粒柏油', surfaceCode: 'ASPHALT', weather: '15°C 山风',
-    theme: { sky: '#789ca7', horizon: '#dce1c7', fog: '#b1c6b8', road: '#657471', shoulder: '#a0aa8a', ground: '#627f63', rock: '#839385', trees: '#3c6150', density: 0.72 },
-    points: descent([
+    roadWidth: 12, grip: 1.28, goldSpeed: 18, surface: '细粒柏油', surfaceCode: 'ASPHALT', weather: '15°C 山风',
+    theme: { sky: '#789ca7', horizon: '#dce1c7', fog: '#b1c6b8', road: '#657471', shoulder: '#83817a', ground: '#627f63', rock: '#839385', trees: '#3c6150', density: 0.72 },
+    points: mountainRoad([
       [0,360],[0,40],[230,-210],[-120,-440],[-330,-650],[80,-860],[360,-1080],[-70,-1300],
       [-390,-1530],[-230,-1770],[270,-1970],[430,-2210],[20,-2420],[-350,-2640],[-440,-2900],
       [30,-3100],[380,-3330],[180,-3570],[-280,-3780],[-420,-4030],[-10,-4250],[420,-4460],
@@ -157,10 +151,10 @@ export const ENDURANCE_DOWNHILL_STAGES: readonly StageDefinition[] = [
   },
   {
     id: 'terrace-descent', number: 'DH08', name: '天梯十八折', english: 'TERRACE SWITCHBACKS', level: '专家', downhill: true,
-    description: '沿山体台阶盘旋而下的技术长降，落差 640 米。成组回头弯之间插入反向连接弯，窄路全程考验脚刹和扶地刹滑。',
-    roadWidth: 14.4, grip: 1.2, goldSpeed: 17, surface: '山路柏油', surfaceCode: 'ASPHALT', weather: '13°C 薄云',
-    theme: { sky: '#8cabb5', horizon: '#e7ddc1', fog: '#bdc8b6', road: '#6c7272', shoulder: '#b4ab88', ground: '#84926b', rock: '#969b88', trees: '#577559', density: 0.42 },
-    points: descent([
+    description: '沿山体台阶盘旋而下的技术长降，落差 640 米。成组回头弯之间插入反向连接弯，窄路全程考验脚刹和低位刹滑。',
+    roadWidth: 11.4, grip: 1.2, goldSpeed: 17, surface: '山路柏油', surfaceCode: 'ASPHALT', weather: '13°C 薄云',
+    theme: { sky: '#8cabb5', horizon: '#e7ddc1', fog: '#bdc8b6', road: '#6c7272', shoulder: '#83817a', ground: '#84926b', rock: '#969b88', trees: '#577559', density: 0.42 },
+    points: mountainRoad([
       [0,360],[0,40],[260,-210],[590,-380],[650,-590],[230,-720],[-350,-860],[-590,-1080],
       [-400,-1290],[160,-1420],[560,-1600],[630,-1830],[120,-1970],[-440,-2120],[-610,-2360],
       [-180,-2520],[340,-2680],[490,-2900],[180,-3120],[-320,-3300],[-570,-3530],[-350,-3760],

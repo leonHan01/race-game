@@ -1,4 +1,6 @@
+import { offroadStage } from '../src/content/free-roam.ts';
 import test from 'node:test';
+import { parseLandscape } from '../src/content/landscapes.ts';
 import { parseDifficulty } from '../src/content/difficulties.ts';
 import { parseEvent } from '../src/content/events.ts';
 import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
@@ -9,6 +11,7 @@ import ts from 'typescript';
 import * as THREE from 'three';
 import { DOWNHILL_STAGES, DOWNHILL_STAGE, getStage, stageDrop } from '../src/content/stages.ts';
 import { LONGBOARDS, LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
+import { AIRCRAFT, getAircraft } from '../src/content/aircraft.ts';
 import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
@@ -60,18 +63,18 @@ test('mixed board opponents can finish every descent under their own speed limit
   }
 });
 
-test('every board can reach 270 km/h on a descent and cannot exceed it', () => {
+test('every board can reach 297 km/h on a descent and cannot exceed it', () => {
   const track = new Track({ ...DOWNHILL_STAGE, points: [
     { x: 0, z: 0, y: 500 }, { x: 0, z: -1500, y: 275 }, { x: 0, z: -3000, y: 50 },
   ] });
   for (const vehicle of LONGBOARDS) {
     const race = new Race(track, vehicle); race.phase = 'racing'; race.placeOnTrack(50);
-    race.speed = 269 / 3.6;
+    race.speed = 296 / 3.6;
     for (let tick = 0; tick < 120; tick++) {
       race.update(1 / 60, { ...idleControls(), nitro: true });
-      assert.ok(race.speed * 3.6 <= 270 + 1e-8, vehicle.id);
+      assert.ok(race.speed * 3.6 <= 297 + 1e-8, vehicle.id);
     }
-    assert.equal(race.speed * 3.6, 270, vehicle.id);
+    assert.equal(race.speed * 3.6, 297, vehicle.id);
     assert.equal(race.boosting, false, 'tucking cannot bypass the downhill limit');
   }
 });
@@ -110,7 +113,7 @@ test('downhill selection survives mode changes and does not overwrite the motor 
   const track = new Track(); const race = new Race(track);
   const ui = { setSelection() {}, closeDialog() {}, toast() {} };
   const view = { contextAvailable: true, track, vehicle: race.vehicle, setStage(next: Track) { this.track = next; }, setVehicle(next: typeof LONGBOARD) { this.vehicle = next; }, reset() {} };
-  const context = vm.createContext({ Track, Race, RaceTimeline, getVehicle, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui, view,
+  const context = vm.createContext({ Track, Race, RaceTimeline, getVehicle, AIRCRAFT, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui, view,
     settings: { ...settings, mode: 'classic', stageId: 'pine', vehicleId: 'falcon' }, input: { clear() {} }, audio: { reset() {} },
     saveSettings() {}, performance: { now: () => 1 }, lastFrame: 0, dirty: false });
   const callback = source.slice(source.indexOf('function setRaceMode('), source.indexOf('ui.onAction ='))
@@ -136,10 +139,11 @@ test('downhill selection survives mode changes and does not overwrite the motor 
 test('settings reload both selections and records remain isolated by map and board', () => {
   const values = new Map<string, string>();
   const localStorage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) };
-  values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle' }));
+  values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle', landscape: 'mountains' }));
   const source = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
-  const context = vm.createContext({ exports: {}, localStorage, getStage, getVehicle, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent });
+  const context = vm.createContext({ exports: {}, localStorage, offroadStage, getStage, getVehicle, getAircraft, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent, parseLandscape });
   vm.runInContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }), context);
+  assert.equal(context.exports.settings.landscape, 'mountains');
   assert.equal(context.exports.settings.downhillStageId, 'maple-descent'); assert.equal(context.exports.settings.downhillVehicleId, 'needle');
   assert.equal(context.exports.settings.stageId, 'depot'); assert.equal(context.exports.settings.vehicleId, 'trail');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorage });
@@ -159,9 +163,9 @@ test('downhill menus list selectable models and routes, then disable selection d
   const stages = longboardCatalog('stage', race, formatTime); const garage = longboardCatalog('garage', race, formatTime);
   for (const stage of DOWNHILL_STAGES) assert.ok(stages.includes(`data-stage="${stage.id}"`));
   for (const vehicle of LONGBOARDS) assert.ok(garage.includes(`data-vehicle="${vehicle.id}"`));
-  assert.match(stages, /落差 480 M/); assert.match(stages, /海拔剖面/); assert.match(garage, /上限 270 KM\/H/);
+  assert.match(stages, /落差 480 M/); assert.match(stages, /海拔剖面/); assert.match(garage, /上限 297 KM\/H/);
   assert.doesNotMatch(stages + garage, / disabled/);
-  assert.match(longboardDialog('controls', race, formatTime)!, /速度上限 270 km\/h/);
+  assert.match(longboardDialog('controls', race, formatTime)!, /速度上限 297 km\/h/);
   race.start(); race.pause();
   for (const [type, count] of [['stage', DOWNHILL_STAGES.length], ['garage', LONGBOARDS.length]] as const) {
     const content = longboardCatalog(type, race, formatTime);

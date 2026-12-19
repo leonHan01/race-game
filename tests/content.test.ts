@@ -4,7 +4,7 @@ import { STAGES, getStage } from '../src/content/stages.ts';
 import { VEHICLES, getVehicle, vehicleClearance } from '../src/content/vehicles.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
-import { bestTime, saveRecord } from '../src/settings.ts';
+import { bestTime, saveRecord, type RecordCategory } from '../src/settings.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 
 const STEP = 1 / 60;
@@ -58,7 +58,7 @@ test('all vehicle speed limits are attainable, remain within 250 km/h and agree 
     race.phase = 'racing'; race.placeOnTrack(-3000);
     for (let i = 0; i < 30 / STEP; i++) { race.update(STEP, throttle); assert.ok(race.speed * 3.6 <= 250 + 1e-9); }
     assert.ok(Math.abs(race.speed * 3.6 - vehicle.topSpeed) < 1e-8, vehicle.id);
-    assert.equal(race.gear, 6); assert.ok(Math.abs(race.engineRevs - 1) < 1e-8);
+    assert.equal(race.gear, vehicle.electric ? 1 : 6); assert.ok(Math.abs(race.engineRevs - 1) < 1e-8);
   }
 });
 
@@ -118,15 +118,19 @@ test('records remain isolated across every stage, vehicle and driving mode and p
     values.set('dustline-best-v2-club-manual', '110');
     assert.equal(bestTime(original), 110);
     let score = 200;
-    const entries: { race: Race; score: number }[] = [];
-    for (const stage of STAGES) for (const vehicle of VEHICLES) for (const difficulty of ['easy', 'medium', 'hard'] as const) for (const auto of [false, true]) {
-      const race = new Race(new Track(stage), vehicle); race.difficulty = difficulty; race.autoThrottle = auto;
+    // Retain only record keys, not thousands of races and their complete track meshes.
+    const entries: { category: RecordCategory; score: number }[] = [];
+    const tracks = STAGES.map(stage => new Track(stage));
+    for (const track of tracks) for (const vehicle of VEHICLES) for (const difficulty of ['easy', 'medium', 'hard'] as const) for (const auto of [false, true]) {
+      const race = new Race(track, vehicle); race.difficulty = difficulty; race.autoThrottle = auto;
       const legacy = race.stageId === 'pine' && race.vehicleId === 'falcon' && difficulty === 'medium' && !auto;
       assert.equal(bestTime(race), legacy ? 110 : null);
       const time = legacy ? 100 : score++;
-      assert.ok(saveRecord(time, race)); entries.push({ race, score: time });
+      assert.ok(saveRecord(time, race));
+      const { stageId, vehicleId, mode, autoThrottle } = race;
+      entries.push({ category: { stageId, vehicleId, mode, difficulty, autoThrottle }, score: time });
     }
-    for (const entry of entries) assert.equal(bestTime(entry.race), entry.score);
+    for (const entry of entries) assert.equal(bestTime(entry.category), entry.score);
     assert.equal(values.get('dustline-best-v2-club-manual'), '110');
   } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
 });

@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { getStage } from '../src/content/stages.ts';
+import { landscapeStage, parseLandscape, type Landscape } from '../src/content/landscapes.ts';
+import { Track } from '../src/simulation/track.ts';
+import { buildWorld } from '../src/render/world.ts';
+import { buildFreeWorld } from '../src/render/free-world.ts';
+import { ScenicSky } from '../src/render/scenic-sky.ts';
+import { disposeObject } from '../src/render/dispose.ts';
+
+const examples = { quarry: 'wasteland', valley: 'prairie', pine: 'mountains', meadow: 'fields', 'dune-ring': 'desert' } as const;
+
+test('automatic landscapes and saved overrides preserve the route, weather and road surface', () => {
+  for (const [id, landscape] of Object.entries(examples)) {
+    const stage = getStage(id);
+    const visual = landscapeStage(stage, 'auto');
+    assert.equal(visual.scenery?.landscape, landscape);
+    assert.equal(visual.points, stage.points);
+    assert.equal(visual.theme.road, stage.theme.road);
+    assert.equal(visual.theme.shoulder, stage.theme.shoulder);
+    assert.equal(visual.weather, stage.weather);
+    assert.equal(visual.grip, stage.grip);
+    assert.equal(stage.scenery?.landscape, undefined);
+    assert.equal(landscapeStage(stage, 'original'), stage);
+    assert.equal(parseLandscape(landscape), landscape);
+  }
+  for (const value of [undefined, null, 1, 'missing', '__proto__']) assert.equal(parseLandscape(value), 'auto');
+  for (const id of ['hangar', 'canyon-wings', 'open-sky', 'granite-pass']) {
+    const stage = getStage(id);
+    assert.equal(landscapeStage(stage, 'desert'), stage);
+  }
+  assert.equal(landscapeStage(getStage('bamboo-descent'), 'fields').scenery?.landscape, 'fields');
+});
+
+test('each theme has distinct ridges and instanced landmarks clear of both arms of a hairpin', () => {
+  const original = globalThis.document;
+  const context = new Proxy({}, { get: () => () => {} });
+  globalThis.document = { createElement: () => ({ getContext: () => context }) } as unknown as Document;
+  const track = new Track(getStage('canyon'));
+  const sky = new ScenicSky(), sun = new THREE.DirectionalLight(), ambient = new THREE.HemisphereLight();
+  const profiles = new Set<number>();
+  try {
+    for (const kind of Object.values(examples)) {
+      const stage = landscapeStage(track.definition, kind);
+      sky.configure(stage, sun, ambient);
+      assert.equal(sky.material.uniforms.dust.value, kind === 'wasteland');
+      const ridge = (sky.children[0] as THREE.Mesh).geometry.getAttribute('position');
+      profiles.add(ridge.getY(3));
+      sky.configure(stage, sun, ambient, { night: false, rain: true });
+      assert.equal(sky.material.uniforms.dust.value, false);
+      const root = new THREE.Group();
+      try {
+        const scenery = buildWorld(root, track, stage);
+        const detailCount = scenery.detailCount!;
+        assert.ok(detailCount > 0 && detailCount <= 820);
+        for (const type of ['landmarks', 'details']) {
+          const group = root.getObjectByName(kind + '-' + type)!;
+          let count = 0;
+          group.traverse(object => {
+            if (!(object instanceof THREE.InstancedMesh)) return;
+            const vertices = object.geometry.attributes.position;
+            assert.equal(vertices.count, object.geometry.attributes.color.count);
+            let radius = 0;
+            for (let i = 0; i < vertices.count; i++) radius = Math.max(radius, Math.hypot(vertices.getX(i), vertices.getZ(i)));
+            const m = new THREE.Matrix4();
+            for (let i = 0; i < object.count; i++) {
+              object.getMatrixAt(i, m);
+              assert.ok(m.elements.every(Number.isFinite));
+              const { x, z } = new THREE.Vector3().setFromMatrixPosition(m);
+              const road = track.project(x, z);
+              const width = new THREE.Vector3().setFromMatrixScale(m).x;
+              assert.ok(Math.hypot(x - road.x, z - road.z) > track.shoulderEdge + radius * width, kind);
+              count++;
+            }
+          });
+          assert.ok(count > 0);
+        }
+        for (const n of [Math.ceil(detailCount / 2), detailCount]) {
+          scenery.chunks!.setInstanceCount(scenery.details!, n);
+          let visible = 0;
+          root.getObjectByName(kind + '-details')!.traverse(o => { if (o instanceof THREE.InstancedMesh) visible += o.count; });
+          assert.equal(visible, n);
+        }
+      } finally { disposeObject(root); }
+    }
+    assert.equal(profiles.size, 5);
+  } finally { disposeObject(sky); globalThis.document = original; }
+});
+
+test('free-roam landmarks share a bounded pool and restore their placements after origin shifts', () => {
+  for (const kind of ['prairie', 'wasteland'] as Landscape[]) {
+    const root = new THREE.Group();
+    const sky = new ScenicSky();
+    try {
+      const world = buildFreeWorld(root, landscapeStage(getStage('open-range'), kind));
+      world.update(0, 0, false);
+      const sites = root.getObjectByName('free-landmarks') as THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+      const buffer = sites.instanceMatrix;
+      const initial = buffer.array.slice(0, sites.count * 16);
+      assert.ok(sites.count > 0 && sites.count <= 50);
+      world.update(-10000000, 10000000, true);
+      assert.equal(sites.instanceMatrix, buffer);
+      assert.ok(sites.boundingSphere!.radius < 2000);
+      world.update(0, 0, false);
+      assert.deepEqual(buffer.array.slice(0, sites.count * 16), initial);
+      sky.bindSurface(sites.material);
+      const shader = { ...THREE.ShaderLib.lambert, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
+      sites.material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+      assert.match(shader.fragmentShader, /clearance <= fract/);
+      if (kind === 'prairie') {
+        assert.ok(sites.geometry.hasAttribute('rotor'));
+        assert.equal(shader.uniforms.clockTime, sky.material.uniforms.clockTime);
+        assert.match(shader.vertexShader, /rotor > .5/);
+      }
+    } finally { disposeObject(root); disposeObject(sky); }
+  }
+});
+
+test('Blender verges stay on both sides under reduced detail and clear every switchback', () => {
+  const original = globalThis.document;
+  const context = new Proxy({}, { get: () => () => {} });
+  globalThis.document = { createElement: () => ({ getContext: () => context }) } as unknown as Document;
+  try {
+    for (const kind of Object.values(examples)) {
+      const root = new THREE.Group();
+      try {
+        const track = new Track(getStage('ridge-descent'));
+        const scenery = buildWorld(root, track, landscapeStage(track.definition, kind));
+        const matrix = new THREE.Matrix4();
+        const signs = new Set<number>();
+        const hills = new Set<string>();
+        for (const { mesh, count } of scenery.verges!) {
+          if (mesh.name.startsWith('hillside-')) {
+            hills.add(mesh.name);
+            assert.ok(count > 0 && count <= mesh.instanceMatrix.count);
+            assert.ok(mesh.material.userData.drawDistance <= 330);
+          }
+          const pts = mesh.geometry.getAttribute('position');
+          assert.equal(pts.count, mesh.geometry.getAttribute('color').count);
+          let radius = 0;
+          for (let i = 0; i < pts.count; i++) radius = Math.max(radius, Math.hypot(pts.getX(i), pts.getZ(i)));
+          for (let i = 0; i < count; i++) {
+            mesh.getMatrixAt(i, matrix);
+            assert.ok(matrix.elements.every(Number.isFinite));
+            const { x, z } = new THREE.Vector3().setFromMatrixPosition(matrix);
+            const projection = track.project(x, z);
+            const scale = new THREE.Vector3().setFromMatrixScale(matrix);
+            const width = mesh.name.startsWith('hillside-') ? Math.max(scale.x, scale.z) : scale.x;
+            assert.ok(Math.hypot(x - projection.x, z - projection.z) > track.shoulderEdge + radius * width, mesh.name);
+            if (i < Math.ceil(count / 2)) signs.add(Math.sign(projection.lane));
+          }
+          scenery.chunks!.setInstanceCount(mesh, Math.ceil(count / 2));
+          let visible = 0;
+          root.getObjectByName(mesh.name)!.traverse(o => { if (o instanceof THREE.InstancedMesh) visible += o.count; });
+          assert.equal(visible, Math.ceil(count / 2));
+        }
+        assert.equal(signs.size, 2);
+        assert.ok(hills.has('hillside-talus'));
+        assert.equal(hills.has('hillside-juniper'), kind !== 'desert' && kind !== 'wasteland');
+        assert.equal(hills.has('hillside-scarp'), kind !== 'fields' && kind !== 'prairie');
+        if (kind === 'mountains') assert.ok((root.getObjectByName('verge-lodge') as THREE.InstancedMesh).count > 0);
+      } finally { disposeObject(root); }
+    }
+  } finally { globalThis.document = original; }
+});
+
+test('panorama switches ignore stale loads and restore the mesh after a missing asset', () => {
+  const original = globalThis.Image;
+  const loader = THREE.TextureLoader.prototype.load;
+  const queue: { finish: () => void; fail: () => void; texture: THREE.Texture }[] = [];
+  const sky = new ScenicSky(), sun = new THREE.DirectionalLight(), ambient = new THREE.HemisphereLight();
+  const uniforms = sky.material.uniforms;
+  const select = (kind: Landscape) => sky.configure(landscapeStage(getStage('pine'), kind), sun, ambient);
+  try {
+    globalThis.Image = class {} as typeof Image;
+    THREE.TextureLoader.prototype.load = (url, done, _progress, error) => {
+      const texture = new THREE.Texture();
+      queue.push({ finish: () => done?.(texture), fail: () => error?.(new Error(url)), texture });
+      return texture;
+    };
+    select('mountains');
+    select('desert');
+    queue[0].finish();
+    assert.equal(uniforms.hasPanorama.value, false);
+    assert.ok(sky.children[0].visible);
+    queue[1].finish();
+    assert.equal(uniforms.panorama.value, queue[1].texture);
+    assert.equal(sky.children[0].visible, false);
+    assert.ok(sky.needsPaint);
+    select('desert');
+    assert.equal(queue.length, 2);
+    select('fields');
+    let releases = 0;
+    queue[2].texture.addEventListener('dispose', () => releases++);
+    queue[2].fail();
+    assert.equal(releases, 1);
+    assert.ok(sky.children[0].visible);
+    assert.equal(uniforms.panorama.value, null);
+    select('fields');
+    assert.equal(queue.length, 4);
+  } finally {
+    THREE.TextureLoader.prototype.load = loader;
+    globalThis.Image = original;
+    disposeObject(sky);
+  }
+});

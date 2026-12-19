@@ -8,8 +8,8 @@ import { disposeObject } from '../src/render/dispose.ts';
 const samples: { name: string; detail: string; pose: Partial<LongboardPose>; drift?: number; steer?: number }[] = [
   { name: '01 / FREE RIDE', detail: 'Front-foot support / relaxed shoulders', pose: {} },
   { name: '02 / AERO TUCK', detail: 'Compact rear knee / hands at lower back', pose: { tuck: 1 } },
-  { name: '03 / HEELSIDE', detail: 'Front leg loads / palm stays planted', pose: { slide: 1, handsDown: 1, supportSide: -1 }, drift: -1.05, steer: .7 },
-  { name: '04 / TOESIDE', detail: 'Leading foot bears the low stance', pose: { slide: 1, handsDown: 1, supportSide: 1 }, drift: 1.05, steer: -.7 },
+  { name: '03 / HEELSIDE', detail: 'Hips sit low / hands beside knees', pose: { slide: 1, handsDown: 1, supportSide: -1 }, drift: -1.05, steer: .7 },
+  { name: '04 / TOESIDE', detail: 'Rear heel lifts / arms stay low', pose: { slide: 1, handsDown: 1, supportSide: 1 }, drift: 1.05, steer: -.7 },
   { name: '05 / STAND-UP', detail: 'Counter rotation / arms balance', pose: { slide: 1 }, drift: -.6, steer: .5 },
   { name: '06 / SWITCH 180', detail: 'Shoulder lead / knees absorb the turn', pose: { stanceYaw: -Math.PI * .65, switchWeight: .89, switchCompression: .65, switchLead: .19, slide: .6 } },
   { name: '07 / FOOTBRAKE', detail: 'Supporting toes and hips face travel', pose: { footbrake: 1 } },
@@ -19,7 +19,7 @@ if (process.argv.includes('--turns')) {
   samples.length = 0;
   for (const stanceYaw of [0, -Math.PI]) for (const carve of [1, -1]) {
     samples.push({ name: `${stanceYaw === 0 ? 'REGULAR' : 'SWITCH'} / ${carve > 0 ? 'RIGHT' : 'LEFT'}`,
-      detail: 'Front-foot load / inside palm / free arm', pose: { stanceYaw, carve }, steer: carve });
+      detail: carve * Math.cos(stanceYaw) < 0 ? 'Inside palm down / grip between feet' : 'Inside palm down / grip front rail', pose: { stanceYaw, carve }, steer: carve });
   }
 }
 if (process.argv.includes('--balance')) {
@@ -47,16 +47,20 @@ if (process.argv.includes('--turn-transition')) {
       for (let tick = 0; tick < 60; tick++) motion.update(1 / 60, { ...input, steering: 0 });
     }
     for (let tick = 0; tick < 100; tick++) motion.update(1 / 60, input);
-    for (let tick = 0; tick < Math.round(seconds * 60); tick++) motion.update(1 / 60, { ...input, steering: -1 });
+    let steer = 1;
+    for (let tick = 0; tick < Math.round(seconds * 60); tick++) {
+      motion.update(1 / 60, { ...input, steering: -1 });
+      steer += (-1 - steer) * (1 - Math.exp(-(steer > 0 ? 11 : 8) / 60));
+    }
     samples.push({ name: `${switched ? 'SWITCH' : 'REGULAR'} / ${seconds.toFixed(2)} S`,
-      detail: ['Inside palm plants / free arm balances', 'Gather the arm / lift through the turn', 'Relax the wrists / change support side', 'Settle the palm / extend the other arm'][[0, .10, .30, .90].indexOf(seconds)],
-      pose: { ...motion.pose }, steer: seconds === 0 ? 1 : -1 });
+      detail: ['Inside palm down / grip rail', 'Release the rail / lift through the turn', 'Relax the wrists / change support side', 'Plant palm / grip opposite rail'][[0, .10, .30, .90].indexOf(seconds)],
+      pose: { ...motion.pose }, steer });
   }
 }
 if (process.argv.includes('--switch')) {
   samples.length = 0;
-  for (const steering of [1, -1]) for (const seconds of [0, .15, .45, .9]) {
-    const motion = new LongboardMotion();
+  for (const steering of [.5, -.5]) for (const seconds of [0, .15, .45, .9]) {
+    const motion = new LongboardMotion(() => 'cross');
     const input = { speed: 22, steering, slide: true, standup: false, brake: false, tuck: false, push: false };
     for (let tick = 0; tick < 40; tick++) motion.update(1 / 60, input);
     if (seconds > 0) {
@@ -64,7 +68,7 @@ if (process.argv.includes('--switch')) {
       for (let tick = 0; tick < Math.round(seconds * 60); tick++) motion.update(1 / 60, { ...input, slide: false });
     }
     samples.push({ name: `${steering > 0 ? 'HEEL' : 'TOE'} / ${seconds.toFixed(2)} S`,
-      detail: ['Planted brake', 'Preload / lift the palm', 'Unweight / follow shoulders', 'Settle into Switch'][[0, .15, .45, .9].indexOf(seconds)],
+      detail: ['Low slide', 'Preload / unwind the hips', 'Unweight / follow shoulders', 'Settle into Switch'][[0, .15, .45, .9].indexOf(seconds)],
       pose: { ...motion.pose }, drift: motion.angle });
   }
 }

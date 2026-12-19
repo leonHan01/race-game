@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { STAGES } from '../src/content/stages.ts';
+import { vehicleClearance } from '../src/content/vehicles.ts';
 import { Track } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { buildIndoorVenue } from '../src/render/venue.ts';
@@ -54,7 +55,7 @@ test('every indoor route is covered by a solid roof and surrounded by four walls
 test('outer walls prevent escape at speed without changing player heading or adding vertical movement', () => {
   for (const stage of venues) for (const direction of ['north', 'south', 'west', 'east']) {
     const track = new Track(stage); const race = new Race(track); race.phase = 'racing';
-    const bounds = track.venueBounds!; const radius = Math.hypot(1.25, 2.35);
+    const bounds = track.venueBounds!; const radius = vehicleClearance(race.vehicle);
     race.position = { x: (bounds.minX + bounds.maxX) / 2, y: bounds.floor, z: (bounds.minZ + bounds.maxZ) / 2 };
     if (direction === 'north') { race.position.z = bounds.minZ + radius + 0.1; race.heading = 0; }
     if (direction === 'south') { race.position.z = bounds.maxZ - radius - 0.1; race.heading = Math.PI; }
@@ -114,14 +115,21 @@ test('the production world builder installs one shared indoor start/finish and a
       }
       assert.equal(labels.filter(text => text === 'START / FINISH').length, 1);
       assert.equal(labels.includes('FINISH'), false);
-      assert.equal(labels.filter(text => text === 'SPLIT').length, 8);
+      assert.equal(labels.filter(text => text === 'SPLIT').length, 4);
+      assert.equal(labels.filter(text => text === 'RALLY CLUB').length, 1);
+      const maps = new Set<THREE.CanvasTexture>();
       let signs = 0;
       scene.traverse(object => {
         if (object instanceof THREE.Mesh) for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-          if ('map' in material && material.map instanceof THREE.CanvasTexture) signs++;
+          if ('map' in material && material.map instanceof THREE.CanvasTexture) {
+            maps.add(material.map);
+            signs += object instanceof THREE.InstancedMesh ? object.count : 1;
+          }
         }
       });
       assert.equal(signs, 17, 'one shared banner, eight split boards and eight flags');
+      assert.equal(maps.size, 6);
+      for (const map of maps) assert.deepEqual([map.image.width, map.image.height], [1024, 256]);
       disposeObject(scene);
     }
   } finally {

@@ -26,11 +26,26 @@ test('elevation, strafe, speed modifier and wheel have separate, bounded effects
   const { flight } = setup();
   flight.update(0.1, { ...idleCameraControls(), up: 1 }, track); assert.equal(flight.position.y, 90);
   flight.update(0.1, { ...idleCameraControls(), right: 1, fast: true }, track); assert.equal(flight.position.x, 30);
-  flight.update(0.1, { ...idleCameraControls(), lift: -10000 }, track); assert.equal(flight.height(track), 3);
-  flight.update(0.1, { ...idleCameraControls(), lift: 10000 }, track); assert.equal(flight.height(track), 500);
+  flight.update(0.1, { ...idleCameraControls(), dolly: 10000 }, track);
+  assert.ok(Math.abs(flight.height(track) - 3) < 1e-9);
+  flight.update(0.1, { ...idleCameraControls(), dolly: -10000 }, track);
+  assert.ok(Math.abs(flight.height(track) - 500) < 1e-9);
   const distance = flight.position.clone();
   flight.update(0.1, { ...idleCameraControls(), forward: 1, right: 1 }, track);
   assert.ok(Math.abs(Math.hypot(flight.position.x - distance.x, flight.position.z - distance.z) - 10) < 1e-9);
+});
+
+test('the wheel moves along the view ray, and reset preserves manual movement', () => {
+  const { flight } = setup();
+  const origin = flight.position.clone(), direction = flight.direction.clone();
+  flight.update(.1, { ...idleCameraControls(), dolly: 15 }, track);
+  assert.ok(flight.position.distanceTo(origin.clone().addScaledVector(direction, 15)) < 1e-8);
+  flight.update(.1, { ...idleCameraControls(), right: 1 }, track);
+  flight.update(.1, { ...idleCameraControls(), lookX: 100, dolly: -5 }, track);
+  assert.equal(flight.restoreView(track), true);
+  assert.ok(flight.direction.distanceTo(direction) < 1e-8);
+  assert.ok(flight.position.distanceTo(origin.add(new THREE.Vector3(10, 0, 0))) < 1e-8);
+  assert.equal(flight.restoreView(track), false);
 });
 
 test('rotation changes forward direction, pitch cannot flip, and reset releases the camera', () => {
@@ -43,6 +58,24 @@ test('rotation changes forward direction, pitch cannot flip, and reset releases 
   flight.reset(); const stopped = flight.position.clone();
   assert.equal(flight.update(0.1, { ...idleCameraControls(), forward: 1 }, track), false);
   assert.deepEqual(flight.position, stopped);
+});
+
+test('restoring a free look keeps the current position and resets the angles for the next drag', () => {
+  const { flight } = setup();
+  const original = flight.direction.clone();
+  const drag = { ...idleCameraControls(), lookX: 100, lookY: -25 };
+  flight.update(.1, drag, track);
+  const turned = flight.direction.clone();
+  flight.update(.1, { ...drag, forward: 1 }, track);
+  const position = flight.position.clone();
+  assert.equal(flight.restoreView(track), true);
+  assert.ok(flight.direction.distanceTo(original) < 1e-9);
+  assert.deepEqual(flight.position, position);
+  assert.equal(flight.restoreView(track), false);
+  flight.update(.1, drag, track);
+  assert.deepEqual(flight.direction, turned);
+  flight.reset();
+  assert.equal(flight.restoreView(track), false);
 });
 
 test('free flight movement is independent of display frame rate', () => {

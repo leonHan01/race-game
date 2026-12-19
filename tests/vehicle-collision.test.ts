@@ -7,6 +7,7 @@ import { Race, idleControls } from '../src/simulation/race.ts';
 import { resolveVehicleCollisions, vehicleBody, type VehicleMovement } from '../src/simulation/vehicle-collision.ts';
 
 const STEP = 1 / 60;
+const falconWidth = 2 * vehicleBody(getVehicle('falcon')).halfWidth;
 const close = (a: number, b: number, tolerance = 1e-6) => assert.ok(Math.abs(a - b) < tolerance, `${a} != ${b}`);
 function movement(id: string, x: number, z: number, vx = 0, vz = 0, dt = STEP, vehicle = getVehicle('falcon'), heading = 0): VehicleMovement {
   return { id, vehicle, heading, before: { x, y: 0, z }, after: { x: x + vx * dt, y: 0, z: z + vz * dt } };
@@ -38,7 +39,7 @@ test('side contact preserves forward motion and gives both cars a lateral impuls
   const [a, b] = result.bodies;
   assert.ok(a.vx > 0 && a.vx < 25 && b.vx > 0);
   close(a.vz, -40); close(b.vz, -40);
-  assert.ok(b.position.x - a.position.x >= 2.5);
+  assert.ok(b.position.x - a.position.x >= falconWidth, 'clear both doors after impact');
 });
 
 test('heavier vehicles receive less velocity change and existing overlap adds no energy or damage', () => {
@@ -49,7 +50,7 @@ test('heavier vehicles receive less velocity change and existing overlap adds no
   assert.ok(light.impact > heavy.impact);
   close(light.vx * a.vehicle.weight + heavy.vx * b.vehicle.weight, 20 * a.vehicle.weight);
   const overlapping = resolveVehicleCollisions([movement('a', 0, 0), movement('b', 0, 0)], STEP).bodies;
-  assert.ok(Math.hypot(overlapping[0].position.x - overlapping[1].position.x, overlapping[0].position.z - overlapping[1].position.z) >= 2.5);
+  assert.ok(Math.hypot(overlapping[0].position.x - overlapping[1].position.x, overlapping[0].position.z - overlapping[1].position.z) >= falconWidth, 'separate both stationary cars');
   for (const body of overlapping) { close(body.vx, 0); close(body.vz, 0); close(body.impact, 0); }
 });
 
@@ -124,7 +125,8 @@ test('AI-to-AI overlap is separated even when the player is far away', () => {
   const race = running(); race.placeOnTrack(5);
   const a = rival(race, 0, 50); const b = rival(race, 1, 50);
   race.update(STEP, idleControls());
-  assert.ok(Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z) >= 2.5);
+  const separation = vehicleBody(a.vehicle).halfWidth + vehicleBody(b.vehicle).halfWidth;
+  assert.ok(Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z) >= separation, 'separate both opponents');
   assert.equal(race.integrity, 100); assert.equal(race.speed, 0);
 });
 
@@ -155,7 +157,8 @@ test('a side impact remains inside either barrier and leaves the player heading 
       }
     }
     close(race.heading, heading);
-    assert.ok(Math.abs(car.lane - race.lane) >= 3.5999, 'a pinned car must not allow sustained overlap');
+    const separation = vehicleBody(race.vehicle).halfLength + vehicleBody(car.vehicle).halfWidth;
+    assert.ok(Math.abs(car.lane - race.lane) >= separation - 1e-4, 'a pinned car must not allow sustained overlap');
     assert.equal(race.penalty, 0);
   }
 });

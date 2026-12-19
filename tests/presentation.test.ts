@@ -6,14 +6,16 @@ import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { settings } from '../src/settings.ts';
 import { RaceTimeline } from '../src/presentation.ts';
-import { STAGES, getStage } from '../src/content/stages.ts';
+import { DOWNHILL_STAGE, STAGES, getStage } from '../src/content/stages.ts';
 import { FreeCamera } from '../src/render/free-camera.ts';
+import { FlightCue, FlightView } from '../src/render/flight-view.ts';
 import { SprintView } from '../src/render/sprint-view.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
 import { SceneryChunks } from '../src/render/scenery-chunks.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { FighterJet } from '../src/render/fighter-jet.ts';
-import { getVehicle } from '../src/content/vehicles.ts';
+import { LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
+import { flightBank } from '../src/simulation/flight.ts';
 
 // Exercise the production scene/camera update with GPU submission and assets omitted.
 // No browser, canvas, WebGL context, or game server is created.
@@ -23,15 +25,169 @@ function cameraHarness(track: Track): RallyRenderer {
     track, contextAvailable: true, spectatorOccluders: [], freeCamera: new FreeCamera(),
     scene, scenery: { treeCount: 0, chunks: new SceneryChunks(scene) },
     camera: new THREE.PerspectiveCamera(64, 1, 0.12, 6500),
-    sprintView: new SprintView(),
+    sprintView: new SprintView(), flightView: new FlightView(), flightCue: new FlightCue(),
     car: track.definition.flight ? new FighterJet(getVehicle('falcon')) : { group: new THREE.Group(), update() {}, setLivery() {} },
     rivals: { update() {} },
     rearLeft: new THREE.Vector3(), rearRight: new THREE.Vector3(),
     targetPosition: new THREE.Vector3(), targetLook: new THREE.Vector3(),
-    sky: new THREE.Object3D(), skidMarks: { update() {} }, updateDust() {},
+    sky: { position: new THREE.Vector3(), update() {} }, skidMarks: { update() {} }, dust: { update() {}, reset() {} },
     renderer: { render() {} },
   });
 }
+
+test('stable viewport and quality reuse the drawing buffer', () => {
+  const previousWindow = globalThis.window;
+  const quality = settings.quality;
+  const size = new THREE.Vector2(300, 150);
+  let ratio = 1, allocations = 0;
+  const view = Object.assign(Object.create(RallyRenderer.prototype), {
+    camera: new THREE.PerspectiveCamera(), viewport: new THREE.Vector2(),
+    renderer: {
+      getSize: (out: THREE.Vector2) => out.copy(size), getPixelRatio: () => ratio,
+      setDrawingBufferSize(w: number, h: number, r: number) { size.set(w, h); ratio = r; allocations++; },
+    },
+  });
+  try {
+    globalThis.window = { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 2 } as Window & typeof globalThis;
+    settings.quality = 'standard';
+    view.resize(); view.resize();
+    assert.equal(allocations, 1);
+    assert.equal(ratio, 1.35);
+    assert.equal(view.camera.aspect, 1280 / 720);
+    settings.quality = 'low';
+    view.resize(); view.resize();
+    assert.equal(allocations, 2);
+    assert.equal(ratio, 1);
+  } finally {
+    settings.quality = quality;
+    globalThis.window = previousWindow;
+  }
+});
+
+test('menu defers rival construction and reuses the paint until the livery changes', () => {
+  const track = new Track();
+  const race = new Race(track);
+  const view = cameraHarness(track);
+  const previous = settings.livery;
+  const paints: number[] = [];
+  Object.assign(view, { rivals: undefined });
+  view.car.setLivery = index => paints.push(index);
+  try {
+    settings.livery = 0;
+    view.render(race, idleControls(), 0);
+    view.render(race, idleControls(), 0);
+    assert.equal(view.scene.children.length, 0);
+    assert.deepEqual(paints, [0]);
+    settings.livery = 1;
+    race.phase = 'countdown';
+    view.render(race, idleControls(), 0);
+    assert.deepEqual(paints, [0, 1]);
+    assert.equal(view.scene.children[0].children.length, race.opponents.cars.length);
+  } finally {
+    settings.livery = previous;
+    disposeObject(view.scene);
+  }
+});
+
+test('orbit follows each discipline, clears terrain and restores the selected camera', () => {
+  const previous = settings.camera;
+  try {
+    for (const [stage, vehicle, event] of [
+      [getStage('pine'), getVehicle('falcon'), 'race'],
+      [getStage('open-range'), getVehicle('apex'), 'free'],
+      [DOWNHILL_STAGE, LONGBOARD, 'race'],
+      [getStage('cloud-gates'), getVehicle('falcon'), 'air-obstacles'],
+      [getStage('open-sky'), getVehicle('falcon'), 'air-combat'],
+    ] as const) {
+      const track = new Track(stage), race = new Race(track, vehicle, event);
+      const view = cameraHarness(track);
+      race.phase = 'racing';
+      const paint = () => view.render(race, idleControls(), 0);
+      for (const camera of [0, 1]) {
+        settings.camera = camera;
+        paint();
+        const before = view.camera.position.clone();
+        race.orbitCamera(-Math.PI / 2 / .009, 25);
+        paint();
+        const side = view.camera.position.clone();
+        const p = race.position;
+        assert.ok((side.x - p.x) * Math.cos(race.heading) - (side.z - p.z) * Math.sin(race.heading) > 2);
+        if (race.vehicleMode === 'car' && !race.isFlying) {
+          view.render(race, idleControls(), 0, undefined, -1);
+          assert.ok(view.camera.position.distanceTo(side) > 1);
+          paint(); assert.deepEqual(view.camera.position, side);
+        }
+        race.orbitCamera(0, -500);
+        paint();
+        const eye = view.camera.position;
+        assert.ok(eye.y >= track.surfaceHeight(eye.x, eye.z) + .79);
+        assert.ok(eye.y < side.y);
+        const projected = new THREE.Vector3(p.x, p.y + .8, p.z);
+        view.camera.updateMatrixWorld(); projected.project(view.camera);
+        assert.ok(Math.abs(projected.x) < .01 && Math.abs(projected.y) < .2 && Math.abs(projected.z) < 1);
+        assert.ok(race.resetCameraOrbit());
+        paint(); assert.deepEqual(view.camera.position, before);
+        assert.equal(race.resetCameraOrbit(), false);
+      }
+      disposeObject(view.scene);
+      disposeObject(view.car.group);
+    }
+  } finally { settings.camera = previous; }
+});
+
+test('wheel zoom moves exterior cameras, changes fixed lenses and resets to the exact original framing', () => {
+  const previous = settings.camera;
+  try {
+    for (const [stage, vehicle] of [
+      [getStage('pine'), getVehicle('falcon')],
+      [getStage('open-range'), getVehicle('apex')],
+      [getStage('granite-pass'), getVehicle('falcon')],
+      [DOWNHILL_STAGE, LONGBOARD],
+      [getStage('cloud-gates'), getVehicle('falcon')],
+      [getStage('open-sky'), getVehicle('falcon')],
+    ] as const) {
+      const track = new Track(stage), race = new Race(track, vehicle);
+      const view = cameraHarness(track);
+      race.phase = 'racing';
+      const subject = new THREE.Vector3().copy(race.position);
+      const modes = ['chase', 'orbit', 'hood'];
+      if (race.vehicleMode === 'car' && !race.isFlying) modes.push('side');
+      if (race.isMountain) modes.push('right', 'left');
+      for (const mode of modes) {
+        settings.camera = mode === 'hood' ? 1 : 0;
+        race.mountainCamera = mode === 'left' || mode === 'right' || mode === 'hood' ? mode : 'chase';
+        const paint = () => view.render(race, idleControls(), 0, undefined, mode === 'side' ? -1 : 0);
+        paint();
+        const original = view.camera.position.clone(), projection = view.camera.projectionMatrix.clone();
+        if (mode === 'orbit') { race.orbitCamera(90, 20); paint(); }
+        const distance = () => view.camera.position.distanceTo(subject);
+        const base = distance();
+        race.zoomCamera(-100); paint();
+        assert.ok(mode === 'hood' ? view.camera.zoom > 1 : distance() < base, stage.id + ' near ' + mode);
+        race.zoomCamera(150); paint();
+        assert.ok(mode === 'hood' ? view.camera.zoom < 1 : distance() > base, stage.id + ' far ' + mode);
+        assert.ok(race.resetCameraView()); paint();
+        assert.deepEqual(view.camera.position, original);
+        assert.deepEqual(view.camera.projectionMatrix, projection);
+      }
+      disposeObject(view.scene); disposeObject(view.car.group);
+    }
+  } finally { settings.camera = previous; }
+});
+
+test('looking up at a low jet keeps the orbit outside the airframe and above the water', () => {
+  const track = new Track(getStage('cloud-gates'));
+  const race = new Race(track), view = cameraHarness(track);
+  race.phase = 'racing';
+  const floor = track.definition.flight!.floor;
+  race.position.y = floor + 4;
+  race.vertical.clearance = 4;
+  race.orbitCamera(0, -500);
+  view.render(race, idleControls(), 0);
+  assert.ok(view.camera.position.y >= floor + 2.5);
+  assert.ok(view.camera.position.distanceTo(view.car.group.position) > 13);
+  disposeObject(view.car.group);
+});
 
 test('fighter jets bank while both air cameras follow the player heading and preserve a usable horizon', () => {
   const track = new Track(getStage('cloud-gates')); const previous = settings.camera;
@@ -46,10 +202,64 @@ test('fighter jets bank while both air cameras follow the player heading and pre
       assert.ok(Math.abs(direction.x / length + Math.sin(race.heading)) < 1e-8);
       assert.ok(Math.abs(direction.z / length + Math.cos(race.heading)) < 1e-8);
       assert.ok(Math.abs(direction.y) < 0.15); assert.ok(view.camera.position.y > race.position.y);
-      assert.ok(view.car.group.rotation.z < 0); assert.ok(view.car.group.getObjectByName('fighter-airframe'));
+      assert.equal(view.car.group.rotation.z, flightBank(race.steerVisual));
+      assert.ok(Math.abs(view.car.group.rotation.z) > 0.5, 'bank is visibly stronger without tilting the camera');
+      assert.ok(view.car.group.getObjectByName('fighter-airframe'));
       disposeObject(view.car.group);
     }
   } finally { settings.camera = previous; }
+});
+
+test('both flight cameras stay upright while the production fighter makes one full interpolated roll', () => {
+  const track = new Track(getStage('cloud-gates')); const previous = settings.camera;
+  try {
+    for (const camera of [0, 1]) {
+      settings.camera = camera;
+      const race = new Race(track); race.phase = 'racing'; race.speed = 100;
+      const timeline = new RaceTimeline(race); const view = cameraHarness(track);
+      race.rollFlight();
+      try {
+        for (let frame = 0; frame < 60; frame++) {
+          timeline.advance(1 / 60, idleControls()); view.render(race, idleControls(), 1 / 60, timeline.pose);
+          assert.equal(view.car.group.rotation.z, timeline.pose.flightRoll);
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(view.camera.quaternion);
+          assert.ok(up.y > 0.99, 'the camera must not roll with the aircraft');
+          if (frame === 27) {
+            const airframeUp = new THREE.Vector3(0, 1, 0).applyQuaternion(view.car.group.quaternion);
+            assert.ok(airframeUp.y < -0.99, 'the aircraft must actually pass through inverted flight');
+          }
+        }
+        assert.equal(view.car.group.rotation.z, -Math.PI * 2);
+        race.recover(); timeline.reset(); view.render(race, idleControls(), 1 / 60, timeline.pose);
+        assert.equal(view.car.group.rotation.z, 0);
+      } finally { disposeObject(view.car.group); }
+    }
+  } finally { settings.camera = previous; }
+});
+
+test('crash presentation shows a stopped wreck and smoke, then restores the fighter on restart', () => {
+  const track = new Track(getStage('cloud-gates')); const race = new Race(track); race.phase = 'racing';
+  race.position.y = 0.1; race.speed = 150;
+  for (let i = 0; i < 120 && !race.crashed; i++) race.update(1 / 60, { ...idleControls(), lift: -1 });
+  assert.equal(race.crashed, true);
+  const view = cameraHarness(track);
+  Object.assign(view, { skidMarks: { update() {}, reset() {} } });
+  try {
+    view.render(race, idleControls(), 1 / 60);
+    assert.equal(view.animating, true);
+    assert.equal(view.car.group.getObjectByName('fighter-navigation-lights')!.visible, false);
+    assert.ok(view.camera.position.y > race.position.y + 4);
+    const position = { ...race.position }; const elapsed = race.elapsed;
+    const camera = view.camera.position.clone();
+    for (let i = 0; i < 120; i++) view.render(race, idleControls(), 1 / 60);
+    assert.equal(view.animating, false); assert.equal(view.scene.getObjectByName('flight-crash')!.visible, true);
+    assert.deepEqual(race.position, position); assert.equal(race.elapsed, elapsed);
+    assert.deepEqual(view.camera.position, camera);
+    race.start(); view.reset(); view.render(race, idleControls(), 1 / 60);
+    assert.equal(view.scene.getObjectByName('flight-crash')!.visible, false);
+    assert.equal(view.car.group.getObjectByName('fighter-navigation-lights')!.visible, true);
+    assert.equal(view.animating, false);
+  } finally { disposeObject(view.scene); disposeObject(view.car.group); }
 });
 
 test('both cameras face the road ahead while the car can turn independently in the frame', () => {
@@ -326,6 +536,16 @@ test('aerial spectator camera follows the selected AI independently of the parke
   const direction = view.camera.getWorldDirection(new THREE.Vector3());
   const expected = new THREE.Vector3(car.position.x, car.position.y, car.position.z).sub(view.camera.position).normalize();
   assert.ok(direction.distanceTo(expected) < 1e-8);
+  const initial = view.camera.position.clone();
+  race.zoomCamera(-100); view.render(race, idleControls(), 0);
+  assert.ok(view.camera.position.y < initial.y);
+  race.orbitCamera(90, -40); view.render(race, idleControls(), 0);
+  assert.ok(view.camera.position.distanceTo(initial) > 10);
+  view.camera.updateMatrixWorld();
+  const focus = new THREE.Vector3().copy(car.position).project(view.camera);
+  assert.ok(Math.hypot(focus.x, focus.y) < 1e-8);
+  race.resetCameraView(); view.render(race, idleControls(), 0);
+  assert.deepEqual(view.camera.position, initial);
   race.spectating = false; view.render(race, idleControls(), 1 / 60);
   assert.equal(view.car.group.visible, true);
 });
@@ -342,4 +562,58 @@ test('free spectator camera stays independent of racers, then returns to the sel
   assert.equal(view.camera.position.y, fixedPosition.y + 10);
   view.freeCamera.reset(); view.render(race, idleControls(), 1 / 60);
   assert.equal(view.camera.position.x, race.opponents.cars[0].position.x + 20);
+});
+
+test('flight omits road effects and keeps wing vapor out of low quality, reduced motion and nose view', () => {
+  const track = new Track(getStage('cloud-gates')), race = new Race(track);
+  race.phase = 'racing'; race.speed = 150;
+  const view = cameraHarness(track);
+  const { camera, quality } = settings;
+  Object.assign(view, { dust: { update: () => assert.fail('updated road dust') }, skidMarks: { update: () => assert.fail('updated tyre marks') } });
+  try {
+    settings.camera = 0; settings.quality = 'low';
+    const paint = () => {
+      race.elapsed += 1 / 60; race.position.z -= 2.5;
+      view.render(race, idleControls(), 1 / 60);
+      return view.scene.getObjectByName('wing-vapor');
+    };
+    assert.equal(paint(), undefined);
+    settings.quality = 'standard';
+    paint(); assert.equal(paint()?.visible, true);
+    settings.camera = 1; assert.equal(paint()?.visible, false);
+    settings.camera = 0; paint(); assert.equal(paint()?.visible, true);
+    Object.assign(view, { motionPreference: { matches: true } });
+    assert.equal(paint()?.visible, false);
+  } finally {
+    settings.camera = camera; settings.quality = quality;
+    disposeObject(view.scene); disposeObject(view.car.group);
+  }
+});
+
+test('open-range cameras clear the terrain and level out over a jump', () => {
+  const previous = settings.camera;
+  try {
+    const track = new Track(getStage('open-range'));
+    const race = new Race(track); race.start();
+    const timeline = new RaceTimeline(race), view = cameraHarness(track);
+    const drive = { ...idleControls(), throttle: true };
+    let high = false;
+    for (let tick = 0; tick < 600 && race.distance < 325; tick++) {
+      timeline.advance(1 / 60, drive);
+      for (const camera of [0, 1]) {
+        settings.camera = camera;
+        view.render(race, drive, 1 / 60, timeline.pose);
+        const { x, y, z } = view.camera.position;
+        assert.ok(y >= track.surfaceHeight(x, z) + 0.79);
+        if (timeline.pose.airHeight > 4) {
+          high = true;
+          const direction = view.camera.getWorldDirection(new THREE.Vector3());
+          const expected = camera === 0 ? -2.8 / Math.hypot(29.5, 2.8) : 0;
+          assert.ok(Math.abs(direction.y - expected) < 1e-8);
+          assert.equal(Math.abs(view.car.group.rotation.z), 0);
+        }
+      }
+    }
+    assert.ok(high && !race.airborne);
+  } finally { settings.camera = previous; }
 });

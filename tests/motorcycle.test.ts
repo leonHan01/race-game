@@ -5,21 +5,20 @@ import { getVehicle, VEHICLES, vehicleClearance } from '../src/content/vehicles.
 import { STAGES } from '../src/content/stages.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
-import { Motorcycle, motorcycleLean } from '../src/render/motorcycle.ts';
+import { BIKE_AXLES, BIKE_WHEEL_RADIUS, Motorcycle, motorcycleLean } from '../src/render/motorcycle.ts';
 import { createPlayerVehicle } from '../src/render/car.ts';
 import { RivalCars } from '../src/render/rivals.ts';
 import { SkidMarks } from '../src/render/skid-marks.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { capturePose } from '../src/presentation.ts';
 import { vehicleModePicker } from '../src/ui/ui.ts';
-import { vehicleThumbnail } from '../src/ui/vehicle-thumbnail.ts';
 
 const bikes = VEHICLES.filter(vehicle => vehicle.mode === 'motorcycle');
 const step = 1 / 60;
 
 // CPU-only state and geometry checks: no game server, browser or WebGL context.
 test('motorcycle factory builds two road-contact wheels, a rider and bounded shared geometry', () => {
-  assert.equal(bikes.length, 2);
+  assert.deepEqual(bikes.map(v => v.id), ['apex', 'trail', 'ember', 'iron', 'north']);
   for (const vehicle of bikes) for (const detail of ['player', 'rival'] as const) {
     const model = detail === 'player' ? createPlayerVehicle(vehicle) : new Motorcycle(vehicle, detail);
     assert.ok(model instanceof Motorcycle);
@@ -73,13 +72,99 @@ test('motorcycles lean into both turns, stand upright at rest and lock only the 
   disposeObject(model.group);
 });
 
-test('motorcycle headlamps remain visible in front of their sculpted housings', () => {
+test('wheel radii, spin axes and mounts survive enduro scaling, steering and lean', () => {
   for (const vehicle of bikes) for (const detail of ['player', 'rival'] as const) {
-    const bike = new Motorcycle(vehicle, detail); bike.suspension.updateMatrixWorld(true);
+    const bike = new Motorcycle(vehicle, detail);
+    for (const steering of [0, -1, 1]) {
+      bike.update(45, steering, 0, false, false, step);
+      bike.group.updateMatrixWorld(true);
+      for (const [i, wheel] of bike.wheels.entries()) {
+        const center = wheel.getWorldPosition(new THREE.Vector3());
+        const mount = new THREE.Vector3(0, BIKE_WHEEL_RADIUS, BIKE_AXLES[i]).applyMatrix4(bike.suspension.matrixWorld);
+        assert.ok(center.distanceTo(mount) < 1e-6);
+        const scale = wheel.getWorldScale(new THREE.Vector3());
+        assert.ok(scale.distanceTo(new THREE.Vector3().setScalar(vehicle.scale[1])) < 1e-6);
+        const tyre = wheel.getObjectByName('Tyre') as THREE.Mesh;
+        const points = tyre.geometry.getAttribute('position');
+        let radius = 0;
+        for (let j = 0; j < points.count; j++) radius = Math.max(radius, Math.hypot(points.getY(j), points.getZ(j)));
+        assert.ok(Math.abs(radius - BIKE_WHEEL_RADIUS) < 1e-6);
+      }
+    }
+    disposeObject(bike.group);
+  }
+});
+
+test('at both steering stops the sleeves stay attached to the shoulders and gloves follow the bars', () => {
+  for (const vehicle of bikes) for (const detail of ['player', 'rival'] as const) {
+    const bike = new Motorcycle(vehicle, detail);
+    const trim = bike.frontAxle.getObjectByName('motorcycle-trim') as THREE.Mesh<THREE.BufferGeometry>;
+    const points = trim.geometry.getAttribute('position');
+    const bounds = trim.geometry.boundingBox!.clone().expandByScalar(1e-6);
+    const rest = new THREE.Vector3(), posed = new THREE.Vector3();
+    for (const lock of [-1, 1]) {
+      bike.update(0, lock, 0.35 * lock, false, false, 0);
+      const shoulders = new Set<number>(), gloves = new Set<number>();
+      for (let i = 0; i < points.count; i++) {
+        rest.fromBufferAttribute(points, i);
+        trim.getVertexPosition(i, posed);
+        assert.ok(bounds.containsPoint(posed), vehicle.id + ' steering bounds');
+        const side = Math.sign(rest.x);
+        // The first vertex on each sleeve is its capped shoulder end.
+        if (Math.abs(rest.x) > 0.1 && !shoulders.has(side)) {
+          assert.ok(posed.applyQuaternion(bike.frontAxle.quaternion).distanceTo(rest) < 1e-6);
+          shoulders.add(side);
+        } else if (Math.abs(rest.x) > 0.48 && Math.abs(rest.x) < 0.5 && rest.y > 0.7) {
+          // Outside the flexible cuff, inside the rigid bar end at 0.51.
+          assert.ok(posed.distanceTo(rest) < 1e-6, 'hand stays fixed in handlebar space');
+          assert.ok(posed.applyQuaternion(bike.frontAxle.quaternion).distanceTo(rest) > 0.1);
+          gloves.add(side);
+        }
+      }
+      assert.equal(shoulders.size, 2);
+      assert.equal(gloves.size, 2);
+    }
+    disposeObject(bike.group);
+  }
+});
+
+test('road tread grooves sit below the shared rolling surface on both wheels', () => {
+  for (const vehicle of bikes.filter(v => v.id !== 'trail')) {
+    const bike = new Motorcycle(vehicle, 'player');
+    const [front, rear] = bike.wheels.map(wheel => wheel.getObjectByName('Tyre') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>);
+    assert.equal(front.geometry, rear.geometry);
+    assert.ok(front.material.vertexColors);
+    const points = front.geometry.getAttribute('position'), colors = front.geometry.getAttribute('color');
+    let cuts = 0;
+    for (let i = 0; i < points.count; i++) {
+      if (Math.abs(points.getX(i)) > 1e-6 || colors.getX(i) > 0.1) continue;
+      const depth = BIKE_WHEEL_RADIUS - Math.hypot(points.getY(i), points.getZ(i));
+      assert.ok(depth > 0.004 && depth < 0.008);
+      cuts++;
+    }
+    assert.ok(cuts >= 12);
+    disposeObject(bike.group);
+  }
+});
+
+test('motorcycle headlights and brake lights remain visible through their housings', () => {
+  const lamps: Record<string, { headX: number; headY: number; tailY: number }> = {
+    apex: { headX: 0.205, headY: 1.233, tailY: 1.22 },
+    trail: { headX: 0.04, headY: 1.22, tailY: 1.194 },
+    ember: { headX: 0.07, headY: 1.217, tailY: 1.047 },
+    iron: { headX: 0.065, headY: 1.159, tailY: 0.811 },
+    north: { headX: 0.115, headY: 1.174, tailY: 1.135 },
+  };
+  for (const vehicle of bikes) for (const detail of ['player', 'rival'] as const) {
+    const bike = new Motorcycle(vehicle, detail); bike.group.updateMatrixWorld(true);
     for (const side of [-1, 1]) {
-      const enduro = vehicle.id === 'trail';
-      const ray = new THREE.Raycaster(new THREE.Vector3(enduro ? side * 0.04 : side * 0.205, enduro ? 1.22 : 1.233, -2), new THREE.Vector3(0, 0, 1));
+      const points = lamps[vehicle.id];
+      const origin = new THREE.Vector3(side * points.headX, points.headY, -2);
+      const ray = new THREE.Raycaster(origin.applyMatrix4(bike.suspension.matrixWorld), new THREE.Vector3(0, 0, 1));
       assert.equal(ray.intersectObject(bike.suspension)[0]?.object.name, 'motorcycle-light', `${vehicle.id}/${detail}: headlight obscured`);
+      const rear = new THREE.Vector3(side * 0.07, points.tailY, 2);
+      ray.set(rear.applyMatrix4(bike.suspension.matrixWorld), new THREE.Vector3(0, 0, -1));
+      assert.equal(ray.intersectObject(bike.suspension)[0]?.object.name, 'motorcycle-brake', `${vehicle.id}/${detail}: brake light obscured`);
     }
     disposeObject(bike.group);
   }
@@ -90,7 +175,7 @@ test('motorcycle races use matching AI and render their interpolated positions o
   for (const stage of STAGES) for (const vehicle of bikes) {
     const race = new Race(new Track(stage), vehicle);
     assert.equal(race.standings.length, 6);
-    assert.ok(race.opponents.cars.every(car => car.vehicle.mode === 'motorcycle'));
+    assert.deepEqual(new Set(race.opponents.cars.map(car => car.vehicle.id)), new Set(bikes.map(bike => bike.id)));
     race.phase = 'racing';
     race.opponents.update(0.5, race, 0);
     const pose = capturePose(race);
@@ -150,5 +235,4 @@ test('mode controls target actual vehicles and disable selection during a race',
   assert.match(vehicleModePicker('car'), /data-vehicle-mode="motorcycle" data-vehicle="apex" aria-pressed="false"/);
   assert.match(vehicleModePicker('motorcycle'), /data-vehicle-mode="motorcycle" data-vehicle="apex" aria-pressed="true"/);
   assert.equal((vehicleModePicker('motorcycle', true).match(/ disabled/g) ?? []).length, 2);
-  for (const vehicle of bikes) assert.match(vehicleThumbnail(vehicle), new RegExp(`bike-${vehicle.id}-paint`));
 });

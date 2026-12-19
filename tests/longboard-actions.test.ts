@@ -11,7 +11,7 @@ import { disposeObject } from '../src/render/dispose.ts';
 import { LongboardMotion } from '../src/simulation/longboard-motion.ts';
 
 const step = 1 / 60;
-function raceAt(speed = 22) { const race = new Race(new Track(DOWNHILL_STAGE), LONGBOARD); race.phase = 'racing'; race.speed = speed; return race; }
+function raceAt(speed = 22) { const race = new Race(new Track(DOWNHILL_STAGE), LONGBOARD); race.phase = 'racing'; race.speed = speed; race.longboard.chooseBrake = () => 'cross'; return race; }
 function switchOnce(race: Race) {
   assert.equal(race.switchLongboardStance(), true);
   for (let i = 0; i < 60; i++) race.update(step, idleControls());
@@ -41,20 +41,24 @@ test('ordinary turns build a speed-sensitive carve pose without engaging slide b
   race.start(); assert.equal(race.longboardPose.carve, 0);
 });
 
-test('hands-down and standing slides have distinct braking, angles and contact poses', () => {
-  const hands = raceAt(); const stand = raceAt();
+test('low and standing slides have distinct braking, angles and knee compression', () => {
+  const crouch = raceAt(); const stand = raceAt();
   for (let i = 0; i < 45; i++) {
-    hands.update(step, { ...idleControls(), drift: true, steering: 0.5 });
+    crouch.update(step, { ...idleControls(), drift: true, steering: 0.5 });
     stand.update(step, { ...idleControls(), standupSlide: true, steering: 0.5 });
   }
-  assert.equal(hands.longboard.style, 'hands-down'); assert.equal(stand.longboard.style, 'standup');
-  assert.ok(hands.speed < stand.speed - 0.6);
-  assert.ok(Math.abs(hands.driftAngle) > Math.abs(stand.driftAngle) * 1.5);
-  const rider = new LongboardRider(); animate(rider, hands);
+  assert.equal(crouch.longboard.style, 'low'); assert.equal(stand.longboard.style, 'standup');
+  assert.ok(crouch.speed < stand.speed - 0.6);
+  assert.ok(Math.abs(crouch.driftAngle) > Math.abs(stand.driftAngle) * 1.5);
+  const rider = new LongboardRider(); animate(rider, crouch);
   const low = Math.min(point(rider, 'left-slide-glove').y, point(rider, 'right-slide-glove').y);
   const high = Math.max(point(rider, 'left-slide-glove').y, point(rider, 'right-slide-glove').y);
-  assert.ok(low < 0.12 && high > 0.5, 'one hand plants while the free arm balances');
+  const hipHeight = point(rider, 'rider-pelvis').y;
+  assert.ok(low > hipHeight - .10 && high - low > .23 && high - low < .38,
+    'one arm rises for balance while the other stays near hip height');
+  assert.ok(point(rider, 'right-slide-glove').distanceTo(point(rider, 'left-slide-glove')) > 1.05);
   animate(rider, stand);
+  assert.ok(point(rider, 'rider-pelvis').y > hipHeight + .05, 'standup keeps the hips above the centred crouch');
   assert.ok(point(rider, 'left-slide-glove').y > 0.5 && point(rider, 'right-slide-glove').y > 0.5);
   disposeObject(rider.group);
 });
@@ -142,7 +146,7 @@ test('brake wins over both slide inputs and tuck, while Space wins over standing
   race.update(step, { throttle: true, brake: true, drift: true, steering: 1, nitro: true, standupSlide: true });
   assert.equal(race.footbraking, true); assert.equal(race.longboard.style, 'none'); assert.equal(race.tucking, false);
   race.update(step, { ...idleControls(), drift: true, standupSlide: true });
-  assert.equal(race.longboard.style, 'hands-down');
+  assert.equal(race.longboard.style, 'low');
 });
 
 test('fixed-step trick state is deterministic across paint rates and model pose holds on pause', () => {
@@ -171,5 +175,31 @@ test('pushing in either stance keeps the supporting foot on the deck and return 
       assert.ok(rear.y >= 0.06, 'the returning foot does not penetrate the road');
     }
   }
+  disposeObject(rider.group);
+});
+
+test('each brake press selects one slide, with no reroll during a hold, countersteer or footbrake', () => {
+  const race = raceAt(28);
+  let picks = 0;
+  race.longboard.chooseBrake = () => ++picks === 1 ? 'hand' : 'cross';
+  const press = { ...idleControls(), drift: true };
+  const rider = new LongboardRider();
+  for (let i = 0; i < 55; i++) race.update(step, press);
+  animate(rider, race);
+  assert.equal(picks, 1);
+  assert.ok(race.speed < 28 && Math.abs(race.driftAngle) < .43);
+  assert.ok(point(rider, 'right-slide-glove').y < .06, 'a straight hand brake reaches the road');
+  for (let i = 0; i < 15; i++) race.update(step, { ...press, steering: -1, brake: i < 4 });
+  assert.equal(picks, 1);
+  assert.equal(race.longboard.switching, false);
+  race.update(step, idleControls());
+  race.speed = 28;
+  for (let i = 0; i < 55; i++) race.update(step, { ...press, steering: 1 });
+  animate(rider, race);
+  assert.equal(picks, 2);
+  assert.ok(race.speed < 28 && Math.abs(race.driftAngle) > 1);
+  assert.ok(['left', 'right'].every(side => point(rider, side + '-slide-glove').y > .25), 'hands clear in cross slide');
+  assert.equal(race.longboard.stance, 'regular');
+  assert.equal(race.longboard.switching, false);
   disposeObject(rider.group);
 });

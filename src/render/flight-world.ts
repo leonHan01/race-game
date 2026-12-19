@@ -1,9 +1,33 @@
 import * as THREE from 'three';
 import type { Track } from '../simulation/track';
-import { flightGates } from '../simulation/flight';
-import { movingFlightGate, airObstacles } from '../simulation/air-obstacles';
+import { flightGates, FLIGHT_CLEARANCE } from '../simulation/flight';
+import { writeGatePosition, airObstacles } from '../simulation/air-obstacles';
 import { buildFlightLandscape } from './flight-landscape';
 import type { WorldScenery } from './world';
+
+/** Segmented outer band and four inward pointers, batched in one double-sided mesh. */
+function targetBand(radius: number) {
+  const positions: number[] = [], colors: number[] = [];
+  const gold = new THREE.Color('#ffbd36'), ink = new THREE.Color('#382d23'), white = new THREE.Color('#fff9c3');
+  const vertex = (angle: number, r: number, tint: THREE.Color) => {
+    positions.push(Math.cos(angle) * r, Math.sin(angle) * r, 0);
+    colors.push(tint.r, tint.g, tint.b);
+  };
+  for (let i = 0; i < 96; i++) {
+    const a = i * Math.PI / 48, b = (i + 1) * Math.PI / 48;
+    const tint = i % 6 === 0 ? ink : gold;
+    vertex(a, radius + 2, tint); vertex(b, radius + 2, tint); vertex(a, radius + 3.45, tint);
+    vertex(b, radius + 2, tint); vertex(b, radius + 3.45, tint); vertex(a, radius + 3.45, tint);
+    if (i % 24 === 0) {
+      vertex(a - 0.13, radius - 1, white); vertex(a + 0.13, radius - 1, white);
+      vertex(a, radius - FLIGHT_CLEARANCE, gold);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
+}
 
 /** Dynamic gates sit above a separately culled, static low-altitude landscape. */
 export function buildFlightWorld(scene: THREE.Object3D, track: Track): WorldScenery {
@@ -12,8 +36,9 @@ export function buildFlightWorld(scene: THREE.Object3D, track: Track): WorldScen
   const root = new THREE.Group(); root.name = 'flight-course'; scene.add(root);
   const transform = new THREE.Object3D();
   const gates = flightGates(track);
-  const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(space.radius, 1.2, 6, 48), new THREE.MeshBasicMaterial({ color: '#ffffff' }), gates.length);
+  const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(space.radius, 1.2, 6, 48), new THREE.MeshBasicMaterial({ toneMapped: false }), gates.length);
   rings.name = 'flight-gates';
+  rings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   transform.scale.setScalar(1);
   gates.forEach((gate, i) => {
     transform.position.set(gate.x, gate.y, gate.z); transform.rotation.set(0, gate.heading, 0); transform.updateMatrix();
@@ -29,11 +54,15 @@ export function buildFlightWorld(scene: THREE.Object3D, track: Track): WorldScen
     transform.position.set(p.x, space.floor + 1.6, p.z); transform.updateMatrix(); lights.setMatrixAt(i, transform.matrix);
   }
   root.add(lights);
-  const target = new THREE.Mesh(new THREE.TorusGeometry(space.radius + 3, 0.45, 4, 48), new THREE.MeshBasicMaterial({ color: '#ffe18a' }));
+  const target = targetBand(space.radius);
   target.name = 'flight-next-gate'; root.add(target);
   const color = new THREE.Color(); let lastPassed = -1; let lastObstacles = false;
+  let lastTime = NaN;
   let blockers: THREE.InstancedMesh | undefined; let centres: THREE.InstancedMesh | undefined;
   const flight = { update(passed: number, elapsed = 0, obstacles = false) {
+    const moved = lastObstacles !== obstacles || (obstacles && elapsed !== lastTime);
+    const recolor = lastPassed !== passed;
+    if (!moved && !recolor) return;
     if (obstacles && !blockers) {
       const barriers = airObstacles(track);
       blockers = new THREE.InstancedMesh(new THREE.BoxGeometry(24, 22, 8), new THREE.MeshBasicMaterial({ color: '#ec6058', wireframe: true }), barriers.length);
@@ -42,25 +71,31 @@ export function buildFlightWorld(scene: THREE.Object3D, track: Track): WorldScen
         transform.position.set(barrier.x, barrier.y, barrier.z); transform.rotation.set(0, barrier.heading, 0); transform.updateMatrix();
         blockers!.setMatrixAt(i, transform.matrix);
       });
-      centres = new THREE.InstancedMesh(new THREE.TorusGeometry(12, 0.35, 4, 32), new THREE.MeshBasicMaterial({ color: '#fff3b0' }), gates.length);
+      centres = new THREE.InstancedMesh(new THREE.TorusGeometry(12, 0.35, 4, 32), new THREE.MeshBasicMaterial({ color: '#fff3b0' }), 0);
       centres.name = 'air-bonus-centres'; centres.frustumCulled = false; rings.frustumCulled = false;
-      centres.instanceMatrix.setUsage(THREE.DynamicDrawUsage); rings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      centres.instanceMatrix = rings.instanceMatrix;
+      centres.count = rings.count;
       root.add(blockers, centres);
     }
     if (blockers) blockers.visible = obstacles;
     if (centres) centres.visible = obstacles;
-    if (!obstacles && passed === lastPassed && lastObstacles === obstacles) return;
+    lastTime = elapsed;
     lastObstacles = obstacles;
     lastPassed = passed;
-    gates.forEach((base, i) => {
-      const gate = obstacles ? movingFlightGate(track, i, elapsed) : base;
-      transform.position.set(gate.x, gate.y, gate.z); transform.rotation.set(0, gate.heading, 0); transform.updateMatrix();
-      rings.setMatrixAt(i, transform.matrix); if (obstacles) centres!.setMatrixAt(i, transform.matrix);
-      rings.setColorAt(i, color.set(i < passed ? '#619e86' : i === passed ? '#ffe18a' : space.accent));
-      if (i === passed) { target.position.set(gate.x, gate.y, gate.z); target.rotation.y = gate.heading; }
-    });
-    rings.instanceColor!.needsUpdate = true;
-    rings.instanceMatrix.needsUpdate = true; if (centres && obstacles) centres.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < gates.length; i++) {
+      const base = gates[i];
+      if (recolor) rings.setColorAt(i, color.set(i < passed ? '#619e86' : i === passed ? '#ffe18a' : space.accent));
+      if (!moved && i !== passed) continue;
+      const gate = obstacles ? writeGatePosition(track, i, elapsed, transform.position) : base;
+      // The gate axes are fixed. Both rings use the same translation column.
+      if (moved) {
+        const offset = i * 16 + 12, matrices = rings.instanceMatrix.array;
+        matrices[offset] = gate.x; matrices[offset + 1] = gate.y; matrices[offset + 2] = gate.z;
+      }
+      if (i === passed) { target.position.set(gate.x, gate.y, gate.z); target.rotation.y = base.heading; }
+    }
+    if (recolor) rings.instanceColor!.needsUpdate = true;
+    if (moved) rings.instanceMatrix.needsUpdate = true;
     target.visible = passed < gates.length;
   } };
   flight.update(0);

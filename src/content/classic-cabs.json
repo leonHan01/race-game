@@ -1,0 +1,14 @@
+{
+  "muscle": {
+    "frontBase": -0.666, "roofFront": -0.028, "roofRear": 0.922, "rearBase": 1.701,
+    "roofHeight": 1.724, "roofWidth": 0.755, "belt": 1.249, "baseWidth": 0.942, "seatZ": 0.356
+  },
+  "retro": {
+    "frontBase": -1.069, "roofFront": -0.227, "roofRear": 0.585, "rearBase": 1.872,
+    "roofHeight": 1.605, "roofWidth": 0.729, "belt": 1.151, "baseWidth": 0.93, "seatZ": 0.156
+  },
+  "roadster": {
+    "frontBase": -0.788, "roofFront": -0.273, "roofRear": 0.564, "rearBase": 0.706,
+    "roofHeight": 1.625, "roofWidth": 0.762, "belt": 1.128, "baseWidth": 0.899, "seatZ": 0.297
+  }
+}
