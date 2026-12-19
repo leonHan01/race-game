@@ -570,7 +570,7 @@ export class RiderRig {
       if (brace) {
         const near = sign * brace > 0;
         const open = Math.abs(brace) * (1 - .85 * armTuck) * (1 - armOpen);
-        const reach = sign * (near ? -.024 : .20) * open;
+        const reach = sign * (near ? -.024 : .22 + .02 * lead) * open;
         this.hand.x += forward * reach;
         this.hand.z += turning * reach;
         this.hand.y += (near ? .067 : .124 - .04 * lead) * open;
@@ -629,6 +629,10 @@ export class RiderRig {
       // Let both elbows trail the shoulders instead of pointing out at the camera.
       this.armGuide.lerp(this.target.set(.12 * sign * forward - turning, -.35, forward + .12 * sign * turning), crouch * crouch * .50);
       this.armGuide.lerp(this.target.set(sign * forward * .31 - turning * .75, .19 - .52 * leadingHand, forward * .75 + sign * turning * .31), armOpen);
+      // Let the leading elbow trail the opening wrist instead of flaring
+      // past it when the chest is already rotated across the deck.
+      const catchArm = Math.max(0, -sign * brace) * (1 - armTuck) * (1 - armOpen);
+      if (catchArm) this.armGuide.lerp(this.target.set(-turning, -.6, forward), catchArm * (.36 + .29 * lead));
       // Guide the elbow clear of the knee as the fingers close on the rail.
       this.armGuide.lerp(this.target.set(plantSide * (.65 - 1.5 * midGrip), .12, (.94 * midGrip - .53) * stance), grip);
       this.armGuide.lerp(this.target.set(plantSide * .15, .1, (.6 - .725 * seat) * forward), contact);

@@ -650,6 +650,12 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             + shader.fragmentShader.replace('#include <map_fragment>', `
               if (leavesReady) {
                 vec4 leaf = texture2D(branchAtlas, branchUV);
+                ${leafy ? `
+                // A thin support in the source atlas runs past the last leaf.
+                // Keep the fork at its base, prune the exposed end of the twig.
+                vec2 twig = fract(branchUV * 2.);
+                if (branchUV.y < .5 && abs(twig.y - .5) < .021 && twig.x > .64) discard;
+                ` : ''}
                 ${passRange && grass ? `
                 // Keep hillside scrub in the same haze as its roots. Thin
                 // the silhouette before the 800 m instance cutoff.
@@ -660,6 +666,8 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
                 #endif` : 'float leafOpacity = leaf.a;'}
                 if (leafOpacity < .35) discard;
                 diffuseColor.rgb *= leaf.rgb${passRange ? ' * inversesqrt(leaf.a)' : ''};
+                ${leafy ? `diffuseColor.rgb *= mix(vec3(.74,.89,.81), vec3(1.06,1.,.79),
+                  smoothstep(.34,.93,leaf.g));` : ''}
               } else {
                 ${grass ? 'discard;' : ''}
                 vec2 cluster = vec2(fract(branchUV.x*2.),branchUV.y) - .5;
@@ -927,8 +935,8 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             float rockMask = ${rock || masonry ? '1.' : 'slope'};`}
             // Triplanar projection keeps the stone scale consistent from
             // horizontal shelves to vertical cuts, even around a hairpin.
-            // Exactly 341 repeats per floating-origin shift.
-            vec3 uvw = landscapePosition * (341. / 4096.) + .041 * vec3(detailTint, patchTint, grit);
+            // Tighter grain on boulders. Use whole repeats per origin shift.
+            vec3 uvw = landscapePosition * (${rock ? '1249.' : '341.'} / 4096.) + .041 * vec3(detailTint, patchTint, grit);
             ${floor ? 'uvw.xz += .041 * coverWarp;' : ''}
             axis *= axis;
             axis *= axis;
@@ -952,7 +960,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             float groundGrain = mix(micro.g, micro.b, ${landscape === 'desert' || landscape === 'wasteland' ? '1.' : 'dry'});
             // Height in metres. Share the filtered texels between the
             // material tint and its lighting, including on vertical rock faces.
-            float surfaceHeight = mix(.026 * groundGrain, .105 * micro.r, rockMask)${floor ? ' + bedRelief * (1. - rockMask)' : ''};
+            float surfaceHeight = mix(.026 * groundGrain, ${rock ? '.023' : '.105'} * micro.r, rockMask)${floor ? ' + bedRelief * (1. - rockMask)' : ''};
             ${rock || cliff ? `
             // Fractures run through the projected faces, with narrow deposits
             // on the exposed lips and darker dirt collected inside joints.

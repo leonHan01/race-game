@@ -79,7 +79,7 @@ export function roadsideCanopy(stage: StageDefinition) {
   geometry.name = leafy ? 'broadleaf' : 'spruce';
   const positions = model.p.map(n => n * .001), colors = model.c.map(n => n * .01);
   const uv = model.uv.slice(), indices = model.i.slice();
-  if (stage.downhill && leafy && !dry && !bamboo) {
+  if (leafy && !dry && !bamboo) {
     // Stagger the branch tips around the scaffold, leaving their attachment
     // points in place. Break the circular skirt and shade the inner leaves.
     for (let i = 0; i < positions.length; i += 3) {
@@ -87,15 +87,15 @@ export function roadsideCanopy(stage: StageDefinition) {
       const tip = THREE.MathUtils.smoothstep(Math.hypot(x, z), .65, 3.75);
       const side = Math.sin(.68 * x - .84 * z + .53 * y);
       positions[i] += tip * (.13 * x * side + .28);
-      positions[i+1] += tip * (.49 * side - .25);
+      positions[i+1] += tip * (.63 * side - .44);
       positions[i+2] -= tip * .11 * z * side;
-      const light = .64 + .32 * tip + .08 * side;
+      const light = .57 + .34 * tip + .08 * side;
       colors[i] *= light;
       colors[i+1] *= light;
       colors[i+2] *= light + .09;
     }
   }
-  if (stage.downhill && !leafy) {
+  if (!leafy) {
     // Curl the outer needles down without moving branch roots. Seat the
     // highest spray on the tapered end of the 11.84 m spruce trunk.
     for (let i = 0; i < positions.length; i += 3) {
@@ -126,6 +126,23 @@ export function roadsideCanopy(stage: StageDefinition) {
         }
         indices.push(first, first+1, first+2, first+2, first+1, first+3);
       }
+    }
+  }
+  if (!dry && !bamboo) {
+    // The two inner profiles fill gaps between the main limbs at eye level.
+    // Start above the fork to leave the actual trunk and roots exposed.
+    for (const axis of [0, 1]) {
+      const first = positions.length / 3;
+      const angle = .39 + axis * 1.57;
+      for (const v of [0, 1]) for (const u of [0, 1]) {
+        const r = (2 * u - 1) * (leafy ? 3.94 : 3.16);
+        const y = leafy ? 2.98 + v * (6.83 + .34 * axis) : 1.36 + v * (10.98 + .22 * axis);
+        positions.push(Math.cos(angle)*r, y, Math.sin(angle)*r);
+        uv.push((axis + u) * .5, .5 + .5 * ((leafy ? .31 : .115) * (1-v) + v));
+        const light = leafy ? .49 + .49 * v : .67 + .45 * v;
+        colors.push(.84 * light, light, .97 * light);
+      }
+      indices.push(first, first+1, first+2, first+2, first+1, first+3);
     }
   }
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
