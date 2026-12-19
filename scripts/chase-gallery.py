@@ -16,7 +16,7 @@ if body:
 if wheels:
     views = {'wheel':'车轮特写','side':'整车侧面'}
 groups = {
-    'dustline-fleet': '经典车', 'electric': '纯电车', 'audi': '奥迪',
+    'dustline-fleet': '经典车', 'electric': '纯电车', 'audi': '奥迪', 'sports': '经典跑车',
     'racers': '竞赛车', 'legends': '竞赛车', 'offroad': '越野车',
 }
 

@@ -62,7 +62,7 @@ export class Competition {
   }
   private bank() { this.score += Math.floor(this.combo); this.combo = this.comboSeconds = this.quiet = 0; this.multiplier = 1; }
   recover(race: Race) {
-    if (this.id === 'race') return;
+    if (this.id === 'race' || this.id === 'mixed') return;
     this.combo = this.comboSeconds = 0; this.multiplier = 1; this.jump = undefined;
     if (Number.isFinite(this.remaining)) this.remaining = Math.max(0, this.remaining - 5);
     // Lock is deliberately retained: rescue cannot clear a pursuit in progress.
@@ -135,7 +135,8 @@ export class Competition {
       if (this.id === 'drift') { this.bank(); this.finish(race, 'complete', '90 秒漂移挑战结束'); }
       else this.finish(race, 'lost', '倒计时耗尽');
     } else if (race.phase === 'finished') {
-      if (this.id === 'stunt') this.finish(race, 'lost', `到达终点，只完成 ${this.stage} / 3 关`);
+      if (this.id === 'mixed') this.finish(race, race.rank === 1 ? 'won' : 'complete', `混合竞速第 ${race.rank} 名`);
+      else if (this.id === 'stunt') this.finish(race, 'lost', `到达终点，只完成 ${this.stage} / 3 关`);
       else this.finish(race, 'won', this.id === 'pursuit' ? '成功抵达终点，摆脱追击'
         : race.isFlying ? `完成飞行航线 · 漏门 ${race.missedFlightGates} 次，罚时 ${race.missedFlightGates * FLIGHT_MISSED_GATE_PENALTY} 秒` : '全部检查点完成！');
     }

@@ -6,7 +6,7 @@ import { STAGES, DOWNHILL_STAGES, getStage } from '../src/content/stages.ts';
 import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
 import { freeStage, MOUNTAIN, MUD_FLATS } from '../src/content/free-roam.ts';
 import { landscapeStage } from '../src/content/landscapes.ts';
-import { panoramaFor } from '../src/render/horizon.ts';
+import { panoramaFor, valleyFor } from '../src/render/horizon.ts';
 import { ScenicSky } from '../src/render/scenic-sky.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
@@ -38,6 +38,126 @@ test('every outdoor route has an alpha panorama at the angular resolution expect
   assert.equal(panoramaFor(getStage('jade-serpent')), 'woods');
   assert.equal(panoramaFor(MUD_FLATS), 'coast');
   assert.equal(panoramaFor(landscapeStage(getStage('maple-descent'), 'desert')), 'desert');
+});
+
+test('free-roam hills reuse a grid, follow the selected landscape and stay out of other modes', () => {
+  const sky = new ScenicSky(), sun = new THREE.DirectionalLight(), ambient = new THREE.HemisphereLight();
+  const prairie = landscapeStage(freeStage(false), 'auto');
+  let released = 0;
+  try {
+    sky.configure(prairie, sun, ambient);
+    const hills = sky.getObjectByName('prairie-hills') as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+    assert.ok(hills.visible && hills.renderOrder < sky.renderOrder);
+    hills.geometry.addEventListener('dispose', () => released++);
+    const u = hills.material.uniforms;
+    for (const key of ['weather', 'haze', 'sunDirection', 'night', 'rain']) {
+      assert.equal(u[key], sky.material.uniforms[key]);
+    }
+    const styles = new Set<number>();
+    for (const name of ['prairie', 'mountains', 'fields', 'desert', 'wasteland'] as const) {
+      sky.configure(landscapeStage(freeStage(false), name), sun, ambient);
+      assert.equal(sky.getObjectByName(name + '-hills'), hills);
+      assert.ok(hills.visible);
+      assert.equal(sky.material.uniforms.rangeParallax.value, 0);
+      styles.add(u.biome.value);
+    }
+    assert.equal(styles.size, 5);
+    for (const stage of [freeStage(false), landscapeStage(getStage('ridge-descent'), 'prairie'), freeStage(true), MOUNTAIN, MUD_FLATS]) {
+      sky.configure(stage, sun, ambient);
+      assert.equal(hills.visible, false);
+    }
+    sky.configure(prairie, sun, ambient, { rain: true, night: true });
+    assert.equal(sky.getObjectByName('prairie-hills'), hills);
+    assert.ok(hills.visible && u.rain.value && u.night.value);
+  } finally { disposeObject(sky); }
+  assert.equal(released, 1);
+});
+
+test('bounded routes have slower skyline motion than the valley and coastlines clear the fog', () => {
+  const sky = new ScenicSky(), sun = new THREE.DirectionalLight(), ambient = new THREE.HemisphereLight();
+  const u = sky.material.uniforms;
+  try {
+    sky.configure(getStage('ridge-descent'), sun, ambient);
+    const fade = u.horizonFade.value;
+    assert.ok(u.rangeParallax.value > 0 && u.rangeParallax.value < 1 / 52000);
+    sky.configure(freeStage(true), sun, ambient);
+    assert.equal(u.rangeParallax.value, 0);
+    assert.ok(u.horizonFade.value < fade);
+    sky.configure(getStage('pine'), sun, ambient);
+    assert.equal(u.horizonFade.value, fade);
+    assert.ok(u.rangeParallax.value > 0);
+  } finally { disposeObject(sky); }
+});
+
+test('downhill valley assets match the selected landscape and leave other modes alone', () => {
+  const names = new Set<string>();
+  for (const stage of stages) {
+    for (const setting of ['auto', 'original', 'fields', 'mountains', 'prairie', 'desert', 'wasteland'] as const) {
+      const name = valleyFor(landscapeStage(stage, setting));
+      if (stage.downhill) {
+        assert.ok(name, stage.id);
+        names.add(name);
+        if (setting === 'desert' || setting === 'wasteland') assert.equal(name, 'valley-rock');
+      } else assert.equal(name, undefined);
+    }
+  }
+  assert.equal(valleyFor(getStage('maple-descent')), 'valley-amber');
+  assert.equal(valleyFor(getStage('sunset-descent')), 'valley-gold');
+  assert.equal(valleyFor(getStage('ridge-descent')), 'valley-pine');
+  for (const name of names) {
+    const image = readFileSync(new URL('../public/scenery/' + name + '.webp', import.meta.url));
+    assert.equal(image.toString('ascii', 8, 16), 'WEBPVP8X', name);
+    assert.ok(image[20] & 0x10, name + ' has alpha');
+    assert.equal(image.readUIntLE(24, 3) + 1, 4096);
+    assert.equal(image.readUIntLE(27, 3) + 1, 256);
+  }
+});
+
+test('late or missing valleys cannot hide the peaks or leak into another mode', () => {
+  const original = globalThis.Image, load = THREE.TextureLoader.prototype.load;
+  const sky = new ScenicSky(), sun = new THREE.DirectionalLight(), ambient = new THREE.HemisphereLight();
+  const u = sky.material.uniforms;
+  const requests = new Map<string, { finish(): void; fail(): void }>();
+  let releases = 0;
+  try {
+    globalThis.Image = class {} as typeof Image;
+    THREE.TextureLoader.prototype.load = (url, done, _progress, error) => {
+      const texture = new THREE.Texture();
+      if (url.includes('valley-')) texture.addEventListener('dispose', () => releases++);
+      requests.set(url.split('/').pop()!, { finish: () => done?.(texture), fail: () => error?.(new Error(url)) });
+      return texture;
+    };
+    const stage = getStage('ridge-descent');
+    sky.configure(stage, sun, ambient);
+    requests.get('mountains.webp')!.finish();
+    assert.ok(u.clearPass.value > 0);
+    assert.equal(u.hasValley.value, false);
+    assert.equal(sky.children[0].visible, false);
+    const late = requests.get('valley-pine.webp')!;
+    sky.configure(landscapeStage(stage, 'fields'), sun, ambient);
+    requests.get('fields.webp')!.finish();
+    late.finish();
+    assert.equal(u.valley.value, null);
+    requests.get('valley-gold.webp')!.fail();
+    assert.equal(u.hasPanorama.value, true);
+    assert.equal(u.hasValley.value, false);
+    assert.equal(releases, 2);
+    sky.configure(stage, sun, ambient, { rain: true, night: false });
+    requests.get('valley-pine.webp')!.finish();
+    requests.get('mountains.webp')!.finish();
+    assert.equal(u.clearPass.value, 0);
+    assert.equal(u.valley.value.wrapS, THREE.RepeatWrapping);
+    assert.ok(u.hasValley.value);
+    sky.configure(landscapeStage(getStage('pine'), 'mountains'), sun, ambient);
+    assert.ok(u.hasPanorama.value);
+    assert.equal(u.valley.value, null);
+    assert.equal(u.hasValley.value, false);
+    assert.equal(releases, 3);
+  } finally {
+    THREE.TextureLoader.prototype.load = load;
+    globalThis.Image = original;
+    disposeObject(sky);
+  }
 });
 
 test('each outdoor horizon surrounds the camera, fits inside the sky and survives indoor transitions', () => {

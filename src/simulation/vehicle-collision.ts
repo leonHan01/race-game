@@ -57,12 +57,32 @@ interface Body extends CollisionResult {
 interface Contact { a: Body; b: Body; time: number; nx: number; nz: number; depth: number }
 type Constrain = (body: CollisionResult) => void;
 
+function separated(offset: number, velocity: number, radius: number, dt: number) {
+  return Math.abs(offset) > radius + Math.abs(velocity) * dt;
+}
+
+/** Same swept bound as contact(), before sorting or preparing oriented bodies.
+ * A single candidate requires the entire field for possible chain reactions. */
+export function mayHaveContact(moves: readonly VehicleMovement[], dt: number) {
+  for (let i = 0; i < moves.length - 1; i++) {
+    const a = moves[i], radius = vehicleBody(a.vehicle).radius;
+    const vx = (a.after.x - a.before.x) / dt, vz = (a.after.z - a.before.z) / dt;
+    for (let j = i + 1; j < moves.length; j++) {
+      const b = moves[j], span = radius + vehicleBody(b.vehicle).radius;
+      if (separated(b.before.z - a.before.z, (b.after.z - b.before.z) / dt - vz, span, dt)) continue;
+      if (separated(b.before.x - a.before.x, (b.after.x - b.before.x) / dt - vx, span, dt)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 function contact(a: Body, b: Body, duration: number): Contact | null {
   const dx = b.position.x - a.position.x; const dz = b.position.z - a.position.z;
   const vx = b.vx - a.vx; const vz = b.vz - a.vz;
   // Cheap swept broad phase before the four separating-axis tests.
   const radius = a.radius + b.radius;
-  if (Math.abs(dx) > radius + Math.abs(vx) * duration || Math.abs(dz) > radius + Math.abs(vz) * duration) return null;
+  if (separated(dx, vx, radius, duration) || separated(dz, vz, radius, duration)) return null;
   let enter = -Infinity; let leave = duration;
   let nx = 0; let nz = 0; let overlap = Infinity; let ox = 0; let oz = 0;
   for (let axis = 0; axis < 4; axis++) {
@@ -116,24 +136,31 @@ function finishTime(body: Body, finish: CollisionFinish, duration: number) {
   return Math.abs(lane) <= halfWidth ? Math.min(time, duration) : Infinity;
 }
 
+function movingBody(source: VehicleMovement, dt: number): Body {
+  const bounds = vehicleBody(source.vehicle);
+  const sin = Math.sin(source.heading), cos = Math.cos(source.heading);
+  return { source, id: source.id, position: { ...source.before },
+    vx: dt > 0 ? (source.after.x - source.before.x) / dt : 0,
+    vz: dt > 0 ? (source.after.z - source.before.z) / dt : 0,
+    vy: dt > 0 ? (source.after.y - source.before.y) / dt : 0,
+    halfWidth: bounds.halfWidth, halfLength: bounds.halfLength, height: bounds.height,
+    radius: bounds.radius, inverseMass: 1 / bounds.mass,
+    fx: -sin, fz: -cos, rx: cos, rz: -sin,
+    collided: false, impact: 0, finishTime: null };
+}
+
+/** Sweep against a scripted obstacle without applying a two-way collision impulse. */
+export function vehicleContactFraction(a: VehicleMovement, b: VehicleMovement) {
+  return contact(movingBody(a, 1), movingBody(b, 1), 1)?.time;
+}
+
 /**
  * Continuous, translation-only OBB contacts for the existing arcade handling.
  * Replay proposed movement to each impact, exchange momentum, then use the remaining
  * time. The rendered body yaw stays under steering control. No WebGL or physics clock.
  */
 export function resolveVehicleCollisions(movements: VehicleMovement[], dt: number, constrain?: Constrain, finish?: CollisionFinish): { elapsed: number; bodies: CollisionResult[] } {
-  const bodies: Body[] = movements.map(source => {
-    const bounds = vehicleBody(source.vehicle);
-    const sin = Math.sin(source.heading), cos = Math.cos(source.heading);
-    return { source, id: source.id, position: { ...source.before },
-      vx: dt > 0 ? (source.after.x - source.before.x) / dt : 0,
-      vz: dt > 0 ? (source.after.z - source.before.z) / dt : 0,
-      vy: dt > 0 ? (source.after.y - source.before.y) / dt : 0,
-      halfWidth: bounds.halfWidth, halfLength: bounds.halfLength, height: bounds.height,
-      radius: bounds.radius, inverseMass: 1 / bounds.mass,
-      fx: -sin, fz: -cos, rx: cos, rz: -sin,
-      collided: false, impact: 0, finishTime: null };
-  }).sort((a, b) => a.id.localeCompare(b.id));
+  const bodies = movements.map(source => movingBody(source, dt)).sort((a, b) => a.id.localeCompare(b.id));
   let elapsed = 0;
   const advance = (time: number) => {
     for (const body of bodies) {

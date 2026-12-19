@@ -57,13 +57,16 @@ function ridge(start: number, end: number, contour: (x: number) => number,
   }
 }
 
-function foothills(z: number, level: number, amplitude: number, dark: RGB, light: RGB, air: RGB) {
+function foothills(z: number, level: number, amplitude: number, dark: RGB, light: RGB, air: RGB, relief = 1) {
   const contour = (x: number) => level + amplitude * (noise(x, z, 256) + .48 * noise(x, z, 64)
     + .19 * noise(x, z, 16) + .05 * noise(x, z, 4) + .013 * noise(x, z, 1));
   ridge(0, width, contour, (x, y, top, slope) => {
     const u = x - y * (.48 + .22 * noise(x, z, 128)) + 9 * noise(x, y, 32);
     const key = .46 + slope * .26 * smooth(14, 0, top - y) + .4 * noise(u, z + y, 32) + .17 * noise(u, z + .84 * y, 8);
-    return mix(mix(dark, light, clamp(key)), air, .78 * smooth(level, 0, y));
+    const fan = x + (top - y) * (.53 + .72 * noise(x, z, 128)) + 4 * noise(x, y + z, 16);
+    const rib = noise(fan, z + y * .42, 16) + .56 * noise(fan, z + y * .23, 8) + .24 * noise(fan, y, 2);
+    const lighting = key + relief * (.28 * rib - .14 * smooth(.2, 0, Math.abs(rib)));
+    return mix(mix(dark, light, clamp(lighting)), air, .78 * smooth(level, 0, y));
   });
 }
 
@@ -83,7 +86,7 @@ const monuments = [
 ];
 
 function sandstone(cx: number, radius: number, peak: number, distance: number) {
-  const air: RGB = [255, 185, 133];
+  const air: RGB = [222, 177, 147];
   const base = peak * (.49 + .12 * random());
   const tilt = random() * .075 - .037;
   const turn = random() * .94 - .59;
@@ -96,9 +99,11 @@ function sandstone(cx: number, radius: number, peak: number, distance: number) {
   function silhouette(x: number) {
     const d = x - cx;
     // Capstone, broken shoulder, steep face and a long apron of scree.
-    const cap = shelf(d) + d * tilt + 3.4 * noise(x, cx, 16) + 1.6 * noise(x, cx, 4);
+    const joint = Math.abs(noise(x, cx, 8) + .32 * noise(x, cx, 4));
+    const cap = shelf(d) + d * tilt + 4.6 * noise(x, cx, 16) + 1.6 * noise(x, cx, 4)
+      - (2 + 5 * Math.abs(noise(x, cx, 16))) * smooth(.24, 0, joint);
     const edge = Math.abs(d) - radius;
-    const wall = peak - Math.max(0, edge + 1.2 * noise(x, cx, 8)) / thickness;
+    const wall = peak - Math.max(0, edge + 2.1 * noise(x, cx, 8) - 1.6 * joint) / thickness;
     const pillar = peak * .73 - Math.max(0, Math.abs(d - spur * (radius + 9)) - 9) * 6;
     const talus = base + 13 - .54 * edge + 9 * noise(x, cx, 32) + 3 * noise(x, cx, 8);
     return Math.max(Math.min(cap, Math.max(wall, pillar)), Math.min(base + 18, talus)) + .8 * noise(x, cx, 2);
@@ -116,48 +121,58 @@ function sandstone(cx: number, radius: number, peak: number, distance: number) {
       + .21 * smooth(.015, -.015, u - step + .12 * crack) + .21 * spur * buttress
       - .22 * smooth(.14, .01, Math.abs(u - step + .065 * fold))
       + .1 * crack + .14 * smooth(.68, .96, -u) - .15 * smooth(.78, .98, u);
-    const strata = 13 * layer + 6 * noise(bed, cx, 2) - 13 * smooth(.69, .87, layer);
+    const joint = noise(x + .04 * depth + .67 * layer, cx + .16 * y, 8) + .31 * crack;
+    const fissure = smooth(.13, .01, Math.abs(joint)) * smooth(.1, .65, fold + .31);
+    const strata = 16 * layer + 9 * noise(bed, cx, 2) - 21 * smooth(.69, .87, layer)
+      + 24 * joint - 50 * fissure + 9 * noise(x, y * .23, 2);
     const apron = smooth(base + 20, base - 2, y + 10 * fold + 3 * crack);
     const run = x - .86 * depth * Math.min(1, Math.max(-1, u)) + 6 * noise(x, y, 16);
     const gully = noise(run, y, 16) + .47 * noise(run, y * .6, 4);
-    const light = lerp(face, .48 + .15 * slope * smooth(12, 0, top - y) - .16 * u + .26 * gully, apron);
-    let color = mix([99, 46, 62], [236, 125, 64], clamp(light));
-    color = shade(color, strata * (1 - .72 * apron) + 7 * (random() - .5) + 21 * smooth(2, 0, top - y));
-    return mix(color, air, distance + (.78 - distance) * smooth(base + 11, 17, y));
+    const rill = noise(run + 3 * gully, y * .4, 4);
+    const light = lerp(face, .46 + .15 * slope * smooth(12, 0, top - y) - .18 * u + .37 * gully + .14 * rill, apron);
+    let color = mix([65, 39, 53], [229, 132, 77], clamp(light));
+    color = shade(color, strata * (1 - .79 * apron) + 15 * (random() - .5) + 23 * smooth(2, 0, top - y));
+    return mix(color, air, distance + (.65 - distance) * smooth(base + 4, 17, y));
   });
 }
 
 function canyon() {
-  const haze: RGB = [252, 188, 141];
-  foothills(520, 107, 40, [157, 116, 134], [213, 149, 128], haze);
-  foothills(193, 81, 27, [140, 86, 102], [214, 130, 99], haze);
+  const haze: RGB = [225, 175, 140];
+  foothills(520, 107, 40, [129, 105, 128], [196, 150, 131], haze);
+  foothills(193, 81, 27, [116, 83, 97], [195, 137, 109], haze);
   for (const [x, r, y, d] of monuments) sandstone(x, r, y, d);
-  foothills(791, 45, 19, [95, 50, 59], [192, 93, 52], haze);
-  foothills(544, 24, 13, [94, 46, 44], [162, 72, 43], haze);
+  woodedRange('rock', 791, 37, 23, .14, haze, 0);
+  woodedRange('rock', 544, 9, 20, .06, haze, 0);
 }
 
 // A succession of overlapping slip faces. The boundary of light follows
 // a curved knife edge downwind from each summit, independently of the skyline.
 function dunes() {
-  const haze: RGB = [255, 212, 157];
-  foothills(956, 94, 42, [145, 91, 100], [210, 140, 98], haze);
-  foothills(457, 71, 28, [138, 79, 81], [224, 142, 82], haze);
-  for (const [z, level, amp, count, air] of [[395, 96, 54, 9, .38], [171, 72, 48, 11, .2], [736, 49, 37, 8, .09], [38, 24, 20, 12, .01]]) {
+  const haze: RGB = [235, 201, 156];
+  foothills(956, 101, 45, [121, 103, 120], [196, 156, 133], haze);
+  foothills(457, 76, 30, [124, 86, 89], [202, 141, 102], haze);
+  for (const [z, level, amp, count, air] of [[395, 86, 48, 12, .51], [171, 61, 48, 8, .33],
+    [736, 48, 33, 15, .19], [38, 25, 28, 7, .085], [894, 9, 20, 17, .03]]) {
     const angle = Math.PI * 2 * count / width;
-    const phase = (x: number) => angle * x + z + 1.17 * noise(x, z, 256) + .32 * noise(x, z, 128);
-    const contour = (x: number) => level + amp * (.73 * Math.cos(phase(x)) - .17 * Math.sin(2 * phase(x))
-      + .5 * noise(x, z + 599, 256) + .17 * noise(x, z, 64));
+    const phase = (x: number) => angle * x + z + 1.43 * noise(x, z, 256) + .53 * noise(x, z, 128);
+    const contour = (x: number) => level + amp * ((.5 + .36 * noise(x, z, 256)) * Math.cos(phase(x))
+      - .14 * Math.sin(2 * phase(x)) + .77 * noise(x, z + 599, 256) + .29 * noise(x, z, 64)
+      + .093 * noise(x, z, 32) + .022 * noise(x, z, 8));
     ridge(0, width, contour, (x, y, top, slope) => {
       const depth = top - y;
       const curl = noise(x, z + 105, 256);
-      const p = phase(x) + .29 + depth * (.019 + .008 * curl) + .28 * Math.sin(.044 * depth) + .31 * curl;
-      const edge = Math.sin(p);
-      const lee = smooth(-.02, .018, edge) * smooth(-.89, .12, Math.cos(p));
-      const lit = mix([224, 122, 52], [255, 223, 149], clamp(.32 + .53 * slope + .49 * Math.exp(-depth * .047)));
-      const shadow = mix([137, 63, 54], [228, 128, 68], clamp(.39 + .56 * edge - .27 * Math.cos(p)));
-      const ripple = 2.4 * Math.cos(y * 2.1 + x * Math.PI / 32 + 4 * noise(x, y, 32));
-      const sand = shade(mix(lit, shadow, lee), 18 * smooth(2, 0, depth) + ripple + 4 * (random() - .5));
-      return mix(sand, haze, air + .33 * smooth(level, 0, y));
+      const p = phase(x) + .29 + depth * (.016 + .011 * curl) + .28 * Math.sin(.044 * depth) + .55 * curl
+        + .46 * noise(x, z + .48 * y, 64);
+      const flow = x + depth * (.6 + .42 * curl) + 5 * noise(x, y, 32);
+      const scour = noise(flow, z + .36 * y, 16) + .39 * noise(flow, z + .44 * y, 4);
+      const edge = Math.sin(p) + .038 * scour;
+      const lee = smooth(-.024, .02, edge) * smooth(-.83, .18, Math.cos(p)) * smooth(-.92, .16, curl);
+      const lit = mix([178, 91, 46], [255, 213, 139], clamp(.34 + .64 * slope + .44 * Math.exp(-depth * .052)));
+      const shadow = mix([97, 55, 58], [212, 129, 80], clamp(.37 + .51 * edge - .26 * Math.cos(p)));
+      const ripple = 4 * Math.cos(y * 1.7 + x * Math.PI / 32 + 5 * noise(x, y, 32) + 2 * scour);
+      const wind = 11 * scour + 9 * noise(x, y + z, 32) + ripple + 9 * (random() - .5);
+      const sand = shade(mix(lit, shadow, lee), 17 * smooth(2, 0, depth) + wind);
+      return mix(sand, haze, air + .22 * smooth(level, 0, y));
     });
   }
 }
@@ -184,7 +199,7 @@ function massif(offset: number, scale: number, mist: number) {
     for (let x = -width; x < width; x++) {
       const y = row[x & (width - 1)];
       occluder = Math.max(occluder - .66, y);
-      if (x >= 0) shadow[x] = smooth(-3, 6, occluder - y);
+      if (x >= 0) shadow[x] = smooth(.2, 7, occluder - y);
     }
     for (let x = 0; x < width; x++) {
       const top = row[x];
@@ -192,12 +207,17 @@ function massif(offset: number, scale: number, mist: number) {
       const slope = .5 * (row[(x + 1) % width] - row[(x + width - 1) % width]);
       const rise = top - last[x];
       const normal = Math.hypot(1, slope, rise);
-      const light = clamp((.78 * slope + .58 + .23 * rise) / normal) * (1 - .94 * shadow[x]);
-      const ice = smooth(.46, .72, top / scale + .78 / normal - .35 + .13 * noise(x, z, 16) + .11 * (random() - .5));
-      const stone = mix([25, 44, 74], [155, 146, 138], light);
-      const snow = mix([106, 146, 191], [255, 251, 235], smooth(.04, .8, light));
-      const air = mist + (.89 - mist) * smooth(.82, .12, top / scale + .05 * noise(x, z, 64));
-      const color = mix(mix(stone, snow, ice), [193, 216, 230], air);
+      const light = clamp((.78 * slope + .58 + .23 * rise) / normal) * (1 - .86 * shadow[x]);
+      // Wind scours the convex ribs. Cool skylight still models rock and
+      // ice on the shaded side of the divide, even in a deep cast shadow.
+      const bowl = .5 * (row[(x + 4) % width] + row[(x + width - 4) % width]) - top;
+      const wind = noise(x + .38 * z, z * .48, 16) + .43 * noise(x, z, 4);
+      const ice = smooth(.49, .76, top / scale + .86 / normal - .43 + .1 * wind + .022 * bowl);
+      const sky = clamp(.34 + .56 / normal - .023 * bowl + .1 * wind);
+      const stone = mix([19, 32, 55], [162, 144, 126], light);
+      const snow = mix(mix([65, 94, 138], [143, 181, 212], sky), [252, 248, 235], smooth(.02, .89, light));
+      const air = mist + (.75 - mist) * smooth(.79, .1, top / scale + .05 * noise(x, z, 64));
+      const color = mix(shade(mix(stone, snow, ice), 8 * wind + 9 * (random() - .5)), [180, 204, 222], air);
       for (let y = Math.floor(cutoff[x]) + 1; y <= top; y++) put(x, y, color);
       cutoff[x] = top;
     }
@@ -205,140 +225,222 @@ function massif(offset: number, scale: number, mist: number) {
   }
 }
 
-type Hills = 'mountains' | 'woods' | 'autumn' | 'prairie' | 'fields' | 'coast';
+// Project overlapping strips of terrain from back to front. A hollow in one
+// strip can reveal an entire hillside behind it, including its tree canopy.
+function prairie() {
+  const air: RGB = [169, 192, 207];
+  foothills(346, 111, 46, [103, 125, 151], [157, 177, 191], air, 0);
+  foothills(1012, 90, 32, [67, 93, 124], [125, 151, 167], air, 0);
+  for (const [z, level, relief, haze] of [[489, 75, 32, .57], [1080, 50, 28, .33], [1671, 27, 20, .14]]) {
+    const elevation = (x: number, d: number) => {
+      const u = x + 22 * noise(x, z + d, 128) + 5 * noise(x, z + d, 32);
+      const v = z + d + 16 * noise(x, z + d, 64);
+      const fold = .55 * noise(u, v, 256) + .65 * noise(u, v, 128) + .31 * noise(u, v, 64) + .09 * noise(u, v, 32);
+      const ravine = Math.abs(noise(u, z + .52 * d, 32) + .23 * noise(u, v, 16));
+      return level + relief * (fold + .135 * ravine + .028 * noise(u, v, 8)) - d * d / 270;
+    };
+    // Sample gradients in ground space, before projecting onto the panorama.
+    const row = (d: number) => Float32Array.from({ length: width }, (_, x) => elevation(x, d));
+    let behind = row(-97), current = row(-96);
+    for (let d = -96; d <= 200; d++) {
+      const front = row(d + 1);
+      for (let x = 0; x < width; x++) {
+        const y = current[x];
+        if (y < 0 || y < front[x]) continue;
+        const dx = (current[(x + 1) % width] - current[(x + width - 1) % width]) * .5;
+        const dz = (front[x] - behind[x]) * .5 + d / 135;
+        const light = clamp((.54 + 1.02 * dx - .4 * dz) / Math.hypot(1, dx, dz));
+        const v = z + d, grain = noise(x, v, 4) + .6 * noise(x, v, 2);
+        const patch = noise(x + 5 * grain, v, 64) + .4 * noise(x, v, 16);
+        const dry = clamp(.36 + .42 * patch + .22 * (y - level) / relief);
+        const grass = mix([67, 113, 53], [188, 165, 75], dry);
+        const sun = mix([44, 69, 79], shade(grass, 29), light);
+        const forest = smooth(.23, .48, noise(x, v + 315, 32) + .28 * noise(x, v, 8) + .22 * grain - .34 * dry - .15 * dx);
+        const leaves = mix([19, 43, 51], [62, 97, 56], light);
+        const veil = clamp(haze + .15 * smooth(30, -70, d) + .16 * smooth(42, 0, y));
+        const color = mix(shade(mix(sun, leaves, forest), 10 * grain + 8 * random()), air, veil);
+        const crown = forest * (.8 + 2.6 * (1 - haze)) * (.6 + .8 * random());
+        const top = y + crown;
+        for (let j = Math.max(0, Math.floor(front[x])); j <= Math.ceil(top); j++) {
+          put(x, j, color, clamp(top - j + .8));
+        }
+      }
+      behind = current;
+      current = front;
+    }
+  }
+}
 
-function grove(x: number, y: number, h: number, color: RGB, pine: boolean) {
-  for (let j = 0; j <= h; j++) {
-    const t = j / h;
-    const r = pine ? (.29 + .07 * Math.sin(j * 2)) * (1 - t) : .36 * Math.sqrt(Math.max(0, 1 - (2.45 * t - 1.45) ** 2));
-    const w = Math.floor(h * r + random() * .69);
-    for (let k = -w; k <= w; k++) put(x + k, y + j, shade(color, random() * 11 + 15 * t - 16 * k / h - 14));
+type Hills = 'mountains' | 'woods' | 'autumn' | 'fields' | 'coast';
+type Cover = Hills | 'rock';
+
+// Draw strips back to front. Sample slopes before projecting the ground,
+// so a valley and a sunlit spur can overlap at the same image height.
+function woodedRange(kind: Cover, z: number, level: number, relief: number,
+  haze: number, air: RGB, size: number) {
+  const alpine = kind === 'mountains', autumn = kind === 'autumn';
+  const farm = kind === 'fields', rock = kind === 'rock';
+  const elevation = (x: number, d: number) => {
+    const v = z + d;
+    const u = x + 24 * noise(x, v, 128) + 4 * noise(x, v, 32);
+    const t = v + 14 * noise(x, v + 71, 64);
+    const ridge = .78 * noise(u, t, 256) + .54 * noise(u, t, 128) + .27 * noise(u, t, 64);
+    const fan = u + d * (.38 + .32 * noise(x, z, 128));
+    const gully = Math.abs(noise(fan, t * .46, 32) + .28 * noise(fan, t, 16) + .08 * noise(u, t, 4));
+    const form = rock ? .25 * ridge + .74 * Math.tanh(9 * ridge) + .12 * gully + .03 * noise(u, t, 8)
+      : ridge + (farm ? .08 : .17) * gully + (farm ? .022 : .047) * noise(u, t, 16);
+    return level + relief * form - d * d / 244;
+  };
+  const row = (d: number) => Float32Array.from({ length: width }, (_, x) => elevation(x, d));
+  let behind = row(-129), current = row(-128);
+  const end = Math.ceil(Math.sqrt((Math.max(0, level) + 2.25 * relief + size) * 244));
+  for (let d = -128; d <= end; d++) {
+    const front = row(d + 1);
+    // Carry the occluder across the wrap before painting the first texel.
+    let horizon = -Infinity;
+    for (let i = -width; i < width; i++) {
+      const x = i & (width - 1), y = current[x];
+      horizon = Math.max(horizon - .68, y);
+      if (i < 0 || y + size < 0 || y < front[x]) continue;
+      const dx = .5 * (current[(x + 1) % width] - current[(x + width - 1) % width]);
+      const dz = .5 * (front[x] - behind[x]) + d / 122;
+      const normal = Math.hypot(1, dx, dz);
+      const shadeCast = smooth(.4, 7, horizon - y);
+      const light = clamp((.6 + .94 * dx - .33 * dz) / normal) * (1 - .77 * shadeCast);
+      const v = z + d, grain = noise(x, v, 4) + .6 * noise(x, v, 2);
+      const patch = noise(x + 7 * grain, v, 32) + .5 * noise(x, v, 8);
+      const airDepth = clamp(haze + .16 * smooth(36, -95, d) + .19 * smooth(0, 165, d));
+      const foot = Math.max(0, Math.floor(front[x]));
+      if (rock) {
+        for (let j = foot; j <= Math.ceil(y); j++) {
+          const bed = j + 6 * noise(x, z, 128) + 1.6 * noise(x, z, 32) + .6 * grain;
+          const seam = noise(bed, z, 8) + .45 * noise(bed, z, 2);
+          const oxidation = mix([169, 79, 49], [223, 151, 99], clamp(.52 + .38 * seam));
+          const face = mix([65, 43, 57], oxidation, .14 + .86 * light);
+          const ledge = 7 * seam - 19 * smooth(.51, .93, seam) + 13 * grain + 9 * noise(x, bed * .37, 2);
+          put(x, j, mix(shade(face, ledge), air, airDepth), clamp(y - j + .7));
+        }
+        continue;
+      }
+      const aspect = clamp(.56 + .31 * patch + .16 * grain - .21 * dz);
+      const meadow = mix([56, 90, 56], [175, 168, 79], aspect);
+      const forest = mix([13, 35, 44], alpine ? [57, 101, 85] : [91, 132, 65], aspect);
+      let cover = smooth(-.68, -.24, patch + .22 * grain + .19 * dz);
+      let leaves = forest, ground = meadow;
+      if (autumn) {
+        // Separate mixed evergreen stands, ochre crowns and rust-red maples.
+        const season = noise(x, v + 134, 64) + .39 * patch + .22 * grain;
+        const maple = mix([105, 30, 23], [224, 134, 34], aspect);
+        leaves = mix(forest, maple, smooth(-.53, -.15, season));
+        ground = mix([79, 66, 50], [212, 147, 66], aspect);
+      } else if (alpine) {
+        const scree = smooth(1.24, 2.2, normal + .21 * grain);
+        cover *= 1 - scree;
+        ground = mix(meadow, [129, 133, 135], scree);
+      } else if (farm) {
+        // Warp the parcel boundaries in ground space. Shelterbelts follow
+        // the field margins and low, moist areas between the harvested plots.
+        const s = (x + .39 * d + 17 * noise(x, z, 128)) / 64;
+        const t = (v + 19 * noise(x, z, 64) + 4 * noise(x, v, 32)) / 43;
+        const parcel = (Math.floor(s) & 63) + 73 * Math.floor(t);
+        const crop = .5 + .5 * Math.sin(parcel * 4.31);
+        ground = mix([152, 111, 57], [248, 199, 93], clamp(.13 + .74 * crop + .18 * patch));
+        const margin = smooth(.055, 0, Math.abs(s - Math.round(s)));
+        cover = smooth(.64, .96, patch + .57 * margin + .12 * grain - .23 * dx);
+      }
+      const crown = size * cover * clamp(.57 + .23 * grain + .52 * (random() - .5));
+      const top = y + crown;
+      const lit = mix([17, 34, 51], shade(mix(ground, leaves, cover), 19), .22 + .78 * light);
+      const color = mix(shade(lit, 13 * grain + 16 * (random() - .5)), air, airDepth);
+      for (let j = foot; j <= Math.ceil(top); j++) {
+        const tip = cover * (1 - airDepth) * (18 * smooth(y, top + .01, j) - 10);
+        put(x, j, shade(color, tip), clamp(top - j + .7));
+      }
+      if (crown > 1.3 && random() < .055) {
+        const pine = alpine || kind === 'woods';
+        const h = Math.ceil(crown * (pine ? 1.75 : 1.35));
+        for (let j = 0; j < h; j++) {
+          const f = j / h;
+          const radius = Math.floor(h * (pine ? .36 * (1 - f) : .37 * Math.sqrt(4 * f * (1 - f))) + .45 * random());
+          for (let k = -radius; k <= radius; k++) {
+            const litTip = 26 * f - 21 * k / h + 13 * random() - 26;
+            put(x + k, Math.floor(y) + j, shade(color, litTip * (1 - airDepth)));
+          }
+        }
+      }
+    }
+    behind = current;
+    current = front;
   }
 }
 
 function hills(kind: Hills) {
-  const snow = kind === 'mountains', autumn = kind === 'autumn', fields = kind === 'fields';
-  const coast = kind === 'coast', meadow = kind === 'prairie' || fields;
-  const air: RGB = fields ? [255, 220, 161] : autumn ? [252, 213, 173] : coast ? [194, 220, 224] : [202, 224, 220];
-  const offset = { woods: 132, coast: 315, mountains: 568, autumn: 918, fields: 744, prairie: 217 }[kind];
+  const snow = kind === 'mountains', fields = kind === 'fields', coast = kind === 'coast';
+  const air: RGB = fields ? [222, 194, 157] : kind === 'autumn' ? [214, 186, 161]
+    : coast ? [166, 198, 212] : [166, 190, 208];
+  const offset = { woods: 132, coast: 315, mountains: 568, autumn: 918, fields: 744 }[kind];
   if (snow) {
-    massif(287, 245, .18);
-    massif(1846, 162, .08);
+    massif(287, 245, .23);
+    massif(1846, 162, .09);
   } else {
-    const level = coast ? 46 : fields ? 91 : meadow ? 102 : 151;
-    foothills(129 + offset, level, level * .4, [105, 126, 153], fields ? [207, 165, 141] : [161, 184, 197], air);
-    foothills(795 + offset, level * .73, level * .28, [69, 98, 128], fields ? [175, 136, 115] : [133, 157, 164], air);
+    const level = coast ? 60 : fields ? 102 : 145;
+    foothills(129 + offset, level, level * .41, [94, 120, 148], fields ? [193, 161, 139] : [161, 184, 197], air);
+    foothills(795 + offset, level * .73, level * .28, [65, 87, 113], fields ? [157, 131, 119] : [133, 157, 164], air);
   }
-  const heights = snow ? [105, 70, 41] : coast ? [37, 25, 13] : meadow ? [71, 49, 28] : [112, 78, 44];
-  for (const [layer, level] of heights.entries()) {
-    const z = 272 + 591 * layer + offset;
-    const contour = (x: number) => level * (1 + .49 * noise(x, z, 256) + .17 * noise(x, z, 64)
-      + (meadow ? .018 : .088) * noise(x, z, 16) + (meadow ? .007 : .03) * noise(x, z, 4));
-    const veil = [.44, .25, .08][layer];
-    const vegetation = (x: number, y: number) => {
-      const patch = noise(x, z + y, 32) + .3 * noise(x, z + y, 8);
-      const leaves = autumn ? mix([104, 52, 46], [232, 131, 42], clamp(.47 + .74 * patch))
-        : mix([19, 48, 64], snow ? [47, 94, 96] : [77, 127, 72], clamp(.4 + .65 * patch));
-      return mix(leaves, air, veil);
-    };
-    ridge(0, width, contour, (x, y, top, slope) => {
-      const depth = top - y;
-      const u = x + depth * (.76 + .64 * noise(x, z, 128));
-      let color = vegetation(x + .42 * depth, y);
-      if (meadow) {
-        const parcel = (Math.floor((u + 24 * noise(x, z, 128)) / 64) & 63) + 73 * Math.floor((depth + 4 * noise(x, z, 64)) / 11);
-        const crop = fields ? .21 * Math.sin(parcel * 4.31) : .14 * noise(u, z, 32);
-        const light = clamp(.59 + .55 * slope + crop + .29 * noise(x + y, z, 128));
-        const grass = fields ? mix([131, 86, 41], [255, 202, 85], light) : mix([56, 108, 65], [185, 204, 87], light);
-        color = mix(grass, air, veil);
-      }
-      const grain = (random() - .5) * (meadow ? 7 : 18) + 8 * noise(u, y, 4);
-      return mix(shade(color, grain), air, .74 * smooth(level * .9, 0, y));
-    });
-    for (let x = 0; x < width; x++) {
-      if (noise(x, z + 413, 64) < (meadow ? .32 : -.64)) continue;
-      const h = (2.6 + layer * 2.5) * (.52 + random()) * (coast ? .64 : 1);
-      const y = Math.floor(contour(x));
-      if (meadow) {
-        for (let k = 0; k < h; k++) put(x + k, y - 2, [53, 58, 42], .38 * (1 - k / h));
-      }
-      grove(x, y - 2, h, shade(vegetation(x, y), 18 * (random() - .5)), snow || kind === 'woods');
-      if (meadow) x += Math.floor(random() * 4);
+  const layers = snow ? [[94, 52], [59, 35], [27, 26]] : coast ? [[49, 34], [29, 26], [7, 30]]
+    : fields ? [[73, 34], [46, 27], [22, 21]] : [[107, 50], [67, 41], [28, 34]];
+  for (const [i, [level, relief]] of layers.entries()) {
+    if (coast && i === 2) shoreline(26, 729, air, [57, 117, 137]);
+    woodedRange(kind, 272 + 591 * i + offset, level, relief, [.53, .3, .09][i], air, [2, 4, 7][i]);
+  }
+}
+
+// The shore is projected in image space. Sample only land above each inlet
+// for the reflection so neighbouring ripples cannot feed back into the lake.
+function shoreline(level: number, z: number, air: RGB, water: RGB, settlements = false) {
+  for (let x = 0; x < width; x++) {
+    const bank = level + level * (.11 * noise(x, z, 128) + .053 * noise(x, z + 435, 32)) + noise(x, z + 134, 4);
+    const shore = Math.ceil(bank);
+    for (let y = 0; y <= shore; y++) {
+      const depth = bank - y;
+      const ripple = noise(x, y * 14, 16) + .48 * noise(x, y * 7, 4);
+      const glint = smooth(.74, 1.35, ripple + .53 * noise(x, z + 375, 128));
+      const reflectedY = Math.max(shore + 1, bank + 1 + depth * .76 + ripple * 5);
+      const sample = ((height - 1 - Math.floor(reflectedY)) * width + x) * 4;
+      const reflected = (i: number) => mix(air, [pixels[i], pixels[i + 1], pixels[i + 2]], pixels[i + 3] / 255);
+      const reflection = mix(reflected(sample), reflected(sample - width * 4), reflectedY % 1);
+      const lake = mix(water, air, .31 + .09 * ripple + .39 * glint + .07 * noise(x, y * 3, 64));
+      put(x, y, mix(lake, reflection, .57 * smooth(22 + 7 * ripple, 0, depth)), smooth(-1, 1, depth));
+    }
+    put(x, shore, [217, 204, 173], .16 + .12 * noise(x, z + 33, 16));
+    if (!settlements || noise(x, z + 26, 64) < .48 || random() > .17) continue;
+    const base = shore + 1 + Math.floor(random() * 5);
+    const w = 2 + Math.floor(random() * 3);
+    for (let j = 0; j < w; j++) {
+      put(x - j, base, j === 0 ? [50, 52, 54] : [207, 189, 152]);
+      put(x - j, base + 1, [127, 76, 58]);
     }
   }
 }
 
-// The pass camera can look well below the skyline. Paint the opposite side
-// of the valley separately so it can move relative to the distant peaks.
 const valleys = {
-  'valley-pine': [[14, 47, 61], [63, 110, 79], [180, 193, 98], [173, 204, 220]],
-  'valley-amber': [[56, 49, 61], [191, 84, 37], [248, 176, 60], [229, 196, 167]],
-  'valley-gold': [[60, 56, 60], [148, 116, 51], [251, 193, 84], [241, 185, 135]],
-  'valley-rock': [[87, 42, 53], [171, 82, 56], [245, 157, 84], [255, 191, 139]],
-} satisfies Record<Valley, RGB[]>;
+  'valley-pine':  { cover: 'mountains', offset: 0, air: [167, 195, 211] },
+  'valley-amber': { cover: 'autumn', offset: 326, air: [223, 189, 161] },
+  'valley-gold':  { cover: 'fields', offset: 791, air: [235, 198, 155] },
+  'valley-rock':  { cover: 'rock', offset: 1294, air: [223, 173, 141] },
+} satisfies Record<Valley, { cover: Cover, offset: number, air: RGB }>;
 
-function valley(kind: keyof typeof valleys) {
-  const [dark, leaf, sun, air] = valleys[kind];
-  const rock = kind === 'valley-rock', pine = kind === 'valley-pine';
-  const gold = kind === 'valley-gold';
-  function spur(z: number, level: number, relief: number, mist: number, size: number) {
-    const contour = (x: number) => {
-      const u = x + 21 * noise(x, z, 64);
-      const fold = noise(u, z, 256) + .42 * noise(u, z, 128) + .15 * noise(u, z, 32);
-      const crest = rock ? .62 * fold + .38 * Math.tanh(9 * fold) : fold;
-      return level + relief * crest + 3 * noise(x, z, 8) + noise(x, z, 2);
-    };
-    ridge(0, width, contour, (x, y, top, slope) => {
-      const depth = top - y;
-      const u = x + depth * (.48 + .44 * noise(x, z, 128)) + 8 * noise(x, y, 32);
-      const gully = noise(u, z + .55 * y, 64) + .43 * noise(u, z + .37 * y, 16);
-      const patch = noise(u, z + 2.4 * y, 32) + .41 * noise(u, y * 2, 8) + .23 * noise(x, y, 2);
-      const key = clamp(.45 + .54 * gully + .24 * slope * smooth(16, 0, depth));
-      const clearing = smooth(gold ? -.48 : .29, .9, patch + .16 * gully);
-      const grain = 12 * noise(u, y, 4) + 8 * noise(x, y * .6, 2) + 24 * (random() - .5);
-      const strata = 14 * noise(y + 3 * noise(x, z, 128), z, 4);
-      const color = mix(mix(dark, leaf, key), sun, key * (rock ? .62 : pine ? .55 * clearing : clearing));
-      const veil = mist + .27 * smooth(0, 86, depth) + .08 * noise(x, z + y * 6, 128);
-      return mix(shade(color, rock ? strata + .45 * grain : grain), air, clamp(veil));
-    });
-    if (rock) return;
-    for (let x = 0; x < width; x++) {
-      if (noise(x, z + 47, 64) < (gold ? .38 : -.58)) continue;
-      const h = size * (.46 + .75 * random());
-      const color = mix(dark, leaf, .19 + .6 * random());
-      grove(x, Math.floor(contour(x)) - 2, h, mix(color, air, mist), pine);
-    }
-  }
-
-  spur(947, 181, 39, .5, 3);
-  spur(354, 149, 42, .29, 5);
-  if (rock) {
-    spur(1642, 108, 36, .18, 0);
-  } else {
-    // Inlets, reflected hills, wind ripples and small groups of shore houses.
-    for (let x = 0; x < width; x++) {
-      const shore = Math.round(94 + 11 * noise(x, 81, 128) + 5 * noise(x, 516, 32) + noise(x, 215, 4));
-      for (let y = 0; y <= shore; y++) {
-        const depth = shore - y;
-        const ripple = noise(x, y * 14, 16) + .48 * noise(x, y * 7, 4);
-        const glint = smooth(.64, 1.2, ripple + .53 * noise(x, 456, 128));
-        const sample = (height - 1 - shore - 1 - Math.floor(depth * .6)) * width * 4 + x * 4;
-        const reflection: RGB = [pixels[sample], pixels[sample + 1], pixels[sample + 2]];
-        const water = mix(gold ? [104, 104, 113] : [44, 132, 148], air, .34 + .14 * ripple + .42 * glint);
-        put(x, y, mix(water, reflection, .66 * smooth(17 + 6 * ripple, 0, depth)));
-      }
-      put(x, shore, [229, 217, 179], .2 + .14 * noise(x, 33, 16));
-      if (noise(x, 78, 64) < .42 || random() > .19) continue;
-      const base = shore + 1 + Math.floor(random() * 6);
-      const w = 2 + Math.floor(random() * 3);
-      for (let j = 0; j < w; j++) {
-        put(x - j, base, j === 0 ? dark : [231, 213, 171]);
-        put(x - j, base + 1, [148, 76, 52]);
-      }
-    }
-  }
-  spur(1149, 64, 66, .12, 8);
-  spur(662, 15, 82, .035, 13);
+function valley(kind: Valley) {
+  const { cover, offset, air } = valleys[kind];
+  const rock = cover === 'rock', farm = cover === 'fields';
+  const spur = (z: number, level: number, relief: number, mist: number, size: number) =>
+    woodedRange(cover, z + offset, level, relief, mist, air, size);
+  spur(947, 178, 38, .55, 3);
+  spur(354, 139, 35, .32, 5);
+  if (rock) spur(1642, 103, 33, .21, 0);
+  else shoreline(94, 81 + offset, air, farm ? [88, 105, 124] : [49, 109, 135], true);
+  spur(1149, 55, farm ? 35 : 47, .14, 8);
+  spur(662, 4, farm ? 41 : 54, .045, 11);
 }
 
 function save(name: string, rows = height) {
@@ -360,7 +462,7 @@ function save(name: string, rows = height) {
 
 const painters = {
   wasteland: canyon, desert: dunes, mountains: () => hills('mountains'), woods: () => hills('woods'),
-  autumn: () => hills('autumn'), fields: () => hills('fields'), prairie: () => hills('prairie'), coast: () => hills('coast'),
+  autumn: () => hills('autumn'), fields: () => hills('fields'), prairie, coast: () => hills('coast'),
 } satisfies Record<Panorama, () => void>;
 mkdirSync('public/scenery', { recursive: true });
 for (const [name, paint] of Object.entries(painters)) {

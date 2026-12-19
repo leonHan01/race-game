@@ -1,22 +1,41 @@
 import { DOWNHILL_STAGES, stageDrop } from '../content/stages';
 import { LONGBOARDS } from '../content/vehicles';
-import { bestTime, RIDER_OUTFITS, settings, weatherLabel } from '../settings';
+import { riderKits, type RiderGear } from '../content/rider-kits';
+import { bestTime, RIDER_OUTFITS, settings, weatherLabel, type RiderOutfit } from '../settings';
 import type { Race } from '../simulation/race';
 import { stagePreview } from './stage-preview';
 import { vehicleThumbnail } from './vehicle-thumbnail';
 
+function gearPreview(gear: RiderGear) {
+  return `<g transform="translate(49 10)">
+    <path fill="${gear.helmet}" d="M1 16C-2 -2 21 -6 24 9L23 15 25 20 15 23 12 19 4 19Z"/>
+    <path fill="${gear.helmetStripe}" d="M1 10 15 14 12 17 1 13ZM8 1Q17 0 21 7L17 8Q14 3 8 1Z"/>
+    <path fill="#112033" d="M12 9 24 8 25 14 20 16 13 13Z"/>
+    <path fill="#90cde2" d="M15 10 23 9 22 11 16 11Z"/>
+    <path fill="${gear.shoe}" stroke="#fff5" d="M1 42 2 32 9 33 12 30 17 36 24 39 26 43 22 45H2Z"/>
+    <path fill="${gear.helmet}" d="M3 34 9 35 14 41H3Z"/>
+    <path fill="${gear.shoeStripe}" d="M2 39 15 36 17 38 3 42Z"/>
+    <path fill="#f2f3e9" d="M1 42Q15 44 26 42L25 45Q17 47 1 45Z"/>
+  </g>`;
+}
+
 export function outfitPicker() {
-  const buttons = Object.entries(RIDER_OUTFITS).map(([id, name]) => {
-    const leather = id === 'leathers', alpine = id === 'alpine';
-    const sleeve = leather ? 'M16 7 6 11 0 33 8 35 15 18H33L40 35 48 33 42 11 32 7Z' : 'M16 7 6 11 1 21 11 25 16 17H32L37 25 47 21 42 11 32 7Z';
+  const buttons = (Object.keys(RIDER_OUTFITS) as RiderOutfit[]).map(id => {
+    const kit = id === 'leathers' ? undefined : riderKits[id];
+    const mark = kit?.art.map(([ink, d]) => `<path fill="${ink}" d="${d}"/>`).join('');
+    const sleeve = kit ? 'M16 7 6 11 1 21 11 25 16 17H32L37 25 47 21 42 11 32 7Z' : 'M16 7 6 11 0 33 8 35 15 18H33L40 35 48 33 42 11 32 7Z';
     return `<button data-outfit="${id}" aria-pressed="${settings.riderOutfit === id}">
-      <svg viewBox="0 0 48 44" aria-hidden="true">
-        <path fill="${leather ? '#e7e4dc' : alpine ? '#269293' : '#193446'}" d="${sleeve}"/>
-        <path fill="${leather ? '#213340' : alpine ? '#fff3d8' : '#e7472b'}" d="M18 5Q24 10 30 5L36 9 34 20 36 39H12L14 20 12 9Z"/>
-        ${alpine ? '<circle cx="24" cy="20" r="6" fill="#fa682f"/><path fill="#123344" d="M15 25 20 19 22 21 25 16 33 25Z"/>' :
+      <svg viewBox="0 0 ${kit ? 76 : 48} 62" aria-hidden="true">
+        <path fill="${kit?.sleeve ?? '#e7e4dc'}" d="${sleeve}"/>
+        <path fill="${kit?.body ?? '#213340'}" d="M18 5Q24 10 30 5L36 9 34 20 36 39H12L14 20 12 9Z"/>
+        <path fill="none" stroke="${kit?.trim ?? '#fb8d3d'}" stroke-width="2" d="M18 6Q24 11 30 6M12 38H36"/>
+        ${mark ? `<g transform="translate(14 13) scale(.2)">${mark}</g>` :
           '<text x="24" y="26" font-size="13" font-weight="900" text-anchor="middle" fill="#fff3d8">27</text>'}
-        ${leather ? '<path stroke="#fb8d3d" stroke-width="2" fill="none" d="M13 10 18 14H30L35 10M14 30H34"/>' : ''}
-      </svg>${name}</button>`;
+        ${kit ? `<path stroke="#ffffff40" fill="${kit.shorts}" d="M13 42H35L38 57 26 59 24 49 22 59 10 57Z"/>
+        <path fill="none" stroke="${kit.stripe}" stroke-width="2.5" d="M15 43 13 57M33 43 35 57"/>` :
+          '<path stroke="#fb8d3d" stroke-width="2" fill="#213340" d="M14 42H34V60H26L24 46 22 60H14Z"/>'}
+        ${kit ? gearPreview(kit.gear) : ''}
+      </svg><span>${RIDER_OUTFITS[id]}</span></button>`;
   }).join('');
   return `<div class="outfit-picker" role="group" aria-label="滑手服装">${buttons}</div>`;
 }

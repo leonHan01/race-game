@@ -129,16 +129,17 @@ const fragmentShader = `
 
 export class ExhaustFlames {
   readonly group = new THREE.Group();
-  private readonly material: THREE.ShaderMaterial;
+  private readonly material?: THREE.ShaderMaterial;
   private time = 0;
   private intensity = 0;
 
   constructor(ports: readonly Port[], color?: THREE.ColorRepresentation, private readonly jetScale = 0, flat = false, private readonly lengthScale = 1) {
     this.group.name = 'nitro-exhaust-flames'; this.group.visible = false; this.group.scale.setScalar(0);
+    if (!ports.length) return;
     const geometry = plumeGeometry(!!jetScale, flat);
     const tint = (normal: string, white: number) => new THREE.Color(color ?? normal)
       .lerp(new THREE.Color(0xffffff), color === undefined ? 0 : white);
-    this.material = new THREE.ShaderMaterial({
+    const material = this.material = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending, toneMapped: false,
       defines: jetScale ? { AFTERBURNER: 1 } : {},
       uniforms: {
@@ -157,14 +158,15 @@ export class ExhaustFlames {
       // Vary each outlet's flow while keeping the drift axis fixed on both sides.
       const phase = this.group.children.length * 2.4;
       if (ports.length > 1) flame.onBeforeRender = () => {
-        this.material.uniforms.phase.value = phase;
-        this.material.uniformsNeedUpdate = true;
+        material.uniforms.phase.value = phase;
+        material.uniformsNeedUpdate = true;
       };
       jet.add(flame); this.group.add(jet);
     }
   }
 
   update(boosting: boolean, speed: number, dt: number, reduced = false, driftAngle = 0) {
+    if (!this.material) return;
     const step = THREE.MathUtils.clamp(dt, 0, .1);
     if ((!boosting && !this.intensity) || !step) return;
     if (!reduced) this.time += step;
@@ -190,6 +192,7 @@ export class ExhaustFlames {
   }
 
   reset() {
+    if (!this.material) return;
     this.time = 0; this.intensity = 0; this.group.visible = false;
     this.group.scale.setScalar(0);
     const u = this.material.uniforms;

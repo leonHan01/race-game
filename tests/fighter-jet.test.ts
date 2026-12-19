@@ -111,7 +111,7 @@ test('aircraft selection keeps existing handling and saved IDs without changing 
     for (const key of ['topSpeed', 'acceleration', 'braking', 'steering', 'durability'] as const) assert.equal(jet[key], car[key]);
   }
   const extra = AIRCRAFT.filter(jet => !VEHICLES.some(vehicle => vehicle.id === jet.id));
-  assert.deepEqual(extra.map(jet => jet.id), ['manta', 'kestrel', 'specter', 'lancer', 'tomcat', 'j20', 'su35', 'rafale', 'f35a', 'skyboard']);
+  assert.deepEqual(extra.map(jet => jet.id), ['manta', 'kestrel', 'specter', 'lancer', 'tomcat', 'j20', 'su35', 'rafale', 'f35a', 'skyboard', 'carpet', 'cloud', 'sword']);
   for (const jet of extra) {
     assert.equal(getAircraft(jet.id), jet);
     assert.notEqual(getVehicle(jet.id).id, jet.id, 'aircraft-only IDs must not enter the ground catalog');

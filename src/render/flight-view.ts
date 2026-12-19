@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { VehicleId } from '../content/vehicles';
 import type { VehiclePose } from '../presentation';
 import { flightBank, flightGates, FLIGHT_CLEARANCE } from '../simulation/flight';
 import { movingFlightGate } from '../simulation/air-obstacles';
@@ -14,7 +15,7 @@ export class FlightView {
   reset() { this.bank = 0; this.fov = 64; }
 
   frame(pose: VehiclePose, position: THREE.Vector3, look: THREE.Vector3, low: boolean,
-    aspect: number, boost: number, dt: number, reduced: boolean, skyboard = false) {
+    aspect: number, boost: number, dt: number, reduced: boolean, riderId?: VehicleId) {
     const p = pose.position;
     const speed = reduced ? 0 : THREE.MathUtils.smoothstep(pose.speed, 15, 280);
     const rush = reduced ? 0 : boost;
@@ -25,10 +26,11 @@ export class FlightView {
     const fx = -Math.sin(pose.heading), fz = -Math.cos(pose.heading);
     // Rise above the tail in a dive, and stay clear of the river in a climb.
     const pitch = Math.sin(pose.pitch);
-    if (skyboard && !low) {
+    if (riderId && !low) {
+      const tailRoom = riderId === 'cloud' ? 1.65 : riderId === 'sword' ? 1.32 : riderId === 'carpet' ? .58 : 0;
       // Pull back through a roll so the helmet has room below the deck.
       const inverted = (1 - Math.cos(pose.flightRoll + flightBank(pose.steerVisual))) * .5;
-      const distance = 5.4 + .5 * speed + 4 * clamp(1 - aspect, 0, 1) + 2.4 * inverted + 6 * Math.max(0, pitch) ** 2;
+      const distance = 5.4 + tailRoom + .5 * speed + 4 * clamp(1 - aspect, 0, 1) + 2.4 * inverted + 6 * Math.max(0, pitch) ** 2;
       position.set(p.x - fx * distance, p.y + 2.24 + .16 * speed - pitch * 1.65, p.z - fz * distance);
       look.set(p.x + fx * 55, p.y - .5 + pitch * 17, p.z + fz * 55);
       return;

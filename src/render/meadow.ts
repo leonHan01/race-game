@@ -1,0 +1,122 @@
+import * as THREE from 'three';
+import type { StageDefinition } from '../content/stages';
+import { commitInstances } from './instance-batch';
+import { growthAt, groundCoverFor } from './ground-cover';
+import { rootPatch } from './ecology';
+import { mapRandom } from './map-details';
+import { terrainSurface, trailDistance, marshSurface } from '../simulation/free-roam';
+import { bankDistance, trailOffset } from '../simulation/mountain';
+import { marshOffset, marshMud } from '../simulation/mud-flats';
+import { inClimbPark } from '../simulation/climb-trails';
+import { nearBuilding } from './granite-pass';
+
+// Each blade has a dark sheath, a bowed midrib and a single tapered tip.
+// The local footprint is sheared to the ground separately from wind bending.
+export function grassBlades(seed: number) {
+  const random = mapRandom(seed);
+  const xyz: number[] = [], rgb: number[] = [], normals: number[] = [], indices: number[] = [];
+  const normal = new THREE.Vector3();
+  for (let blade = 0; blade < 32; blade++) {
+    const angle = blade * 2.4, r = .54 * Math.sqrt(random());
+    const x = r * Math.sin(angle), z = r * Math.cos(angle);
+    const lean = angle + 2.5 * (random() - .5), sx = Math.sin(lean), sz = Math.cos(lean);
+    const height = (.16 + .33 * random()) * (1.18 - r);
+    const width = .009 + random() * .014, curve = height * (.19 + .72 * random());
+    const straw = random() ** 4, light = .68 + .56 * random();
+    const start = xyz.length / 3;
+    for (const t of [0, .42, .76, 1]) {
+      const bend = curve * t * t;
+      for (const side of t === 1 ? [0] : [-1, 1]) {
+        const w = side * width * (1 - .74 * t * t);
+        xyz.push(x + bend * sx + sz * w, height * t - .13 * bend - .026, z + bend * sz - sx * w);
+        const value = light * (.29 + 1.02 * t);
+        rgb.push(value * (.71 + .44 * t + .63 * straw), value * (1 + .13 * straw), value * (.8 + .46 * straw));
+        normal.set(sx + side * sz * .31, .65 + 1.5 * t, sz - side * sx * .31).normalize().toArray(normals, normals.length);
+      }
+    }
+    for (let k = start; k < start + 4; k += 2) indices.push(k,k+1,k+2,k+2,k+1,k+3);
+    indices.push(start+4,start+5,start+6);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+type Ground = (x: number, z: number, slope: THREE.Vector2) => number;
+export function freeGrassGround(stage: StageDefinition): Ground {
+  const pass = stage.offroad === 'granite', marsh = stage.offroad === 'mud';
+  return (x, z, slope) => {
+    if (stage.offroad && inClimbPark(x,z)) return NaN;
+    if (marsh) return Math.abs(marshOffset(x,z)) < 7.5 || marshMud(x,z) > .78 ? NaN : marshSurface(x,z,slope);
+    if (pass) {
+      if (trailOffset(x,z) < 5.9 || bankDistance(x,z) < 1.75 || nearBuilding(x,z,1.3)) return NaN;
+      const y = terrainSurface(x,z,false,true,slope);
+      return y < 138 ? y : NaN;
+    }
+    return trailDistance(x,z) < 12.55 ? NaN : terrainSurface(x,z,false,false,slope);
+  };
+}
+
+// Recycle only the outer rows of a camera-centred grid. The farthest visible
+// blades shrink into the existing grass cards before a cell is reassigned.
+export function meadow(root: THREE.Object3D, stage: StageDefinition, sample: Ground) {
+  const floor = groundCoverFor(stage);
+  if (floor === 'snow' || stage.flight || stage.venue) return;
+  const arid = floor === 'sand', wet = floor === 'marsh', golden = stage.scenery?.landscape === 'fields';
+  const group = new THREE.Group();
+  group.name = 'meadow';
+  root.add(group);
+  const material = new THREE.MeshLambertMaterial({ name: 'foliage', vertexColors: true, side: THREE.DoubleSide });
+  material.userData.blades = true;
+  const shape = grassBlades(7045);
+  const span = 12, side = 5, limit = arid ? 35 : 232;
+  const cells = Array.from({ length: side * side }, () => {
+    const mesh = new THREE.InstancedMesh(shape, material, limit);
+    mesh.count = 0;
+    group.add(mesh);
+    return { mesh, i: NaN, j: NaN };
+  });
+  const base = new THREE.Color(arid ? '#976638' : golden ? '#8c7730' : wet ? '#466331' : '#48652c');
+  const dry = new THREE.Color(arid || golden ? '#dfb766' : '#adab56');
+  const tint = new THREE.Color(), slope = new THREE.Vector2(), m = new THREE.Object3D();
+  const slot = (n: number) => (n % side + side) % side;
+  let lastX = NaN, lastZ = NaN, previousLow = false;
+  return (x: number, z: number, low: boolean) => {
+    const cx = Math.floor(x / span), cz = Math.floor(z / span);
+    if (cx === lastX && cz === lastZ && previousLow === low) return;
+    const changed = previousLow !== low;
+    lastX = cx; lastZ = cz; previousLow = low;
+    for (let i = cx-2; i <= cx+2; i++) for (let j = cz-2; j <= cz+2; j++) {
+      const cell = cells[slot(i) + side * slot(j)];
+      if (!changed && cell.i === i && cell.j === j) continue;
+      cell.i = i; cell.j = j;
+      const mesh = cell.mesh;
+      mesh.position.set(i * span, 0, j * span);
+      const random = mapRandom(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 38923);
+      let count = 0;
+      for (let k = 0; k < (low ? Math.ceil(limit / 4) : limit); k++) {
+        const u = (k % 16 + random()) * span / 16;
+        const v = (Math.floor(k / 16) + random()) * span / Math.ceil(limit / 16);
+        // Spread the low-detail prefix across the entire plot too.
+        const wx = mesh.position.x + u, wz = mesh.position.z + (v + k * 5) % span;
+        const growth = growthAt(wx,wz);
+        if (random() > .42 + .69 * growth) continue;
+        const y = sample(wx, wz, slope);
+        if (!Number.isFinite(y) || slope.lengthSq() > .78) continue;
+        const size = .63 + .72 * random();
+        const height = (arid ? .56 : wet ? 1.35 : .89) * (.49 + .84 * growth) * (.62 + .68 * random());
+        m.position.set(u, y, wz - mesh.position.z);
+        m.rotation.y = random() * 2 * Math.PI;
+        m.scale.set(size, height, size);
+        m.updateMatrix();
+        mesh.setMatrixAt(count, rootPatch(m.matrix, slope));
+        mesh.setColorAt(count++, tint.copy(base).lerp(dry, .56 * (1 - growth) + .22 * random()).multiplyScalar(.76 + .54 * random()));
+      }
+      mesh.visible = count > 0;
+      commitInstances(mesh, count);
+    }
+  };
+}

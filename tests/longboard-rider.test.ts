@@ -10,6 +10,28 @@ import { disposeObject } from '../src/render/dispose.ts';
 const point = (rider: LongboardRider, name: string, offset = new THREE.Vector3()) =>
   rider.group.getObjectByName(name)!.localToWorld(offset);
 
+test('rail recovery bends the knees and opens the free arm without shifting the shoes in either stance', () => {
+  const rider = new LongboardRider();
+  try {
+    for (const stanceYaw of [0, Math.PI]) for (const side of [-1, 1]) {
+      rider.group.rotation.y = stanceYaw;
+      const frame = (scale: number, reduced = false) => {
+        const pose = { ...idleLongboardPose(), stanceYaw, railSway: side * .6 * scale, railBrace: side * .85 * scale };
+        rider.update(24, 0, 0, false, false, 0, false, false, pose, reduced);
+        return ['rider-pelvis', 'full-face-helmet', 'left-foot', 'right-foot',
+          side > 0 ? 'left-slide-glove' : 'right-slide-glove'].map(name => point(rider, name));
+      };
+      const rest = frame(0), catchPose = frame(1), reduced = frame(1, true);
+      assert.ok(catchPose[0].y < rest[0].y && catchPose[0].y > rest[0].y - .04);
+      assert.ok(side * (catchPose[1].x - rest[1].x) < -.01);
+      assert.ok(side * (catchPose[4].x - rest[4].x) < -.12);
+      for (const i of [2, 3]) assert.ok(catchPose[i].distanceTo(rest[i]) < 1e-6);
+      assert.ok(reduced[4].distanceTo(rest[4]) < .5 * catchPose[4].distanceTo(rest[4]));
+      assert.deepEqual(frame(0), rest);
+    }
+  } finally { disposeObject(rider.group); }
+});
+
 // Contact rolls forward along the curved sole as the heel rises. Check the
 // actual shoe against the deck instead of assuming a fixed point on the insole.
 function soleHeight(rider: LongboardRider, name: string) {
@@ -150,6 +172,9 @@ test('cross brakes compress before full yaw and counterbalance in both stances',
         assert.ok(Math.abs(motion.angle) < Math.PI / 4);
         assert.ok(point(rider, 'rider-pelvis').y < .76, 'bend the knees before full yaw');
       }
+      if (tick === 18) {
+        assert.ok((left.y - right.y) * Math.sign(steering) > .05, 'the high arm leads the tail out');
+      }
       if (tick === 60) {
         const hips = point(rider, 'rider-pelvis');
         assert.ok(hips.x - left.x > .44 && right.x - hips.x > .44, 'reach out on both sides of the hips');
@@ -201,6 +226,37 @@ test('cross brakes stay over the centre through yaw and catch the returning deck
     }
     assert.ok(catchBoard.height < across.height - .01 && exit.height > across.height + .10, 'absorb before rising');
     assert.ok(across.lift > catchBoard.lift && catchBoard.lift > exit.lift && exit.lift < .015);
+  }
+  disposeObject(rider.group);
+});
+
+test('the rear knee tracks the returning deck while the high arm stays open', () => {
+  const rider = new LongboardRider();
+  const idle = { speed: 22, steering: 0, slide: false, standup: false, brake: false, tuck: false, push: false };
+  for (const switched of [false, true]) for (const steering of [-1, 1]) {
+    const motion = new LongboardMotion(() => 'cross');
+    if (switched) {
+      motion.requestSwitch(idle.speed, 1);
+      for (let i = 0; i < 90; i++) motion.update(1/60, idle);
+    }
+    for (let i = 0; i < 60; i++) motion.update(1/60, { ...idle, slide: true, steering });
+    pose(rider, motion.pose, motion.angle, steering);
+    const high = steering > 0 ? 'left-slide-glove' : 'right-slide-glove';
+    const start = point(rider, high);
+    const rear = switched ? 'left' : 'right';
+    const ankle = () => point(rider, rear + '-foot', new THREE.Vector3(0, .069, .035));
+    for (let tick = 1; tick <= 14; tick++) {
+      motion.update(1/60, idle);
+      pose(rider, motion.pose, motion.angle);
+      const shin = point(rider, rear + '-knee').sub(ankle()).setY(0);
+      const toes = point(rider, rear + '-foot', new THREE.Vector3(0, .069, -.065)).sub(ankle()).setY(0);
+      assert.ok(shin.angleTo(toes) < THREE.MathUtils.degToRad(12), 'avoid a sideways kick as the heel settles');
+      if (tick === 10) {
+        const glove = point(rider, high);
+        assert.ok(glove.y > start.y - .15 && Math.abs(glove.x) > .42, 'balance through the catch');
+        assert.ok(Math.abs(rider.suspension.worldToLocal(point(rider, 'rider-pelvis')).z) < .05);
+      }
+    }
   }
   disposeObject(rider.group);
 });
@@ -266,7 +322,11 @@ test('corner braking carries the inside puck through the apex and releases it be
     assert.ok(Math.abs(hand.z - targetZ) < .01 && hand.y < .19, 'hold the selected rail through braking');
     const gaze = rider.group.getObjectByName('full-face-helmet')!.getWorldDirection(new THREE.Vector3()).negate();
     assert.ok(gaze.z < -.85 && gaze.x * steering > 0, 'look along the exit');
-    for (let i = 0; i < 7; i++) motion.update(1/60, { ...input, steering: 0, slide: false });
+    const seatedHeight = point(rider, 'rider-pelvis').y;
+    for (let i = 0; i < 3; i++) motion.update(1/60, { ...input, steering: 0, slide: false });
+    pose(rider, motion.pose, motion.angle);
+    assert.ok(puck().y > .035 && point(rider, 'rider-pelvis').y < seatedHeight + .02, 'lift the puck before standing');
+    for (let i = 3; i < 7; i++) motion.update(1/60, { ...input, steering: 0, slide: false });
     pose(rider, motion.pose, motion.angle);
     assert.ok(puck().y > .06 && point(rider, 'rider-pelvis').y < .71, 'unweight the hand while still low');
   }
@@ -585,7 +645,6 @@ test('the collar and helmet remain connected throughout tuck and low-turn transi
 test('only the player carries the detailed equipment, with no extra draws per joint', () => {
   for (const detail of ['compact', 'player'] as const) {
     for (const outfit of ['leathers', 'alpine', 'varsity'] as const) {
-      if (detail === 'compact' && outfit !== 'leathers') continue;
       const rider = new LongboardRider(undefined, undefined, outfit, detail);
       let meshes = 0, triangles = 0;
       rider.group.traverse(node => {
@@ -1037,7 +1096,7 @@ test('joint guards follow both sides of each bend without separating from the hi
   disposeObject(rider.group);
 });
 
-test('the 01:40 rear-loaded hand slide sits over the trailing shoe with the front leg open', () => {
+test('the 01:40 hand slide loads the rear leg without sitting out over the tail', () => {
   const rider = new LongboardRider();
   for (const stance of [1, -1]) {
     const front = stance > 0 ? 'left' : 'right';
@@ -1060,19 +1119,33 @@ test('the 01:40 rear-loaded hand slide sits over the trailing shoe with the fron
     };
     assert.ok(bend(front) > bend(rear) + .7, 'fold the supporting knee and extend the leading leg');
     const deck = (p: THREE.Vector3) => rider.suspension.worldToLocal(p);
+    // Check the deck as well as the shoes: the rear foot moves in with the hips.
+    const pelvis = deck(hips);
+    assert.ok(pelvis.z * stance > .07 && pelvis.z * stance < .11, 'stay just behind the deck midpoint');
+    assert.ok(Math.abs(pelvis.x) < .15, 'keep the hips inboard');
     const rearKnee = deck(point(rider, rear + '-knee'));
     const ankle = deck(point(rider, rear + '-foot', new THREE.Vector3(0, .069, .035)));
     const shin = rearKnee.clone().sub(ankle);
     const toes = deck(point(rider, rear + '-foot', new THREE.Vector3(0, .069, -.065))).sub(ankle);
     assert.ok(-shin.z * stance > .10, 'rear knee folds toward the nose');
     assert.ok(shin.y > .25 && bend(rear) > .59, 'leave space above the shoe and behind the knee');
-    assert.ok(shin.setY(0).angleTo(toes.setY(0)) < THREE.MathUtils.degToRad(10), 'rear shin tracks the shoe');
-    assert.ok(rearKnee.y - deck(hips).y < .09, 'rear knee stays near hip height');
+    assert.ok(shin.setY(0).angleTo(toes.setY(0)) < THREE.MathUtils.degToRad(6), 'rear shin tracks the shoe');
+    assert.ok(rearKnee.y - pelvis.y < .09, 'rear knee stays near hip height');
     const hipAxis = deck(point(rider, rear + '-thigh')).sub(deck(point(rider, front + '-thigh')));
     assert.ok(Math.abs(hipAxis.z) < .09, 'pelvis remains square enough for both hips to face forward');
     const shoulders = deck(point(rider, rear + '-upper-arm')).sub(deck(point(rider, front + '-upper-arm')));
     assert.ok(shoulders.setY(0).angleTo(hipAxis.setY(0)) < THREE.MathUtils.degToRad(12), 'avoid twisting the waist');
     assert.ok(point(rider, front + '-knee').distanceTo(upper) > .16, 'front knee clears the chest');
+    assert.ok(deck(point(rider, front + '-knee')).z * stance < -.14, 'fold the leading knee toward the nose');
+    const support = point(rider, rear + '-slide-glove');
+    assert.ok(support.x * stance > .55, 'place the supporting hand wide of the wheels');
+    for (const side of [rear, front]) {
+      const elbow = point(rider, side + '-elbow');
+      const shoulder = point(rider, side + '-upper-arm');
+      const wrist = point(rider, side + '-slide-glove', new THREE.Vector3(0, .004, .049));
+      const angle = THREE.MathUtils.radToDeg(shoulder.sub(elbow).angleTo(wrist.sub(elbow)));
+      assert.ok(angle > 120 && angle < 165, 'keep both elbows soft while holding the rail');
+    }
     for (const z of [-.1, .1]) {
       const sole = point(rider, rear + '-foot', new THREE.Vector3(0, -.045, z));
       assert.ok(Math.abs(rider.suspension.worldToLocal(sole).y - .166) < .001, 'rear heel and toe on deck');
@@ -1094,11 +1167,23 @@ test('the loaded shin follows the foot smoothly into and out of the hand brake',
       motion.update(1/60, { ...input, steering: turn, slide: tick >= 0 && tick < 48 });
       if (tick < -1) continue;
       pose(rider, motion.pose, motion.angle, turn);
+      const leadingKnee = point(rider, (stance > 0 ? 'left' : 'right') + '-knee');
+      const elbow = point(rider, rear + '-elbow');
+      for (const joint of ['upper-arm', 'slide-glove']) {
+        const segment = new THREE.Line3(elbow, point(rider, rear + '-' + joint));
+        const nearest = segment.closestPointToPoint(leadingKnee, true, new THREE.Vector3());
+        assert.ok(nearest.distanceTo(leadingKnee) > .12, 'bracing arm clears the leading knee through entry and release');
+      }
       const knee = rider.suspension.worldToLocal(point(rider, rear + '-knee'));
       const ankle = rider.suspension.worldToLocal(point(rider, rear + '-foot', new THREE.Vector3(0, .069, .035)));
       const shin = knee.sub(ankle);
       if (previous) assert.ok(shin.angleTo(previous) < .15, 'no sudden change in shin inclination');
       if (tick >= 30 && tick < 48) assert.ok(shin.y > .25, 'ankle stays open under load');
+      if (tick >= 20 && tick <= 56) {
+        const toe = rider.suspension.worldToLocal(point(rider, rear + '-foot', new THREE.Vector3(0, .069, -.065)));
+        const heading = toe.sub(ankle).setY(0);
+        assert.ok(shin.clone().setY(0).angleTo(heading) < THREE.MathUtils.degToRad(8), 'track toes during load and release');
+      }
       previous = shin;
     }
   }

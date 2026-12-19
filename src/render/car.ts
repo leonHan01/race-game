@@ -38,12 +38,19 @@ export class RallyCar {
       const axle = new THREE.Group(); axle.position.copy(center);
       const wheel = new THREE.Group(); axle.add(wheel);
       wheel.rotation.y = playerWheelYaw(center);
-      wheel.add(new THREE.Mesh(geometry.tyre, this.materials.rubber), new THREE.Mesh(geometry.rim, rim));
+      const tyre = new THREE.Mesh(geometry.tyre, this.materials.rubber);
+      tyre.name = 'Tyre';
+      wheel.add(tyre, new THREE.Mesh(geometry.rim, rim));
       this.wheels.push(wheel); axles.add(axle);
       this.hubs.push(axle);
     }
     this.driver = new Driver(vehicle);
-    g.add(buildVehicleBody(vehicle, this.materials, 'player', this.hubs, true), this.driver.mesh);
+    const body = buildVehicleBody(vehicle, this.materials, 'player', this.hubs, true);
+    // Only rubber uses a normal map. Decals, plates and wheels are separate meshes.
+    for (const part of body.children) {
+      if (part instanceof THREE.Mesh && part.material !== this.materials.rubber) part.geometry.deleteAttribute('uv');
+    }
+    g.add(body, this.driver.mesh);
     // Racing number and sponsorship are native canvas textures, not downloaded assets.
     const canvas = document.createElement('canvas'); canvas.width = 256; canvas.height = 128;
     const ctx = canvas.getContext('2d')!;
@@ -53,7 +60,9 @@ export class RallyCar {
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
     const decal = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -1 });
     for (const side of [-1, 1]) {
-      g.add(new THREE.Mesh(buildDoorDecalGeometry(vehicle, side), decal));
+      const number = new THREE.Mesh(buildDoorDecalGeometry(vehicle, side), decal);
+      number.name = 'vehicle-number';
+      g.add(number);
     }
     const plateCanvas = document.createElement('canvas'); plateCanvas.width = 256; plateCanvas.height = 64;
     const pc = plateCanvas.getContext('2d')!;

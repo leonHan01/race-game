@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MOUNTAIN } from '../src/content/free-roam.ts';
+import { MOUNTAIN, OFFROAD_STAGES } from '../src/content/free-roam.ts';
 import { eventSelection, raceSelection } from '../src/content/modes.ts';
 import { OFFROAD_VEHICLES } from '../src/content/vehicles.ts';
 import { RaceTimeline } from '../src/presentation.ts';
@@ -48,6 +48,236 @@ test('mountain mesh and tyre surface agree across recycled tiles and the snow pa
   }
   assert.ok(track.surfaceHeight(trailX(SUMMIT_Z), SUMMIT_Z) > 165);
   disposeObject(root);
+});
+
+const productionSUVs = ['wrangler', 'bronco', 'jimny', 'g63', 'defender', 'landcruiser'];
+
+test('hardtop 4x4s and wagons are selectable on both off-road maps', () => {
+  for (const id of productionSUVs) {
+    const vehicle = OFFROAD_VEHICLES.find(v => v.id === id);
+    assert.ok(vehicle?.suspension, id);
+    for (const map of OFFROAD_STAGES) {
+      const selection = eventSelection('free', 'mountain', map.id, id);
+      assert.equal(selection.stage, map);
+      assert.equal(selection.vehicle, vehicle);
+    }
+  }
+});
+
+test('SUV overhangs stay compact and each wheel fits its nominal rim and rolling radius', async () => {
+  // Length includes the spare. Height includes the Defender bars and Jimny basket.
+  const sizes = [
+    ['g63', 4.91, 1.97, 22], ['defender', 5.05, 2.08, 20], ['landcruiser', 5.02, 1.96, 20],
+    ['wrangler', 4.91, 1.93, 17], ['bronco', 4.50, 1.94, 17], ['jimny', 3.81, 1.90, 15],
+  ] as const;
+  for (const [id, length, height, inches] of sizes) {
+    const spec = OFFROAD_VEHICLES.find(v => v.id === id)!.suspension!;
+    const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    scene.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(scene, true);
+    near(bounds.max.z - bounds.min.z, length, .045);
+    near(bounds.max.y, height, .035);
+    const wheel = scene.getObjectByName(id + '_hub0')!;
+    let flange = 0, tyre = 0;
+    for (const part of wheel.children) {
+      assert.ok(part instanceof THREE.Mesh);
+      const rubber = ['Sidewall', 'Mud', 'Moulded type'].includes(part.material.name);
+      const p = part.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const r = Math.hypot(p.getY(i), p.getZ(i));
+        if (rubber) tyre = Math.max(tyre, r);
+        else flange = Math.max(flange, r);
+      }
+    }
+    near(tyre, spec.radius, .001);
+    // The rolled outer flange sits just beyond the nominal tyre bead.
+    const lip = flange - inches * .0254 / 2;
+    assert.ok(lip > .007 && lip < .017, id + ' rim flange');
+    disposeObject(scene);
+  }
+});
+
+test('SUV door skins have a lower return and model-specific bonnet and tail stampings', async () => {
+  for (const id of productionSUVs) {
+    const { radius, halfBase } = OFFROAD_VEHICLES.find(v => v.id === id)!.suspension!;
+    const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName(id + '_body')!;
+    const sample = (x: number, y: number, z: number, dx: number, dy: number, dz: number) => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, radius + y, z), new THREE.Vector3(dx, dy, dz));
+      const hit = ray.intersectObject(body)[0];
+      assert.ok(hit, id + ' open panel');
+      return hit.point;
+    };
+    const hood = (x: number) => sample(x, 3, -halfBase, 0, -1, 0).y;
+    for (const sign of [-1, 1]) {
+      const door = (y: number) => Math.abs(sample(2 * sign, y, 0, -sign, 0, 0).x);
+      assert.ok(door(.51) > door(.33) + .004, id + ' flat door');
+      if (id === 'landcruiser' || id === 'bronco') {
+        assert.ok(hood(sign * .68) > hood(0) + .03, id + ' recessed bonnet');
+      } else if (id === 'g63' || id === 'wrangler') {
+        assert.ok(hood(0) > hood(sign * .68) + .04, id + ' raised bonnet');
+      }
+      if (id === 'landcruiser') {
+        const gate = (x: number) => sample(x * sign, .435, 4, 0, 0, -1).z;
+        assert.ok(gate(.405) - gate(.26) > .025, 'LC 300 rear plate pocket');
+      }
+    }
+    // Sample above the Suzuki emblem and between the Wrangler's grille ribs.
+    const vents = {
+      wrangler: { count: 7, pitch: .112, lip: .042, y: .671 },
+      bronco: { count: 7, pitch: .144, lip: .066, y: .779 },
+      jimny: { count: 5, pitch: .116, lip: .041, y: .638 },
+    };
+    if (id === 'wrangler' || id === 'bronco' || id === 'jimny') {
+      const { count, pitch, lip, y } = vents[id];
+      const grille = (x: number) => sample(x, y, -4, 0, 0, 1).z;
+      for (let i = 0; i < count; i++) {
+        const x = (i - (count - 1) / 2) * pitch;
+        assert.ok(grille(x) - grille(x + lip) > .01, id + ' blocked vent ' + i);
+      }
+    }
+    // The spoiler-mounted brake strip replaces the light under the gutter.
+    const brake = body.children.find(o => o instanceof THREE.Mesh && o.material.name === 'Brake');
+    assert.ok(brake instanceof THREE.Mesh);
+    const pos = brake.geometry.attributes.position;
+    const strip: number[] = [];
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) > 1 && pos.getZ(i) > halfBase && Math.abs(pos.getX(i)) < .32) strip.push(pos.getY(i));
+    }
+    assert.ok(strip.length && Math.max(...strip) - Math.min(...strip) < .05, id + ' high stop strip');
+    disposeObject(scene);
+  }
+});
+
+test('SUV glass faces outside and circular filler caps clear the rear wheel flares', async () => {
+  for (const id of productionSUVs) {
+    const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const body = scene.getObjectByName(id + '_body')!;
+    scene.updateMatrixWorld(true);
+    const pane = body.children.find(child => child instanceof THREE.Mesh && child.material.name === 'Tinted glass');
+    assert.ok(pane instanceof THREE.Mesh, id);
+    // The renderer uses FrontSide glass. Test the outward normals on each pane.
+    const { position, normal } = pane.geometry.attributes;
+    const faces = new Set<string>();
+    for (let i = 0; i < position.count; i++) {
+      const side = Math.abs(normal.getX(i)) > .5;
+      const n = side ? normal.getX(i) : normal.getZ(i);
+      const p = side ? position.getX(i) : position.getZ(i);
+      assert.ok(n * p > 0, id + ' inverted glass');
+      faces.add((side ? 'side' : 'screen') + Math.sign(n));
+    }
+    assert.equal(faces.size, 4, id);
+    if (id === 'jimny' || id === 'wrangler') {
+      const spec = OFFROAD_VEHICLES.find(v => v.id === id)!.suspension!;
+      const y = spec.radius + (id === 'jimny' ? .654 : .764);
+      const z = spec.tail - (id === 'jimny' ? .134 : .155);
+      for (let i = 0; i < 16; i++) {
+        const a = i * Math.PI / 8;
+        const origin = new THREE.Vector3(-2, y + .053 * Math.cos(a), z + .053 * Math.sin(a));
+        const hit = new THREE.Raycaster(origin, new THREE.Vector3(1,0,0)).intersectObject(body)[0];
+        assert.ok(hit?.object instanceof THREE.Mesh && hit.object.material.name === 'Forged', id + ' filler ring');
+      }
+    }
+    disposeObject(scene);
+  }
+});
+
+test('Wrangler front wings sit below the hood and LC 300 quarter windows rise towards the tail', async () => {
+  for (const id of ['wrangler', 'landcruiser']) {
+    const spec = OFFROAD_VEHICLES.find(v => v.id === id)!.suspension!;
+    const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName(id + '_body')!;
+    if (id === 'wrangler') {
+      const height = (x: number) => {
+        const from = new THREE.Vector3(x, 3, -spec.halfBase);
+        const hit = new THREE.Raycaster(from, new THREE.Vector3(0, -1, 0)).intersectObject(body)[0];
+        assert.ok(hit, 'missing front panel');
+        return hit.point.y;
+      };
+      for (const x of [-spec.halfTrack, spec.halfTrack]) {
+        const wing = height(x);
+        assert.ok(wing > 2 * spec.radius + spec.bump && height(0) - wing > .12);
+      }
+    } else {
+      const pane = body.children.find(o => o instanceof THREE.Mesh && o.material.name === 'Tinted glass');
+      assert.ok(pane instanceof THREE.Mesh);
+      const pos = pane.geometry.attributes.position;
+      for (const side of [-1, 1]) {
+        const sill = (z: number) => {
+          let y = Infinity;
+          for (let i = 0; i < pos.count; i++) {
+            if (side * pos.getX(i) > .78 && Math.abs(pos.getZ(i) - z) < .15) y = Math.min(y, pos.getY(i));
+          }
+          assert.ok(Number.isFinite(y), 'missing quarter glass');
+          return y;
+        };
+        assert.ok(sill(spec.tail - .4) - sill(spec.halfBase) > .055);
+      }
+    }
+    disposeObject(scene);
+  }
+});
+
+test('exposed tailgate spares share the wheel mesh and stay separate from the rolling hubs', async () => {
+  for (const id of ['wrangler', 'bronco', 'jimny', 'defender']) {
+    const vehicle = OFFROAD_VEHICLES.find(v => v.id === id);
+    assert.ok(vehicle?.suspension, id);
+    const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const hub = scene.getObjectByName(id + '_hub0')!;
+    const spare = scene.getObjectByName(id + '_spare')!;
+    assert.equal(spare.parent, hub.parent);
+    assert.ok(spare.position.z > vehicle.suspension.tail);
+    assert.equal(spare.children.length, hub.children.length);
+    for (const [i, part] of spare.children.entries()) {
+      assert.ok(part instanceof THREE.Mesh && part.geometry === (hub.children[i] as THREE.Mesh).geometry);
+    }
+    disposeObject(scene);
+  }
+});
+
+test('touring roofs flow into the rear glass and RIDGE bed rails stay level', async () => {
+  for (const id of ['oryx', 'aero', 'ridge']) {
+    const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName(id + '_body')!;
+    const height = (x: number, z: number) => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, 3, z), new THREE.Vector3(0, -1, 0));
+      const hit = ray.intersectObject(body)[0];
+      assert.ok(hit, id + ' missing surface at ' + [x, z]);
+      return hit.point.y - body.position.y;
+    };
+    if (id === 'ridge') {
+      // Sample the tops of the rails just outside the two supports.
+      for (const side of [-1, 1]) {
+        const rail = Array.from({ length: 14 }, (_, i) => height(side * .872, 1.255 + .1 * i));
+        assert.ok(rail[0] > 1 && Math.max(...rail) - Math.min(...rail) < .002, id + ' rail');
+      }
+    } else {
+      // Follow the same section on both sides of the roof. Over 100 mm
+      // intervals the slope should change gradually with no second crest.
+      const roof = Array.from({ length: 25 }, (_, i) => {
+        const z = -.85 + .1 * i;
+        const y = height(.54, z);
+        near(y, height(-.54, z), .002);
+        return y;
+      });
+      const crest = roof.indexOf(Math.max(...roof));
+      for (let i = 1; i < roof.length; i++) {
+        const rise = roof[i] - roof[i - 1];
+        assert.ok(i <= crest ? rise >= -.001 : rise <= .001, id + ' roof reversal');
+        if (i > 1) assert.ok(Math.abs(rise - (roof[i - 1] - roof[i - 2])) < .026, id + ' roof kink');
+      }
+    }
+    disposeObject(scene);
+  }
 });
 
 for (const vehicle of OFFROAD_VEHICLES) {
@@ -166,6 +396,23 @@ for (const vehicle of OFFROAD_VEHICLES) {
       await Promise.resolve();
       assert.equal(car.loadError, false);
       assert.equal(car.wheels[0].children[0], hubs[0]);
+      if (vehicle.id === 'g63') {
+        // Check the effect against the actual rolled lip in the exported body.
+        const body = gltf.scene.getObjectByName('g63_body')!;
+        body.updateWorldMatrix(true, true);
+        const jets = car.exhaust.group.children;
+        assert.equal(jets.length, 4);
+        assert.equal(new Set(jets.map(jet => jet.position.toArray().join(','))).size, 4);
+        for (const jet of jets) {
+          const out = new THREE.Vector3(0, 0, 1).applyQuaternion(jet.quaternion);
+          near(out.x, Math.sign(jet.position.x));
+          const lip = jet.position.clone().addScaledVector(out, .05);
+          lip.z += .05;
+          const hit = new THREE.Raycaster(lip, out.negate(), 0, .06).intersectObject(body)[0];
+          assert.ok(hit && (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name === 'Polished chrome');
+          near(hit.distance, .05, .002);
+        }
+      }
       const track = new Track(MOUNTAIN);
       const race = new Race(track, vehicle);
       const timeline = new RaceTimeline(race);

@@ -7,13 +7,15 @@ import { Track } from '../src/simulation/track.ts';
 import { settings } from '../src/settings.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { DOWNHILL_STAGE, STAGES, getStage } from '../src/content/stages.ts';
-import { FreeCamera } from '../src/render/free-camera.ts';
+import { FreeCamera, idleCameraControls } from '../src/render/free-camera.ts';
 import { FlightCue, FlightView } from '../src/render/flight-view.ts';
 import { SprintView } from '../src/render/sprint-view.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
 import { SceneryChunks } from '../src/render/scenery-chunks.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { FighterJet } from '../src/render/fighter-jet.ts';
+import { LongboardRider } from '../src/render/longboard.ts';
+import { RivalCars } from '../src/render/rivals.ts';
 import { LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
 import { flightBank } from '../src/simulation/flight.ts';
 
@@ -34,6 +36,31 @@ function cameraHarness(track: Track): RallyRenderer {
     renderer: { render() {} },
   });
 }
+
+test('road effects are reused on land, released in flight and recreated on return', () => {
+  const land = new Track(), flight = new Track(getStage('cloud-gates'));
+  const view = Object.assign(Object.create(RallyRenderer.prototype), { scene: new THREE.Scene(), track: flight });
+  try {
+    view.syncStageEffects();
+    assert.equal(view.scene.children.length, 0);
+    view.track = land; view.syncStageEffects();
+    const old = view.dust;
+    assert.equal(view.scene.children.length, 4);
+    let geometry = 0, texture = 0;
+    for (const mesh of view.scene.children) mesh.geometry.addEventListener('dispose', () => geometry++);
+    old.mesh.material.map.addEventListener('dispose', () => texture++);
+    view.syncStageEffects();
+    assert.equal(old, view.dust);
+    view.track = flight; view.syncStageEffects(); view.syncStageEffects();
+    assert.equal(view.scene.children.length, 0);
+    assert.equal(view.dust, undefined); assert.equal(view.skidMarks, undefined);
+    assert.equal(geometry, 4); assert.equal(texture, 1);
+    view.track = land; view.syncStageEffects();
+    assert.notEqual(old, view.dust);
+    assert.equal(view.scene.children.length, 4);
+    assert.ok(view.scene.children.every((m: THREE.Mesh) => !m.visible));
+  } finally { disposeObject(view.scene); }
+});
 
 test('stable viewport and quality reuse the drawing buffer', () => {
   const previousWindow = globalThis.window;
@@ -61,6 +88,27 @@ test('stable viewport and quality reuse the drawing buffer', () => {
   } finally {
     settings.quality = quality;
     globalThis.window = previousWindow;
+  }
+});
+
+test('manual recovery keeps rival outfits and a new downhill start releases the old lineup', () => {
+  const view = cameraHarness(new Track(DOWNHILL_STAGE));
+  const rivals = new RivalCars('longboard');
+  Object.assign(view, { car: new LongboardRider(), rivals, skidMarks: undefined });
+  view.scene.add(rivals.group);
+  const torso = rivals.group.getObjectByName('rider-torso') as THREE.Mesh;
+  let disposed = 0;
+  torso.geometry.addEventListener('dispose', () => disposed++);
+  try {
+    view.reset(true);
+    assert.equal(rivals.group.parent, view.scene);
+    assert.equal(disposed, 0);
+    view.reset();
+    assert.equal(rivals.group.parent, null);
+    assert.equal(disposed, 1);
+  } finally {
+    disposeObject(view.car.group);
+    disposeObject(view.scene);
   }
 });
 
@@ -156,7 +204,7 @@ test('wheel zoom moves exterior cameras, changes fixed lenses and resets to the 
       for (const mode of modes) {
         settings.camera = mode === 'hood' ? 1 : 0;
         race.mountainCamera = mode === 'left' || mode === 'right' || mode === 'hood' ? mode : 'chase';
-        const paint = () => view.render(race, idleControls(), 0, undefined, mode === 'side' ? -1 : 0);
+        const paint = (dt = 0) => view.render(race, idleControls(), dt, undefined, mode === 'side' ? -1 : 0);
         paint();
         const original = view.camera.position.clone(), projection = view.camera.projectionMatrix.clone();
         if (mode === 'orbit') { race.orbitCamera(90, 20); paint(); }
@@ -166,11 +214,54 @@ test('wheel zoom moves exterior cameras, changes fixed lenses and resets to the 
         assert.ok(mode === 'hood' ? view.camera.zoom > 1 : distance() < base, stage.id + ' near ' + mode);
         race.zoomCamera(150); paint();
         assert.ok(mode === 'hood' ? view.camera.zoom < 1 : distance() > base, stage.id + ' far ' + mode);
-        assert.ok(race.resetCameraView()); paint();
+        const far = view.camera.position.clone(), farZoom = view.camera.zoom;
+        assert.ok(race.resetCameraView()); view.beginCameraReturn();
+        paint(.05);
+        if (mode === 'hood') assert.ok(view.camera.zoom > farZoom && view.camera.zoom < 1);
+        else {
+          assert.ok(view.camera.position.distanceTo(far) < original.distanceTo(far) * .25, stage.id + ' ' + mode);
+          assert.ok(view.camera.position.distanceTo(far) > 0);
+        }
+        for (let i = 0; i < 9; i++) paint(.05);
+        assert.equal(view.animating, false);
         assert.deepEqual(view.camera.position, original);
         assert.deepEqual(view.camera.projectionMatrix, projection);
       }
       disposeObject(view.scene); disposeObject(view.car.group);
+    }
+  } finally { settings.camera = previous; }
+});
+
+test('returning from the nose follows the moving car around a half turn at both frame rates', () => {
+  const previous = settings.camera;
+  try {
+    settings.camera = 0;
+    for (const hz of [30, 60]) {
+      const race = new Race(new Track(getStage('open-range'))); race.phase = 'racing';
+      const view = cameraHarness(race.track);
+      const paint = () => view.render(race, idleControls(), 1 / hz);
+      paint();
+      const rear = view.camera.position.clone().sub(race.position);
+      race.orbitCamera(Math.PI / .009, 0);
+      race.zoomCamera(-90); paint();
+      const front = view.camera.position.clone().sub(race.position);
+      assert.ok(front.z * rear.z < 0);
+      race.resetCameraView(); view.beginCameraReturn();
+      let last = front;
+      for (let i = 0; i < hz / 2; i++) {
+        race.position.x += 20 / hz;
+        paint();
+        const offset = view.camera.position.clone().sub(race.position);
+        assert.ok(offset.length() > 5, 'camera stays outside the body');
+        assert.ok(offset.angleTo(last) < 12 / hz, 'no abrupt heading change');
+        last = offset;
+      }
+      // The terrain and the chase camera's slope have changed since the first frame.
+      const live = cameraHarness(race.track);
+      live.render(race, idleControls(), 0);
+      assert.deepEqual(view.camera.position, live.camera.position);
+      assert.deepEqual(view.camera.quaternion.toArray(), live.camera.quaternion.toArray());
+      assert.equal(view.animating, false);
     }
   } finally { settings.camera = previous; }
 });
@@ -283,6 +374,108 @@ test('both cameras face the road ahead while the car can turn independently in t
   settings.camera = 0;
 });
 
+test('a high-speed fall keeps the rider and loose board in frame on a downhill bend', () => {
+  const track = new Track(DOWNHILL_STAGE);
+  const race = new Race(track, LONGBOARD);
+  const view = cameraHarness(track);
+  const board = new LongboardRider();
+  const deck = board.group.getObjectByName('drop-through-deck')!;
+  Object.assign(view, { car: board });
+  const bend = [...track.notes].sort((a, b) => Math.abs(track.curvature(b.distance)) - Math.abs(track.curvature(a.distance)))[0];
+  race.phase = 'racing';
+  try {
+    for (const side of [-1, 1]) for (const stance of [0, Math.PI]) for (const cause of ['car', 'rail'] as const) {
+      view.camera.aspect = side === 1 ? 9 / 19.5 : 16 / 9;
+      view.camera.updateProjectionMatrix();
+      race.placeOnTrack(bend.distance - 8, -side * (cause === 'rail' ? track.boundaryEdge - .8 : 2));
+      race.longboardPose.stanceYaw = stance;
+      race.downhillTraffic!.fall = { startedAt: 0, cause, side, severity: 1 };
+      for (const time of [.1, .5, .8, 1.3, 1.6, 2.25]) {
+        race.elapsed = time;
+        view.render(race, idleControls(), 0);
+        view.camera.updateMatrixWorld();
+        const centre = board.fallCenter.clone().applyMatrix4(board.group.matrixWorld);
+        const screen = centre.clone().project(view.camera);
+        assert.ok(Math.abs(screen.x) < .01 && Math.abs(screen.y) < .01 && Math.abs(screen.z) < 1);
+        assert.ok(Math.abs(track.project(centre.x, centre.z).lane) < track.boundaryEdge);
+        const deckPoint = deck.getWorldPosition(new THREE.Vector3());
+        const projected = deckPoint.clone().project(view.camera);
+        assert.ok(Math.abs(projected.x) < .95 && Math.abs(projected.y) < .95 && Math.abs(projected.z) < 1,
+          `${cause} at ${time}s: ${projected.toArray()}`);
+        assert.ok(Math.abs(track.project(deckPoint.x, deckPoint.z).lane) < track.boundaryEdge);
+        if (time >= 1.6) {
+          const shadow = board.group.getObjectByName('longboard-contact-shadow')!.getWorldPosition(new THREE.Vector3());
+          assert.ok(shadow.distanceTo(deckPoint) < .2);
+          assert.ok(Math.abs(deckPoint.y - track.surfaceHeight(deckPoint.x, deckPoint.z) - .175) < .03);
+        }
+        if (time >= 1.6) {
+          const clearance = centre.y - track.surfaceHeight(centre.x, centre.z);
+          assert.ok(clearance > .2 && clearance < .4);
+        }
+      }
+    }
+  } finally {
+    disposeObject(board.group);
+    disposeObject(view.scene);
+  }
+});
+
+test('downhill speed builds a subtle vibration, jets amplify it and falls, pause and reduced motion suppress it', () => {
+  const track = new Track(DOWNHILL_STAGE);
+  const race = new Race(track, LONGBOARD);
+  const view = cameraHarness(track);
+  const camera = view.camera;
+  const original = settings.camera;
+  const frame = (dt = 1 / 60) => {
+    race.elapsed += dt;
+    view.render(race, idleControls(), dt);
+    const m = camera.projectionMatrix.elements;
+    return [m[8] * camera.aspect, m[9]];
+  };
+  try {
+    for (const mode of [0, 1]) {
+      settings.camera = mode;
+      race.phase = 'racing'; race.boosting = false; race.speed = 0;
+      Object.assign(view, { motionPreference: { matches: false } });
+      assert.deepEqual(frame(), [0, 0]);
+      race.speed = 18;
+      const slow = frame(0);
+      race.speed = 65;
+      const fast = frame(0);
+      assert.ok(Math.hypot(...fast) > Math.hypot(...slow) && Math.hypot(...slow) > 0);
+      assert.ok(Math.abs(fast[0]) < .0012 && Math.abs(fast[1]) < .0018);
+      const eye = camera.position.clone(), rotation = camera.quaternion.clone();
+      race.boosting = true;
+      const offsets = Array.from({ length: 40 }, () => frame());
+      assert.ok(offsets.every(([x, y]) => Math.abs(x) <= .0034 && Math.abs(y) <= .0053));
+      assert.ok(offsets.some(([, y]) => y > .002) && offsets.some(([, y]) => y < -.002));
+      assert.deepEqual(frame(0), offsets.at(-1));
+      assert.deepEqual(camera.position, eye);
+      assert.ok(camera.quaternion.equals(rotation));
+      const inverse = camera.projectionMatrix.clone().multiply(camera.projectionMatrixInverse);
+      inverse.elements.forEach((value, i) => assert.ok(Math.abs(value - (i % 5 === 0 ? 1 : 0)) < 1e-9));
+      race.boosting = false;
+      for (let i = 0; i < 5; i++) frame(.1);
+      assert.ok(frame().every(value => Math.abs(value) < .0018));
+      race.speed = 0;
+      assert.ok(frame().every(value => Math.abs(value) < .00001));
+      race.speed = 65;
+      race.boosting = true; frame(.1);
+      race.downhillTraffic!.fall = { cause: 'rail', startedAt: race.elapsed, side: 1, severity: 1 };
+      assert.deepEqual(frame(), [0, 0]);
+      race.downhillTraffic!.fall = undefined;
+      race.phase = 'paused';
+      assert.deepEqual(frame(), [0, 0]);
+      race.phase = 'racing';
+      Object.assign(view, { motionPreference: { matches: true } });
+      assert.deepEqual(frame(.1), [0, 0]);
+    }
+  } finally {
+    settings.camera = original;
+    disposeObject(view.scene);
+  }
+});
+
 test('nitro widens and compresses both camera views smoothly without moving their anchors or horizon', () => {
   const track = new Track(); const race = new Race(track); race.phase = 'racing'; race.speed = 80;
   for (const camera of [0, 1]) {
@@ -296,6 +489,7 @@ test('nitro widens and compresses both camera views smoothly without moving thei
     for (let i = 0; i < 60; i++) view.render(race, idleControls(), 1 / 60);
     assert.ok(view.camera.fov > baseFov + 17 && view.camera.fov <= baseFov + 18);
     assert.deepEqual(view.camera.position, position); assert.ok(view.camera.quaternion.equals(rotation));
+    assert.deepEqual(view.camera.projectionMatrix.elements.slice(8, 10), [0, 0]);
     const uncompressed = new THREE.PerspectiveCamera(view.camera.fov, view.camera.aspect, view.camera.near, view.camera.far);
     assert.ok(view.camera.projectionMatrix.elements[0] < uncompressed.projectionMatrix.elements[0] * 0.95);
     const identity = view.camera.projectionMatrix.clone().multiply(view.camera.projectionMatrixInverse);
@@ -544,10 +738,37 @@ test('aerial spectator camera follows the selected AI independently of the parke
   view.camera.updateMatrixWorld();
   const focus = new THREE.Vector3().copy(car.position).project(view.camera);
   assert.ok(Math.hypot(focus.x, focus.y) < 1e-8);
-  race.resetCameraView(); view.render(race, idleControls(), 0);
+  race.resetCameraView(); view.beginCameraReturn();
+  for (let i = 0; i < 15; i++) {
+    car.position.x += 1;
+    view.render(race, idleControls(), 1 / 30);
+    view.camera.updateMatrixWorld();
+    const point = new THREE.Vector3().copy(car.position).project(view.camera);
+    assert.ok(Math.hypot(point.x, point.y) < 1e-8);
+  }
+  initial.x += 15;
   assert.deepEqual(view.camera.position, initial);
   race.spectating = false; view.render(race, idleControls(), 1 / 60);
   assert.equal(view.car.group.visible, true);
+});
+
+test('free spectator view keeps painting until both look and wheel travel have eased back', () => {
+  const race = new Race(new Track()); race.spectating = true; race.phase = 'finished';
+  const view = cameraHarness(race.track);
+  view.render(race, idleControls(), 0);
+  const original = view.camera.position.clone(), rotation = view.camera.quaternion.clone();
+  view.freeCamera.enter(view.camera);
+  view.freeCamera.update(.1, { ...idleCameraControls(), dolly: 25, lookX: 180 }, race.track);
+  view.render(race, idleControls(), 0);
+  const start = view.camera.position.clone();
+  view.freeCamera.restoreView(race.track); view.beginCameraReturn();
+  view.render(race, idleControls(), .1);
+  assert.ok(view.camera.position.distanceTo(start) < 1);
+  assert.ok(view.animating);
+  for (let i = 0; i < 6; i++) view.render(race, idleControls(), .075);
+  assert.equal(view.animating, false);
+  assert.deepEqual(view.camera.position, original);
+  assert.ok(view.camera.quaternion.angleTo(rotation) < 1e-6);
 });
 
 test('free spectator camera stays independent of racers, then returns to the selected car', () => {

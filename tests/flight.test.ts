@@ -274,7 +274,9 @@ test('flight menus show fighter aircraft, explain automatic penalties, and keep 
   assert.match(content.innerHTML, /飞行高度/); assert.doesNotMatch(content.innerHTML, /NaN|undefined/);
   UI.prototype.openDialog.call(ui as unknown as UI, 'garage', race);
   assert.deepEqual([...content.innerHTML.matchAll(/data-vehicle="([^"]+)"/g)].map(match => match[1]), AIRCRAFT.map(vehicle => vehicle.id));
-  assert.match(content.innerHTML, /data-aircraft="falcon"/); assert.match(content.innerHTML, /FALCON F4/);
+  assert.deepEqual([...content.innerHTML.matchAll(/<img [^>]*src="([^"]+)"/g)].map(match => match[1]),
+    AIRCRAFT.map(vehicle => `/aircraft/${vehicle.id}.webp`));
+  assert.match(content.innerHTML, /FALCON F4/);
   assert.match(content.innerHTML, /aria-label="海雾蓝灰"/);
   assert.doesNotMatch(content.innerHTML, /飞行汽车|小钢炮|皮卡|车轮|car-falcon/);
   UI.prototype.openDialog.call(ui as unknown as UI, 'controls', race);

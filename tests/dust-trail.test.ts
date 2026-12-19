@@ -6,6 +6,7 @@ import { getStage } from '../src/content/stages.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
 import { DustCell } from '../src/render/dust-atlas.ts';
 import { DustTrail } from '../src/render/dust-trail.ts';
+import { FragmentMotion } from '../src/simulation/fragment-motion.ts';
 import { freeGroundSampler } from '../src/render/free-ground.ts';
 import { creekX } from '../src/simulation/mountain.ts';
 import type { Race } from '../src/simulation/race.ts';
@@ -217,18 +218,24 @@ test('sustained drift reuses the bounded batch and a reset clears contacts and l
 
 test('stationary tyres only throw mud while spinning in the trench', () => {
   const f = fixture('MUD');
+  const coating = f.dust.bodyMud;
+  coating.bind(new THREE.Group(), getVehicle('falcon'));
   let spin = 0;
   Object.assign(f.race, { isMarsh: true, isMountain: true, position: { x: 48, z: -30 },
     crawl: { rearLock: false }, suspension: { wheelSpin: () => spin } });
   Object.assign(f.pose, { speed: 0, position: { x: 0, z: 0 } });
   f.step(.1);
   assert.equal(f.mesh.count, 0);
+  assert.ok(coating.map.image.data.every(v => !v));
   spin = 6;
   f.step(.1);
   assert.ok(f.mesh.count > 0);
+  assert.ok(coating.map.image.data.some(v => v > 0));
+  const version = coating.map.version;
   spin = 0;
   f.step(1);
   assert.equal(f.mesh.count, 0);
+  assert.equal(coating.map.version, version);
 });
 
 test('one instanced draw separates the ground sheet, rolled plumes, drifting veil and chips', () => {
@@ -454,6 +461,109 @@ function singleThrow(clod: boolean, wet = false) {
   f.dust.fragments.emit(0, 0, 0, 3, 0, 1.55, 1, clod, wet);
   return f;
 }
+
+test('slow pickup sticks to the wheel, later rotation flings droplets and leaves fading non-recursive tread prints', () => {
+  const f = fixture(), point = new THREE.Vector3(-.1, .46, 0);
+  const coating = f.dust.bodyMud;
+  coating.bind(new THREE.Group(), getVehicle('falcon'));
+  f.pose.speed = 0;
+  const stains = f.dust.fragments.stains, drop = new FragmentMotion();
+  const ground = () => 0;
+  drop.launch(0, 0, 0, 0, 1, .05, .9, ground);
+  stains.stamp(drop, new THREE.Vector3(1, 0, 0), true, 0, ground);
+  stains.update(0);
+  function move(x: number, turns: number, dt: number) {
+    point.x = x;
+    f.dust.pressTyre(1, point, .34, 1, 0, dt, false, -turns*2*Math.PI, .46);
+    f.step(dt);
+  }
+  move(-.1, 0, .1);
+  move(.01, .04, .2);
+  assert.equal(f.mesh.count, 0);
+  assert.equal(f.dust.carryingMud, true);
+  assert.ok(coating.map.image.data.every(v => !v));
+  move(.75, .30, .05);
+  const pixels = coating.map.image.data;
+  assert.ok(pixels.subarray(0, pixels.length/2).every(v => !v));
+  assert.ok(pixels.subarray(pixels.length/2).some(v => v > 0));
+  assert.equal(f.mesh.count, 1);
+  assert.equal(f.instance(0).cell, DustCell.spatter);
+  assert.ok(f.instance(0).y > .3);
+  move(1.6, .6, .05);
+  move(3.1, 1.1, .1);
+  const wear = stains.mesh.geometry.getAttribute('stainWear');
+  assert.equal(stains.mesh.count, 3);
+  assert.ok(wear.getX(1) < wear.getX(2) && wear.getX(2) < 0);
+  const matrix = new THREE.Matrix4();
+  stains.mesh.getMatrixAt(1, matrix);
+  assert.ok(matrix.elements[12] > .75 && matrix.elements[12] < 1.6);
+  stains.press(3, 1, 0, .34, 1, 1, .6, .1);
+  assert.equal(stains.press(3, 3.5, 0, .34, 1, 1, .7, .1), undefined);
+  f.dust.reset();
+  assert.equal(f.dust.carryingMud, false);
+  assert.equal(stains.mesh.count, 0);
+});
+
+test('arch spray travels with the car, then transfers to the body map without adding a particle batch', () => {
+  const f = fixture();
+  f.pose.speed = 0;
+  const root = new THREE.Group();
+  const wheels = Array.from({ length: 4 }, () => new THREE.Group().add(new THREE.Group()));
+  f.dust.prepareTyres(wheels, .46, root, getVehicle('falcon'));
+  const mud = f.dust.bodyMud, pixels = mud.map.image.data, buffer = f.mesh.instanceMatrix;
+  mud.splash(0, 1, true, false);
+  f.step(.01);
+  assert.equal(f.mesh.count, 1);
+  assert.ok(pixels.every(x => x === 0));
+  const start = f.instance(0);
+  assert.equal(start.cell, DustCell.spatter);
+  assert.ok(start.x < 0 && start.z < 0);
+  root.position.x = 2;
+  root.updateMatrixWorld();
+  f.step(.04);
+  const mid = f.instance(0);
+  assert.ok(mid.x > start.x + 1.9 && mid.y > start.y);
+  f.step(0);
+  assert.deepEqual(f.instance(0), mid);
+  assert.ok(pixels.every(x => x === 0));
+  f.step(.045);
+  assert.equal(f.mesh.count, 0);
+  assert.ok(pixels.subarray(0, pixels.length/2).some(x => x > 0));
+  assert.ok(pixels.subarray(pixels.length/2).every(x => x === 0));
+  assert.equal(f.mesh.instanceMatrix, buffer);
+  assert.equal(buffer.count + f.dust.fragments.mesh.instanceMatrix.count, 500);
+});
+
+test('one tyre crossing a cluster flicks mud out of the tread without creating a chain of new stains', () => {
+  for (const low of [false, true]) {
+    const f = fixture(), point = new THREE.Vector3(-1, 0, 0);
+    f.pose.speed = 0;
+    const stains = f.dust.fragments.stains, drop = new FragmentMotion();
+    const axis = new THREE.Vector3(1, 0, 0), ground = () => 0;
+    drop.launch(0, 0, 0, 0, 1, .04, .9, ground);
+    for (let i = 0; i < 9; i++) {
+      drop.x = i*.06;
+      stains.stamp(drop, axis, true, 0, ground);
+    }
+    stains.update(0);
+    f.dust.pressTyre(0, point, .34, 1, .8, .1, low);
+    f.step(.1, low);
+    point.x = 1;
+    f.dust.pressTyre(0, point, .34, 1, .8, .1, low);
+    f.step(.1, low);
+    assert.equal(f.mesh.count, low ? 1 : 2);
+    assert.equal(f.instance(0).cell, DustCell.spatter);
+    assert.ok(f.instance(0).y > .028 && f.instance(0).x < 0);
+    if (!low) assert.ok(f.instance(0).z * f.instance(1).z < 0);
+    const paused = f.instance(0);
+    f.dust.pressTyre(0, point, .34, 1, .8, 0, low);
+    f.step(0, low);
+    assert.deepEqual(f.instance(0), paused);
+    f.step(.8, low);
+    assert.equal(f.mesh.count, 0);
+    assert.equal(stains.mesh.count, 9);
+  }
+});
 
 test('each gravel bounce raises a smaller amber puff, with no extra dust while rolling or paused', () => {
   const f = singleThrow(false);

@@ -13,7 +13,7 @@ const entries = cars.map(v => {
   const lift = chaseLift(v);
   const lib = PROCEDURAL_VEHICLES.includes(v) ? 'dustline-fleet' : v.suspension ? 'offroad'
     : ELECTRIC_VEHICLES.includes(v) ? 'electric' : AUDI_VEHICLES.includes(v) ? 'audi'
-    : v.id in racers ? 'racers' : 'legends';
+    : v.sports ? 'sports' : v.id in racers ? 'racers' : 'legends';
   return {
     id: v.id, name: v.name, lib, seat: driverSeat(v).add(new Vector3(0, v.suspension?.radius ?? 0, 0)).toArray(), scale: v.racer?.driver?.scale ?? 1,
     camera: { offset: v.suspension ? 0 : ROAD_SURFACE_OFFSET, distance: chaseDistance(lift), height: chaseHeight(lift), target: chaseTarget(lift) },

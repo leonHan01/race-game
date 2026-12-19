@@ -1,5 +1,7 @@
 import type { Race } from './simulation/race';
 import { windLoad } from './longboard-wind';
+import { ScrapeVoice } from './longboard-scrape';
+import type { Camera } from 'three';
 import { settings } from './settings';
 
 export class RallyAudio {
@@ -10,6 +12,8 @@ export class RallyAudio {
   private engineGain?: GainNode;
   private noiseGain?: GainNode;
   private noiseFilter?: BiquadFilterNode;
+  private roadNoise?: AudioBufferSourceNode;
+  private scrapes?: ScrapeVoice[];
   private wind?: { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode };
   private lastVolley = 0;
   private lastLaunch = 0;
@@ -42,7 +46,7 @@ export class RallyAudio {
     const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * 0.3;
-    const source = c.createBufferSource(); source.buffer = noise; source.loop = true;
+    const source = this.roadNoise = c.createBufferSource(); source.buffer = noise; source.loop = true;
     const gravelFilter = this.noiseFilter = c.createBiquadFilter(); gravelFilter.type = 'bandpass'; gravelFilter.frequency.value = 950;
     this.noiseGain = c.createGain(); this.noiseGain.gain.value = 0;
     source.connect(gravelFilter); gravelFilter.connect(this.noiseGain); this.noiseGain.connect(this.master); source.start();
@@ -64,15 +68,31 @@ export class RallyAudio {
   }
   reset() { this.lastVolley = this.lastLaunch = this.lastKills = this.lastDamage = 0; this.lastGate = 0; this.lastNote = -1; this.lastJump = -1; this.lastCountdown = -1; this.silence(); }
   silence() {
+    if (this.context) this.scrapes?.forEach(voice => voice.silence(this.context!.currentTime));
     if (this.context && this.master) this.master.gain.setTargetAtTime(0, this.context.currentTime, 0.06);
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
-  update(race: Race) {
+  update(race: Race, elapsed = race.elapsed, camera?: Camera, reduced = false) {
     if (!this.context || !this.master) return;
     const c = this.context;
     const active = (race.phase === 'racing' || race.phase === 'countdown') && settings.sound;
     this.master.gain.setTargetAtTime(active ? 0.5 : 0, c.currentTime, 0.1);
+    const traffic = race.downhillTraffic;
+    if (active && race.phase === 'racing' && traffic && this.roadNoise &&
+      (traffic.fall || race.opponents.cars.some(car => car.active && car.fall))) {
+      this.scrapes ??= [new ScrapeVoice('board', c, this.roadNoise, this.master), new ScrapeVoice('rider', c, this.roadNoise, this.master)];
+      for (const voice of this.scrapes) voice.update(race, elapsed, c.currentTime, camera, reduced);
+    } else if (this.scrapes) {
+      for (const voice of this.scrapes) voice.silence(c.currentTime);
+    }
     if (!active) { this.lastGate = race.splits.length; return; }
+    if (race.spectating) {
+      // Only spatial scrapes belong to the spectator camera.
+      this.engineGain!.gain.setTargetAtTime(0, c.currentTime, .015);
+      this.noiseGain!.gain.setTargetAtTime(0, c.currentTime, .015);
+      this.wind?.gain.gain.setTargetAtTime(0, c.currentTime, .015);
+      return;
+    }
     const electric = !!race.vehicle.electric;
     const waveform = electric ? 'sine' : 'sawtooth';
     if (this.engine!.type !== waveform) this.engine!.type = waveform;
@@ -84,18 +104,29 @@ export class RallyAudio {
       const load = windLoad(race.speed);
       const gust = .92 + .06 * Math.sin(race.elapsed * 3.3) + .04 * Math.sin(race.elapsed * 8.7);
       const exposure = 1 - .21 * race.longboard.pose.tuck + .09 * Math.abs(race.steerVisual);
-      this.engineGain!.gain.setTargetAtTime(0, c.currentTime, .03);
-      wind.filter.frequency.setTargetAtTime(225 + 1650 * load * load * exposure * gust, c.currentTime, .14);
-      wind.gain.gain.setTargetAtTime(.72 * load * gust * exposure, c.currentTime, .11);
+      // The board leaves the motor voices free for an uphill pass.
+      const car = traffic?.car;
+      let motor = 0;
+      if (car) {
+        const gap = car.distanceAt(race.elapsed) - race.distance;
+        const pitch = (66 + car.speed * 1.8) * (1 + .18 * Math.tanh(gap / 5));
+        this.engine!.frequency.setTargetAtTime(pitch, c.currentTime, .03);
+        this.overtone!.frequency.setTargetAtTime(pitch * 2.01, c.currentTime, .03);
+        motor = .21 / (1 + (gap / 16) ** 2);
+      }
+      this.engineGain!.gain.setTargetAtTime(motor, c.currentTime, .03);
+      wind.filter.frequency.setTargetAtTime(225 + 2480 * load * load * exposure * gust, c.currentTime, .14);
+      wind.gain.gain.setTargetAtTime(.86 * load * gust * exposure, c.currentTime, .11);
       wind.pan.pan.setTargetAtTime(-race.steerVisual * .32, c.currentTime, .15);
       const slide = race.longboard.pose.slide;
-      this.noiseFilter!.frequency.setTargetAtTime(560 + load * 380 + slide * 650, c.currentTime, .08);
-      this.noiseGain!.gain.setTargetAtTime(load * (.43 + .61 * slide), c.currentTime, .08);
-    } else if (race.isFlying) {
+      const impact = traffic?.fall ? Math.exp(-12 * (race.elapsed - traffic.fall.startedAt)) : 0;
+      this.noiseFilter!.frequency.setTargetAtTime(impact ? 180 + 1600 * impact : 560 + load * 380 + slide * 650, c.currentTime, impact ? .015 : .08);
+      this.noiseGain!.gain.setTargetAtTime(load * (.43 + .61 * slide) + 3 * impact, c.currentTime, impact ? .01 : .08);
+    } else if (race.isAircraft) {
       // Reuse the two engine voices and the filtered noise loop for turbine and airflow.
       this.engine!.frequency.setTargetAtTime(38 + revs * 46 + boost * 13, c.currentTime, 0.18);
       this.overtone!.frequency.setTargetAtTime(220 + revs * 285 + boost * 85, c.currentTime, 0.25);
-      this.engineGain!.gain.setTargetAtTime(0.026 + revs * 0.017 + boost * 0.012, c.currentTime, 0.1);
+      this.engineGain!.gain.setTargetAtTime(race.isMagicRide ? 0 : 0.026 + revs * 0.017 + boost * 0.012, c.currentTime, 0.1);
       this.noiseFilter!.frequency.setTargetAtTime(310 + revs * 820 + boost * 430, c.currentTime, 0.16);
       this.noiseGain!.gain.setTargetAtTime(0.32 + revs * 1.05 + boost * 0.36, c.currentTime, 0.16);
       if (race.splits.length > this.lastGate) {

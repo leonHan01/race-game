@@ -1,9 +1,19 @@
 """blender -b -t 2 -P scripts/blender-offroad.py
 Metres. Author in game axes (X right, Y up, -Z forward), convert when baking.
 Each GLB has one body and four or six linked wheels, with origins at hub height.
-Append -- --electric, -- --racers, -- --legends or -- --audi to build one of the road fleets.
+Append -- --electric, -- --racers, -- --legends, -- --sports or -- --audi to build one of the road fleets.
 Use --models-only for GLBs alone, or --skip-gallery for road GLBs and .blend without renders.
+Use --six-suvs for both trios plus straight-on, three-quarter, profile and wheel sheets.
+Use --hardtops (Wrangler, Bronco, Jimny) or --wagons (G 63, Defender, Land Cruiser) for one trio of GLBs and thumbnails.
+Append --only ID to either trio to rebuild a single car.
 Use --crawlers --skip-gallery to update the six crawlers, or --utvs --skip-gallery to update the three sports UTVs and the off-road library.
+Use --sports --profile-only --draft to inspect silhouettes without the other perspectives.
+Use --sports --nose-only --draft for straight-on and oblique front views.
+Use --sports --wheels-only --draft for front wheel and brake close-ups.
+Use --sports --tail-only --draft for head-on views of the rear lights.
+Use --sports --tail-update to refresh the tail, rear quarters, profiles and garage renders.
+Use --sports --only ID to replace one car in the existing sheets.
+For sports cars, --rear-only ids... refreshes selected rear views in an existing sheet.
 For off-road tail changes use --rear-only [ids...] to render the rear sheet and selected thumbnails.
 """
 import bpy, bmesh, json, sys
@@ -17,8 +27,9 @@ from blender_occlusion import bake_cavities, pack_shading
 audi = '--audi' in sys.argv
 legends = '--legends' in sys.argv
 racers = legends or '--racers' in sys.argv
-road = racers or audi or '--electric' in sys.argv
-category = next((name for name in ('legends','racers','audi','electric') if '--'+name in sys.argv), 'offroad')
+sports = '--sports' in sys.argv
+road = sports or racers or audi or '--electric' in sys.argv
+category = next((name for name in ('legends','racers','sports','audi','electric') if '--'+name in sys.argv), 'offroad')
 specs = json.loads((root / 'src/content' / (category+'.json')).read_text())
 draft = '--draft' in sys.argv
 out = Path('/tmp')/(category+'-draft') if draft else root/'public'/('racers' if racers else category)
@@ -289,6 +300,7 @@ def fixed_caliper():
     # A cast bridge straddles both faces of the rotor. The two piston
     # bulges taper into the ears, leaving clearance under the spokes.
     color = dict(su7='ffb712',a6l='89929a',model3='b2bac1',mega='737b86',
+                 defender='696e72',landcruiser='8d9397',wrangler='636669',bronco='5d636b',jimny='777f81',
                  g6='ee7923',kite='eeb730',laurel='934126',titan='ffad16',
                  bison='ff8716',oryx='e35417',ibex='ff9c20').get(key,'de2616')
     clamp = material('Ceramic caliper',color,.34,.254)
@@ -314,13 +326,27 @@ def fixed_caliper():
 
 def wheel():
     global rim
-    rim = r * dict(scorpion=.396,raptor=.422,gecko=.47,behemoth=.443,cobra=.414,wildcat=.472,ibex=.506, atlas=.50, lynx=.47, fennec=.468, mantis=.423, viper=.524, bison=.465, titan=.386, strata=.631, oryx=.557, aero=.654, ridge=.534)[key]
+    production = key in blender_4x4_wheels.styles
+    if production:
+        # Nominal bead diameter in inches, independent of the tyre's outer radius.
+        rim = blender_4x4_wheels.inches[key]*.0254/2
+    else:
+        rim = r * dict(scorpion=.396,raptor=.422,gecko=.47,behemoth=.443,cobra=.414,wildcat=.472,ibex=.506, atlas=.50, lynx=.47, fennec=.468, mantis=.423, viper=.524, bison=.465, titan=.386, strata=.631, oryx=.557, aero=.654, ridge=.534)[key]
     depth = .063 if monster else .041 if crawler else .036 if key=='mantis' else .016 if sport else .026
+    if production:
+        depth = dict(g63=.012,landcruiser=.015,defender=.019,jimny=.017,bronco=.025,wrangler=.027)[key]
     # Radiused tread shoulders, bulging sidewall and rolled bead.
     contour = [(0,r-depth),(.66*tw,r-depth),(.83*tw,r-depth-.016),
                (.95*tw,r*.853),(tw,r*.755),(.985*tw,rim+.05),(.9*tw,rim),(.69*tw,rim-.012)]
+    if production:
+        sidewall = r-rim
+        contour = [(0,r-depth),(.69*tw,r-depth),(.844*tw,r-depth-.012),
+                   (.951*tw,rim+sidewall*.672),(tw,rim+sidewall*.392),
+                   (.984*tw,rim+sidewall*.213),(.91*tw,rim),(.73*tw,rim-.012)]
     lathe(rubber,contour+[(-x,y) for x,y in reversed(contour[1:])]+[(0,rim-.012)],56)
     count = 23 if monster else 28 if crawler or key=='mantis' else 44 if sport or key=='viper' else 36
+    if production:
+        count = 48 if key in ('landcruiser','g63') else 38 if key in ('jimny','defender') else 32
     # The chevrons wrap around the circumference; the highest point is the
     # exact rolling radius, even on the metre-wide flotation tyre.
     for s in [-1,1]:
@@ -334,7 +360,11 @@ def wheel():
                 lugs = [(.015,.434,.003,.039),(.466,.927,.044,.016 if i%2 else -.003)]
             for start,end,lo,hi in lugs:
                 lug(s,a,start,end,lo,hi,depth,count)
-        for factor in [.746,.781,.827]:
+        if production:
+            for fraction,axial in [(.236,.989),(.405,1),(.63,.961)]:
+                outer = rim+sidewall*fraction
+                hoop(rubber,s*tw*axial,outer,outer-.0028,.0038)
+        for factor in ([] if production else [.746,.781,.827]):
             hoop(tyre,s*tw*(1 if factor<.78 else .982 if factor<.8 else .965),
                  factor*r,factor*r-.004,.006)
         x = s*tw
@@ -350,13 +380,20 @@ def wheel():
         stamp = 'DUSTLINE  M/T' if monster else 'DUSTLINE  A/T' if not sport else 'DUSTLINE  H/T'
         # Low-profile H/T tyres have a narrow strip between the raised
         # rim flange and the innermost mould line.
-        if key in ('aero','strata'):
+        if production:
+            sidewall_script(s,contour,rim+.514*sidewall,.148*sidewall,stamp)
+        elif key in ('aero','strata'):
             sidewall_script(s,contour,(rim*1.06+r*.736)*.5,.044*r,stamp)
         else:
             sidewall_script(s,contour,(rim+r*.75)*.5,.098*r if not sport else .062*r,stamp)
         rotor(rim,.365)
+        if key in blender_4x4_wheels.styles:
+            blender_4x4_wheels.build(rim,tw)
+            continue
         centre(rim,8 if monster else 6,alloy)
-        bead = paint if monster or key in ('viper','raptor','cobra','scorpion') else nickel if key in touring or key=='mantis' else gold if not sport else silver
+        bead = (paint if monster or key in ('viper','raptor','cobra','scorpion') else
+                nickel if key in touring or key=='mantis' else
+                gold if not sport else silver)
         lathe(bead,[(.85*x,rim*1.026),(.94*x,rim*1.06),(.981*x,rim*1.031),
                     (.981*x,rim*.953),(.949*x,rim*.927),(.85*x,rim*.927)],56)
         if key in touring:
@@ -380,7 +417,9 @@ def wheel():
                                         [(-1,-.128),(-1,-.024),(-.82,0),(.82,0),(1,-.024),(1,-.128)]])
                     rings(nickel if key=='aero' else gold if key=='oryx' else alloy,profile)
             continue
-        spokes = 10 if sport or key=='viper' else 8 if monster or key in ('fennec','raptor','behemoth','wildcat') else 5 if key=='mantis' else 6
+        spokes = (10 if sport or key=='viper' else
+                  8 if monster or key in ('fennec','raptor','behemoth','wildcat') else
+                  5 if key in ('mantis','jimny','defender') else 6)
         for i in range(spokes):
             a = 2*pi*i/spokes
             def spoke(rad,angle,h):
@@ -402,13 +441,16 @@ def frame():
     for s in [-1,1]:
         x = s*.405
         box(black,(x,.055-lift*.42,(tail-nose)/2),(.129,.18,tail+nose-.35),.022)
-        # Rolled stainless lip with an open bore behind it.
-        for mat,profile in [(black,[(-.35,.054),(.077,.055)]),
-                            (nickel,[(.077,.055),(.1,.058),(.109,.054),(.108,.047)]),
-                            (dark,[(.108,.047),(.022,.046)])]:
-            patch(mat,[[(s*.38+rad*cos(t),.02+rad*sin(t),tail+z)
-                        for t in steps(0,2*pi,24)] for z,rad in profile])
-        tube(dark,(s*.38,.02,tail+.018),(s*.38,.02,tail+.024),.046,20)
+        if 'sideExhaust' in spec:
+            blender_wagons.side_pipes(s, spec['sideExhaust'])
+        else:
+            # Rolled stainless lip with an open bore behind it.
+            for mat,profile in [(black,[(-.35,.054),(.077,.055)]),
+                                (nickel,[(.077,.055),(.1,.058),(.109,.054),(.108,.047)]),
+                                (dark,[(.108,.047),(.022,.046)])]:
+                patch(mat,[[(s*.38+rad*cos(t),.02+rad*sin(t),tail+z)
+                            for t in steps(0,2*pi,24)] for z,rad in profile])
+            tube(dark,(s*.38,.02,tail+.018),(s*.38,.02,tail+.024),.046,20)
         for d in axles:
             z = base*d
             # Shock upper eye and triangulated tower tied to the vehicle frame.
@@ -1013,9 +1055,9 @@ bodies = {
 # Coordinates are in metres above the axle, including panel gaps and reveals.
 touring = {
     # half width, shoulder, screen base, header, roof end, rear glass base, roof height
-    'oryx':  (.913, .609, -.951, -.312, .404, 1.757, 1.141),
-    'aero':  (.973, .793, -1.19, -.409, .983, 2.04, 1.344),
-    'ridge': (.994, .897, -1.23, -.562, .935, 1.145, 1.481),
+    'oryx':  (.918, .639, -.968, -.229, .503, 1.682, 1.158),
+    'aero':  (.973, .801, -1.319, -.404, .724, 1.984, 1.381),
+    'ridge': (1.013, .946, -1.178, -.624, .948, 1.085, 1.534),
 }
 def steps(a,b,n):
     return [a+(b-a)*i/n for i in range(n+1)]
@@ -1070,39 +1112,84 @@ def touring_body():
     retro,ute = key=='oryx',key=='ridge'
     arch = r + .099
     lip = r + spec['bump'] + .035
+    slope = 0 if ute else .023 if retro else .041
+    def belt(z):
+        return h+slope*z
     def shoulder(z):
-        # Flow from a low leading edge through the rising belt to the hips.
-        return (h + .036*z + (.062 if retro else .028)*exp(-((abs(z)-base)/.56)**2)
-                - (.184 if retro else .097)*ease((-z-base-.03)/(nose-base-.03))
-                - (.168 if retro else .091)*ease((z-base)/(tail-base)))
+        # Keep the shut line level across the load box. The wheel openings
+        # flare in plan without lifting the sill of either side window.
+        start = -base+.096 if retro else front
+        lead = max(0,(start-z)/(start+nose))
+        drop = .109 if retro else .118 if ute else .186
+        y = belt(z)-drop*lead*lead
+        if ute:
+            return y
+        if retro:
+            y += .042*(1-ease(abs(z+base)/.695))
+        rear = max(0,(z-base)/(tail-base))
+        return y-(.114 if retro else .065)*rear*rear
+
     def floor(z):
         t = abs(abs(z)-base)/arch
         return .063+(lip-.063)*sqrt(max(0,1-t*t))
     def flank(z,y):
         t = y/shoulder(z)
-        bulge = exp(-((abs(z)-base)/.53)**2)
-        panel=ease((base-arch+.12-abs(z))/.32)
-        press=panel*(.016*exp(-((t-.691-.041*z)/.064)**2)-.031*exp(-((t-.327-.052*z)/.131)**2))
-        return (w + press + (.089 if retro else .072)*bulge - .056*ease((.35-t)/.29)
-                - .031*ease((t-.837)/.163) - .019*exp(-((t-.49)/.222)**2)
-                + .011*exp(-((t-.798)/.048)**2)
-                - .109*ease((abs(z)-base-arch-.018)/((nose if z<0 else tail)-base-arch-.018)))
+        # One pressed shoulder above a shallow door hollow. The bottom
+        # return stays parallel to the chassis between the arches.
+        span = .629 if ute else .816
+        bulge = 1-ease((abs(abs(z)-base)-.106)/span)
+        flare = (.093 if retro else .064)*bulge*ease((t-.19)/.416)
+        if ute:
+            # Contain the boxed flares below a straight shoulder crease.
+            flare *= 1-ease((t-.677)/.188)
+        elif not retro:
+            flare *= 1-.63*ease((t-.741)/.192)
+        roll = (.04 if ute else .048)*ease((t-.861)/.139)
+        hollow = (.013 if ute else .022)*(1-bulge)*exp(-((t-.487)/.247)**2)
+        lead = max(0,(-z-base-.215)/(nose-base-.215))
+        trail = max(0,(z-base-.243)/(tail-base-.243))
+        return (w+flare-roll-hollow-.048*ease((.311-t)/.252)
+                -(.066 if ute or retro else .117)*lead**2-(.024 if ute else .084)*trail**2)
     def wrap(z,x,y):
         sign,limit = (-1,nose) if z<0 else (1,tail)
-        t = ease((abs(z)-limit+.305)/.305)
-        return z-sign*t*(.21*abs(x/w)**3.8+.083*(1-y/shoulder(z))**3)
+        # Spread the corner over the entire overhang to keep every
+        # longitudinal strip ordered through the return into the bumper.
+        t = max(0,(abs(z)-base-arch)/(limit-base-arch))
+        if t == 0:
+            return z
+        inset = .123 if ute else .186 if retro else .18
+        v = y/shoulder(z)
+        off = inset*abs(x/w)**3.8+.056*(1-v)**3
+        if retro and sign<0:
+            # Roll the upper nose back behind the two round lamps.
+            off += .106*ease((v-.41)/.59)
+        elif not ute and not retro and sign<0:
+            off += .086*ease((v-.696)/.304)
+        span = limit-base-arch
+        assert off < span
+        return z-sign*off*t*t/(t+(1-t)*.63*(1-off/span))
     def side(s,z,y,offset=0):
         x = flank(z,y)
         return (s*(x+offset),y,wrap(z,x,y))
     def crown(z,u):
-        # Shoulder roll and a pair of raised longitudinal swages.
-        t = abs(u)
-        haunch = exp(-((abs(z)-base)/.57)**2)*(1-ease((z-base+.082)/.492))
-        return (.042*(1-t*t)**.5 + .038*(1-t*t**12) +
-                (.094 if retro else .038)*haunch*(exp(-((t-.776)/.194)**2)-.263*t**6) -
-                (.124 if retro else .045)*ease((-z-.91)/.92)*(1-t*t) -
-                .012*exp(-((t-.55)/.066)**2)*ease((-z-.85)/.4) +
-                .013*(1-t**6)*ease((-z-1.32)/.63)) if t<1 else 0
+        x = abs(u)
+        if ute:
+            # The bed rails have a constant section from cab to tailgate.
+            bonnet = .066*(1-x**12)+.018*(1-x*x)
+            rail_top = .066*(1-ease((x-.919)/.081))
+            return mix(bonnet,rail_top,ease((z+.933)/.62))
+        lid = .064*(1-.48*x*x-.52*x**10)
+        if retro:
+            # The dropped bonnet blends outwards to meet the headlamp
+            # nacelles. Let the high rear quarters flow into the fastback.
+            ridge = ease((x-.379)/.397)*(1-x**12)
+            front_arch = ease((-z-.565)/1.037)
+            rear_arch = ease((z-.245)/1.019)*(1-ease((z-base)/.68))
+            nose_roll = ease((-z-1.486)/.73)
+            return (lid+front_arch*((.076+.042*nose_roll)*ridge
+                                    -(.126+.037*nose_roll)*(1-ease((x-.412)/.39)))
+                    +.045*ridge*rear_arch)
+        return lid+.027*ease((-z-.942)/.742)*ease((x-.424)/.364)*(1-x**10)
     def deck(z,u):
         y = shoulder(z)
         x = u*flank(z,y)
@@ -1152,8 +1239,8 @@ def touring_body():
                 patch(black,[[deck(z,s*u),(s*u*.87,.425,z)] for u in steps(0,.818,14)])
             for i in range(7):
                 box(black,(s*(.052+.096*i),.441,1.91),(.047,.035,1.421),.012)
-            for i in [0,.367]:
-                tube(alloy,(s*.767,1.009,1.287+i),(s*.719,1.402,1.329),.046,14)
+            for foot in (1.229,1.958):
+                tube(alloy,(s*.821,.981,foot),(s*.788,1.463,1.286),.042,14)
         else:
             first = len(bm.faces)
             patch(paint,[[deck(z,u) for u in us] for z in stations])
@@ -1168,7 +1255,7 @@ def touring_body():
             z0 = base+.067
             filler_lid(lambda z,y,h:side(s,z,y,h),z0,shoulder(z0)-.099,.092,.072)
     if ute:
-        tube(alloy,(-.728,1.402,1.329),(.728,1.402,1.329),.046,14)
+        tube(alloy,(-.788,1.463,1.286),(.788,1.463,1.286),.042,14)
     # Interior, rollover structure, separate seat cushions and headrests.
     for s in [-1,1]:
         for z in ([.238] if retro else [.112,.742]):
@@ -1177,76 +1264,101 @@ def touring_body():
     oval(black,(0,h+.052,front+.257),(.814,.136,.295))
     # The driver's articulated steering column and rim are supplied at runtime.
     box(black,(0,.161,0),(.901,.267,tail+nose-.497),.046)
-    # Horizontal contours of the glazed cabin. Curved plan and section are
-    # shared at the A/C pillars, windscreen, roof and side light openings.
+    # Round the screen into the roof along its direction of travel.
+    # Keep the rear wall of the pickup clear of the bed and sports bar.
+    bend = .849 if ute else .644 if retro else .574
+    rise = .012 if ute else .022 if retro else .031
+    cabin_start = len(bm.verts)
+
     def contour(v):
-        a = mix(front,header,v) - .060*sin(v*pi)
-        b = mix(back,end,v) + (.063 if ute else .13)*sin(v*pi)
-        c = w - (.088 if retro else .071) - (.128 if ute else .177)*v + .043*sin(v*pi)
+        a = mix(front,header,v)-.049*sin(v*pi)
+        b = mix(back,end,v)+(.01 if ute else .082)*sin(v*pi)
+        c = w-(.073 if ute else .126 if retro else .091)
+        c -= (.119 if ute else .162)*(.68*v+.32*v*v)
         return a,b,c
+    def camber(u):
+        return .044*(1-.474*u*u-.526*u**8)
     def cabin_point(v,q,face,offset=0):
         a,b,c = contour(v)
         if face:
-            t = q
-            x = c*t
-            z = (a if face<0 else b)+face*(.196*(1-t*t)+.046*(1-t**12)+offset)
+            x = c*q
+            sweep = (.054 if ute else .161) if face>0 else .201
+            z = (a if face<0 else b)+face*(sweep*(1-.68*q*q-.32*q**10)+offset)
         else:
             z = mix(a,b,abs(q))
-            x = (1 if q>=0 else -1)*(c+.028*sin(pi*abs(q))+offset)
-        y0 = h+.036*z+.044
-        y = mix(y0,roof-.073,v)
+            x = (1 if q>=0 else -1)*(c+.021*sin(pi*abs(q))+offset)
+        # A parabolic return gives the top of the screen a shallow
+        # tangent. All three faces share the same two pillar curves.
+        arc = (v-.5*max(0,v-bend)**2/(1-bend))/(.5+.5*bend)
+        t = mix(arc,v,.056 if ute else .203)
+        y = mix(belt(z)+.023,roof-rise-camber(0),t)
+        y -= .059*max(0,1-v/.116)**2
+        if face:
+            y += camber(q)*t*t
+        else:
+            y += rise*4*abs(q)*(1-abs(q))*t*t
         return (x,y,z)
     # Separate sections keep the rubber surround narrow even on steeply
     # raked glass. The pillars remain part of the body surface.
     def skin(v,q,s,face):
         return cabin_point(v,q,face) if face else cabin_point(v,s*max(.00001,q),0)
+    post = .311 if retro else .117 if ute else .206
+
+    def glazing(v):
+        a,b,_ = contour(v)
+        corner = min(1,abs((v-.52)/.37))
+        left = (.083+.076*corner**6)/(b-a)
+        pillar = .124 if ute else .152 if retro else .217
+        right = 1-(pillar+.085*corner**5)/(b-a)
+        if retro:
+            right -= .129*(1-v)**2
+        middle = (post-(.104 if retro else .043)*v-a)/(b-a)
+        assert left+.011 < middle-.017 and middle+.017 < right-.011, (key,v)
+        return [0,left,left+.011,middle-.017,middle+.017,right-.011,right,1]
+
+    def screen_points(v):
+        trim = .922-.015*abs(2*v-1)**8
+        return [-1,-trim,-trim+.025,trim-.025,trim,1]
+    across = [3,1,32,1,3]
+    along = [3,1,19,2,15,1,5]
     for face in [-1,0,1]:
         for s in ([-1,1] if not face else [1]):
             def row(v,part):
-                a,b,c = contour(v)
-                if face:
-                    trim = .922-.015*abs(2*v-1)**8
-                    qs = [-1,-trim,-trim+.025,trim-.025,trim,1]
-                    counts = [3,1,32,1,3]
-                else:
-                    # A near vertical B pillar divides the front & rear glass.
-                    bpost = ((.259 if not retro else .348)-.08*v-a)/(b-a)
-                    left = (.079+.049*abs(2*v-1)**6)/(b-a)
-                    right = 1-(.114+.068*abs(2*v-1)**5)/(b-a)
-                    if retro:
-                        right -= .128*(1-v)**2
-                    qs = [0,left,left+.011,bpost-.017,bpost+.017,right-.011,right,1]
-                    counts = [3,1,19,2,15,1,5]
+                qs,counts = (screen_points(v),across) if face else (glazing(v),along)
                 return [skin(v,q,s,face) for q in steps(qs[part],qs[part+1],counts[part])]
             for i in range(5 if face else 7):
                 border = i in (0,4 if face else 6)
-                for lo,hi,n in [(0,.086,4),(.086,.119,1),(.119,.924,10),(.924,.957,1),(.957,1,3)]:
+                for lo,hi,n in [(0,.124,4),(.124,.15,1),(.15,.885,10),(.885,.915,1),(.915,1,3)]:
                     panel = border or lo==0 or hi==1
-                    clear = (i==2 or (not face and i==4)) and lo==.119
+                    clear = (i==2 or (not face and i==4)) and lo==.15
                     mat = (black if key=='aero' and lo>.9 else paint) if panel else window if clear else black
                     patch(mat,[row(v,i) for v in steps(lo,hi,n)])
-    # Return the lower glass line into the door skin. Seal the light gap
-    # between the far-side sill and glazing at grazing camera angles.
-    for s in [-1,1]:
-        patch(paint,[[cabin_point(0,q*s,0),Vector(cabin_point(0,q*s,0))+Vector((0,-.096,0))]
-                     for q in steps(.00001,1,44)])
-        for v in [.086,.951]:
-            rail(black,[cabin_point(v,s*q,0,.002) for q in steps(.025,.938,28)],.007,6)
-        for d in [-1,1]:
-            rail(black,[cabin_point(v,s*.921,d,.002) for v in steps(.094,.941,15)],.012,6)
-        rail(black,[cabin_point(.115+.034*sin(pi*i),s*.42-.316+.628*i,-1,.012)
-                    for i in steps(0,1,10)],.007,6)
-        tube(black,cabin_point(.091,s*.42+.19,-1,.009),cabin_point(.146,s*.42-.08,-1,.011),.009,8)
-    for v in steps(.23,.774,7):
-        patch(skirt,[[cabin_point(v+dy,q,1,.003) for dy in [-.0017,.0017]]
-                      for q in steps(-.838,.838,22)])
-    # Convex roof joins the header and the side rails without a flat lid.
+    # Share the exact screen and side stations across the roof seams.
+    # Welding them before the trim lets the highlight run over the header.
     def top(u,t):
         x,y,z = cabin_point(1,u,-1)
         z = mix(z,cabin_point(1,u,1)[2],t)
-        return (x,y+.073*sqrt(max(0,1-u*u))*sin(pi*t)**.54,z)
-    patch(black if key=='aero' else paint,[[top(sin(a),t) for a in steps(-pi/2,pi/2,32)]
-                                        for t in [(1-cos(a))/2 for a in steps(0,pi,22)]])
+        return (x+.021*u*sin(pi*t),y+rise*4*t*(1-t),z)
+
+    def stations_at_top(cuts,counts):
+        return [p for a,b,n in zip(cuts,cuts[1:],counts) for p in steps(a,b,n)[:-1]]+[1]
+    us = stations_at_top(screen_points(1),across)
+    ts = stations_at_top(glazing(1),along)
+    patch(black if key=='aero' else paint,[[top(u,t) for u in us] for t in ts])
+    boundary = [v for v in list(bm.verts)[cabin_start:] if v.is_boundary]
+    bmesh.ops.remove_doubles(bm,verts=boundary,dist=.00004)
+    for s in [-1,1]:
+        for v in [.128,.909]:
+            qs = glazing(v)
+            rail(black,[cabin_point(v,s*q,0,.002) for q in steps(qs[1],qs[-2],28)],.007,6)
+        for d in [-1,1]:
+            rail(black,[cabin_point(v,s*.921,d,.002) for v in steps(.094,.941,15)],.012,6)
+        rail(black,[cabin_point(.156+.034*sin(pi*i),s*.42-.316+.628*i,-1,.012)
+                    for i in steps(0,1,10)],.007,6)
+        tube(black,cabin_point(.135,s*.42+.19,-1,.009),cabin_point(.19,s*.42-.08,-1,.011),.009,8)
+    for v in steps(.23,.774,7):
+        patch(skirt,[[cabin_point(v+dy,q,1,.003) for dy in [-.0017,.0017]]
+                      for q in steps(-.838,.838,22)])
     if ute:
         # The sports bar terminates ahead of the outer bed rails.
         rail(black,[cabin_point(.937,u,1,.021) for u in steps(-.218,.218,12)],.027)
@@ -1255,19 +1367,19 @@ def touring_body():
         for s in [-1,1]:
             for u,du in [(.189,.052),(.245,.013)]:
                 patch(white,[[(x,y+.003,z) for x,y,z in [top(s*k,t) for k in [u,u+du]]]
-                       for t in [(1-cos(a))/2 for a in steps(0,pi,22)]])
+                       for t in ts])
     for s in [-1,1]:
         # Flush pull handles, thin shut lines, stem and teardrop mirrors.
-        mid = .348 if retro else .259
         limit = base-arch-.048
-        for z in [front+.091,mid]+([] if retro else [back-.303 if ute else 1.248]):
+        jamb = max(-limit,front+.183)
+        for z in [jamb,post]+([] if retro else [back-.157 if ute else 1.091]):
             path = []
             for t in steps(0,1,20):
-                k = mix(z,min(limit,max(-limit,z)),ease(t*1.69))
+                k = mix(z,min(limit,max(-limit,z)),ease(t*1.48))
                 y = mix(shoulder(k),.141,t)
                 path.append(side(s,k,y,.001))
             rail(dark,path,.0038,5)
-            if z!=front+.091:
+            if z!=jamb:
                 zh = z-.138
                 p = side(s,zh,shoulder(zh)-.082,.005)
                 oval(black,p,(.016,.026,.101),16)
@@ -1278,9 +1390,9 @@ def touring_body():
                 patch(white,[[side(s,z,y,.005) for y in [y0,y0+dy]] for z in steps(-limit,limit,32)])
         if ute:
             # Top edge protectors and bed ties.
-            patch(black,[[(x,y+.009,k) for x,y,k in [deck(z,s*u) for u in [.813,.86,.91]]]
+            patch(black,[[(x,y+.009,k) for x,y,k in [deck(z,s*u) for u in [.813,.866,.917]]]
                          for z in steps(1.197,tail-.084,27)])
-        mz = front+.329
+        mz = front+.389
         tube(black,(s*(w-.117),h+.066,mz-.057),(s*(w+.075),h+.144,mz),.024)
         oval(black,(s*(w+.102),h+.165,mz),(.134,.068,.094))
         oval(paint,(s*(w+.102),h+.191,mz-.008),(.131,.049,.091))
@@ -1294,7 +1406,7 @@ def touring_body():
             x = flank(z,y)*u
             # Keep the radiator level. Fade the deck crown into the
             # upper brow without bending horizontal ribs at the centre.
-            k = ease((v-.83)/.17) if d<0 else v**4
+            k = v**4 if d>0 else v**3 if retro else ease((v-.83)/.17)
             return (x,y+crown(z,u)*k,wrap(z,x,y)+d*off)
         patch(paint,[[cap(sin(a),v) for a in steps(-pi/2,pi/2,44)] for v in vertical])
         def band(mat,lo,hi,start,stop,off,bend=0,sweep=0):
@@ -1322,12 +1434,14 @@ def touring_body():
                 for s in [-1,1]:
                     # Raised oval projector nacelles, separate reflector and lens.
                     x = s*.676
-                    rings(paint,[[(x+rx*cos(a),y+ry*sin(a),z1+.061*sin(a))
+                    lamp_offset = .035
+                    rings(paint,[[(x+rx*cos(a),y+ry*sin(a),z1-lamp_offset+.061*sin(a))
                                   for a in steps(0,2*pi,32)[:-1]]
                                  for z1,y,rx,ry in [(-2.003,.501,.149,.147),(-1.956,.509,.165,.154),
-                                      (-1.879,.519,.186,.161),(-1.775,.532,.202,.155),
-                                      (-1.663,.56,.196,.124),(-1.542,.609,.187,.07),(-1.419,.63,.149,.041)]])
+                                      (-1.879,.519,.186,.161),(-1.775,.539,.193,.154),
+                                      (-1.663,.575,.177,.121),(-1.542,.61,.167,.081),(-1.419,.63,.149,.041)]])
                     def projector(mat,y,z1,rad,depth):
+                        z1 -= lamp_offset
                         tube(mat,(x,y-.029,z1+.061),(x,y,z1-depth),rad,40)
                     projector(black,.507,-2.024,.146,0)
                     projector(nickel,.511,-2.024,.137,.008)
@@ -1335,7 +1449,7 @@ def touring_body():
                     projector(glass,.519,-2.024,.112,.019)
                     projector(alloy,.526,-2.024,.086,.023)
                     projector(black,.529,-2.024,.065,.029)
-                    oval(led,(x,.534,-2.061),(.042,.042,.022))
+                    oval(led,(x,.534,-2.061-lamp_offset),(.042,.042,.022))
                     for i in range(2):
                         x = s*(.114+i*.224)
                         tube(black,(x,.312,-2.064),(x,.312,-2.213),.105,24)
@@ -1411,7 +1525,7 @@ def touring_body():
                     band(red,s*.481,s*.967,.606,.669,.032,.086)
                     band(white,s*.564,s*.754,.589,.606,.033,.071)
                 patch(black if not retro else paint,[[cap(u,v,offset) for v,offset in
-                    [(.922,.002),(1.013,.124),(1.066,.132),(1.012,-.061),(.955,-.086)]]
+                    [(.922,.002),(.989,.062),(1.034,.081),(1.012,-.069),(.955,-.086)]]
                     for u in steps(-.931,.931,32)])
 
 # Low-profile road tyres with continuous grooves and directional turbine rims.
@@ -1424,6 +1538,11 @@ def road_wheel():
         contour.extend([(tw*(groove+u),r+h) for u,h in [(-.048,0),(-.03,-.008),(.03,-.008),(.048,0)]])
     contour.extend([(.767*tw,r),(.878*tw,r-.006),(.935*tw,r-.016),(tw,r-.041),
                     (.984*tw,rim+.034),(.938*tw,rim),(.697*tw,rim-.009)])
+    if production:
+        sidewall = r-rim
+        contour = [(0,r-depth),(.69*tw,r-depth),(.844*tw,r-depth-.012),
+                   (.951*tw,rim+sidewall*.672),(tw,rim+sidewall*.392),
+                   (.984*tw,rim+sidewall*.213),(.91*tw,rim),(.73*tw,rim-.012)]
     lathe(rubber,contour+[(-x,y) for x,y in reversed(contour[1:])]+[(0,rim-.009)],64)
     rotor(rim,pi/spokes+angle*.74)
     centre(rim,5,alloy)
@@ -2404,25 +2523,47 @@ def add_collection(name):
     scene.collection.children.link(coll)
     return coll
 
-if racers:
+if sports or racers:
     import blender_racers
+    if sports:
+        import blender_sports_cars, blender_supercars, blender_sports_wheels
     if legends:
         import blender_legends
 
 utvs = ('fennec','mantis','viper')
 if not road:
-    import blender_utv, blender_crawlers
+    import blender_utv, blender_crawlers, blender_hardtops, blender_wagons, blender_4x4_wheels
 
 # Preserve the other GLBs when iterating on UTVs, but always save a complete library.
 crawlers = [k for k,v in specs.items() if v.get('crawler')]
 export_ids = crawlers if '--crawlers' in sys.argv else utvs if '--utvs' in sys.argv else None
+sports_rear = sports and '--rear-only' in sys.argv
+if sports_rear:
+    export_ids = sys.argv[sys.argv.index('--rear-only')+1:]
+elif sports and '--only' in sys.argv:
+    export_ids = [sys.argv[sys.argv.index('--only')+1]]
 if export_ids is not None:
     assert export_ids and all(key in specs for key in export_ids)
+subset = None
+if not road:
+    if '--six-suvs' in sys.argv:
+        subset = [*blender_wagons.models, *blender_hardtops.models]
+    elif '--hardtops' in sys.argv:
+        subset = blender_hardtops.models
+    elif '--wagons' in sys.argv:
+        subset = blender_wagons.models
+if subset:
+    if '--only' in sys.argv:
+        selected = sys.argv[sys.argv.index('--only')+1]
+        if selected not in subset or '--six-suvs' in sys.argv:
+            raise ValueError('Choose one model from --wagons or --hardtops for --only')
+        subset = [selected]
+    specs = {key: specs[key] for key in subset}
 fleet = {}
 for key,spec in specs.items():
     if export_ids is not None and '--models-only' in sys.argv and key not in export_ids:
         continue
-    if draft and not road and key not in touring and '--models-only' not in sys.argv:
+    if draft and not road and not subset and key not in touring and '--models-only' not in sys.argv:
         continue
     crawler = key in crawlers
     axles = [-1,1,0] if spec.get("axles")==3 else [-1,1]
@@ -2439,6 +2580,7 @@ for key,spec in specs.items():
     # A broader base softens the panels while the clear layer holds strip reflections.
     metal,rough,coat = ((.42,.285,.153) if racers else
                         (.575,.274,.132) if road else
+                        (.43,.264,.126) if key in blender_wagons.models or key in blender_hardtops.models else
                         (.51,.285,.157) if key in touring else (.375,.326,.198))
     paint = material('Paint_'+key,spec['color'],metal,rough)
     finish_inputs = paint.node_tree.nodes['Principled BSDF'].inputs
@@ -2447,7 +2589,9 @@ for key,spec in specs.items():
     if racers:
         window.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .71
     bm, palette = bmesh.new(), []
-    if racers:
+    if sports:
+        rim = blender_sports_wheels.wheel()
+    elif racers:
         rim = blender_racers.wheel()
     elif road:
         road_wheel()
@@ -2457,8 +2601,11 @@ for key,spec in specs.items():
     bm, palette = bmesh.new(), []
     if not road:
         frame()
-    if racers:
-        if legends:
+    if sports or racers:
+        if sports:
+            car = blender_supercars.Supercar if key in blender_supercars.Supercar.profiles else blender_sports_cars.SportsCar
+            car().build()
+        elif legends:
             blender_legends.body()
         else:
             blender_racers.body()
@@ -2466,6 +2613,10 @@ for key,spec in specs.items():
         bmesh.ops.translate(bm, verts=list(bm.verts), vec=(0,0,-r))
     elif road:
         road_body()
+    elif key in blender_wagons.models:
+        blender_wagons.body()
+    elif key in blender_hardtops.models:
+        blender_hardtops.body()
     elif key in touring:
         touring_body()
     elif crawler:
@@ -2489,7 +2640,10 @@ for key,spec in specs.items():
         if i%2==0:
             hub.rotation_euler.z = pi
     bm,palette = bmesh.new(),[]
-    fixed_caliper()
+    if sports:
+        blender_sports_wheels.caliper()
+    else:
+        fixed_caliper()
     caliper = finish('Brake caliper')
     for i in range(2*len(axles)):
         side = 1 if i%2 else -1
@@ -2544,8 +2698,13 @@ for direction in [-1,1]:
     strip.data.size,strip.data.size_y = 19,1.85
     aim(strip,(0,0,1))
 scene.view_settings.look = 'AgX - Medium High Contrast'
-def render(path,width,height,span,centre,tilt,samples):
-    camera.location = (0,32,centre+32*tilt)
+def render(path,width,height,span,centre,tilt,samples,lens=None):
+    distance=32
+    if lens:
+        camera.data.type='PERSP'
+        camera.data.lens=lens
+        distance=span*lens/camera.data.sensor_width
+    camera.location = (0,distance,centre+distance*tilt)
     aim(camera,(0,0,centre))
     camera.data.ortho_scale = span
     scene.render.resolution_x, scene.render.resolution_y = width,height
@@ -2594,29 +2753,85 @@ if road:
         panel.data.shape = 'RECTANGLE'
         panel.data.energy,panel.data.size,panel.data.size_y = 277,6.5,.63
         aim(panel,(0,0,.754))
-    width,height = (644,320) if draft else (1056,508)
     row_count = len(fleet)//2
     with TemporaryDirectory() as temp:
-        for back in ([] if '--skip-gallery' in sys.argv else [False,True]):
+        views = ['front','rear']
+        if sports:
+            views = ['wheels','nose','tail','rear','profile','front']
+            if sports_rear:
+                views = ['tail','rear']
+            elif '--tail-only' in sys.argv:
+                views = ['tail']
+            elif '--tail-update' in sys.argv:
+                views = ['tail','rear','profile','front']
+            elif '--wheels-only' in sys.argv:
+                views = ['wheels']
+            elif '--profile-only' in sys.argv:
+                views = ['profile']
+            elif '--nose-only' in sys.argv:
+                views = ['nose','front']
+        studio_exposure = scene.view_settings.exposure
+        for view in ([] if '--skip-gallery' in sys.argv else views):
+            profile_view,back = view=='profile',view=='rear'
+            closeup = view=='wheels'
+            camera.data.type = 'ORTHO' if profile_view or closeup else 'PERSP'
+            scene.view_settings.exposure = studio_exposure + (.63 if closeup else 0)
+            width,height = (644,320) if draft else (864,416) if sports else (1056,508)
+            if closeup:
+                width,height = (400,316) if draft else (640,506)
+            if profile_view:
+                width,height = (586,206) if draft else (864,304)
+            if view in ('nose','tail'):
+                width,height = (532,330) if draft else (808,506)
             if back:
-                width,height = (544,344) if draft else (864,550)
+                width,height = (544,344) if draft else (720,458) if sports else (864,550)
             canvas = bpy.data.images.new('Contact sheet',width=width*2,height=height*row_count,alpha=False)
             pixels = array('f',[0])*(width*height*8*row_count)
+            filename = category+('' if view=='front' else '-'+view)+'.png'
+            sheet = (out if draft else root/'docs/previews')/filename
+            if sports and export_ids is not None:
+                previous = bpy.data.images.load(str(sheet))
+                assert tuple(previous.size) == (width*2,height*row_count)
+                previous.pixels.foreach_get(pixels)
+                bpy.data.images.remove(previous)
             for j,(key,rig) in enumerate(fleet.items()):
+                if sports and export_ids is not None and key not in export_ids:
+                    continue
                 for coll in bpy.data.collections:
                     coll.hide_render = coll.name != key.upper()
-                rig.rotation_euler.z = radians(163 if back else -43 if audi else -42)
+                rig.rotation_euler.z = radians(151 if sports and back else 163 if back else -43 if audi else -42)
                 target = specs[key]['height']*.433
-                distance = (specs[key]['nose']+specs[key]['tail'])*1.785+.37 if racers else 9.19 if audi else [8.78,9.17,9.32,10.126][j]
+                distance = (specs[key]['nose']+specs[key]['tail'])*1.785+.37 if racers or sports else 9.19 if audi else [8.78,9.17,9.32,10.126][j]
                 if back:
-                    distance = 7.59 if key=='mega' else 7.22
-                    target = specs[key]['height']*.36
+                    distance = 8.24 if sports else 7.59 if key=='mega' else 7.22
+                    target = specs[key]['height']*(.49 if sports else .36)
                 if key == 'mammoth':
                     distance,target = (8.52,1.065) if back else (11.84,1.183)
                 camera.location = (0,distance,target+distance*(.115 if back else .159))
                 aim(camera,(.196 if back else 0,0,target))
+                if view=='nose':
+                    rig.rotation_euler.z = 0
+                    camera.location = (0,specs[key]['nose']+3.91,1.066)
+                    aim(camera,(0,specs[key]['nose']-.48,.697))
+                if view=='tail':
+                    rig.rotation_euler.z = pi
+                    centre = .51*specs[key]['height']
+                    camera.location = (0,specs[key]['tail']+3.84,centre+.26)
+                    aim(camera,(0,specs[key]['tail']-.19,centre))
+                if profile_view:
+                    rig.rotation_euler.z = radians(-90)
+                    camera.data.ortho_scale = 5.46
+                    camera.location = (0,12,1.264)
+                    aim(camera,(0,0,.701))
+                if closeup:
+                    rig.rotation_euler.z = radians(-90)
+                    camera.data.ortho_scale = 1.02
+                    axle = specs[key]['halfBase']
+                    height_at_hub = specs[key]['radius']
+                    camera.location = (axle+1.32,10,height_at_hub+.74)
+                    aim(camera,(axle,specs[key]['halfTrack'],height_at_hub+.018))
                 scene.render.resolution_x,scene.render.resolution_y = width,height
-                scene.cycles.samples = 4 if draft else 7 if racers else 9
+                scene.cycles.samples = 4 if draft else 6 if sports else 7 if racers else 9
                 path = str(Path(temp)/(key+'.png'))
                 scene.render.filepath = path
                 bpy.ops.render.render(write_still=True)
@@ -2627,14 +2842,13 @@ if road:
                     a = 4*width*y
                     b = 4*width*((y+(row_count-1-j//2)*height)*2+j%2)
                     pixels[b:b+4*width] = data[a:a+4*width]
-                if not draft and not back:
+                if not draft and view=='front':
                     tile.scale(528,254)
                     tile.filepath_raw = str(out/(key+'.png'))
                     tile.save()
                 bpy.data.images.remove(tile)
             canvas.pixels.foreach_set(pixels)
-            filename = category+('-rear.png' if back else '.png')
-            canvas.filepath_raw = str((out if draft else root/'docs/previews')/filename)
+            canvas.filepath_raw = str(sheet)
             canvas.file_format = 'PNG'
             canvas.save()
             bpy.data.images.remove(canvas)
@@ -2655,19 +2869,99 @@ else:
     skip_gallery = '--skip-gallery' in sys.argv
     rear_only = '--rear-only' in sys.argv
     changed = set(sys.argv[sys.argv.index('--rear-only')+1:]) if rear_only else set()
-    if not draft and not skip_gallery:
+    if (not draft or subset) and not skip_gallery:
         for key,rig in fleet.items():
             if rear_only and key not in changed:
                 continue
             for coll in bpy.data.collections:
                 coll.hide_render = coll.name != key.upper()
             rig.rotation_euler.z = radians(-53)
-            render(out/(key+'.png'),528,316,8.2 if key=='titan' else 6.65 if key in ('atlas','bison','ridge','aero','behemoth') else 5.95,
-                   1.536 if key=='titan' else .979,.325,7)
+            span = (8.2 if key=='titan' else 5.25 if key=='jimny' else
+                    6.65 if key in blender_wagons.models or key in ('atlas','bison','ridge','aero','behemoth','wrangler') else 5.95)
+            if key in blender_wagons.models or key in blender_hardtops.models:
+                color,exposure=tuple(scene.world.color),scene.view_settings.exposure
+                scene.world.color=(.18,.205,.24)
+                scene.view_settings.exposure=-.49
+                rig.rotation_euler.z=radians(-45)
+                render(out/(key+'.png'),528,316,span*.96,.978,.242,8,56)
+                camera.data.type='ORTHO'
+                scene.world.color,scene.view_settings.exposure=color,exposure
+            else:
+                render(out/(key+'.png'),528,316,span,1.536 if key=='titan' else .979,.325,7)
+    if '--six-suvs' in sys.argv and not skip_gallery:
+        for coll in bpy.data.collections:
+            coll.hide_render = False
+        # Keep the same scale and eye level across both three-quarter views.
+        for j,rig in enumerate(fleet.values()):
+            rig.location = (5.42*(1-j%3),8.55*(2*(j//3)-1),0)
+        scene.view_settings.exposure = -.56
+        scene.world.color = (.17,.195,.235)
+        folder = out if draft else root/'docs/previews'
+        for view,angle in [('front',-37),('rear',143)]:
+            for rig in fleet.values():
+                rig.rotation_euler.z=radians(angle)
+            render(folder/('offroad-six-'+view+'.png'),1500,730,16.5,1.064,.234,4 if draft else 6)
+        # Straight sides reveal the wheelbase, overhangs and daylight opening.
+        for j,rig in enumerate(fleet.values()):
+            rig.rotation_euler.z=radians(-90)
+            rig.location=(5.42*(1-j%3),11.72*(2*(j//3)-1),0)
+        render(folder/'offroad-six-profile.png',1650,562,16.5,1.018,.12,4 if draft else 6)
+        from array import array
+        from tempfile import TemporaryDirectory
+        # Paired straight elevations at one scale. Keep both camera and
+        # lighting fixed when turning the cars around for the second row.
+        width,height=1800,278
+        sheet=bpy.data.images.new('4x4 elevations',width=width,height=2*height,alpha=False)
+        pixels=array('f',[0])*(width*height*8)
+        with TemporaryDirectory() as temp:
+            for row,angle in enumerate([180,0]):
+                for j,rig in enumerate(fleet.values()):
+                    rig.rotation_euler.z=radians(angle)
+                    rig.location=((2.5-j)*2.694,0,0)
+                path=Path(temp)/('elevation'+str(row)+'.png')
+                render(path,width,height,16.164,.966,.047,4 if draft else 7)
+                tile=bpy.data.images.load(str(path))
+                data=array('f',[0])*(width*height*4)
+                tile.pixels.foreach_get(data)
+                pixels[row*len(data):(row+1)*len(data)]=data
+                bpy.data.images.remove(tile)
+        sheet.pixels.foreach_set(pixels)
+        sheet.filepath_raw=str(folder/'offroad-six-faces.png')
+        sheet.file_format='PNG'
+        sheet.save()
+        bpy.data.images.remove(sheet)
+        # Tight crops need independent tiles to avoid overlapping neighbours.
+        width,height=528,332
+        sheet=bpy.data.images.new('4x4 lamps and rims',width=3*width,height=2*height,alpha=False)
+        pixels=array('f',[0])*(width*height*24)
+        with TemporaryDirectory() as temp:
+            for j,(key,rig) in enumerate(fleet.items()):
+                for coll in bpy.data.collections:
+                    coll.hide_render=coll.name!=key.upper()
+                rig.rotation_euler.z=radians(-54)
+                rig.location=(.54*cos(radians(54))-(specs[key]['halfBase']+.37)*sin(radians(54)),0,0)
+                path=Path(temp)/(key+'.png')
+                # The near tyre projects below the floor at the rig origin.
+                # Leave room for its contact patch as well as the high-set lamps.
+                render(path,width,height,2.78,.665,.063,4 if draft else 8)
+                tile=bpy.data.images.load(str(path))
+                data=array('f',[0])*(width*height*4)
+                tile.pixels.foreach_get(data)
+                for y in range(height):
+                    pos=((height*(1-j//3)+y)*3+j%3)*width*4
+                    pixels[pos:pos+width*4]=data[y*width*4:(y+1)*width*4]
+                bpy.data.images.remove(tile)
+        sheet.pixels.foreach_set(pixels)
+        sheet.filepath_raw=str(folder/'offroad-six-details.png')
+        sheet.file_format='PNG'
+        sheet.save()
+        bpy.data.images.remove(sheet)
+    if subset:
+        sys.exit(0)
     for coll in bpy.data.collections:
         coll.hide_render = False
     for rear_view in [True,False]:
-        listing = list(touring) if draft else [*touring,'atlas','titan','strata','ibex','bison','lynx',*utvs,*crawlers]
+        listing = list(touring) if draft else [*blender_wagons.models,*blender_hardtops.models,*touring,'atlas','titan','strata','ibex','bison','lynx',*utvs,*crawlers]
         for j,key in enumerate(listing):
             rig = fleet[key]
             rig.location = ((6.24 if draft else 7.05)*(1-j%3),0 if draft else 15.6*(j//3-(len(listing)//3-1)/2),0)

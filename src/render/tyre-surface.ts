@@ -53,7 +53,8 @@ export function treadNormalMap(body: VehicleDefinition['body']) {
       pixels[4*k] = Math.round(128 + x*scale);
       pixels[4*k+1] = Math.round(128 + y*scale);
       pixels[4*k+2] = Math.round(128 + scale);
-      pixels[4*k+3] = 255;
+      // Normals use RGB. Retain the authored cut depth for packed mud.
+      pixels[4*k+3] = Math.round(255 * THREE.MathUtils.clamp(-row[i], 0, 1));
     }
     const spare = prev; prev = row; row = next; next = spare;
   }

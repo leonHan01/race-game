@@ -11,6 +11,9 @@ import type { TrackFrame } from '../simulation/track';
 import type { freeGroundSampler } from './free-ground';
 import { bindDustAtlas, dustAtlas, DustCell } from './dust-atlas';
 import { FRAGMENT_COUNT, TyreFragments, type ImpactEffect } from './tyre-fragments';
+import { TyreMud } from './tyre-mud';
+import { BodyMud, PANEL_FLIGHT } from './body-mud';
+import type { VehicleDefinition } from '../content/vehicles';
 import { AXLES, BIKE_AXLES, halfTrack } from '../content/wheel-layout';
 
 const CAPACITY = 500 - FRAGMENT_COUNT;
@@ -40,7 +43,7 @@ function particle() {
   return {
     origin: new THREE.Vector3(), velocity: new THREE.Vector3(), tint: new THREE.Color(),
     birth: -Infinity, cell: 0, life: 1, size: 0, spread: 0, opacity: 0, angle: 0, spin: 0,
-    wind: 0, aspect: 1, impact: 0, dry: false,
+    wind: 0, aspect: 1, impact: 0, dry: false, panel: false,
     slide: 0, rollRadius: 0, rollX: 0, rollZ: 0,
   };
 }
@@ -84,7 +87,21 @@ function wheel(phase: number) {
 
 /** One camera-facing batch shared by both rear contacts. */
 export class DustTrail {
+  readonly bodyMud = new BodyMud();
   readonly fragments: TyreFragments;
+  private readonly tyres = Array.from({ length: 6 }, () => new TyreMud());
+  private prepared = false;
+  private bodyMatrix = new THREE.Matrix4();
+  get carryingMud() { return this.tyres.some(tyre => tyre.dirty); }
+
+  prepareTyres(wheels: readonly THREE.Object3D[], radius: number, root: THREE.Object3D, vehicle: VehicleDefinition) {
+    if (this.prepared) return;
+    this.prepared = wheels.every((wheel, i) => this.tyres[i].bind(wheel, radius));
+    if (this.prepared) {
+      this.bodyMatrix = root.matrixWorld;
+      this.bodyMud.bind(root, vehicle);
+    }
+  }
   private readonly wheels = [wheel(0.5), wheel(0)];
   private readonly particles = Array.from({ length: CAPACITY }, particle);
   private readonly cells = new THREE.InstancedBufferAttribute(new Uint8Array(CAPACITY), 1).setUsage(THREE.DynamicDrawUsage);
@@ -121,13 +138,17 @@ export class DustTrail {
     this.mesh.geometry.setAttribute('dustCell', this.cells);
     this.mesh.geometry.setAttribute('dustAge', this.ages);
     this.mesh.material.onBeforeCompile = bindDustAtlas;
+    this.mesh.material.addEventListener('dispose', () => this.bodyMud.map.dispose());
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.reset();
   }
 
-  reset() {
+  reset(keepBody = false) {
+    if (!keepBody) this.bodyMud.reset();
     this.fragments.reset();
+    this.prepared = false;
+    for (const tyre of this.tyres) tyre.reset();
     this.time = this.tailUntil = 0;
     this.cursor = this.oldest = this.chips = this.impacts = this.rivals = this.mesh.count = 0;
     // Stagger opponents so the starting grid does not emit in lockstep.
@@ -137,11 +158,77 @@ export class DustTrail {
     for (const w of this.wheels) { w.connected = false; w.fraction = w.phase; w.fragments = 0; w.sequence = 0; }
   }
 
+  // The leading wheels reach wet patches separately, sometimes with only
+  // one wheel in the rut. The same soil samples drive the rear particle fan.
+  sprayAxle(race: Race, wheel: number, x: number, z: number, speed: number, dt: number) {
+    if (!dt || Math.abs(speed) <= .6) return;
+    const mud = race.isMarsh ? marshMud(x, z) : race.isMountain ? trailWear(x, z, true) : 0;
+    if (mud <= .15 && (race.isMountain || race.isMarsh || Math.abs(speed) <= 3 ||
+      landscapeFor(race.track.definition, 'auto') === 'desert' && race.track.definition.surfaceCode === 'LOOSE DIRT')) return;
+    const rate = mud > .15 ? 2 + 4*mud : 1.25;
+    this.bodyMud.splash(wheel, dt*rate*Math.min(1, Math.abs(speed)/15), true, speed < 0);
+  }
+
+  // Called at the interpolated wheel centres before this frame's new deposits.
+  // Reuse the impact ring: secondary droplets cannot seed another splash.
+  pressTyre(wheel: number, point: THREE.Vector3, width: number, load: number, slip: number, dt: number, low: boolean,
+    angle = 0, radius = .46, reverse = false) {
+    if (!dt) return;
+    const hit = this.fragments.stains.press(wheel, point.x, point.z, width, load, slip, this.time + dt, dt);
+    const tyre = this.tyres[wheel];
+    tyre.roll(point.x, point.z, angle, dt, load > .01, hit, low);
+    if (tyre.print > .055) {
+      const back = tyre.travel * tyre.printLag;
+      this.fragments.stains.print(point.x - back*tyre.dx, point.z - back*tyre.dz, tyre.dx, tyre.dz,
+        width, tyre.print * Math.min(1, load), tyre.load.z > .5, this.time + dt*(1-tyre.printLag));
+    }
+    if (tyre.fling > (low ? .36 : .14)) {
+      this.bodyMud.splash(wheel, tyre.fling * .56, tyre.load.z > .5, reverse);
+      // Peel away at the rising side of the tyre, above the contact patch.
+      const back = tyre.travel * tyre.flingLag + radius*.96;
+      const x = point.x - back*tyre.dx, z = point.z - back*tyre.dz;
+      const edge = (wheel % 2 ? -1 : 1) * width*.34;
+      const p = this.nextImpact();
+      const ground = this.fragments.ground(x, z);
+      const height = Math.max(radius*.76, point.y - ground - radius*.24);
+      p.birth = this.time + dt*(1-tyre.flingLag);
+      p.origin.set(x + tyre.dz*edge, ground + height, z - tyre.dx*edge);
+      const kick = .8 + 2.6*tyre.fling;
+      p.velocity.set(-tyre.dx*kick + tyre.dz*edge*7, 0, -tyre.dz*kick - tyre.dx*edge*7);
+      p.dry = false;
+      p.angle = Math.random()*Math.PI;
+      p.spin = (Math.random() - .5)*4;
+      p.tint.set(tyre.load.z > .5 ? '#693e26' : '#ac6932').multiplyScalar(this.weather?.night ? .31 : 1);
+      eject(p, DustCell.spatter, .46 + 1.42*tyre.fling, .14 + .26*tyre.fling, height);
+      p.opacity = .44 + .48*tyre.fling;
+    }
+    if (!hit || hit.energy <= .035) return;
+    const { energy, dx, dz, wet } = hit;
+    this.bodyMud.splash(wheel, energy * .43, wet, reverse);
+    const count = low || energy < .28 ? 1 : 2;
+    for (let i = 0; i < count; i++) {
+      const p = this.nextImpact();
+      const side = (i + wheel) % 2 ? -1 : 1;
+      const across = side * (.65 + (1.7 + Math.random())*energy);
+      const back = .32 + energy*(.7 + 2.1*slip);
+      const edge = side * width * .36;
+      p.birth = this.time + dt - hit.lag;
+      p.origin.set(hit.x + dz*edge, hit.y + .028, hit.z - dx*edge);
+      p.velocity.set(dz*across - dx*back, 0, -dx*across - dz*back);
+      p.angle = side * (.26 + .56*Math.random());
+      p.spin = across;
+      p.dry = false;
+      p.tint.set(wet ? '#61341c' : '#ab622c').multiplyScalar(this.weather?.night ? .31 : 1);
+      eject(p, DustCell.spatter, .34 + energy*(.92 + .65*Math.random()), .19 + .42*energy, .028);
+      p.opacity = .48 + .48*energy;
+    }
+  }
+
   update(race: Race, pose: VehiclePose, frame: TrackFrame, left: THREE.Vector3, right: THREE.Vector3,
     camera: THREE.Camera, dt: number, low: boolean, weather?: Weather, sampleGround?: ReturnType<typeof freeGroundSampler>,
     sun?: THREE.Vector3, renderOrigin?: THREE.Vector3) {
     if (this.weather?.rain !== weather?.rain || this.weather?.night !== weather?.night) {
-      this.reset();
+      this.reset(true);
       this.weather = weather;
     }
 
@@ -217,6 +304,10 @@ export class DustTrail {
       const soil = (!paved || shoulder) && !snow && !grass && !wading;
       if (soil && !wet) this.groundTint.lerp(powder(surface), .95);
       const rainSoil = weather?.rain && soil && !muddy && surface !== 'SAND';
+      if ((muddy || rainSoil) && dt > 0) {
+        const churn = Math.min(1, Math.abs(treadSpeed)/15 + .45*slip + Math.abs(spin)*.1);
+        this.bodyMud.splash(i + 2, dt*churn*(muddy ? 2 + 4*mud : 1.25), true, treadSpeed < 0);
+      }
       const pressure = Math.min(1, Math.max(0, load - 1));
       // Touchdown and the exit lip of a pothole kick up a denser burst.
       // Fill gaps between tyre samples at high speed. Smaller puffs limit
@@ -252,6 +343,9 @@ export class DustTrail {
           const back = THREE.MathUtils.clamp(treadSpeed * (.025 + .046*Math.random()), -3.4, 3.4);
           // Low throws skip close to the contact, with occasional high arcs.
           const lift = .26 + Math.random()**2 * (.62 + shear + .45*pressure);
+          if (clod && !wet && surface !== 'SAND') {
+            this.bodyMud.splash(i + 2, (.04 + .08*lift) * (low ? 3 : 1), false, treadSpeed < 0);
+          }
           this.fragments.emit(this.time - lag, x, z, sin*back + cos*cross, cos*back - sin*cross,
             lift, scale, clod, !!wet);
         }
@@ -358,8 +452,34 @@ export class DustTrail {
       this.trafficDust(race, pose, camera, dt, duneRoad, weather?.night ?? false);
     }
     this.fragments.draw(this.time, camera, low);
+    this.bodyMud.update(dt, low, this.prepared ? this.panelSpray : undefined);
     if (this.cursor || this.rivals || this.chips || this.impacts) this.draw(camera, sun);
   }
+
+  private nextImpact() {
+    const p = this.particles[CAPACITY - IMPACTS + this.impacts++ % IMPACTS];
+    p.panel = false;
+    return p;
+  }
+
+  private readonly panelSpray = (from: THREE.Vector3, to: THREE.Vector3, strength: number, wet: boolean) => {
+    const p = this.nextImpact();
+    p.birth = this.time;
+    p.panel = true;
+    p.origin.copy(from);
+    p.velocity.subVectors(to, from).divideScalar(PANEL_FLIGHT);
+    p.velocity.y += .5 * GRAVITY * PANEL_FLIGHT;
+    p.cell = DustCell.spatter;
+    p.life = p.impact = PANEL_FLIGHT;
+    p.dry = false;
+    p.size = .13 + .14*strength;
+    p.spread = .18 + .28*strength;
+    p.aspect = .78;
+    p.angle = Math.sign(from.x)*.54;
+    p.spin = p.angle*5;
+    p.opacity = .53 + .4*strength;
+    p.tint.set(wet ? '#694129' : '#a9612e').multiplyScalar(this.weather?.night ? .31 : 1);
+  };
 
   // Contact sprites never create more contacts. The physics callback supplies
   // the exact point and age, even when two bounces fall in the same frame.
@@ -371,7 +491,7 @@ export class DustTrail {
     const light = this.weather?.night ? .31 : 1;
     const life = .18 + .26*strength;
     if (lag < life) {
-      const p = this.particles[CAPACITY - IMPACTS + this.impacts++ % IMPACTS];
+      const p = this.nextImpact();
       p.birth = birth;
       p.origin.set(m.x, m.y + .025, m.z);
       const carry = Math.min(.92, m.speed * .24);
@@ -393,7 +513,7 @@ export class DustTrail {
     // closer to the centre, while fine flecks fan out at lower angles.
     const side = Math.random() < .5 ? -1 : 1;
     for (let i = 0; i < (low ? 1 : 2); i++) {
-      const p = this.particles[CAPACITY - IMPACTS + this.impacts++ % IMPACTS];
+      const p = this.nextImpact();
       const across = (i ? -side : side) * (.45 + .8*strength + .42*Math.random());
       const along = .18 + m.speed * .43 + Math.random() * .45;
       p.birth = birth;
@@ -478,7 +598,11 @@ export class DustTrail {
       const contact = n >= impactStart;
       if (contact) liveImpacts = true;
       const t = age / p.life;
-      if (p.impact) {
+      if (p.panel) {
+        position.copy(p.origin).addScaledVector(p.velocity, age);
+        position.y -= .5 * GRAVITY * age*age;
+        position.applyMatrix4(this.bodyMatrix);
+      } else if (p.impact) {
         const flight = Math.min(age, p.impact);
         position.copy(p.origin).addScaledVector(p.velocity, flight / (1 + flight*.64));
         position.y = p.origin.y + flight * (p.velocity.y - GRAVITY * flight * .5);

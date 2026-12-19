@@ -3,6 +3,7 @@ import { commitInstances } from './instance-batch';
 import { rockDebris } from './rock-debris';
 import type { RockBreaks } from '../simulation/rock-breaks';
 import { freeDetails, freeUnderstory } from './free-details';
+import { rangeGroves } from './range-groves';
 import { trailBed } from './trail-bed';
 import { marshHeight, marshMud, marshOffset, marshPosts, marshTrailX, MUD_STEP, trialOffset } from '../simulation/mud-flats';
 import { climbPosts, climbTrails, inClimbPark, mudDepth } from '../simulation/climb-trails';
@@ -61,6 +62,7 @@ export function buildFreeWorld(root: THREE.Object3D, stage: StageDefinition) {
   land.userData.landscape = landscape;
   land.name = 'landscape';
   land.userData.bedding = groundCoverFor(stage);
+  const groves = stage.id === 'open-range' ? rangeGroves(root, stage, land) : undefined;
   const cover = !landscape && !mountain && !flying;
   const leaves = landscape ? landmarkMaterial(landscape, false) : cover ? understoryMaterial(160) : new THREE.MeshLambertMaterial({ name: 'foliage', vertexColors: true });
   const slope = new THREE.Vector2();
@@ -84,7 +86,9 @@ export function buildFreeWorld(root: THREE.Object3D, stage: StageDefinition) {
     const plants = new THREE.InstancedMesh(plant, leaves, landscape ? (landscape === 'prairie' ? 72 : 24) : mountain ? 900 : flying ? 475 : 240);
     ground.name = 'free-terrain'; plants.name = 'free-vegetation';
     root.add(ground, plants);
-    return { ground, plants, colors, road: mountain ? trailBed(ground) : null, trail: flying ? null : trailCoordinates(geometry), locations: [] as THREE.Matrix4[], details: mountainDetails?.tile(colors, geometry), ix: NaN, iz: NaN, count: 0 };
+    // Only the mountain and marsh also need surface masks in z/w.
+    const trail = flying ? null : trailCoordinates(geometry, mountain || marsh ? 4 : 2);
+    return { ground, plants, colors, road: mountain ? trailBed(ground) : null, trail, locations: [] as THREE.Matrix4[], details: mountainDetails?.tile(colors, geometry), ix: NaN, iz: NaN, count: 0 };
   });
   const water = flying ? new THREE.Mesh(new THREE.PlaneGeometry(size * SIDE, size * SIDE).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ color: theme.road, roughness: 0.35, metalness: 0.15 })) : null;
@@ -190,6 +194,7 @@ export function buildFreeWorld(root: THREE.Object3D, stage: StageDefinition) {
     update(x: number, z: number, lightweight: boolean, field?: RockBreaks) {
       updateDetails(x,z,lightweight);
       updateCover?.(x,z,lightweight);
+      groves?.(x,z);
       const cx = Math.floor(x / size), cz = Math.floor(z / size);
       const changed = debris?.(x,z,lightweight,field);
       if (changed) mountainDetails?.sync?.(field);

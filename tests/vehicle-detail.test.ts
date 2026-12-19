@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { VEHICLES, AUDI_VEHICLES, ELECTRIC_VEHICLES, OFFROAD_VEHICLES, PROCEDURAL_VEHICLES, RACING_VEHICLES, roadAssetPath } from '../src/content/vehicles.ts';
+import { VEHICLES, AUDI_VEHICLES, ELECTRIC_VEHICLES, OFFROAD_VEHICLES, PROCEDURAL_VEHICLES, RACING_VEHICLES, SPORTS_VEHICLES, fuelRoadSpec, roadAssetPath } from '../src/content/vehicles.ts';
 import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, REAR_PLATE, wheelLayout } from '../src/render/vehicle-model.ts';
 import { rimMaterial } from '../src/render/tyre-surface.ts';
 import { frameSideCamera, SIDE_FOV } from '../src/render/side-camera.ts';
@@ -49,13 +49,13 @@ test('road car plates sit inside the stamping and both rear lamps and outlets re
   }
 });
 
-test('competition models share wheel geometry, fit collision bounds and expose both outlets', async () => {
-  for (const v of RACING_VEHICLES) {
+test('competition and sports models share wheel geometry, fit collision bounds and expose both outlets', async () => {
+  for (const v of [...RACING_VEHICLES, ...SPORTS_VEHICLES]) {
     const bytes = readFileSync(new URL('../public' + roadAssetPath(v) + '.glb', import.meta.url));
     assert.ok(bytes.length < 1024 * 1024, v.id);
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
     const bounds = new THREE.Box3().setFromObject(scene, true);
-    const { nose, tail, bodyWidth, height, exhaustX, exhaustY, exhaustInset } = v.racer!;
+    const { nose, tail, bodyWidth, height, exhaustX, exhaustY, exhaustInset } = fuelRoadSpec(v)!;
     assert.ok(Math.abs(bounds.min.z + nose) < .005 && Math.abs(bounds.max.z - tail) < .005, v.id);
     assert.ok(Math.abs(bounds.max.y - height) < .005 && Math.abs(bounds.min.y) < .001, v.id);
     assert.ok(Math.max(-bounds.min.x, bounds.max.x) < bodyWidth / 2 + .18, v.id);
@@ -63,10 +63,135 @@ test('competition models share wheel geometry, fit collision bounds and expose b
     for (let i = 1; i < 4; i++) {
       wheel(i).forEach((mesh, j) => assert.equal(mesh.geometry, wheel(0)[j].geometry));
     }
+    const body = scene.getObjectByName(v.id + '_body')!;
     for (const side of [-1,1]) {
-      const hit = fromBehind(scene.getObjectByName(v.id + '_body')!, side * exhaustX, exhaustY);
+      const hit = fromBehind(body, side * exhaustX, exhaustY);
       assert.equal(hit.material, 'Recess', v.id);
       assert.ok(Math.abs(hit.z - (tail - exhaustInset)) < .004, v.id);
+      // The dark panel behind the lights must follow the curved bumper.
+      if (['aventador', 'p1', 'veyron'].includes(v.id)) {
+        for (const x of [.39, .48, .57, .66]) for (const y of [.56, .61, .65]) {
+          assert.notEqual(fromBehind(body, side*x, y).material, 'Paint_' + v.id, v.id);
+        }
+      }
+    }
+    if (v.id === 'f458') {
+      // The third tip sits between the two animated flame ports.
+      const middle = fromBehind(body, 0, exhaustY);
+      assert.equal(middle.material, 'Recess');
+      assert.ok(Math.abs(middle.z - (tail - exhaustInset)) < .004);
+    }
+    if (v.id === 'p1') {
+      for (const x of [-.64, .64]) {
+        const wing = fromBehind(body, x, .973);
+        assert.equal(wing.material, 'Graphite');
+        assert.ok(wing.z > tail - .3);
+      }
+    }
+    disposeObject(scene);
+  }
+});
+
+test('each sports projector is visible through its housing head-on and from both front quarters', async () => {
+  // Sample the optical centres in metres from the axle midpoint at road height.
+  // A visible running light alone would mask a buried main beam.
+  await checkSportsLights('Daylight', {
+    m4: [[.501,.599,-2.233], [.655,.622,-2.173]],
+    amggt: [[.541,.536,-2.125], [.632,.559,-2.087], [.728,.591,-2.037]],
+    p911: [[.656,.641,-2.067]],
+    gtr: [[.543,.564,-2.241], [.705,.663,-2.171]],
+    f458: [[.629,.647,-2.031]],
+    aventador: [[.769,.638,-2.024]],
+    p1: [[.737,.706,-1.883]],
+    veyron: [[.463,.528,-2.159], [.607,.539,-2.119], [.753,.554,-2.051]],
+  });
+});
+
+test('sports brake light segments remain visible from behind and both rear quarters', async () => {
+  // Probe the luminous elements, including the central bridges, individual
+  // circles, three Y stems and the return under each P1 extractor.
+  await checkSportsLights('Brake', {
+    m4: [[.39,.816,2.454], [.58,.740,2.413], [.716,.827,2.363]],
+    amggt: [[.44,.615,2.288], [.69,.640,2.204]],
+    p911: [[0,.649,2.284], [.41,.648,2.264], [.67,.620,2.171]],
+    gtr: [[.435,.765,2.367], [.435,.893,2.367], [.662,.751,2.306], [.662,.904,2.306]],
+    f458: [[0,.801,2.160], [.668,.655,2.176], [.668,.796,2.176]],
+    aventador: [[.455,.701,2.389], [.629,.693,2.356], [.793,.685,2.296]],
+    p1: [[.36,.660,2.315], [.769,.495,2.154], [.602,.379,2.223]],
+    veyron: [[.414,.577,2.168], [.414,.68,2.168], [.625,.584,2.108], [.625,.67,2.108]],
+  });
+});
+
+async function checkSportsLights(material: 'Daylight' | 'Brake', centres: Record<string, [number, number, number][]>) {
+  for (const [id, points] of Object.entries(centres)) {
+    const bytes = readFileSync(new URL('../public/sports/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName(id + '_body')!;
+    for (const angle of [-.46, 0, .46]) {
+      const eye = new THREE.Vector3(6 * Math.sin(angle), 1.04, (material === 'Brake' ? 6 : -6) * Math.cos(angle));
+      for (const side of [-1, 1]) for (const [x, y, z] of points) {
+        const centre = new THREE.Vector3(x * side, y, z);
+        const ray = new THREE.Raycaster(eye, centre.clone().sub(eye).normalize());
+        const hit = ray.intersectObject(body)[0];
+        const label = `${id} ${material} x=${centre.x} y=${y} angle=${angle}`;
+        assert.ok(hit && hit.point.distanceTo(centre) < .005, label);
+        assert.equal((hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name, material, label);
+      }
+    }
+    disposeObject(scene);
+  }
+}
+
+test('low bonnets cover the wheel tubs and the Veyron chrome surround leaves the radiator open', async () => {
+  for (const v of SPORTS_VEHICLES) {
+    if (!['aventador', 'p1', 'f458', 'veyron'].includes(v.id)) continue;
+    const bytes = readFileSync(new URL('../public' + roadAssetPath(v) + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName(v.id + '_body')!;
+    const materialAt = (origin: THREE.Vector3, direction: THREE.Vector3) => {
+      const hit = new THREE.Raycaster(origin, direction).intersectObject(body)[0];
+      assert.ok(hit, v.id);
+      return (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name;
+    };
+    for (const side of [-1, 1]) {
+      if (v.id === 'veyron') {
+        // Aim between adjacent grille bars, inside the horseshoe.
+        for (const x of [.017, .052]) for (const y of [.242, .273, .337]) {
+          assert.equal(materialAt(new THREE.Vector3(side*x, y, -3), new THREE.Vector3(0, 0, 1)), 'Recess');
+        }
+      } else {
+        // Probe the inboard edge of the front arch beside the windscreen.
+        for (const x of [.49, .51, .55]) for (const dz of [-.12, 0, .12]) {
+          const origin = new THREE.Vector3(side*x, 2, -v.sports!.halfBase + dz);
+          assert.equal(materialAt(origin, new THREE.Vector3(0, -1, 0)), 'Paint_' + v.id, v.id);
+        }
+      }
+    }
+    disposeObject(scene);
+  }
+});
+
+test('rear wings span both haunches on M4, AMG GT and 911, with two planes on AMG GT', async () => {
+  // Sample away from the uprights, over the rear quarters and the centreline.
+  for (const [id, z, heights] of [
+    ['m4', 2.21, [1.28]],
+    ['amggt', 2.124, [1.18, .97]],
+    ['p911', 2.076, [1.15]],
+  ] as const) {
+    const bytes = readFileSync(new URL('../public/sports/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName(id + '_body')!;
+    for (const x of [-.74, 0, .74]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, 2, z), new THREE.Vector3(0, -1, 0));
+      const hits = ray.intersectObject(body);
+      for (const y of heights) {
+        assert.ok(hits.some(hit => Math.abs(hit.point.y - y) < .035 &&
+          (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name === 'Graphite'),
+          `${id} missing wing at x=${x}, y=${y}`);
+      }
     }
     disposeObject(scene);
   }
@@ -199,7 +324,7 @@ test('TITAN bed has both inner wheel tubs and unobstructed rear light clusters',
 });
 
 test('race windscreens and side windows face outwards at driver eye level', async () => {
-  for (const v of RACING_VEHICLES.filter(v => v.id !== 'kite')) {
+  for (const v of [...RACING_VEHICLES, ...SPORTS_VEHICLES].filter(v => v.id !== 'kite')) {
     const bytes = readFileSync(new URL('../public' + roadAssetPath(v) + '.glb', import.meta.url));
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
     scene.updateMatrixWorld(true);
@@ -244,7 +369,7 @@ test('classic rear bumpers project beyond the plate frame without covering eithe
 
 test('all four Blender wheels face outward with each rotor inside a stationary caliper', async () => {
   const loader = new GLTFLoader();
-  for (const v of [...OFFROAD_VEHICLES, ...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...RACING_VEHICLES]) {
+  for (const v of [...OFFROAD_VEHICLES, ...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLES, ...RACING_VEHICLES]) {
     const path = v.suspension ? '/offroad/' + v.id : roadAssetPath(v);
     const bytes = readFileSync(new URL('../public' + path + '.glb', import.meta.url));
     const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
@@ -272,9 +397,53 @@ test('all four Blender wheels face outward with each rotor inside a stationary c
   }
 });
 
+test('sports spokes clear the fixed caliper through a full turn and leave the casting visible', async () => {
+  const loader = new GLTFLoader();
+  for (const { id } of SPORTS_VEHICLES) {
+    const bytes = readFileSync(new URL('../public/sports/' + id + '.glb', import.meta.url));
+    const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
+    scene.updateMatrixWorld(true);
+    // All hubs instance the same wheel. Sweep its right-hand copy in axle space.
+    const hub = scene.getObjectByName(id + '_hub1')!;
+    const clamp = scene.getObjectByName(id + '_caliper1')!;
+    const disc = hub.children.find(o => o instanceof THREE.Mesh && o.material.name.startsWith('Ground steel'))!;
+    const rotor = new THREE.Box3().setFromObject(disc, true);
+    const radius = rotor.max.y - hub.position.y;
+    const outer = new THREE.Box3().setFromObject(clamp, true).max.x;
+    const ray = new THREE.Raycaster(undefined, new THREE.Vector3(1, 0, 0));
+    for (const band of [.69, .85, 1.045]) {
+      let openings = 0;
+      for (let i = 0; i < 120; i++) {
+        const angle = i * Math.PI / 60;
+        ray.ray.origin.set(rotor.max.x + .002, hub.position.y + band * radius * Math.sin(angle),
+          hub.position.z + band * radius * Math.cos(angle));
+        const hit = ray.intersectObject(hub)[0];
+        if (!hit) openings++;
+        else assert.ok(hit.point.x > outer + .002, id + ' spoke overlaps brake at ' + angle);
+      }
+      assert.ok(openings > 20 && openings < 120, id + ' missing gaps or spokes');
+    }
+    for (const i of [0, 1]) {
+      const wheel = scene.getObjectByName(id + '_hub' + i)!;
+      const brake = scene.getObjectByName(id + '_caliper' + i)!;
+      const side = Math.sign(wheel.position.x);
+      ray.ray.direction.set(-side, 0, 0);
+      let visible = 0;
+      for (let j = -10; j <= 10; j++) {
+        const angle = j * .045;
+        ray.ray.origin.set(wheel.position.x + side, wheel.position.y + .85 * radius * Math.sin(angle),
+          wheel.position.z + .85 * radius * Math.cos(angle));
+        if (ray.intersectObjects([wheel, brake])[0]?.object.parent === brake) visible++;
+      }
+      assert.ok(visible >= 5, wheel.name + ' obscures brake');
+    }
+    disposeObject(scene);
+  }
+});
+
 test('packed Blender paint and rubber retain cavity shading, unit normals and opaque alpha', async () => {
   const loader = new GLTFLoader();
-  for (const v of [...OFFROAD_VEHICLES, ...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...RACING_VEHICLES]) {
+  for (const v of [...OFFROAD_VEHICLES, ...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLES, ...RACING_VEHICLES]) {
     const path = v.suspension ? '/offroad/' + v.id : roadAssetPath(v);
     const bytes = readFileSync(new URL('../public' + path + '.glb', import.meta.url));
     const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { getStage } from '../src/content/stages.ts';
 import { landscapeStage, parseLandscape, type Landscape } from '../src/content/landscapes.ts';
 import { Track } from '../src/simulation/track.ts';
+import { passSites } from '../src/render/mountain-pass.ts';
 import { buildWorld } from '../src/render/world.ts';
 import { buildFreeWorld } from '../src/render/free-world.ts';
 import { ScenicSky } from '../src/render/scenic-sky.ts';
@@ -163,6 +164,95 @@ test('Blender verges stay on both sides under reduced detail and clear every swi
       } finally { disposeObject(root); }
     }
   } finally { globalThis.document = original; }
+});
+
+test('the terrace bridge approach retains both meadow slopes beyond the close scenery range', () => {
+  const original = globalThis.document;
+  const context = new Proxy({}, { get: () => () => {} });
+  globalThis.document = { createElement: () => ({ getContext: () => context }) } as unknown as Document;
+  const root = new THREE.Group(), sky = new ScenicSky();
+  let releases = 0;
+  try {
+    const track = new Track(getStage('terrace-descent'));
+    const stage = landscapeStage(track.definition, 'prairie');
+    const world = buildWorld(root, track, stage);
+    sky.configure(stage, new THREE.DirectionalLight(), new THREE.HemisphereLight());
+    const trees = world.forest!, rocks = world.verges!.find(layer => layer.mesh.name === 'pass-ridge-stone')!;
+    const scrub = world.verges!.find(layer => layer.mesh.name === 'pass-scrub')!;
+    assert.ok(scrub.count > 1000 && scrub.count <= 3800);
+    assert.equal(scrub.mesh.geometry.index!.count / 3, 4);
+    assert.equal(scrub.mesh.material.userData.passRange, trees.mesh.material.userData.passRange);
+    const slots = new Set<number>(), matrix = new THREE.Matrix4();
+    for (let i = 0; i < Math.ceil(scrub.count / 2); i += 5) {
+      scrub.mesh.getMatrixAt(i, matrix);
+      const p = track.project(matrix.elements[12], matrix.elements[14]);
+      assert.ok(Math.abs(p.lane) > track.shoulderEdge + 20);
+      // Ignore the scenery extending past the start and finish.
+      if (p.distance >= 0 && p.distance < track.length) slots.add(Math.floor(8 * p.distance / track.length));
+    }
+    assert.equal(slots.size, 8, 'low-detail shrubs should reach the whole descent');
+    assert.ok(trees.count > 0 && trees.count <= 5600);
+    assert.ok(rocks.count > 0 && rocks.count <= 960);
+    assert.equal(trees.mesh.geometry.index!.count / 3, 4);
+    assert.equal(rocks.mesh.geometry.attributes.position.count / 3, 20);
+    let chips = 0, boulders = 0;
+    const scale = new THREE.Vector3();
+    for (let i = 0; i < rocks.count / 2; i++) {
+      rocks.mesh.getMatrixAt(i, matrix);
+      scale.setFromMatrixScale(matrix);
+      if (scale.x < 2) chips++;
+      if (scale.x > 8) boulders++;
+    }
+    assert.ok(chips > 0 && boulders > 0, 'both loose stones and outcrops survive reduced detail');
+    const camera = new THREE.PerspectiveCamera(67, 1.76, .12, 6500);
+    const d = passSites(track).bridge - 105, p = track.sample(d);
+    camera.position.set(p.x - 4.15 * p.tx, p.y + 2.04, p.z - 4.15 * p.tz);
+    camera.lookAt(p.x + 20 * p.tx, track.elevation(d + 25) + .8, p.z + 20 * p.tz);
+    root.updateMatrixWorld(true);
+    world.chunks!.update(camera, 800);
+    const ray = new THREE.Raycaster(), terrain = root.getObjectByName('rally-terrain')!;
+    for (const [x, y, minDepth] of [[-.76, .06, 250], [-.12, .23, 800]]) {
+      ray.setFromCamera(new THREE.Vector2(x, y), camera);
+      const hit = ray.intersectObject(terrain)[0];
+      assert.ok(hit?.object.visible, 'the nearest slope must survive chunk culling');
+      const depth = -hit.point.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      const material = (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material;
+      const range = material.userData.passRange;
+      assert.ok(depth > minDepth && THREE.MathUtils.smoothstep(depth / range, 140, 800) < .65);
+      assert.equal(trees.mesh.material.userData.passRange, range);
+      assert.equal(rocks.mesh.material.userData.passRange, range);
+    }
+    assert.ok(sky.material.uniforms.valleyMist.value < .35);
+    const crowns = world.crowns!.material as THREE.MeshStandardMaterial;
+    const ground = (terrain.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    const contacts = ground.userData.contacts.map as THREE.DataTexture;
+    assert.equal(contacts.format, THREE.RGFormat);
+    assert.ok(contacts.image.data.byteLength <= 1024 * 1024);
+    contacts.addEventListener('dispose', () => releases++);
+    const scatter = ground.userData.scatter as THREE.DataTexture;
+    assert.equal(scatter.image.data.byteLength, 256 * 256 * 4);
+    assert.ok(scatter.generateMipmaps);
+    scatter.addEventListener('dispose', () => releases++);
+    assert.equal(crowns.userData.passRange, undefined);
+    for (const material of [ground, rocks.mesh.material, trees.mesh.material, scrub.mesh.material, crowns]) {
+      sky.bindSurface(material);
+      const base = material instanceof THREE.MeshLambertMaterial ? THREE.ShaderLib.lambert : THREE.ShaderLib.standard;
+      const shader = { ...base, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
+      material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+      assert.equal(shader.vertexShader.includes('vFogDepth /='), material !== crowns);
+      if (material === ground) {
+        assert.ok(shader.uniforms.ridgeStone.value instanceof THREE.Color);
+        assert.equal(shader.uniforms.slopeMap.value, contacts);
+        assert.equal(shader.uniforms.scatterMap.value, scatter);
+        assert.equal(shader.fragmentShader.match(/texture2D\(slopeMap,/g)?.length, 1);
+      } else assert.equal(shader.uniforms.slopeMap, undefined);
+    }
+    assert.notEqual(trees.mesh.material.customProgramCacheKey(), crowns.customProgramCacheKey());
+  } finally {
+    disposeObject(root); disposeObject(sky);
+    globalThis.document = original;
+  }
+  assert.equal(releases, 2);
 });
 
 test('panorama switches ignore stale loads and restore the mesh after a missing asset', () => {

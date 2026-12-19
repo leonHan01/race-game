@@ -5,16 +5,18 @@ import { climbTrails, mudDepth } from './climb-trails';
 import { frontRack, rearSteering, Suspension } from './suspension';
 import { SUMMIT_Z, trailOffset } from './mountain';
 import { creekDepth, rangeLaunchVelocity, terrainPitch } from './free-roam';
-import { clamp, SECTORS, Track, type TrackPoint } from './track';
+import { clamp, SECTORS, Track, type TrackFrame, type TrackPoint } from './track';
 import { getOffroader, getVehicle, roadMargin, vehicleClearance, type VehicleDefinition } from '../content/vehicles';
-import { Opponents } from './opponents';
+import { MIXED_JET, MIXED_ALTITUDE, mixedVehicle } from '../content/mixed';
+import { Opponents, type Rival } from './opponents';
 import { difficultyProfile, type Difficulty } from '../content/difficulties';
 import type { RaceMode } from '../content/modes';
 import { longboardAcceleration, PUSH_SPEED_LIMIT } from './longboard';
-import { LongboardMotion } from './longboard-motion';
+import { LongboardMotion, sampleRailBalance, type RailBrush } from './longboard-motion';
+import { DownhillTraffic, FALL_SECONDS, railFallSpeed } from './downhill-traffic';
 import { GRAVITY, VerticalMotion } from './vertical-motion';
 import { moveWithinTrack } from './track-collision';
-import { resolveVehicleCollisions, type CollisionResult } from './vehicle-collision';
+import { mayHaveContact, resolveVehicleCollisions, type CollisionResult, type VehicleMovement } from './vehicle-collision';
 import { RaceGhost } from './ghost';
 import { NITRO_CAPACITY, NITRO_DRAIN_PER_SECOND, NITRO_CHARGE_PER_SECOND, NITRO_ACCELERATION, NITRO_SPEED_BONUS_KMH } from './nitro';
 import { FlightMotion, flightGates, flightGateCrossing, flightTurnRate, flightBank, FLIGHT_RECHARGE, FLIGHT_CLEARANCE, FLIGHT_SPEED_MULTIPLIER, FLIGHT_NITRO_SPEED_BONUS_KMH } from './flight';
@@ -36,11 +38,22 @@ const angleDifference = (a: number, b: number) => Math.atan2(Math.sin(a - b), Ma
 
 export type Phase = 'menu' | 'countdown' | 'racing' | 'paused' | 'finished';
 export type { Difficulty } from '../content/difficulties';
-export interface Controls { throttle: boolean; brake: boolean; steering: number; drift: boolean; nitro: boolean; standupSlide?: boolean; fire?: boolean; missile?: boolean; lift?: number }
+export interface Controls { throttle: boolean; brake: boolean; steering: number; drift: boolean; nitro: boolean; tuck?: boolean; standupSlide?: boolean; fire?: boolean; missile?: boolean; lift?: number }
 export const idleControls = (): Controls => ({ throttle: false, brake: false, steering: 0, drift: false, nitro: false });
 export interface Split { time: number; total: number; delta: number; missed?: boolean }
 
+interface TrafficMove extends VehicleMovement {
+  car?: Rival;
+  distance: number;
+  speed: number;
+}
+
 export class Race {
+  // Scratch data belongs to one race and is never part of a replay or snapshot.
+  readonly #traffic: TrafficMove[] = [];
+  readonly #previousPosition = { x: 0, y: 0, z: 0 };
+  #gateDistance = NaN;
+  #gate?: TrackFrame;
   phase: Phase = 'menu';
   previousPhase: 'racing' | 'countdown' = 'racing';
   distance = 0;
@@ -70,6 +83,8 @@ export class Race {
   private releaseGripRate = 4.8;
   steerVisual = 0;
   lateralVelocity = 0;
+  railImpact = 0;
+  railBrush?: RailBrush;
   integrity = 100;
   splits: Split[] = [];
   peakSpeed = 0;
@@ -161,28 +176,37 @@ export class Race {
   readonly vertical = new VerticalMotion();
   readonly flight: FlightMotion;
   readonly longboard = new LongboardMotion();
+  readonly downhillTraffic?: DownhillTraffic;
   readonly ghost = new RaceGhost();
   readonly challenge: Competition;
 
   constructor(readonly track: Track, readonly vehicle: VehicleDefinition = getVehicle('falcon'), event: EventId = 'race', role: PursuitRole = 'escape') {
-    if (track.definition.offroad) {
+    this.challenge = new Competition(eventStageAllowed(event, track.definition) ? event : track.definition.freeRoam ? 'free' : 'race', role);
+    if (this.isMixed) this.vehicle = mixedVehicle(vehicle.id);
+    else if (track.definition.offroad) {
       this.mode = 'mountain';
       this.vehicle = getOffroader(vehicle.id);
       this.suspension = new Suspension(this.vehicle.suspension!, track);
-    } else if (vehicle.mode === 'longboard') this.mode = 'downhill';
+    } else if (vehicle.mode === 'longboard') {
+      this.mode = 'downhill';
+      if (track.definition.downhill) this.downhillTraffic = new DownhillTraffic();
+    }
     else if (track.definition.flight) { this.mode = 'flight'; this.vehicle = getAircraft(vehicle.id); }
-    if (!track.definition.flight && !this.suspension) this.ride = new RoadRide(track, this.vehicle);
-    this.flight = new FlightMotion(track.definition.flight ? airframeContactSource(getAirframe(this.vehicle.id)) : undefined);
-    this.targetTime = track.length / track.definition.goldSpeed; this.opponents = new Opponents(track, this.vehicle.mode);
-    this.challenge = new Competition(eventStageAllowed(event, track.definition) ? event : track.definition.freeRoam ? 'free' : 'race', role);
+    if (!track.definition.flight && !this.isMixedJet && !this.suspension) this.ride = new RoadRide(track, this.vehicle);
+    this.flight = new FlightMotion(track.definition.flight || this.isMixedJet ? airframeContactSource(getAirframe(this.vehicle.id), this.longboard) : undefined);
+    this.targetTime = track.length / track.definition.goldSpeed;
+    this.opponents = new Opponents(track, this.vehicle.mode, this.isMixed ? this.vehicleId : undefined);
     this.reset();
   }
   get standings() { return this.isFree ? [] : this.opponents.standings(this); }
-  get rank() { return this.standings.findIndex(row => row.player) + 1; }
+  get rank() { return this.isFree ? 0 : this.opponents.playerRank(this); }
   get stageId() { return this.track.definition.id; }
   get vehicleId() { return this.vehicle.id; }
   get vehicleMode() { return this.vehicle.mode; }
   get eventId() { return this.challenge.id; }
+  get isMixed() { return this.eventId === 'mixed'; }
+  get isMixedJet() { return this.isMixed && this.vehicleId === MIXED_JET; }
+  get isAircraft() { return this.isFlying || this.isMixedJet; }
   get isFree() { return this.eventId === 'free'; }
   get isMountain() { return !!this.suspension; }
   get isMarsh() { return this.track.definition.offroad === 'mud'; }
@@ -193,6 +217,10 @@ export class Race {
   }
   get waterDepth() { return this.isMountain && !this.isMarsh && !this.airborne ? creekDepth(this.position.x, this.position.z) : 0; }
   get isLongboard() { return this.vehicle.mode === 'longboard'; }
+  get isSkyboard() { return this.isFlying && this.vehicleId === 'skyboard'; }
+  get isMagicRide() { return this.isFlying && (this.vehicleId === 'carpet' || this.vehicleId === 'cloud' || this.vehicleId === 'sword'); }
+  get isFlyingRider() { return this.isSkyboard || this.isMagicRide; }
+  get isBoard() { return this.isLongboard || this.isFlyingRider; }
   get isFlying() { return this.mode === 'flight' && Boolean(this.track.definition.flight); }
   get checkpointCount() { return this.isFree ? 0 : this.isFlying ? this.track.definition.flight!.gates : SECTORS; }
   get longboardPose() { return this.longboard.pose; }
@@ -202,7 +230,7 @@ export class Race {
   get totalTime() { return this.elapsed + this.penalty; }
   get gear() { return this.speed < -0.5 ? -1 : this.speed < 0.5 ? 0 : this.vehicle.electric ? 1 : Math.min(6, 1 + Math.floor(this.speed * 3.6 / this.gearSpeed)); }
   get engineRevs() {
-    if (this.isFlying) return clamp(this.speed * 3.6 / (this.vehicle.topSpeed * FLIGHT_SPEED_MULTIPLIER), 0, 1);
+    if (this.isAircraft) return clamp(this.speed * 3.6 / (this.vehicle.topSpeed * (this.isFlying ? FLIGHT_SPEED_MULTIPLIER : 1)), 0, 1);
     return this.gear === -1 ? clamp(-this.speed * 3.6 / MAX_REVERSE_SPEED_KMH, 0, 1) : this.gear === 0 ? 0 : clamp((this.speed * 3.6 - (this.gear - 1) * this.gearSpeed) / this.gearSpeed, 0, 1);
   }
   get sector() { return Math.min(this.checkpointCount, this.splits.length + 1); }
@@ -215,10 +243,13 @@ export class Race {
   get airborne() { return this.vertical.airborne; }
   get airHeight() { return this.vertical.clearance; }
   get pitch() { return this.vertical.pitch; }
-  get flightRoll() { return this.isFlying ? this.flight.roll : 0; }
-  get driftIntensity() { return clamp(Math.max(Math.abs(this.driftAngle) / 0.65, this.isLongboard ? this.longboard.pose.switchWeight : 0), 0, 1) * clamp(this.speed / 12, 0, 1); }
+  get flightRoll() { return this.isAircraft ? this.flight.roll : 0; }
+  get driftIntensity() { return clamp(Math.max(Math.abs(this.driftAngle) / 0.65, this.isBoard ? this.longboard.pose.switchWeight : 0), 0, 1) * clamp(this.speed / 12, 0, 1); }
   get rearWheelSlip() { return this.airborne ? 0 : Math.max(this.driftIntensity, this.handbrake ? clamp(Math.abs(this.speed) / 30, 0, 0.65) : 0); }
-  get nitroCharging() { return !this.airborne && !this.isLongboard && this.phase === 'racing' && this.drifting && this.speed > 6 && this.driftIntensity > 0.08 && this.nitro < NITRO_CAPACITY; }
+  get nitroCharging() {
+    return !this.airborne && this.phase === 'racing' && this.drifting && (!this.isLongboard || this.longboard.style !== 'none')
+      && this.speed > 6 && this.driftIntensity > 0.08 && this.nitro < NITRO_CAPACITY;
+  }
 
   /** Explicit placement for the starting grid and player-requested rescue only. */
   placeOnTrack(distance: number, lane = 0, heading?: number) {
@@ -227,7 +258,9 @@ export class Race {
     const roadHeading = this.track.positionInto(this.position, distance, lane);
     heading ??= roadHeading;
     if (!this.isFlying) this.position.y = this.track.surfaceHeight(this.position.x, this.position.z);
-    this.heading = heading; this.travelHeading = heading; this.lateralVelocity = 0;
+    this.heading = heading; this.travelHeading = heading; this.lateralVelocity = this.railImpact = 0;
+    this.railBrush = undefined;
+    this.longboardPose.railSway = this.longboardPose.railBrace = 0;
     this.vertical.reset(this.position.y, this.isFree && !this.isFlying ? terrainPitch(this.position.x, this.position.z, heading)
       : this.track.hasJumps ? Math.atan(this.track.grade(distance) * Math.cos(heading - roadHeading)) : 0);
     if (this.suspension) {
@@ -237,22 +270,24 @@ export class Race {
     }
     this.ride?.reset();
     this.flight.reset();
-    if (this.isFlying) this.syncFlightPose();
+    if (this.isMixedJet) this.position.y += MIXED_ALTITUDE;
+    if (this.isAircraft) this.syncFlightPose();
   }
 
-  reset(keepRocks = false) {
-    if (!keepRocks) this.suspension?.rocks.reset();
+  reset(recovering = false) {
+    if (!recovering) this.suspension?.rocks.reset();
     this.reachedPass = false;
     this.crawl.reset();
     this.lowRange = false;
     this.mountainCamera = 'chase';
     this.resetCameraView();
-    this.longboard.reset();
+    this.longboard.reset(recovering && this.isFlyingRider);
+    this.downhillTraffic?.reset();
     this.distance = 0; this.lane = 0; this.speed = 0; this.elapsed = 0;
     this.finishCoastRemaining = 0; this.finishCoastDistance = 0;
     this.countdown = this.isFree ? 0 : 3.6; this.drifting = false; this.driftAngle = 0; this.steerVisual = 0;
     this.handbrake = false; this.handbrakeHeldTime = 0;
-    this.nitro = this.isFlying ? NITRO_CAPACITY : 0; this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
+    this.nitro = this.isMixed || this.isFlying || this.isLongboard ? NITRO_CAPACITY : 0; this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
     this.driftDirection = 0; this.driftEntrySpeed = 0; this.releaseGripRate = 4.8;
     this.lateralVelocity = 0; this.integrity = 100;
     this.splits = []; this.peakSpeed = 0; this.driftTime = 0; this.penalty = 0; this.missedFlightGates = 0; this.crashed = false;
@@ -273,16 +308,16 @@ export class Race {
   }
   resume() { if (this.phase === 'paused') this.phase = this.previousPhase; }
   switchLongboardStance() {
-    return this.isLongboard && this.phase === 'racing' && !this.airborne
+    return this.phase === 'racing' && !this.spectating && (this.isFlyingRider || (this.isLongboard && !this.airborne))
       && this.longboard.requestSwitch(this.speed, this.steerVisual);
   }
   rollFlight(steering = this.steerVisual) {
-    return this.isFlying && this.phase === 'racing' && !this.spectating && !this.crashed
+    return this.isAircraft && this.phase === 'racing' && !this.spectating && !this.crashed
       && this.flight.requestRoll(steering);
   }
 
   recover() {
-    if (this.phase !== 'racing' || this.challenge.combat) return;
+    if (this.phase !== 'racing' || this.challenge.combat || this.downhillTraffic?.fall) return;
     if (this.isFree) {
       const { distance, elapsed, nitro, peakSpeed, reachedPass, lowRange, mountainCamera, cameraOrbit, cameraDistanceScale } = this;
       const { completed, frontLock, rearLock, steering } = this.crawl;
@@ -292,17 +327,21 @@ export class Race {
       return;
     }
     this.ghost.record(this, false, true);
-    this.longboard.reset(true);
     // If a gate was missed, rescue puts the car before that gate, never beyond it.
     this.placeOnTrack(clamp(Math.min(this.distance, this.nextCheckpointDistance - (this.isFlying ? 80 : 8)), 0, this.track.length));
     this.speed = clamp(this.speed, 0, 8);
+    this.clearManeuver();
+    this.penalty += 5;
+    this.challenge.recover(this);
+    this.ghost.record(this, false, true, true);
+  }
+
+  private clearManeuver() {
+    this.longboard.reset(true);
     this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
     this.drifting = false; this.driftAngle = 0; this.steerVisual = 0;
     this.handbrake = false; this.handbrakeHeldTime = 0;
     this.driftDirection = 0; this.driftEntrySpeed = 0; this.releaseGripRate = 4.8;
-    this.penalty += 5;
-    this.challenge.recover(this);
-    this.ghost.record(this, false, true, true);
   }
 
   /** Fixed-step arcade rally handling. All state is independent of WebGL. */
@@ -331,31 +370,61 @@ export class Race {
       return;
     }
     if (this.phase !== 'racing') return;
+    if (this.spectating && this.ghost.loading) return;
+    const traffic = this.downhillTraffic;
+    if (traffic) {
+      const distance = this.spectating
+        ? this.opponents.cars.reduce((lead, car) => Math.max(lead, car.distance), 0) : this.distance;
+      traffic.update(this.track, distance, this.elapsed, this.opponents.cars);
+    }
     if (this.spectating) {
-      if (this.ghost.loading) return;
       this.opponents.update(dt, this, this.elapsed);
       this.elapsed += dt;
       if (this.opponents.cars.every(car => car.finishTime !== null)
         && this.ghost.replays.every(run => this.elapsed >= run.duration)) this.phase = 'finished';
       return;
     }
-    if (this.isFlying) { this.updateFlight(dt, controls); return; }
+    if (traffic?.fall) {
+      // Keep the board at the contact point, outside the pack's collision solver.
+      this.opponents.update(dt, this, this.elapsed);
+      this.elapsed += dt;
+      if (this.elapsed - traffic.fall.startedAt >= FALL_SECONDS) {
+        if (traffic.fall.cause === 'rail') {
+          // Keep the exact contact point but aim the board back onto the road.
+          this.heading = this.travelHeading = this.track.headingAt(this.distance) - traffic.fall.side * .2;
+        }
+        traffic.fall = undefined;
+      }
+      if (this.eventId === 'race') this.ghost.record(this);
+      return;
+    }
+    // Both boards share steering, gesture priority and pose timing. Only the
+    // propulsion and movement rules diverge once the rider has been updated.
+    const steering = clamp(controls.steering, -1, 1);
+    const reverse = steering * this.steerVisual < 0;
+    const response = this.isAircraft && !this.isFlyingRider
+      ? steering === 0 ? 22 : reverse ? 18 : 14
+      : steering === 0 ? 14 : reverse ? 11 : 8;
+    this.steerVisual += (steering - this.steerVisual) * (1 - Math.exp(-dt * response));
+    if (steering === 0 && Math.abs(this.steerVisual) < .001) this.steerVisual = 0;
+
+    if (this.isBoard) {
+      const slide = controls.drift || Boolean(controls.standupSlide);
+      const tuck = this.isFlyingRider ? controls.nitro : Boolean(controls.tuck);
+      const push = (controls.throttle || this.autoThrottle) && !tuck && this.speed < PUSH_SPEED_LIMIT;
+      this.longboard.update(dt, {
+        speed: this.speed, steering, slide, standup: slide && !controls.drift,
+        brake: controls.brake, tuck, push,
+      });
+      this.handbrake = slide || this.longboard.switching;
+      this.footbraking = controls.brake;
+      this.tucking = tuck && !controls.brake && !this.handbrake;
+      this.pushing = push && !controls.brake && !this.handbrake;
+    } else this.handbrake = !this.isAircraft && controls.drift;
+    this.handbrakeHeldTime = this.handbrake ? this.handbrakeHeldTime + dt : 0;
+    if (this.isAircraft) { this.updateFlight(dt, controls); return; }
     const startTime = this.elapsed;
     this.elapsed += dt;
-    // Keyboard and touch inputs share a progressive steering rack. Centre it
-    // promptly on release, and pass through neutral when the player countersteers.
-    const requestedSteering = clamp(controls.steering, -1, 1);
-    const steeringResponse = requestedSteering === 0 ? 14 : requestedSteering * this.steerVisual < 0 ? 11 : 8;
-    this.steerVisual += (requestedSteering - this.steerVisual) * (1 - Math.exp(-dt * steeringResponse));
-    if (requestedSteering === 0 && Math.abs(this.steerVisual) < 0.001) this.steerVisual = 0;
-    if (this.isLongboard) this.longboard.update(dt, {
-      speed: this.speed, steering: controls.steering,
-      slide: controls.drift || Boolean(controls.standupSlide), standup: Boolean(controls.standupSlide) && !controls.drift,
-      brake: controls.brake, tuck: controls.nitro,
-      push: (controls.throttle || this.autoThrottle) && !controls.nitro && this.speed < PUSH_SPEED_LIMIT,
-    });
-    this.handbrake = controls.drift || (this.isLongboard && (Boolean(controls.standupSlide) || this.longboard.switching));
-    this.handbrakeHeldTime = this.handbrake ? this.handbrakeHeldTime + dt : 0;
     if (!this.handbrake) this.driftDirection = 0;
     else if (!this.isLongboard && this.driftDirection === 0 && this.speed > 4) {
       // Initiate a slide from steering or existing momentum, then retain its direction
@@ -368,18 +437,14 @@ export class Race {
     const speedCap = this.isLongboard ? this.vehicle.topSpeed : Math.min(MAX_SPEED_KMH, this.vehicle.topSpeed);
     const maximumSpeed = speedCap / 3.6 * condition;
     // Use only the boost time the tank can fund, including a partial final tick.
-    const boostTime = !this.airborne && !this.lowRange && !this.isLongboard && this.speed >= 0 && controls.nitro && !controls.brake && !this.handbrake ? Math.min(dt, this.nitro / NITRO_DRAIN_PER_SECOND) : 0;
+    const boostTime = !this.airborne && !this.lowRange && this.speed >= 0 && controls.nitro && !controls.brake && !this.handbrake ? Math.min(dt, this.nitro / NITRO_DRAIN_PER_SECOND) : 0;
     this.boosting = boostTime > 0;
     this.nitro = clamp(this.nitro - boostTime * NITRO_DRAIN_PER_SECOND, 0, NITRO_CAPACITY);
-    // Nitro temporarily raises the engine limit. After release, shed excess speed
+    // Nitro temporarily raises the speed limit. After release, shed excess speed
     // progressively; an airborne car keeps its existing drag-only momentum.
     const speedLimit = boostTime > 0 ? maximumSpeed + NITRO_SPEED_BONUS_KMH / 3.6 * condition
-      : this.isLongboard ? maximumSpeed : Math.max(maximumSpeed, this.speed - (this.airborne ? 0 : 12 * dt));
+      : Math.max(maximumSpeed, this.speed - (this.airborne ? 0 : 12 * dt));
     const throttle = controls.throttle || this.autoThrottle || this.boosting;
-    // A held handbrake always brakes, including against W or automatic throttle.
-    this.footbraking = this.isLongboard && controls.brake;
-    this.tucking = this.isLongboard && controls.nitro && !controls.brake && !this.handbrake;
-    this.pushing = this.isLongboard && throttle && !this.tucking && !controls.brake && !this.handbrake && this.speed < PUSH_SPEED_LIMIT;
     const oldSpeed = this.speed, oldCourse = this.travelHeading;
     const wading = Math.min(1, this.waterDepth / .36);
     const mud = this.mudLevel;
@@ -391,8 +456,9 @@ export class Race {
     const reversing = !this.airborne && !this.isLongboard && controls.brake && !this.handbrake && this.speed <= 0;
     const stopping = controls.brake || this.handbrake || (this.speed < 0 && throttle);
     const braking = this.vehicle.braking * Math.sqrt(this.track.definition.grip);
-    const acceleration = this.isLongboard
-      ? longboardAcceleration(this.speed, grade, this.pushing, this.tucking, controls.brake, this.handbrake, this.longboard.brakingStrength, this.vehicle)
+    const acceleration = this.isMixed && this.isLongboard && !stopping
+      ? throttle || this.tucking ? this.vehicle.acceleration * (1 - this.speed / (maximumSpeed * 1.0656)) : -Math.min(2, this.speed / dt)
+      : this.isLongboard ? longboardAcceleration(this.speed, grade, this.pushing, this.tucking, controls.brake, this.handbrake, this.longboard.brakingStrength, this.vehicle)
       : reversing ? -this.vehicle.acceleration * 0.45
       : stopping ? -Math.sign(this.speed) * (controls.brake ? braking : this.handbrake ? (this.vehicleMode === 'motorcycle' ? 15 : 18) * HANDBRAKE_DECELERATION_SCALE : braking)
       : throttle ? this.vehicle.acceleration * (1 - this.speed / (this.vehicle.topSpeed / 3.6 * 1.0656)) : -Math.sign(this.speed) * 5;
@@ -456,8 +522,7 @@ export class Race {
       this.driftAngle *= Math.exp(-dt * gripRate);
       if (Math.abs(this.driftAngle) < 0.001) this.driftAngle = 0;
     }
-    // Steering into a moving slide earns charge; straight handbraking and parked
-    // wheel lock do not. Braking and boosting cannot consume nitro together.
+    // Moving slides earn charge. A longboard stance switch alone earns none.
     if (this.nitroCharging) this.nitro = Math.min(NITRO_CAPACITY, this.nitro + NITRO_CHARGE_PER_SECOND * this.driftIntensity * dt);
 
     // Player steering changes a world-space heading. Road curvature never feeds steering.
@@ -494,7 +559,7 @@ export class Race {
           this.travelHeading, this.speed, this.airHeight);
         this.crawl.cross(p.x, previousZ, p.z);
         chassis.update(dt, p, this.heading + this.driftAngle, (this.speed - oldSpeed) / dt,
-          -this.speed * angleDifference(this.travelHeading, oldCourse) / dt, this.speed, wheelEffort);
+          -this.speed * angleDifference(this.travelHeading, oldCourse) / dt, this.speed, wheelEffort, this.travelHeading);
         p.y = this.vertical.height = chassis.height;
         this.vertical.pitch = chassis.pitch;
         this.vertical.velocity = chassis.velocity;
@@ -516,13 +581,18 @@ export class Race {
       this.peakSpeed = Math.max(this.peakSpeed, Math.abs(this.speed) * 3.6);
       return;
     }
-    const before = { ...this.position };
+    const before = this.#previousPosition;
+    before.x = this.position.x; before.y = this.position.y; before.z = this.position.z;
     const previousDistance = this.distance;
-    const collision = moveWithinTrack(this.track, this.position, vx, vz, dt, vehicleClearance(this.vehicle), previousDistance);
+    const approachSpeed = this.speed;
+    const collision = moveWithinTrack(this.track, this.position, vx, vz, dt, vehicleClearance(this.vehicle),
+      previousDistance, traffic ? railFallSpeed(approachSpeed) : Infinity);
+    this.railImpact = collision.impactSpeed;
     const road = collision.road;
     if (collision.blocked) {
       const impactRatio = collision.impactSpeed / Math.max(Math.abs(this.speed), 0.001);
-      const speedLoss = 1 - Math.exp(-dt * (2 + 16 * impactRatio));
+      const scrape = traffic && collision.railFraction === undefined;
+      const speedLoss = 1 - Math.exp(-dt * (scrape ? .6 + 6 * impactRatio : 2 + 16 * impactRatio));
       this.speed *= 1 - speedLoss * COLLISION_SPEED_LOSS_SCALE;
       this.integrity = Math.max(0, this.integrity - dt * (0.8 + collision.impactSpeed * 0.2) / this.vehicle.durability);
       vx = collision.vx; vz = collision.vz;
@@ -550,7 +620,7 @@ export class Race {
       this.integrity = Math.max(0, this.integrity - dt * 0.8 * speedRatio * offroadAmount / this.vehicle.durability);
     }
     this.peakSpeed = Math.max(this.peakSpeed, Math.abs(this.speed) * 3.6);
-    this.resolveTraffic(before, dt, startTime, collision.correctedStart);
+    this.resolveTraffic(before, dt, startTime, collision.correctedStart, approachSpeed, collision.railFraction);
     const yaw = this.heading + this.driftAngle + (this.isLongboard ? this.longboardPose.stanceYaw : 0);
     this.ride?.update(dt, this.lane, this.distance, yaw - road.heading, this.airborne, this.vertical.landingSpeed);
     if (this.eventId === 'race') this.ghost.record(this, controls.brake);
@@ -571,7 +641,10 @@ export class Race {
     this.travelHeading = this.heading;
     this.position.x = point.x; this.position.z = point.z;
     const ground = this.track.surfaceHeight(point.x, point.z);
-    if (this.isFlying) {
+    if (this.isMixedJet) {
+      this.position.y = ground + this.airHeight;
+      this.syncFlightPose(ground);
+    } else if (this.isFlying) {
       const space = this.track.definition.flight!;
       this.flight.update(dt, this.position, this.speed, 0, space.floor, space.ceiling); this.syncFlightPose();
     } else if (this.track.hasJumps) {
@@ -604,26 +677,55 @@ export class Race {
   private updateFlight(dt: number, controls: Controls) {
     const before = { ...this.position }; const startTime = this.elapsed;
     const beforeDistance = this.distance;
-    const space = this.track.definition.flight!;
     this.elapsed += dt;
-    const steering = clamp(controls.steering, -1, 1);
-    const response = steering === 0 ? 22 : steering * this.steerVisual < 0 ? 18 : 14;
-    this.steerVisual += (steering - this.steerVisual) * (1 - Math.exp(-dt * response));
-    if (steering === 0 && Math.abs(this.steerVisual) < 0.001) this.steerVisual = 0;
-    const boostTime = controls.nitro && !controls.brake ? Math.min(dt, this.nitro / NITRO_DRAIN_PER_SECOND) : 0;
+    if (this.isFlyingRider) {
+      this.driftAngle = this.longboard.angle;
+      this.drifting = this.handbrake && (this.longboard.style !== 'none' || this.longboard.switching) && this.speed > .5;
+    }
+    const sliding = this.isFlyingRider && this.handbrake;
+    const boostTime = controls.nitro && !controls.brake && !sliding ? Math.min(dt, this.nitro / NITRO_DRAIN_PER_SECOND) : 0;
     this.boosting = boostTime > 0;
     this.nitro = clamp(this.nitro - boostTime * NITRO_DRAIN_PER_SECOND + (!controls.nitro ? FLIGHT_RECHARGE * dt : 0), 0, NITRO_CAPACITY);
-    const maximum = this.vehicle.topSpeed * FLIGHT_SPEED_MULTIPLIER / 3.6 * (0.75 + this.integrity * 0.0025);
+    const maximum = this.vehicle.topSpeed * (this.isMixedJet ? 1 : FLIGHT_SPEED_MULTIPLIER) / 3.6 * (0.75 + this.integrity * 0.0025);
     const throttle = controls.throttle || this.autoThrottle || this.boosting;
-    const acceleration = controls.brake ? -this.vehicle.braking : throttle ? this.vehicle.acceleration : this.challenge.combat ? 0 : -4;
-    const limit = this.boosting ? maximum + FLIGHT_NITRO_SPEED_BONUS_KMH / 3.6 : Math.max(maximum, this.speed - dt * 12);
+    const thrust = this.vehicle.acceleration * (this.isMixedJet ? Math.max(0, 1 - this.speed / (maximum * 1.0656)) : 1);
+    const acceleration = controls.brake ? -this.vehicle.braking
+      : sliding ? -this.vehicle.braking * this.longboard.brakingStrength * HANDBRAKE_DECELERATION_SCALE
+      : throttle ? thrust : this.challenge.combat ? 0 : -4;
+    const limit = this.boosting ? maximum + (this.isMixedJet ? NITRO_SPEED_BONUS_KMH : FLIGHT_NITRO_SPEED_BONUS_KMH) / 3.6 : Math.max(maximum, this.speed - dt * 12);
     this.speed = clamp(this.speed + acceleration * dt + NITRO_ACCELERATION * boostTime, 0, limit);
-    this.heading = angleDifference(this.heading - this.steerVisual * flightTurnRate(this.speed, this.vehicle.steering) * dt, 0);
+    if (this.isMixedJet) {
+      // Follow the road corridor without letting the pilot shortcut hairpins.
+      const turn = Math.min(this.speed / 8, 1) * this.vehicle.steering / (1 + this.speed * .026);
+      this.heading = this.travelHeading = angleDifference(this.heading - this.steerVisual * turn * dt, 0);
+      const movement = moveWithinTrack(this.track, this.position, -Math.sin(this.heading) * this.speed,
+        -Math.cos(this.heading) * this.speed, dt, vehicleClearance(this.vehicle), beforeDistance);
+      this.distance = movement.road.distance; this.lane = movement.road.lane;
+      if (movement.blocked) this.speed = Math.hypot(movement.vx, movement.vz);
+      const ground = this.track.surfaceHeight(this.position.x, this.position.z, movement.road);
+      this.position.y = ground + this.airHeight;
+      const lift = controls.lift ?? Number(controls.drift);
+      const atLimit = (lift < 0 && this.airHeight <= MIXED_ALTITUDE) || (lift > 0 && this.airHeight >= 18);
+      this.flight.update(dt, this.position, this.speed, atLimit ? 0 : lift * .25,
+        ground, ground + 18, flightBank(this.steerVisual));
+      if (this.position.y < ground + MIXED_ALTITUDE) {
+        this.position.y = ground + MIXED_ALTITUDE;
+        this.flight.verticalSpeed = 0;
+      }
+      this.syncFlightPose(ground);
+      this.peakSpeed = Math.max(this.peakSpeed, this.speed * 3.6);
+      this.resolveTraffic(before, dt, startTime, movement.correctedStart, this.speed);
+      return;
+    }
+    const space = this.track.definition.flight!;
+    const turnScale = this.longboard.switching ? .55 : sliding ? 1.08 : 1;
+    this.heading = angleDifference(this.heading - this.steerVisual * flightTurnRate(this.speed, this.vehicle.steering) * turnScale * dt, 0);
     this.travelHeading = this.heading;
     this.position.x -= Math.sin(this.heading) * this.speed * dt;
     this.position.z -= Math.cos(this.heading) * this.speed * dt;
     const floor = this.track.surfaceHeight(this.position.x, this.position.z);
-    const impact = this.flight.update(dt, this.position, this.speed, controls.lift ?? Number(controls.drift), floor, space.ceiling, flightBank(this.steerVisual));
+    const lift = controls.lift ?? Number(!this.isFlyingRider && controls.drift);
+    const impact = this.flight.update(dt, this.position, this.speed, lift, floor, space.ceiling, flightBank(this.steerVisual));
     if (this.track.definition.freeRoam) {
       // Clear the canopy and leave room for a full roll, even while descending.
       if (this.position.y < floor + 18) {
@@ -652,50 +754,85 @@ export class Race {
     if (this.eventId === 'race') this.ghost.record(this, controls.brake);
   }
 
-  private resolveTraffic(before: TrackPoint, dt: number, startTime: number, correctedStart: boolean) {
-    const rivals = this.opponents.cars.filter(car => car.active && car.finishTime === null).map(car => {
+  private resolveTraffic(before: TrackPoint, dt: number, startTime: number, correctedStart: boolean, approachSpeed: number, railFraction?: number) {
+    const moves = this.#traffic;
+    const player = moves[0] ??= { id: 'player', vehicle: this.vehicle, heading: 0, before, after: this.position,
+      endsRace: true, distance: 0, speed: 0 };
+    player.before = correctedStart ? this.position : before;
+    player.after = this.position;
+    player.heading = this.heading + this.driftAngle;
+    player.canFinish = !correctedStart && this.splits.length === SECTORS - 1;
+    let count = 1;
+    for (const car of this.opponents.cars) {
+      if (!car.active || car.finishTime !== null || car.fall) continue;
       // AI route coordinates are authoritative, including explicit test/grid placement.
-      const position = this.track.position(car.distance, car.lane);
-      if (car.airborne) position.y = car.position.y;
-      return { car, position, distance: car.distance, speed: car.speed };
-    });
-    this.opponents.update(dt, this, startTime, true);
-    const canFinish = !correctedStart && this.splits.length === SECTORS - 1;
-    if (!rivals.length && !canFinish) {
-      this.elapsed = startTime + dt;
-      if (!correctedStart) this.recordSplits(before, dt);
-      return;
+      const move = moves[count++] ??= { id: car.id, vehicle: car.vehicle, heading: 0, before: { x: 0, y: 0, z: 0 },
+        after: car.position, distance: 0, speed: 0 };
+      move.car = car; move.distance = car.distance; move.speed = car.speed;
+      this.track.positionInto(move.before, car.distance, car.lane);
+      if (car.airborne) move.before.y = car.position.y;
     }
+    moves.length = count;
+    this.opponents.update(dt, this, startTime, true);
+    let nearFinish = player.canFinish;
+    for (let i = 1; i < count; i++) {
+      const move = moves[i], car = move.car!;
+      move.id = car.id; move.vehicle = car.vehicle; move.after = car.position;
+      move.heading = car.heading + car.driftAngle;
+      move.canFinish = car.distance >= this.track.length - 10;
+      if (move.canFinish) nearFinish = true;
+    }
+    // Finish crossings can shorten the tick even when no bodies meet.
+    if (nearFinish || mayHaveContact(moves, dt)) dt = this.solveTraffic(moves, dt, startTime, nearFinish);
+    this.elapsed = startTime + dt;
+    const traffic = this.downhillTraffic;
+    if (traffic) {
+      for (let i = 1; i < count; i++) {
+        const move = moves[i];
+        this.opponents.checkDownhillContact(traffic, move.car!, move, startTime, this.elapsed);
+      }
+      if (!correctedStart) {
+        player.heading += this.longboardPose.stanceYaw;
+        traffic.fall = traffic.strike(this.track, this, player, startTime, this.elapsed, approachSpeed, railFraction);
+        if (traffic.fall) {
+          dt = traffic.fall.startedAt - startTime;
+          this.travelHeading = this.heading;
+          this.lateralVelocity = 0;
+          this.clearManeuver();
+        }
+      }
+      sampleRailBalance(this.longboardPose, this.railBrush, this.elapsed);
+    }
+    if (!correctedStart) this.recordSplits(before, dt, this.distance, startTime);
+  }
+
+  private solveTraffic(moves: TrafficMove[], dt: number, startTime: number, nearFinish: boolean) {
     // Only contacted bodies need a mutable projection hint during the solver.
-    let reference: Map<string, { distance: number; vehicle: VehicleDefinition }> | undefined;
+    let reference: Map<string, { distance: number; source: Race | Rival }> | undefined;
     const constrain = (body: CollisionResult) => {
       reference ??= new Map();
       let context = reference.get(body.id);
       if (!context) {
-        const source = body.id === 'player' ? this : rivals.find(({ car }) => car.id === body.id)!.car;
-        context = { distance: source.distance, vehicle: source.vehicle };
+        const source = body.id === 'player' ? this : moves.find(move => move.id === body.id)!.car!;
+        context = { distance: source.distance, source };
         reference.set(body.id, context);
       }
       const road = this.track.project(body.position.x, body.position.z, context.distance);
       const dx = body.position.x - road.x; const dz = body.position.z - road.z;
-      const offset = Math.hypot(dx, dz); const limit = Math.max(0, this.track.boundaryEdge - vehicleClearance(context.vehicle));
+      const offset = Math.hypot(dx, dz); const limit = Math.max(0, this.track.boundaryEdge - vehicleClearance(context.source.vehicle));
       if (offset > limit) {
         const nx = dx / offset; const nz = dz / offset;
         body.position.x = road.x + nx * limit; body.position.z = road.z + nz * limit;
         const outward = Math.max(0, body.vx * nx + body.vz * nz);
+        context.source.railImpact = Math.max(context.source.railImpact, outward);
         body.vx -= nx * outward; body.vz -= nz * outward;
       }
       context.distance = road.distance;
     };
-    const nearFinish = canFinish || rivals.some(({ car }) => car.distance >= this.track.length - 10);
     // The solver owns its working positions and only reads these endpoints.
-    const result = resolveVehicleCollisions([
-      { id: 'player', vehicle: this.vehicle, heading: this.heading + this.driftAngle,
-        before: correctedStart ? this.position : before, after: this.position, canFinish, endsRace: true },
-      ...rivals.map(({ car, position }) => ({ id: car.id, vehicle: car.vehicle, heading: car.heading + car.driftAngle,
-        before: position, after: car.position, canFinish: car.distance >= this.track.length - 10 })),
-    ], dt, constrain, nearFinish ? { frame: this.track.sample(this.track.length), halfWidth: this.track.roadWidth / 2 + 1.4 } : undefined);
-    this.elapsed = startTime + result.elapsed;
+    const result = resolveVehicleCollisions(moves, dt, constrain, nearFinish ? {
+      frame: this.checkpointFrame(this.track.length), halfWidth: this.track.roadWidth / 2 + 1.4,
+    } : undefined);
     for (const body of result.bodies) {
       if (!body.collided && result.elapsed >= dt && body.finishTime === null) continue;
       if (body.id === 'player') {
@@ -714,7 +851,8 @@ export class Race {
         }
         continue;
       }
-      const { car, distance, speed } = rivals.find(({ car }) => car.id === body.id)!;
+      const move = moves.find(move => move.id === body.id)!;
+      const car = move.car!, { distance, speed } = move;
       Object.assign(car.position, body.position);
       const road = this.track.project(car.position.x, car.position.z, car.distance);
       car.distance = road.distance; car.lane = road.lane;
@@ -738,16 +876,24 @@ export class Race {
         car.collisionVelocity.x = car.collisionVelocity.z = 0;
       }
     }
-    if (!correctedStart) this.recordSplits(before, result.elapsed);
+    return result.elapsed;
   }
 
-  private recordSplits(before: TrackPoint, dt: number, beforeDistance = this.distance) {
+  private checkpointFrame(distance: number) {
+    if (!this.#gate || this.#gateDistance !== distance) {
+      this.#gate = this.track.sample(distance, this.#gate);
+      this.#gateDistance = distance;
+    }
+    return this.#gate;
+  }
+
+  private recordSplits(before: TrackPoint, dt: number, beforeDistance = this.distance, startTime = this.elapsed - dt) {
     // Ground checkpoints require a real crossing. Flight also resolves missed gates
     // with a time penalty so the next target and finish never require a return trip.
     let lastFraction = 0;
     while (this.splits.length < this.checkpointCount) {
       const gateDistance = this.nextCheckpointDistance;
-      const gate = this.track.sample(gateDistance);
+      const gate = this.checkpointFrame(gateDistance);
       const from = (before.x - gate.x) * gate.tx + (before.z - gate.z) * gate.tz;
       const to = (this.position.x - gate.x) * gate.tx + (this.position.z - gate.z) * gate.tz;
       const crossedPlane = from < 0 && to >= -1e-7;
@@ -765,7 +911,7 @@ export class Race {
       let missed = false;
       if (this.isFlying) {
         const airGate = this.eventId === 'air-obstacles'
-          ? movingFlightGate(this.track, this.splits.length, this.elapsed - dt + fraction * dt)
+          ? movingFlightGate(this.track, this.splits.length, startTime + fraction * dt)
           : flightGates(this.track)[this.splits.length];
         missed = flightGateCrossing(before, this.position, airGate, this.track.definition.flight!.radius - FLIGHT_CLEARANCE) === null;
         if (missed) { this.penalty += FLIGHT_MISSED_GATE_PENALTY; this.missedFlightGates++; }
@@ -775,7 +921,7 @@ export class Race {
           this.challenge.score += Math.hypot(lateral, height) <= 12 ? 300 : 100;
         }
       } else if (Math.abs(lane) > this.track.roadWidth / 2 + 1.4) break;
-      const crossing = this.elapsed - dt + fraction * dt + this.penalty;
+      const crossing = startTime + fraction * dt + this.penalty;
       const last = this.splits[this.splits.length - 1]?.total ?? 0;
       this.splits.push({ time: crossing - last, total: crossing, delta: crossing - this.targetTime * (this.splits.length + 1) / this.checkpointCount,
         ...(this.isFlying ? { missed } : {}) });

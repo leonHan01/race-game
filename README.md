@@ -4,7 +4,7 @@
 
 A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly fighter jets through low-altitude gates.
 
-**49 routes · 8 event types · 27 race cars · 18 mountain off-roaders · 5 motorcycles · 6 longboards · 16 fighter jets · 1 skyboard**
+**49 routes · 9 event types · 35 race cars · 24 mountain off-roaders · 5 motorcycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
 
 Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver speech are in Chinese. Races run locally against AI; preferences, records and replays are stored in your browser.
 
@@ -46,17 +46,25 @@ Start with the current setup or open **选择玩法** to choose a race, free exp
 
 | Driving mode | Content | Driving style |
 | --- | --- | --- |
-| Classic racing / 经典竞速 | 38 routes, 27 cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
-| Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, tucking, foot braking and slides |
-| Flight races / 低空飞行竞速 | 3 air courses, 16 fighter jets and 1 skyboard | Manual steering and altitude control; missed gates add 5 seconds automatically |
+| Classic racing / 经典竞速 | 38 routes, 35 cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, nitro, tucking, foot braking and slides |
+| Flight races / 低空飞行竞速 | 3 air courses, 16 fighter jets, a skyboard, a flying carpet, a somersault cloud and a flying sword | Manual steering and altitude control; missed gates add 5 seconds automatically |
+
+### Mixed racing
+
+Open **选择玩法 → 混合竞速 → 选择参赛载具**. Pick one of two cars, two motorcycles, a longboard and a jet. Five AI racers fill the remaining slots. All six entrants follow the same checkpoints on 24 outdoor roads. Finish order determines position. Recovery penalties count toward personal times.
+
+The shared speed limit before boost is 216 km/h. Hold `W` for continuous power on the assisted board, `Shift` to tuck and `G` for nitro. The jet flies 9–18 m above the road. Steer with `A` / `D`, climb with Space, descend with `Q` and double-tap Space to roll. Fly over each checkpoint to register it.
 
 ### Free exploration
 
 - **Electric cars** appear first in the car garage for classic racing and ground exploration. [View all four models](docs/previews/electric.png). They use a single forward ratio and a speed-dependent motor sound.
 - [Audi A6L and A7 Sportback](docs/audi.md) follow the four EVs. The A6L has steadier handling and the A7 turns in more quickly.
-- [Four original race cars](docs/racers.md) follow the Audis. Choose a single-seater, a wide-body GT, a short-wheelbase rally hatch or a drift pickup.
+- [Four sports cars](docs/sports.md) follow the Audis. Choose the BMW M4 for drifting, the Mercedes-AMG GT for fast straights, the Porsche 911 Carrera S for tight turns or the Nissan GT-R R35 for all-wheel-drive launches.
+- [Four mid-engine supercars](docs/sports.md) follow the GT-R. The Ferrari 458 Italia suits controlled slides, the Lamborghini Aventador holds the line on corner exits, the McLaren P1 brakes hard and the Bugatti Veyron excels on straights.
+- [Four original race cars](docs/racers.md) include a single-seater, a wide-body GT, a short-wheelbase rally hatch and a drift pickup.
 - [The second set of race cars](docs/legends.md) adds a vintage roadster, a longtail endurance car, a hillclimb special and a cab-over racing truck.
-- **Mountain off-road (山地越野)** offers two maps and [18 off-road vehicles, including six crawlers and the three-axle BEHEMOTH 6X6](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
+- **Mountain off-road (山地越野)** offers two maps and [24 off-road vehicles, including the Mercedes-AMG G 63, Land Rover Defender 110, Toyota Land Cruiser 300, Jeep Wrangler, Ford Bronco, Suzuki Jimny and six crawlers](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
 - **山地越野 → 选择越野地图 → 芦湾泥地** opens Reed Marsh. Follow the cyan flags or use `G` to switch between shallow mud, a deep trench and staggered ridges. Each wheel sinks independently. Deep mud, slow travel and wheelspin increase the risk of getting stuck. The HUD shows the deepest wheel in centimetres. Each tyre leaves a groove in the mud with raised edges that grow as the wheel sinks. Recent tracks survive recovery and lane switches. Restarting clears them. Try low range (`L`), front and rear differential locks (`Z` and `X`) or the winch (`H`) near a flagpole. The game remembers your off-road map and vehicle.
 - **Free roam (自由驰骋)** lets cars and motorcycles jump the rolling crests of the Open Range. Hold `W` straight from the start for a first jump at about 145 m. Approach slowly to stay grounded, or line up your landing before takeoff.
 - **Free flight (自由飞行)** opens the Sky Islands. Fly and roll in any direction with automatic terrain clearance and a 900 m altitude ceiling.
@@ -65,11 +73,12 @@ All four maps extend indefinitely in every horizontal direction. Start immediate
 
 ### Events
 
-Changing the event automatically selects compatible content when needed. Standard racing supports spectating and historical ghosts; the seven other events use their own objectives and records.
+Changing the event automatically selects compatible content when needed. Standard racing supports spectating and historical ghosts; the eight other events use their own objectives and records.
 
 | Event | Compatible content | Objective |
 | --- | --- | --- |
 | Standard race / 标准竞速 | All driving modes | Race five AI opponents through every checkpoint to the finish |
+| Mixed racing / 混合竞速 | 24 outdoor roads and four vehicle classes | Cross the same checkpoints and finish line as five AI racers |
 | Elimination / 末位淘汰赛 | Closed ground or air courses; no longboards | Last place is eliminated every 30 seconds; keep lapping until one racer remains |
 | Time survival / 极限续时赛 | All driving modes; solo | Reach checkpoints for progressively smaller time extensions and finish before time expires |
 | Drift score / 漂移积分赛 | Cars on ground circuits; solo | Score forward-moving drifts for 90 seconds, build up to ×5 and bank a combo after 1.2 seconds without scoring a drift |
@@ -82,13 +91,15 @@ In drift events, damage or recovery discards the unbanked combo. Stunts require 
 
 ### Air combat
 
-Select **选择玩法 → 赛事挑战 → 空战模式**. The aircraft enters at cruising speed. Turn with A/D and change altitude with Space/Q. Hold J to fire when the reticle turns cyan. A gold target frame means a missile is ready to track that drone. Press K to launch when the four-second cooldown is clear. Touch buttons provide both attacks. Turn, change altitude or double-tap Space to roll away from incoming red orbs. There are no gates or route recovery in this mode.
+Select **选择玩法 → 赛事挑战 → 空战模式**. The aircraft enters at cruising speed. Turn with A/D and change altitude with Space/Q on jets or E/Z on the skyboard, carpet, cloud or sword. Hold J to fire when the reticle turns cyan. A gold target frame means a missile is ready to track that drone. Press K to launch when the four-second cooldown is clear. Touch buttons provide both attacks. Turn, change altitude or roll away from incoming red orbs (double-tap Space on jets or press F on the skyboard, carpet, cloud or sword). There are no gates or route recovery in this mode.
 
 Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% condition. Clearing all nine drones adds 10 points per whole second left and 5 per remaining percentage point of condition. The normal time limit is 90 seconds.
 
 ## Controls
 
-| Input | Cars / motorcycles | Longboard | Aircraft |
+**Skyboard, Flying Carpet, Somersault Cloud and Flying Sword** use the longboard controls below except for `G`. Hold `W` to keep accelerating and `Shift` to tuck and boost. Use `E` / `Z` to climb or descend and `F` to roll.
+
+| Input | Cars / motorcycles | Longboard | Fighter jets |
 | --- | --- | --- | --- |
 | `W` / `↑` | Accelerate | Push at low speed | Accelerate |
 | `S` / `↓` | Brake; keep holding after stopping to reverse | Foot brake | Slow to a hover |
@@ -96,6 +107,7 @@ Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% conditio
 | Hold `Space` | Handbrake / rear-wheel slide | Brake with a random hand-down or hands-free slide | Ascend |
 | Double-tap `Space` | — | Two brake presses | 360° roll |
 | Hold `Shift` | Nitro | Tuck to reduce drag | Boost |
+| Hold `G` | — | Nitro, refilled by sliding | — |
 | `Q` | Hold for left profile (cars) | 180° stance switch | Descend |
 | `E` | Hold for right profile (cars) | — | — |
 | `J` / `K` | — | — | Air combat only · hold to fire pulses / launch a locked missile |
@@ -104,11 +116,11 @@ Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% conditio
 | `R` | Recover to the route, with a 5-second penalty | Same | Recover before the next gate |
 | `Esc` / `P` | Pause / resume | Pause / resume | Pause / resume |
 
-In every mode, **scroll up to zoom in or down to zoom out**. Hold the middle mouse button and drag horizontally to orbit 360° or vertically to tilt. Press **`Enter`** to restore the original angle and distance. This also works when following a racer as a spectator.
+In every mode, **scroll up to zoom in or down to zoom out**. Hold the middle mouse button and drag horizontally to orbit 360° or vertically to tilt. Press **`Enter`** to ease back to the original angle and distance while the camera keeps following the racer. This also works in spectator mode.
 
 Touch controls provide the corresponding driving buttons. Automatic throttle or automatic pushing assists acceleration; steering stays manual. Recovery also deducts 5 seconds from timed challenges.
 
-Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop reversing before moving ahead. On a longboard, each press of `Space` selects one brake style until release. Use `Q` or the Switch button above roughly 11 km/h to change stance. See the [longboard action guide](docs/longboard-actions.md) for the slide and stance system.
+Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop reversing before moving ahead. On a longboard, each press of `Space` selects one brake style until release. Use `Q` or the 180° button above roughly 11 km/h to change stance. See the [longboard action guide](docs/longboard-actions.md) for the slide and stance system.
 
 ## Driving and vehicles
 
@@ -135,6 +147,14 @@ Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop
 | Li MEGA | AWD electric MPV | 180 km/h |
 | Audi A6L | AWD long-wheelbase sedan | 250 km/h |
 | Audi A7 Sportback | AWD fastback | 250 km/h |
+| BMW M4 | RWD inline-six coupe | 250 km/h |
+| Mercedes-AMG GT | RWD front-mid-engine V8 coupe | 250 km/h |
+| Porsche 911 Carrera S | RWD rear-engine coupe | 250 km/h |
+| Nissan GT-R R35 | AWD twin-turbo coupe | 250 km/h |
+| Ferrari 458 Italia | RWD mid-engine V8 supercar | 250 km/h |
+| Lamborghini Aventador | AWD mid-engine V12 supercar | 250 km/h |
+| McLaren P1 | RWD hybrid supercar | 250 km/h |
+| Bugatti Veyron | AWD W16 supercar | 250 km/h |
 | KITE F9 | RWD single-seater | 250 km/h |
 | CHISEL GT3 | RWD mid-engine GT | 250 km/h |
 | QUARTZ 4R | AWD short-wheelbase rally hatch | 218 km/h |
@@ -149,9 +169,9 @@ Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop
 | IRON V1200 | Cruiser | 220 km/h |
 | NORTH GT | Touring motorcycle | 242 km/h |
 
-These are normal limits for undamaged vehicles. Ground nitro adds **70 km/h**, up to **320 km/h**. Flight uses a **4× speed multiplier (+300%)**. With the expanded fleet, normal limits range from **800–1100 km/h**; boost adds **280 km/h**, reaching **1380 km/h** in the LANCER F104. Ground speed limits and longboard limits are separate.
+These are normal limits for undamaged vehicles. Nitro on cars and motorcycles adds **70 km/h**, up to **320 km/h**. Flight uses a **4× speed multiplier (+300%)**. With the expanded fleet, normal limits range from **800–1100 km/h**; boost adds **280 km/h**, reaching **1380 km/h** in the LANCER F104. Longboards have their own speed limits.
 
-On the ground, steer while holding `Space` to drift and build nitro. Longer holds deepen the slide; countersteer to control it, then release to recover grip. The handbrake continues slowing the vehicle even with throttle held. Nitro drains at **25% per second**, so a full tank lasts about 4 seconds. Brake and handbrake inputs take priority over boost.
+In a car or on a motorcycle, steer while holding `Space` to drift and build nitro. Longer holds deepen the slide; countersteer to control it, then release to recover grip. The handbrake continues slowing the vehicle even with throttle held. Nitro drains at **25% per second**, so a full tank lasts about 4 seconds. Brake and handbrake inputs take priority over boost.
 
 Jumps come from driving over crests, with no jump button. Airborne ground vehicles keep horizontal momentum and fall under gravity; tyre steering, braking and nitro resume on landing. The HUD reports airtime and height, while the camera avoids added shake.
 
@@ -176,12 +196,19 @@ Jumps come from driving over crests, with no jump button. Airborne ground vehicl
 | RAFALE · 阵风 | Silver delta wing, close-coupled canards and a single fin | Twin | 980 km/h |
 | F-35A · 闪电 II | Broad fuselage, gold-tinted frameless canopy and twin canted fins | Single | 1040 km/h |
 | SKYBOARD · 飞行滑板 | Stand-up flight deck with short swept wings and side-mounted jets | Twin | 880 km/h |
+| ZEPHYR · 飞毯 | Crimson flying carpet with gold stars and fluttering fringe | None | 860 km/h |
+| AUREUS · 筋斗云 | White billows with pale blue shading and a curling tail that stretches at speed | None | 960 km/h |
+| 青霄 · 御剑飞行 | Silver blade with a gilded guard, a red tassel and twin turquoise trails | None | 1040 km/h |
 
 [Preview the 12 remodeled jets](docs/previews/blender-airframes.png) · [View the J-20 and Su-35](docs/previews/blender-jets.png) · [Rafale and F-35A front and rear views](docs/previews/blender-rafale-f35a.png)
 
 The J-20 favors acceleration on straights and the Su-35 favors tight turns. Speeds are tuned for the game.
 
-Select **选择玩法 → 飞行模式**, then open **选择飞行器** at the bottom of the main menu. Choose **SKYBOARD · 飞行滑板** to stand sideways with your left foot leading. The rider looks along the flight path and spreads their arms for balance in turns. Use the usual flight controls and double-tap Space to roll with the board.
+Choose **选择玩法 → 飞行模式 → 选择飞行器 → SKYBOARD · 飞行滑板**. Press `W` to push off at low speed and hold it to accelerate. Use `S` to foot brake, `A` / `D` to carve and grab the rail, and `Shift` to tuck and boost. Press `Space` for a random hand-down or hands-free slide, or `X` for a stand-up speed check. Above about 11 km/h, press `Q` or tap Switch to rotate the deck and change your leading foot while the jets stay on course. Use `E` to climb, `Z` to descend and `F` to roll.
+
+Choose **ZEPHYR · 飞毯**, **AUREUS · 筋斗云** or **青霄 · 御剑飞行** in the same hangar for the same rider moves and controls. The carpet brakes harder and rotates with the rider during a switch. The cloud accelerates faster and turns more sharply. It stays white when you change the rider’s colors. The sword is faster on straights and keeps pointing forward as you switch feet. Its tassel swings as you turn.
+
+Small white puffs drift down from the cloud throughout flight. Hold `Shift` to boost and see blue-white streams curl behind the cloud or twin turquoise trails flare from the sword guard.
 
 The hangar also offers 16 fighter jets. MANTA favors steady turns and strong braking, KESTREL is the most agile, SPECTER balances speed and agility, and LANCER has the fastest acceleration and top speed. Cards compare steering and thrust against FALCON = 100. Aircraft selection survives reloads and switches to other modes; flight-only IDs appear only in the hangar.
 
@@ -189,7 +216,7 @@ The selectable **F-14 Tomcat** takes its twin-engine, two-seat variable-wing lay
 
 Hangar previews, player models and historical ghosts use the matching design; AI rivals retain their existing fleet. Details include wing leading edges, control-surface seams, canopy frames, intake ducts, underbody service panels and nozzle internals. Exhaust positions and ground contact during a roll follow the selected airframe. Existing saved selections, handling profiles and independent records are retained.
 
-Steering responds quickly, reverses promptly and retains more authority at high speed. Full input banks the aircraft about **40°**; releasing it levels the wings quickly while keeping the new heading. The camera banks gently into turns and stays upright during rolls. A low wingtip can still cause a crash. Double-tap `Space` for a **360° roll lasting about 0.9 seconds**: right by default, or left while holding `A` / `←`. Another roll can start after it finishes. Holding Space still climbs, and ground or water contact during a roll still crashes the aircraft.
+Steering responds quickly, reverses promptly and retains more authority at high speed. Full input banks the aircraft about **40°**; releasing it levels the wings quickly while keeping the new heading. The camera banks gently into turns and stays upright during rolls. A low wingtip can still cause a crash. Double-tap `Space` on a jet or press `F` on the skyboard, carpet, cloud or sword for a **360° roll lasting about 0.9 seconds**: right by default, or left while holding `A` / `←`. Another roll can start after it finishes. Ground or water contact during a roll still crashes the aircraft.
 
 They start with full boost energy and recharge **12% per second** when boost is released. Altitude is controlled manually; releasing ascent or descent settles the hover. Gate checks include height, direction and the circular opening. Missing a gate automatically adds **5 seconds** and advances the target, including the final gate; no return is required. Each gate is penalized only once. Misses earn no gate points or survival time bonus, and timed challenges also deduct 5 seconds from the remaining time. Jets can pass through each other; touching the ground or water immediately crashes the aircraft and ends the run. Crashes do not save a best time or replay; restart to fly again.
 
@@ -204,7 +231,7 @@ They start with full boost energy and recharge **12% per second** when boost is 
 | CARBON AERO | Long-wheelbase racing board with steady high-speed handling |
 | ATLAS ENDURANCE | Wide, durable board with strong foot braking |
 
-All six boards have a **297 km/h** speed cap when undamaged. Gravity supplies acceleration, pushing helps below about 36 km/h, and tucking reduces drag without consuming energy. Foot braking and slides take priority over pushing and tucking. This discipline has no nitro. Riders animate leaning, pushing, braking, glove contact and Regular / Switch stance changes.
+All six undamaged boards top out at **297 km/h** normally and **367 km/h** with nitro. Gravity supplies acceleration, pushing helps below about 36 km/h, and tucking reduces drag without consuming energy. Hold `G` to boost, alone or alongside `Shift`. You start with about 4 seconds of nitro. Release `G` to conserve it and slide to refill it. Braking, sliding and switching stance interrupt the boost. Riders animate leaning, pushing, braking, glove contact and Regular / Switch stance changes.
 
 ## Course guide
 

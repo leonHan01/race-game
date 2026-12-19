@@ -33,6 +33,7 @@ export class Track {
   private projectionIndex?: SegmentIndex;
   private readonly projectedSegment: SegmentHit = { index: 0, fraction: 0, distanceSquared: Infinity };
   private readonly surfaceProjection = emptyProjection();
+  private readonly headingPoint: TrackPoint = { x: 0, y: 0, z: 0 };
 
   get roadWidth() { return this.definition.roadWidth; }
   get closed() { return Boolean(this.definition.closed); }
@@ -128,19 +129,28 @@ export class Track {
     return this.headings[this.segmentAt(this.localDistance(distance))];
   }
 
-  private writeCenter(point: TrackPoint, distance: number) {
+  /** Horizontal chord for a smoothed view, including lap seams and runouts. */
+  headingBetween(start: number, end: number) {
+    const point = this.headingPoint;
+    this.writeCenter(point, start, false);
+    const x = point.x, z = point.z;
+    this.writeCenter(point, end, false);
+    return Math.atan2(-(point.x - x), -(point.z - z));
+  }
+
+  private writeCenter(point: TrackPoint, distance: number, withHeight = true) {
     const d = this.localDistance(distance), i = this.segmentAt(d);
     const p = this.points[i], q = this.points[i + 1];
     const f = (d - this.distances[i]) / (this.distances[i + 1] - this.distances[i]);
     const extension = this.closed ? 0 : distance < 0 ? distance : distance > this.length ? distance - this.length : 0;
     point.x = p.x + (q.x - p.x) * f + this.tangentX[i] * extension;
-    point.y = this.elevationAt(distance, d, i, f);
+    if (withHeight) point.y = this.elevationAt(distance, d, i, f);
     point.z = p.z + (q.z - p.z) * f + this.tangentZ[i] * extension;
     return i;
   }
 
-  sample(distance: number): TrackFrame {
-    return this.writeFrame({ x: 0, y: 0, z: 0, tx: 0, tz: 0, rx: 0, rz: 0, heading: 0 }, distance);
+  sample(distance: number, target?: TrackFrame): TrackFrame {
+    return this.writeFrame(target ?? { x: 0, y: 0, z: 0, tx: 0, tz: 0, rx: 0, rz: 0, heading: 0 }, distance);
   }
 
   private writeFrame(frame: TrackFrame, distance: number) {

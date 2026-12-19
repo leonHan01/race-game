@@ -63,35 +63,57 @@ for tile in range(2):
     for v in verts[first:]:
         v.x = min(tile+.987,max(tile+.013,v.x))
         v.y = max(.013,min(.987,v.y))
-first_tree = len(verts)
 
-# The upper atlas row is for small trees further up the bank. Build
-# branching crowns from clusters with different heights and exposures.
+# Upper row: two views of a branched tree. Keep the collar centred on
+# both crossed cards. Cast shade into the undersides of the leaf masses
+# here so the four runtime triangles still read as a rounded canopy.
+def bough(a, b, width):
+    side = Vector((a.y-b.y, b.x-a.x, 0)).normalized()*width
+    mid = a.lerp(b,.46) + side*rand(-.93,.93)
+    facet([a-side,a+side,mid+side*.74,mid-side*.74],[.075,.18,.23,.09])
+    facet([mid-side*.74,mid+side*.74,b+side*.34,b-side*.34],[.09,.23,.28,.13])
+
+
 for tile in range(2):
-    base = Vector((tile+.5,.016,0))
-    fork = base + Vector((.017,.28,.01))
-    twig(base,fork,.019)
-    for i in range(21):
-        a = (i*2.4+1.6)%tau
-        dx = cos(a)*rand(.116,.31)
-        rise = (.337+sin(a)*rand(.103,.208))*(.89 if tile else 1)
-        p = fork + Vector((dx*.47,rise*.6,.002))
-        end = fork + Vector((dx,rise,.009*i))
-        twig(fork,p,.009)
-        twig(p,end,.006)
-        for k in range(19):
-            b = k*2.4
-            t = end + Vector((cos(b)*rand(.014,.114),sin(b)*rand(.018,.121),.00027*k))
-            twig(end,t,.003)
-            for j in range(12):
-                tone = rand(.58,1.48)*(.49+t.y*.67)
-                leaf(t,2.4*j,rand(.016,.055),tone)
-    # Faces share vectors at their midribs. Translate each vertex exactly
-    # once, independent of how many times it occurs in the triangle list.
-    verts[first_tree:] = [Vector((max(tile+.021,min(tile+.979,x)),
-                                  1 + max(.017,min(.981,y)),z))
-                          for x,y,z in verts[first_tree:]]
-    first_tree = len(verts)
+    first = len(verts)
+    foot = Vector((tile+.5,.012,-.03))
+    fork = Vector((tile+.5+(.014 if tile else -.017),.19 if tile else .25,-.02))
+    bough(foot,fork,.015)
+    crown = fork + Vector((-.028 if tile else .036,.15,-.003))
+    leader = crown + Vector((.062 if tile else -.019,.202,.014))
+    bough(fork,crown,.010)
+    bough(crown,leader,.007)
+    # Asymmetrical leaders, with small windows of sky between the lower limbs.
+    tips = [(-.29,.46),(-.215,.63),(-.06,.81),(.105,.71),(.278,.57),(.185,.38),(-.03,.48)] if tile else [
+            (-.317,.50),(-.153,.545),(-.123,.715),(.038,.807),(.192,.657),(.293,.455),(.059,.502)]
+    for i,(x,y) in enumerate(tips):
+        depth = rand(-.012,.032)
+        origin = (crown.lerp(leader,rand(.3,.8)) if i in (2,3) else
+                  fork.lerp(crown,rand(.48,1.)) if i in (1,4,6) else fork.lerp(foot,rand(.0,.23)))
+        elbow = origin + Vector((x*rand(.26,.61),(y-origin.y)*rand(.39,.74),depth))
+        tip = Vector((tile+.5+x,y,depth+.014))
+        bough(origin,elbow,.009 if i in (2,3) else .006)
+        bough(elbow,tip,.006)
+        # Each cluster has its own exposure. More open, finer leaves at
+        # the silhouette, with larger overlapping groups close to the limb.
+        for j in range(10):
+            a = j*2.4 + i
+            reach = rand(.042,.101)
+            spray = tip + Vector((cos(a)*reach,sin(a)*reach*.86,rand(.006,.05)))
+            bough(elbow.lerp(tip,.45),spray,.0021)
+            light = (.46 + .54*sin(a)*.46 + .38*y) * rand(.62,1.16)
+            radius = rand(.051,.089) * (1.09 if tile else .94)
+            for k in range(15):
+                t = k*2.4 + rand(-.22,.22)
+                r = radius*(k/15)**.56
+                end = spray + Vector((cos(t)*r, sin(t)*r*.83, .0007*k))
+                twig(spray,end,.0012)
+                tone = light * (.86+.34*sin(t)) * rand(.66,1.16)
+                for n in range(7):
+                    leaf(end,n*2.4+rand(-.45,.45),rand(.007,.024),tone*rand(.62,1.26))
+    verts[first:] = [Vector((max(tile+.018,min(tile+.982,x)),1+max(.012,min(.982,y)),z))
+                     for x,y,z in verts[first:]]
+
 mesh = bpy.data.meshes.new('Broadleaf branch plates')
 mesh.from_pydata(verts,[],faces)
 mesh.update()
@@ -127,6 +149,7 @@ bpy.ops.render.render(write_still=True)
 
 # Each twig forks upward, then rolls down at the tips. Tilt and stagger the
 # rows, including a final whorl to close the top from a high camera angle.
+rng.seed(82324)
 points,triangles,uv,values = [],[],[],[]
 for j in range(34):
     f = j/33

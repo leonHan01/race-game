@@ -49,7 +49,16 @@ export const AIRCRAFT: readonly VehicleDefinition[] = [
     description: '宽肩机身配外倾双尾，烟金座舱与石墨灰折线涂装。出弯提速快，适合长弯接直线。',
     topSpeed: 260, acceleration: 19, braking: 35, steering: 1.09 },
   { ...flightBase, id: 'skyboard', name: 'SKYBOARD · 飞行滑板', type: '站立式飞行滑板',
-    description: '左脚在前，侧身站上双喷气滑板，目视飞行方向。转弯时张开双臂，随板侧倾。',
+    description: '双喷气推进，沿用速降长板动作。压弯抓板、收身加速，按空格刹滑，Q 换脚，E / Z 升降，F 翻滚。',
     topSpeed: 220, acceleration: 18, braking: 40, steering: 1.28 },
+  { ...flightBase, id: 'carpet', name: 'ZEPHYR · 飞毯', type: '织锦飞毯',
+    description: '金线星纹，四角流苏随风摆动。转向平顺，脚刹有力，适合贴水穿门。',
+    topSpeed: 215, acceleration: 17, braking: 42, steering: 1.16 },
+  { ...flightBase, id: 'cloud', name: 'AUREUS · 筋斗云', type: '白色筋斗云',
+    description: '飞行时小白云不断飘落，按住 Shift 喷出蓝白云气。起步轻快，适合连续压弯。',
+    topSpeed: 240, acceleration: 20, braking: 36, steering: 1.29 },
+  { ...flightBase, id: 'sword', name: '青霄 · 御剑飞行', type: '青霄飞剑',
+    description: '剑穗随风飘动，按住 Shift 从护手两侧迸发青色剑气。直线速度高，入弯前记得减速。',
+    topSpeed: 260, acceleration: 19, braking: 33, steering: 1.21 },
 ];
 export const getAircraft = (id: unknown) => AIRCRAFT.find(vehicle => vehicle.id === id) ?? AIRCRAFT[1];

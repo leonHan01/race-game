@@ -60,7 +60,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; border
 .stage-choice { display: flex; gap: 1.5vw; align-items: center; text-align: left; }
 .stage-number { font: italic 700 40px var(--condensed); color: var(--gold); }
 .stage-name { min-width: 0; max-width: 34%; }
-.car-caption { text-align: right; border-left: 1px solid var(--line); }
+.car-caption { display: grid; grid-template-columns: 35% minmax(0, 1fr); column-gap: 10px; align-content: center; text-align: right; border-left: 1px solid var(--line); }
+#selected-vehicle-image { grid-row: 1 / 4; align-self: center; }
+#selected-vehicle-image img { max-height: 70px; object-fit: contain; }
 .choice-label { font-size: 12px; letter-spacing: 1px; }
 .stage-name strong, .car-caption strong, #stage-summary, #car-spec { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stage-name strong, .car-caption strong { margin: 5px 0; font-size: 19px; font-weight: 600; line-height: 26px; }
@@ -96,6 +98,10 @@ kbd { display: inline-flex; align-items: center; justify-content: center; border
   .start-row .primary-button small { font-size: 7px; letter-spacing: .7px; }
   .stage-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stage-strip button { padding: 14px 10px; }
+  .car-caption { grid-template-columns: 32% minmax(0, 1fr); column-gap: 5px; }
+  #selected-vehicle-image { grid-row: 1; }
+  .car-caption .choice-label { align-self: center; font-size: 10px; letter-spacing: 0; }
+  .car-caption strong { grid-column: 1 / -1; }
   .stage-number, .stage-stats, #stage-summary, #car-spec, .menu-footer { display: none; }
   .stage-name strong, .car-caption strong { font-size: 15px; line-height: 1.4; margin-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
 }
@@ -357,18 +363,16 @@ dialog:is([data-page='stage'], [data-page='garage'], [data-page='events']) { wid
 
 /* Vehicle choice is independent of race rules. */
 .vehicle-mode-picker { display: flex; gap: 5px; margin: 0 0 14px; width: fit-content; padding: 3px; border: 1px solid #c7cfaf55; background: #1c2923d9; border-radius: 4px; }
-.vehicle-mode-picker button { padding: 7px 14px; font-size: 11px; color: #bdcbb9; border-radius: 2px; white-space: nowrap; }
+.vehicle-mode-picker button { display: flex; align-items: center; gap: 7px; padding: 6px 10px; font-size: 11px; color: #bdcbb9; border-radius: 2px; white-space: nowrap; }
+.vehicle-mode-picker button img { width: clamp(38px, 10vw, 64px); border-radius: 2px; }
 .vehicle-mode-picker button[aria-pressed='true'] { background: var(--gold); color: var(--ink); font-weight: 700; }
 .vehicle-mode-picker button:disabled { cursor: default; opacity: .55; }
 dialog .vehicle-mode-picker { margin-top: 20px; }
 @media (max-width: 600px) {
   .vehicle-mode-picker { margin-bottom: 10px; }
-  .vehicle-mode-picker button { padding: 6px 12px; font-size: 10px; }
+  .vehicle-mode-picker button { padding: 5px; font-size: 10px; gap: 4px; }
 }
 
-/* The downhill discipline reuses the held Shift/touch control as a tuck button. */
-body[data-race-mode='downhill'] .nitro-track { display: none; }
-body[data-race-mode='downhill'] .nitro-button { border-color: #89babb; }
 .flight-actions { display: none; gap: 8px; margin-top: 8px; }
 body[data-race-mode='flight'] .flight-actions { display: flex; }
 .flight-actions button { flex: 1; min-height: 38px; border: 1px solid #79cddb80; border-radius: 5px; background: #183943d9; color: #cefbff; font-size: 10px; touch-action: none; }
@@ -381,6 +385,7 @@ dialog[data-page='events'] h3 { margin: 20px 0 10px; font-size: 14px; letter-spa
 .watch-race { color: var(--gold); font-size: 13px; padding: 10px 0; }
 .watch-race:hover { text-decoration: underline; }
 .event-catalog { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 721px) { .event-catalog.racing { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .event-card { display: flex; flex-direction: column; gap: 6px; padding: 14px; text-align: left; background: #24352a; border: 1px solid #82968166; }
 .event-card strong { color: var(--paper); font-size: 15px; }
 .event-card span { font-size: 12px; line-height: 1.6; color: #c9d5c5; }
@@ -413,8 +418,20 @@ body[data-event='air-obstacles'] .race-order, body[data-event='pursuit'] .race-o
 body[data-race-mode='flight'] .pace-distance { font-size: 12px; }
 
 .longboard-actions { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid #a8d8d244; }
-body[data-race-mode='downhill'] .longboard-actions { display: block; }
+body[data-race-mode='downhill'] .longboard-actions, body[data-skyboard='true'] .longboard-actions { display: block; }
+body:not([data-skyboard='true']) [data-action='skyboard-roll'] { display: none; }
+body[data-skyboard='true'] .flight-actions { gap: 4px; }
+body[data-skyboard='true'] .flight-actions button { padding: 3px; }
+@media (max-height: 500px) {
+  body[data-skyboard='true'] :is(.rpm-bars, .longboard-action-row kbd, .longboard-stance-row) { display: none; }
+  body[data-skyboard='true'] :is(.flight-actions, .longboard-actions) { margin-top: 4px; padding-top: 0; border: 0; }
+  body[data-skyboard='true'] .flight-actions button { min-height: 31px; }
+}
 .longboard-action-row { display: flex; gap: 6px; }
+body:not([data-race-mode='downhill']) #tuck-button,
+body[data-race-mode='downhill'] #switch-button span { display: none; }
+body[data-race-mode='downhill'] .longboard-action-row button { padding-inline: 2px; }
+
 .longboard-action-row button { flex: 1; padding: 7px 5px; border: 1px solid #89babb66; background: #1d3432dd; font-size: 10px; touch-action: none; user-select: none; }
 .longboard-action-row button.pressed, .longboard-action-row button[aria-pressed='true'] { background: #b8dbbd; color: #162623; }
 .longboard-action-row button:disabled { opacity: .5; cursor: default; }
@@ -583,10 +600,70 @@ body[data-race-mode='flight'] #speed { font-size: clamp(44px, 7vw, 72px); }
 body[data-event='free'] :is(.stage-progress, .race-order, .race-map, .pace-note, .stage-map, #flight-cue) { display: none; }
 body[data-event='free'] #hud-stage { font-size: 14px; color: var(--gold); }
 body[data-event='free'] #race-time { font-size: clamp(24px, 3vw, 36px); }
-.offroad-grid .offroad-type { color: var(--gold); font-size: 12px; }
-.offroad-grid .catalog-specs { margin-top: auto; }
-.road-preview { width: 100%; height: auto; display: block; border-radius: 5px; }
+.vehicle-preview { width: 100%; height: auto; display: block; border-radius: 5px; }
 .offroad-preview { width: 100%; height: auto; display: block; object-fit: contain; background: radial-gradient(ellipse at 50% 65%, #6f786e, #26302c); }
+
+/* Keep the garage controls in view while the vehicle list scrolls by row. */
+dialog[data-page='garage']:has(.offroad-grid) {
+  width: min(1040px, calc(100vw - 32px));
+  max-width: none;
+  height: min(92dvh, 900px);
+  max-height: none;
+  padding: 14px 18px;
+}
+#dialog-content:has(> .offroad-grid) {
+  height: 100%;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / 1fr auto;
+  gap: 10px;
+}
+dialog:has(.offroad-grid) h2 { margin: 3px 0 0; font-size: 23px; }
+dialog:has(.offroad-grid) .garage-tools { margin: 0 46px 0 0; gap: 18px; }
+dialog:has(.offroad-grid) .livery-picker { margin: 0; }
+dialog:has(.offroad-grid) .dialog-primary { grid-column: 1 / -1; margin: 0; padding: 9px; justify-content: center; }
+.offroad-grid {
+  --row-gap: 8px;
+  grid-column: 1 / -1;
+  grid-auto-rows: max(74px, calc((100% - 3 * var(--row-gap)) / 4));
+  gap: var(--row-gap) 12px;
+  margin: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scroll-snap-type: y proximity;
+}
+.offroad-grid .vehicle-card {
+  container-type: size;
+  flex-direction: row;
+  align-items: center;
+  padding: 7px;
+  gap: 12px;
+  scroll-snap-align: start;
+  outline-offset: -3px;
+}
+.offroad-grid .offroad-preview { width: min(42%, 167cqh); flex: none; }
+.offroad-info { display: grid; gap: 3px; min-width: 0; line-height: 1.2; }
+.offroad-info strong { font: italic 600 19px/1.15 var(--condensed); }
+.offroad-info .offroad-type { color: var(--gold); font-size: 12px; }
+.offroad-info .catalog-description { min-height: 0; line-height: 1.4; }
+@container (height < 105px) or (width < 405px) {
+  .offroad-info .catalog-description { display: none; }
+}
+@container (height < 68px) or (width < 325px) {
+  .offroad-info strong { font-size: 16px; }
+  .offroad-info .offroad-type { font-size: 11px; }
+  .offroad-info .catalog-specs { display: none; }
+}
+@media (max-width: 740px) {
+  dialog[data-page='garage']:has(.offroad-grid) { padding: 12px; width: calc(100vw - 16px); }
+  #dialog-content:has(> .offroad-grid) { display: flex; flex-direction: column; }
+  dialog:has(.offroad-grid) .garage-tools { margin: 0; gap: 4px; }
+  dialog:has(.offroad-grid) .livery-picker { gap: 4px; }
+  dialog:has(.offroad-grid) .showroom-entry { padding: 0 6px; }
+  .offroad-grid { flex: 1; grid-template-columns: 1fr; }
+}
+@media (max-width: 400px) {
+  dialog:has(.offroad-grid) .showroom-entry span { display: none; }
+}
 
 /* Open-sky arcade challenge. Projected tags follow the active flight camera. */
 .combat-hud,
@@ -637,13 +714,18 @@ body:not([data-phase='racing']) .combat-sights { display: none; }
 .showroom-entry { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 13px; border: 1px solid #e8b94b87; font-size: 12px; background: #202b25aa; white-space: nowrap; }
 .showroom-entry b { color: var(--gold); font: italic 800 18px var(--condensed); }
 body:not([data-phase='menu']) .topbar .showroom-entry { display: none; }
-.outfit-picker { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
-.outfit-picker button { display: flex; gap: 7px; align-items: center; padding: 6px 11px; border: 1px solid #fff3; font-size: 13px; }
-.outfit-picker svg { width: 38px; height: 36px; }
+.outfit-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; margin: 6px 0; }
+.outfit-picker button { display: flex; gap: 7px; align-items: center; padding: 6px 9px; border: 1px solid #fff3; font-size: 12px; }
+.outfit-picker svg { flex: none; width: 66px; height: 54px; }
+.outfit-picker button:hover { border-color: #fff9; }
 .outfit-picker button[aria-pressed="true"] { border-color: var(--gold); background: #e6ba501c; color: var(--gold); }
-@media (max-width: 540px) {
-  .outfit-picker { width: 100%; }
-  .outfit-picker button { flex: 1; padding: 4px; font-size: 11px; flex-direction: column; gap: 1px; }
+@media (max-width: 760px) {
+  .outfit-picker button { padding: 4px; font-size: 11px; flex-direction: column; gap: 2px; }
+  .outfit-picker svg { width: 56px; height: 46px; }
+}
+@media (max-width: 430px) {
+  .outfit-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .outfit-picker button { flex-direction: row; gap: 5px; }
 }
 .garage-tools { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 12px; }
 #app:has(> dialog[open][data-page='showroom']) > :not(#world, dialog, #error) { visibility: hidden; }
@@ -655,11 +737,17 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
 .showroom header { padding: max(24px, env(safe-area-inset-top)) 4vw 0; }
 .showroom [data-index] { color: #c1ced3; font-variant-numeric: tabular-nums; }
 .showroom-picker { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
-.showroom-picker button { font-size: 26px; width: 36px; height: 38px; border: 1px solid var(--line); line-height: 1; }
-.showroom-picker label { display: flex; align-items: center; position: relative; }
-.showroom-picker label::after { content: '▾'; color: var(--gold); position: absolute; right: 0; pointer-events: none; }
-.showroom-picker select { appearance: none; border: 0; background: transparent; color: var(--paper); cursor: pointer; padding: 0 22px 0 2px; font: italic 800 clamp(22px, 3.4vw, 48px)/1.22 var(--condensed); max-width: 65vw; text-overflow: ellipsis; }
-.showroom-picker :is(option, optgroup) { color: var(--paper); background: #212c31; font: 15px sans-serif; }
+.showroom-picker > [data-view] { font-size: 26px; width: 36px; height: 38px; border: 1px solid var(--line); line-height: 1; }
+.showroom-current, #showroom-list button { display: flex; align-items: center; gap: 10px; font: italic 800 clamp(22px, 3.4vw, 48px)/1.22 var(--condensed); }
+.showroom-current { max-width: min(65vw, calc(92vw - 400px)); padding: 0; }
+.showroom-current span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.showroom-current::after { content: '▾'; color: var(--gold); font-size: .7em; }
+.showroom-picker img { width: clamp(52px, 7vw, 90px); flex: none; border-radius: 3px; }
+#showroom-list { position: fixed; inset: max(112px, calc(env(safe-area-inset-top) + 90px)) auto auto 4vw; margin: 0; padding: 8px; width: min(92vw, 390px); max-height: calc(92dvh - 112px); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); color: var(--paper); background: #212c31; box-shadow: 0 16px 40px #09101580; }
+#showroom-list h3 { color: var(--muted); margin: 10px 8px; font-size: 12px; }
+#showroom-list button { width: 100%; min-height: 48px; padding: 5px; font-size: 19px; text-align: left; border: 1px solid transparent; outline-offset: -2px; }
+#showroom-list button:hover, #showroom-list button[aria-pressed=true] { border-color: var(--gold); background: #354032; color: var(--gold); }
+#showroom-list img { width: 94px; }
 .showroom-specs, .showroom small { font-size: 12px; color: #cad5d6; letter-spacing: 1px; }
 .showroom-stage { cursor: grab; touch-action: none; outline: none; display: grid; place-items: center; }
 .showroom-stage:active { cursor: grabbing; }
@@ -672,7 +760,6 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
   .topbar .showroom-entry { padding: 0 7px; height: 33px; }
   .topbar .showroom-entry span { display: none; }
   .showroom-picker { gap: 5px; }
-  .showroom-picker select { max-width: calc(92vw - 130px); }
   .showroom-tools { gap: 2px; }
   .showroom-tools button { min-width: 32px; padding: 0 7px; font-size: 12px; }
   .showroom-specs, .showroom small { font-size: 10px; }
@@ -689,12 +776,14 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
 .showroom-demo button { height: 40px; padding: 0 13px; border: 1px solid var(--line); font-size: 12px; background: #19232b9e; }
 .showroom-demo button[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
 @media (max-width: 840px) {
+  .showroom-current { max-width: calc(92vw - 108px); gap: 6px; }
   .showroom-demo { position: static; margin: 6px 0; }
   .showroom-demo button { height: 34px; }
 }
 @media (max-height: 500px) {
   .showroom header { display: flex; align-items: center; gap: 8px; }
-  .showroom-picker select { max-width: calc(92vw - 324px); font-size: 19px; }
+  .showroom-current { max-width: max(120px, calc(92vw - 324px)); font-size: 19px; }
+  #showroom-list { top: 54px; max-height: calc(96dvh - 54px); }
   .showroom-demo { position: static; margin: 0; }
   .showroom-demo button { padding: 0 7px; }
 }

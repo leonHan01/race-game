@@ -23,7 +23,8 @@ import { aircraftThumbnail } from '../src/ui/aircraft-thumbnail.ts';
 import { flightDialog, configureFlightUI } from '../src/ui/flight-ui.ts';
 
 function bodySignature(group: THREE.Object3D) {
-  const body = (group.getObjectByName('fighter-fuselage-wings-tail') ?? group.getObjectByName('skyboard-deck')) as THREE.Mesh;
+  const body = (group.getObjectByName('fighter-fuselage-wings-tail') ?? group.getObjectByName('skyboard-deck')
+    ?? group.getObjectByName('carpet-weave') ?? group.getObjectByName('cloud-core') ?? group.getObjectByName('sword-blade')) as THREE.Mesh;
   return createHash('sha256').update(Buffer.from(body.geometry.getAttribute('position').array.buffer)).digest('hex');
 }
 
@@ -36,7 +37,7 @@ test('all selectable airframes have distinct bounded geometry and matching ghost
       const signature = bodySignature(player.group); signatures.add(signature);
       assert.equal(bodySignature(ghost.group), signature);
       const model = player.group.getObjectByName('fighter-airframe')!;
-      assert.equal(model.userData.airframeId, aircraft.id); assert.equal(model.children.length, 'deck' in frame ? 5 : 6);
+      assert.equal(model.userData.airframeId, aircraft.id); assert.equal(model.children.length, frame.id === 'carpet' ? 1 : 'deck' in frame ? 5 : 6);
       const bounds = new THREE.Box3().setFromObject(model);
       assert.ok(bounds.min.x > -FLIGHT_CLEARANCE && bounds.max.x < FLIGHT_CLEARANCE, aircraft.id);
       let triangles = 0;
@@ -48,16 +49,20 @@ test('all selectable airframes have distinct bounded geometry and matching ghost
       });
       assert.ok(triangles < ('deck' in frame ? 41000 : 4200), aircraft.id);
       player.exhaust.update(true, 200, 0.1);
-      assert.equal(player.exhaust.group.children.length, frame.engineX.length);
-      player.exhaust.group.children.forEach((nozzle, i) => assert.deepEqual(nozzle.position.toArray(),
-        'deck' in frame ? [frame.engineX[i], frame.engineY, frame.nozzleZ] : [frame.engineX[i], 0.36, 3.45 * frame.length + 0.05]));
-      const [x, , z] = 'deck' in frame ? [.42, .06, .35] : airframeSurfacePoint(airframeSurfaces(frame)[0], 0.65, 0.5);
+      if (frame.nozzle === 'none') {
+        assert.equal(player.exhaust.group.visible, frame.id !== 'carpet');
+        assert.equal(frame.engineX.length, 0);
+      } else {
+        assert.equal(player.exhaust.group.children.length, frame.engineX.length);
+        player.exhaust.group.children.forEach((nozzle, i) => assert.deepEqual(nozzle.position.toArray(),
+          'deck' in frame ? [frame.engineX[i], frame.engineY, frame.nozzleZ] : [frame.engineX[i], 0.36, 3.45 * frame.length + 0.05]));
+      }
+      const [x, , z] = frame.id === 'sword' ? [.13, .15, -.7] : 'deck' in frame ? [.42, .06, .35] : airframeSurfacePoint(airframeSurfaces(frame)[0], 0.65, 0.5);
       model.updateMatrixWorld(true);
       for (const side of [-1, 1]) assert.ok(new THREE.Raycaster(new THREE.Vector3(x * side, 10, z), new THREE.Vector3(0, -1, 0)).intersectObject(model, true).length);
-      const svg = aircraftThumbnail(aircraft);
-      assert.equal([...svg.matchAll(/data-engine=/g)].length, frame.engineX.length);
-      assert.match(svg, new RegExp(`data-airframe-style="${aircraft.id}"`));
-      assert.doesNotMatch(svg, /NaN|Infinity|undefined/);
+      const preview = aircraftThumbnail(aircraft);
+      assert.ok(preview.includes(`src="/aircraft/${aircraft.id}.webp"`));
+      assert.doesNotMatch(preview, /<svg|NaN|Infinity|undefined/);
     } finally { disposeObject(player.group); disposeObject(ghost.group); }
   }
   assert.equal(signatures.size, AIRCRAFT.length, 'every selection must change the actual airframe silhouette');
@@ -117,7 +122,7 @@ test('hangar selection installs every real aircraft model and persists its indep
   } finally { disposeObject(view.scene); }
 });
 
-test('the flight menu identifies single and twin engine aircraft correctly', () => {
+test('the flight menu distinguishes magic rides, single and twin engines', () => {
   const previous = globalThis.document; const text = new Map<string, { textContent: string }>();
   globalThis.document = { querySelector(selector: string) {
     if (selector !== '#car-spec') return null;
@@ -126,13 +131,18 @@ test('the flight menu identifies single and twin engine aircraft correctly', () 
   try {
     for (const aircraft of AIRCRAFT) {
       configureFlightUI(new Race(new Track(getStage('cloud-gates')), aircraft));
-      assert.ok(text.get('#car-spec')!.textContent.includes(getAirframe(aircraft.id).engineX.length === 1 ? '单发' : '双发'));
+      const frame = getAirframe(aircraft.id);
+      const description = text.get('#car-spec')!.textContent;
+      if (frame.nozzle === 'none') {
+        assert.ok(description.includes(frame.style));
+        assert.doesNotMatch(description, /单发|双发|喷气/);
+      } else assert.ok(description.includes(frame.engineX.length === 1 ? '单发' : '双发'));
     }
   } finally { if (previous) globalThis.document = previous; else delete (globalThis as { document?: Document }).document; }
 });
 
 test('aircraft-only choices work in flight challenges and stay out of ground and downhill events', () => {
-  for (const id of ['manta', 'kestrel', 'specter', 'lancer', 'tomcat', 'j20', 'su35', 'rafale', 'f35a', 'skyboard']) {
+  for (const id of ['manta', 'kestrel', 'specter', 'lancer', 'tomcat', 'j20', 'su35', 'rafale', 'f35a', 'skyboard', 'carpet', 'cloud', 'sword']) {
     assert.equal(raceSelection('flight', 'cloud-gates', id).vehicle.id, id);
     for (const event of ['race', 'elimination', 'survival', 'air-obstacles', 'air-combat', 'free'] as const) {
       const selection = eventSelection(event, 'flight', 'cloud-gates', id);

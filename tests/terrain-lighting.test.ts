@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { freeStage, OFFROAD_STAGES } from '../src/content/free-roam.ts';
 import { buildFreeWorld } from '../src/render/free-world.ts';
-import { softenTerrain, terrainGeometry } from '../src/render/landforms.ts';
+import { slopeCover, softenTerrain, terrainGeometry } from '../src/render/landforms.ts';
 import { terrainSampler } from '../src/render/roadside.ts';
 import { ScenicSky } from '../src/render/scenic-sky.ts';
 import { disposeObject } from '../src/render/dispose.ts';
@@ -198,4 +198,27 @@ test('cliffs and boulders reuse filtered terrain samples for relief before light
       material.dispose();
     }
   } finally { disposeObject(sky); }
+});
+
+test('grove shade and scree stay anchored in separate channels on a non-square hillside', () => {
+  const trees = new THREE.InstancedMesh(undefined, undefined, 1);
+  const rocks = new THREE.InstancedMesh(undefined, undefined, 1);
+  trees.setMatrixAt(0, new THREE.Matrix4().makeTranslation(-26, 50, -16));
+  rocks.setMatrixAt(0, new THREE.Matrix4().makeScale(7, 4, 5).setPosition(26, 10, -108));
+  const { map, bounds } = slopeCover(-50, 20, 100, 160, trees, rocks);
+  try {
+    const { width, height, data } = map.image;
+    function sample(x: number, z: number) {
+      const col = Math.floor((x - bounds.x) * bounds.z * width);
+      const row = Math.floor((z - bounds.y) * bounds.w * height);
+      const k = 2 * (row * width + col);
+      return [data[k], data[k+1]];
+    }
+    const tree = sample(-26, -16), rock = sample(26, -108);
+    assert.ok(tree[0] > 150 && tree[1] === 0);
+    assert.ok(rock[0] === 0 && rock[1] > sample(34, -108)[1] && sample(34, -108)[1] > 0);
+    assert.deepEqual(sample(0, -60), [0, 0]);
+  } finally {
+    map.dispose(); disposeObject(trees); disposeObject(rocks);
+  }
 });

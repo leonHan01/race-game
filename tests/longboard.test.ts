@@ -6,6 +6,7 @@ import ts from 'typescript';
 import * as THREE from 'three';
 import { DOWNHILL_STAGE } from '../src/content/stages.ts';
 import { LONGBOARD } from '../src/content/vehicles.ts';
+import { riderKits, rivalShirts, type ShirtId } from '../src/content/rider-kits.ts';
 import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
@@ -15,7 +16,7 @@ import { LongboardRider } from '../src/render/longboard.ts';
 import { RivalCars } from '../src/render/rivals.ts';
 import { rivalDrivers } from '../src/simulation/opponents.ts';
 import { disposeObject } from '../src/render/dispose.ts';
-import { bestTime, saveRecord } from '../src/settings.ts';
+import { bestTime, saveRecord, settings } from '../src/settings.ts';
 
 const step = 1 / 60;
 const boardRace = () => new Race(new Track(DOWNHILL_STAGE), LONGBOARD);
@@ -61,26 +62,56 @@ test('gravity rolls downhill without throttle, opposes uphill travel, and tuck r
   for (const race of [coast, tuck, uphill]) { race.placeOnTrack(25); race.speed = 18; }
   uphill.heading += Math.PI; uphill.travelHeading += Math.PI;
   for (let i = 0; i < 60; i++) {
-    coast.update(step, idleControls()); tuck.update(step, { ...idleControls(), nitro: true }); uphill.update(step, idleControls());
+    coast.update(step, idleControls()); tuck.update(step, { ...idleControls(), tuck: true }); uphill.update(step, idleControls());
   }
   assert.ok(tuck.speed > coast.speed + 0.3);
   assert.ok(uphill.speed < 18);
-  assert.equal(tuck.boosting, false); assert.equal(tuck.nitro, 0); assert.equal(tuck.tucking, true);
+  assert.equal(tuck.boosting, false); assert.equal(tuck.nitro, 100); assert.equal(tuck.tucking, true);
   const start = riding();
   for (let i = 0; i < 60; i++) start.update(step, idleControls());
   assert.ok(start.speed > 0.5); assert.ok(start.distance > 0);
   const flat = new Race(new Track({ ...DOWNHILL_STAGE, points: DOWNHILL_STAGE.points.map(p => ({ ...p, y: 0 })) }), LONGBOARD);
-  flat.phase = 'racing'; flat.update(1, { ...idleControls(), nitro: true });
+  flat.phase = 'racing'; flat.update(1, { ...idleControls(), tuck: true });
   assert.equal(flat.speed, 0, 'tucking alone is not a motor on flat ground');
   flat.update(step, { ...idleControls(), throttle: true }); assert.ok(flat.speed > 0, 'pushing can start on flat ground');
 });
 
-test('brakes override push, automatic push and tuck; slides never charge nitro', () => {
+test('downhill nitro works without tucking and recharges on slides but not stance switches', () => {
+  const race = riding();
+  const boost = { ...idleControls(), nitro: true };
+  race.speed = 22;
+  race.update(step, boost);
+  assert.ok(race.boosting && !race.tucking && race.speed > 22.5);
+  assert.ok(Math.abs(race.nitro - (100 - 25 * step)) < 1e-8);
+  race.nitro = 0.1;
+  race.update(step, boost);
+  assert.equal(race.nitro, 0);
+  race.update(step, boost);
+  assert.equal(race.boosting, false);
+  race.nitro = 20;
+  assert.ok(race.switchLongboardStance());
+  for (let i = 0; i < 30; i++) race.update(step, boost);
+  assert.ok(race.longboard.switching && !race.boosting);
+  for (let i = 0; i < 30; i++) race.update(step, idleControls());
+  assert.equal(race.nitro, 20);
+  for (const slide of [{ drift: true }, { standupSlide: true }]) {
+    const before = race.nitro;
+    for (let i = 0; i < 24; i++) race.update(step, { ...boost, ...slide });
+    assert.ok(!race.boosting && race.nitro > before);
+  }
+  race.update(step, boost);
+  assert.ok(race.boosting);
+  race.start();
+  assert.equal(race.nitro, 100);
+  assert.equal(race.boosting, false);
+});
+
+test('brakes override push, automatic push, tuck and nitro', () => {
   for (const sliding of [false, true]) {
     const race = riding(); race.speed = 18; race.autoThrottle = true;
-    for (let i = 0; i < 300; i++) race.update(step, { throttle: true, nitro: true, steering: sliding ? 0.3 : 0, brake: !sliding, drift: sliding });
+    for (let i = 0; i < 300; i++) race.update(step, { throttle: true, nitro: true, tuck: true, steering: sliding ? 0.3 : 0, brake: !sliding, drift: sliding });
     assert.equal(race.speed, 0); assert.equal(race.tucking, false); assert.equal(race.pushing, false);
-    assert.equal(race.nitro, 0); assert.equal(race.nitroCharging, false);
+    assert.equal(race.nitro, 100); assert.equal(race.nitroCharging, false);
   }
   const race = riding(); race.speed = 18;
   race.update(step, { ...idleControls(), steering: 1, drift: true });
@@ -92,7 +123,7 @@ test('brakes override push, automatic push and tuck; slides never charge nitro',
 test('downhill keeps manual heading and offroad penalties, including recovery and lifecycle resets', () => {
   const race = riding(); race.placeOnTrack(400, 8); race.speed = 20;
   const heading = race.heading;
-  race.update(step, { ...idleControls(), nitro: true });
+  race.update(step, { ...idleControls(), tuck: true });
   assert.ok(Math.abs(race.heading - heading) < 1e-12); assert.ok(race.integrity < 100); assert.ok(race.speed < 20);
   const timeline = new RaceTimeline(race); const time = race.elapsed;
   race.pause(); timeline.advance(0.1, { ...idleControls(), throttle: true });
@@ -110,7 +141,7 @@ test('all five ordered gates award a downhill finish; missed gates require recov
   race.recover(); assert.ok(race.distance < race.nextCheckpointDistance);
   for (let gate = 1; gate <= SECTORS; gate++) {
     race.placeOnTrack(race.track.length * gate / SECTORS - 0.1); race.speed = 20;
-    race.update(step, { ...idleControls(), nitro: true });
+    race.update(step, { ...idleControls(), tuck: true });
     assert.equal(race.splits.length, gate);
   }
   assert.equal(race.phase, 'finished'); assert.equal(race.progress, 1); assert.equal(race.tucking, false);
@@ -158,11 +189,40 @@ test('downhill records cannot read or overwrite classic or legacy records', () =
   } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
 });
 
-test('compact rivals share their kit without sharing poses or livery changes', () => {
+test('rivals draw every available shirt once before repeating, without matching the player', () => {
+  const shirts = Object.keys(riderKits) as ShirtId[];
+  for (const player of [...shirts, 'leathers', undefined] as const) {
+    const pool = shirts.filter(id => id !== player);
+    const draw = rivalShirts(pool.length + 1, player, () => 0);
+    assert.deepEqual(draw.slice(0, -1), pool);
+    assert.equal(draw.at(-1), pool[0]);
+    assert.deepEqual(rivalShirts(pool.length, player, () => .999), [...pool].reverse());
+  }
+});
+
+test('compact rivals wear distinct kits while sharing equipment without sharing poses or livery changes', () => {
   const fleet = new RivalCars('longboard');
   const [first, second] = fleet.group.children;
   const mesh = (parent: THREE.Object3D, name: string) => parent.getObjectByName(name) as THREE.Mesh;
-  const a = mesh(first, 'rider-torso'), b = mesh(second, 'rider-torso');
+  const outfits = [...fleet.outfits];
+  assert.equal(new Set(outfits).size, fleet.group.children.length);
+  assert.ok(outfits.every(id => id !== settings.riderOutfit));
+  const race = riding();
+  const color = new THREE.Color();
+  for (const [i, board] of fleet.group.children.entries()) {
+    const kit = riderKits[outfits[i]];
+    const dye = (name: string) => '#' + color.fromBufferAttribute(mesh(board, name).geometry.getAttribute('color'), 0).getHexString();
+    assert.equal(dye('left-sleeve'), kit.sleeve);
+    assert.equal(dye('right-thigh'), kit.shorts);
+    assert.equal(dye('rider-pelvis'), kit.shorts);
+    const cloth = mesh(board, 'rider-torso').geometry.attributes.position;
+    assert.equal(cloth.usage, THREE.StaticDrawUsage);
+  }
+  fleet.update(race, race.opponents.cars, step);
+  race.recover();
+  fleet.update(race, race.opponents.cars, step);
+  assert.deepEqual(fleet.outfits, outfits);
+  const a = mesh(first, 'helmet-shell'), b = mesh(second, 'helmet-shell');
   assert.notEqual(a, b);
   assert.equal(a.geometry.index, b.geometry.index);
   assert.equal(a.geometry.attributes.position, b.geometry.attributes.position);
@@ -172,7 +232,7 @@ test('compact rivals share their kit without sharing poses or livery changes', (
   const visor = mesh(first, 'smoked-wraparound-visor');
   assert.equal(visor.geometry, mesh(second, visor.name).geometry);
   const driver = rivalDrivers('longboard')[1];
-  const reference = new LongboardRider(driver.color, driver.vehicle, 'leathers', 'compact');
+  const reference = new LongboardRider(driver.color, driver.vehicle, outfits[1], 'compact');
   reference.group.getObjectByName('downhill-athlete')!.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return;
     const shared = mesh(second, node.name);

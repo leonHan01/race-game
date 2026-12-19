@@ -12,12 +12,30 @@ export interface LongboardPose {
   switchCompression: number; switchLead: number; supportSide: number;
   carve: number;
   tuck: number; footbrake: number; push: number; pushPhase: number;
+  railSway: number; railBrace: number;
 }
-export const longboardPoseKeys = ['stanceYaw', 'switchWeight', 'switchCompression', 'switchLead', 'supportSide', 'carve', 'slide', 'handsDown', 'tuck', 'footbrake', 'push', 'pushPhase'] as const;
-export const idleLongboardPose = (): LongboardPose => ({ stanceYaw: 0, switchWeight: 0, switchCompression: 0, switchLead: 0, supportSide: -1, carve: 0, slide: 0, handsDown: 0, tuck: 0, footbrake: 0, push: 0, pushPhase: 0 });
+export const longboardPoseKeys = ['stanceYaw', 'switchWeight', 'switchCompression', 'switchLead', 'supportSide', 'carve', 'slide', 'handsDown', 'tuck', 'footbrake', 'push', 'pushPhase', 'railSway', 'railBrace'] as const;
+export const idleLongboardPose = (): LongboardPose => ({ stanceYaw: 0, switchWeight: 0, switchCompression: 0, switchLead: 0, supportSide: -1, carve: 0, slide: 0, handsDown: 0, tuck: 0, footbrake: 0, push: 0, pushPhase: 0, railSway: 0, railBrace: 0 });
 /** A visual weight shift only: ordinary cornering never engages the brake. */
 export const longboardCarve = (speed: number, steering: number) => clamp(steering, -1, 1) * smooth((speed - 4) / 14);
 const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+export interface RailBrush { start: number; lastContact: number; impulse: number }
+export const RAIL_RECOVERY = .68;
+
+/** Signed in travel space. The arms trail the first weight shift and stay
+ * open through a smaller counter-motion before settling back into the pose. */
+export function sampleRailBalance(pose: LongboardPose, brush: RailBrush | undefined, time: number) {
+  if (!brush || time <= brush.start || time >= brush.start + RAIL_RECOVERY) {
+    pose.railSway = pose.railBrace = 0;
+    return;
+  }
+  const t = time - brush.start;
+  const load = smooth(t / .105) * (1 - smooth((t - .105) / .205));
+  const settle = smooth((t - .23) / .16) * (1 - smooth((t - .39) / .27));
+  pose.railSway = brush.impulse * (load - .28 * settle);
+  pose.railBrace = brush.impulse * smooth((t - .035) / .165) * (1 - smooth((t - .2) / (RAIL_RECOVERY - .2)));
+}
 
 /** Fixed-step stance and slide choreography. The renderer only reads its pose. */
 export class LongboardMotion {

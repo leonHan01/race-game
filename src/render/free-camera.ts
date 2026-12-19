@@ -50,7 +50,7 @@ export class FreeCamera {
   private updateDirection() {
     this.direction.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
   }
-  height(track: Track) { return this.position.y - track.surfaceHeight(this.position.x, this.position.z); }
+  height(track: Track, eye = this.position) { return eye.y - track.surfaceHeight(eye.x, eye.z); }
 
   update(dt: number, controls: FreeCameraControls, track: Track) {
     if (!this.active) return false;

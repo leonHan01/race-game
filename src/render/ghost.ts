@@ -27,7 +27,7 @@ export class GhostVehicle {
     color: '#89e9f2', transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false,
   });
   private time = 0;
-  private exhaust?: ExhaustFlames;
+  private exhaust?: ReturnType<typeof fighterExhaust>;
 
   constructor(readonly vehicle: VehicleDefinition, readonly index = 0, readonly flying = false) {
     this.color = GHOST_COLORS[index] ?? GHOST_COLORS[0]; this.material.color.set(this.color);
@@ -91,7 +91,8 @@ export class GhostVehicle {
     // Keep the player's vehicle readable when the two trajectories overlap.
     this.material.opacity = race.spectating ? 0.75 : THREE.MathUtils.lerp(0.07, 0.28, THREE.MathUtils.clamp(separation / 6, 0, 1));
     this.place(race, pose);
-    this.jet?.setSpeed(pose.speed, pose.steering);
+    this.jet?.setSpeed(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt,
+      pose.boosting, false, pose.longboardPose, reduced);
     if (this.rider) this.rider.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, false, false, pose.longboardPose);
     else if (this.roadCar) this.roadCar.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
     else if (this.bike) this.bike.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
@@ -99,7 +100,10 @@ export class GhostVehicle {
       if (!race.isFlying && (!pose.handbrake || i < 2)) wheel.rotation.x -= pose.speed * dt / (WHEEL_RADIUS * this.vehicle.scale[1]);
       wheel.rotation.y = i < 2 ? THREE.MathUtils.clamp(-pose.steering * 0.3 - pose.driftAngle * 0.95, -0.52, 0.52) : 0;
     });
-    if (!this.rider && !this.vehicle.electric && pose.boosting && (!pose.airborne || race.isFlying) && race.phase === 'racing' && !this.exhaust) {
+    if (this.rider && pose.boosting && !pose.airborne && race.phase === 'racing') {
+      this.exhaust = this.rider.tailExhaust(pose.longboardPose?.stanceYaw ?? 0, this.color);
+    } else if (!this.rider && !this.vehicle.electric && (pose.boosting || this.vehicle.id === 'cloud')
+      && (!pose.airborne || race.isFlying) && race.phase === 'racing' && !this.exhaust) {
       const fuel = fuelRoadSpec(this.vehicle);
       this.exhaust = this.flying ? fighterExhaust(getAirframe(this.vehicle.id), this.color)
         : new ExhaustFlames(this.bike ? [motorcycleExhaustPort(this.vehicle)]

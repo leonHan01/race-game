@@ -1,3 +1,5 @@
+import fragments from './generated/rock-fragments.json';
+import type { LooseStone } from '../simulation/loose-stone';
 import * as THREE from 'three';
 import { marshSurface } from '../simulation/free-roam';
 import { BLOCK_COUNT, marshBoulders, type Boulder, type RockBreaks, type RockPile } from '../simulation/rock-breaks';
@@ -25,35 +27,6 @@ export function destructible(mesh: THREE.InstancedMesh, sources: Pick<Boulder, '
   };
 }
 
-function fracturedStone() {
-  // Cut an uneven rim and a chipped bevel around the load-bearing crown.
-  // Each ring follows the tyre profile, leaving material below the slope.
-  const xyz = [0,1,0], rgb = [.95,.93,.88], triangles: number[] = [];
-  const rim = [[-1,.16],[-.73,-.57],[-.13,-.94],[.79,-.71],[.97,-.35],[.87,.63],[.18,.96],[-.79,.61]];
-  const sides = rim.length;
-  for (const [j,r] of [.53,.81,1,.91].entries()) {
-    rim.forEach(([x,z],i) => {
-      const chip = Math.sin(i*7.94 + j*.56);
-      const y = [.83 + .09*x, .58 + .13*z, .07, -.86][j] + .09*chip;
-      xyz.push(x*r+.085*y,y,z*r-.07*y);
-      const light = .61 + .34*y + .08*chip;
-      rgb.push(light,light*.97,light*.91);
-      const a = 1 + j*sides + i, b = 1 + j*sides + (i+1)%sides;
-      if (j === 0) triangles.push(0,b,a);
-      else triangles.push(a-sides,b-sides,a, a,b-sides,b);
-    });
-  }
-  // Flying chips tumble far enough to expose the underside.
-  const first = 1 + 3*sides;
-  for (let i = 1; i < sides-1; i++) triangles.push(first,first+i,first+i+1);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(xyz,3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(rgb,3));
-  g.setIndex(triangles);
-  g.computeVertexNormals();
-  return g;
-}
-
 export function rockDebris(root: THREE.Object3D, marsh: boolean) {
   const stone = new THREE.MeshLambertMaterial({ name:'bedrock', vertexColors:true });
   const matrix = new THREE.Matrix4(), tint = new THREE.Color();
@@ -69,20 +42,33 @@ export function rockDebris(root: THREE.Object3D, marsh: boolean) {
     root.add(outcrops);
     mask = destructible(outcrops, marshBoulders);
   }
-  // A 96 m square spans at most 9x9 wilderness cells plus the pass course.
-  const g = fracturedStone();
-  const settled = new THREE.InstancedMesh(g,stone,128*BLOCK_COUNT);
-  const airborne = new THREE.InstancedMesh(g,stone,64);
-  settled.name = 'rock-rubble';
+  // Each shape gets one instanced draw. Even a full 96 m window can
+  // contain only 9x9 wilderness cells plus the pass obstacles.
+  const palette = ['#71685c','#928370','#5e584e','#a19788','#837565','#645c52'];
+  const batches = fragments.map(model => {
+    const g = new THREE.BufferGeometry();
+    g.name = 'granite-' + model.name;
+    g.setAttribute('position',new THREE.Float32BufferAttribute(model.p.map(v => v*.001),3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(model.c.map(v => v*.01),3));
+    g.setIndex(model.i);
+    g.computeVertexNormals();
+    const mesh = new THREE.InstancedMesh(g,stone,128*Math.ceil(BLOCK_COUNT/fragments.length));
+    mesh.name = 'rock-rubble';
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    root.add(mesh);
+    return {mesh, blocks:[] as LooseStone[], revisions:[] as number[]};
+  });
+  const airborne = new THREE.InstancedMesh(batches[3].mesh.geometry,stone,64);
   airborne.name = 'rock-splinters';
-  settled.count = airborne.count = 0;
-  settled.visible = airborne.visible = false;
+  airborne.count = 0;
+  airborne.visible = false;
   airborne.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  root.add(settled,airborne);
+  root.add(airborne);
   const recent: RockPile[] = [], pose = new THREE.Object3D();
-  const palette = ['#726b63','#938573','#665d52','#a39c8c','#7e715f'];
   for (let i = 0; i < airborne.instanceMatrix.count; i++) airborne.setColorAt(i,tint.set(palette[i%palette.length]));
-  let last: RockBreaks | undefined, version = -1, cx = NaN, cz = NaN;
+  let last: RockBreaks | undefined, version = -1, motion = -1, cx = NaN, cz = NaN;
   return (x: number, z: number, low: boolean, field?: RockBreaks) => {
     const changed = field !== last || (field?.version ?? -1) !== version;
     if (changed) {
@@ -91,27 +77,47 @@ export function rockDebris(root: THREE.Object3D, marsh: boolean) {
       mask?.(field);
     }
     const u = Math.round(x/16)*16, v = Math.round(z/16)*16;
-    if (changed || u !== cx || v !== cz) {
+    const rebuild = changed || u !== cx || v !== cz;
+    if (rebuild) {
       cx = u; cz = v;
       recent.length = 0;
-      settled.position.set(cx,0,cz);
-      airborne.position.copy(settled.position);
-      let n = 0;
+      airborne.position.set(cx,0,cz);
+      for (const {mesh,blocks} of batches) {
+        mesh.position.copy(airborne.position);
+        blocks.length = 0;
+      }
       if (field) for (const pile of field.piles.values()) {
-        if (Math.abs(pile.x-cx)>48 || Math.abs(pile.z-cz)>48) continue;
-        if (field.time-pile.time < .74) recent.push(pile);
+        const nearby = Math.abs(pile.x-cx)<=48 && Math.abs(pile.z-cz)<=48;
+        if (nearby && field.time-pile.time < .74) recent.push(pile);
         for (const o of pile.blocks) {
-          matrix.set(o.c*o.half,0,-o.s*o.width,o.x-cx,
-            o.grade*o.half,o.height,0,o.base, o.s*o.half,0,o.c*o.width,o.z-cz, 0,0,0,1);
-          settled.setMatrixAt(n,matrix);
-          settled.setColorAt(n,tint.set(palette[n%palette.length]));
-          n++;
+          // A tyre can push a chip into a different streaming window.
+          if (!nearby && (Math.abs(o.x-cx)>48 || Math.abs(o.z-cz)>48)) continue;
+          const {mesh,blocks} = batches[o.shape];
+          mesh.setColorAt(blocks.length,tint.set(palette[Math.floor(o.tone*palette.length)]));
+          blocks.push(o);
         }
       }
-      settled.visible = n > 0;
-      commitInstances(settled, n);
     }
-    // Small chips arc out from the impact and fall into the fixed load-bearing pieces.
+    // Motion never invalidates the intact boulders or the terrain tiles.
+    if (rebuild || motion !== (field?.motion ?? -1)) {
+      motion = field?.motion ?? -1;
+      for (const {mesh,blocks,revisions} of batches) {
+        let dirty = rebuild;
+        for (let i = 0; i < blocks.length; i++) {
+          const o = blocks[i];
+          if (!rebuild && revisions[i] === o.revision) continue;
+          const m = o.axes;
+          matrix.set(m[0],m[3],m[6],o.x-cx, m[1],m[4],m[7],o.centreY,
+            m[2],m[5],m[8],o.z-cz, 0,0,0,1);
+          mesh.setMatrixAt(i,matrix);
+          revisions[i] = o.revision;
+          dirty = true;
+        }
+        mesh.visible = blocks.length > 0;
+        if (dirty) commitInstances(mesh,blocks.length,rebuild);
+      }
+    }
+    // Small chips arc out from the impact and fall into the larger broken pieces.
     let n = 0;
     for (let j = recent.length-1; j >= 0; j--) {
       const pile = recent[j], age = field!.time - pile.time;

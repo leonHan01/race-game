@@ -3,7 +3,9 @@ blender -b --factory-startup -t 1 -P scripts/blender-vehicle-gallery.py
 Append -- --rear for a crop from the driving camera on level ground.
 Append -- --catalog to render individual garage thumbnails instead.
 Pass vehicle IDs after --catalog to update just those thumbnails.
+Use --equipment models.json [ids...] for flight and downhill thumbnails from export-fleet.ts.
 """
+import json
 import sys
 from array import array
 from math import radians
@@ -15,8 +17,10 @@ from mathutils import Vector
 
 root = Path(__file__).resolve().parents[1]
 rear = '--rear' in sys.argv
-catalog = '--catalog' in sys.argv
-selected = set(sys.argv[sys.argv.index('--catalog')+1:]) if catalog else set()
+equipment = Path(sys.argv[sys.argv.index('--equipment')+1]) if '--equipment' in sys.argv else None
+catalog = '--catalog' in sys.argv or equipment is not None
+selected = set(sys.argv[sys.argv.index('--equipment')+2:]) if equipment else (
+    set(sys.argv[sys.argv.index('--catalog')+1:]) if catalog else set())
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
@@ -90,6 +94,37 @@ if rear:
     cam.data.lens = 96
     cam.data.shift_y = -.282*cam.data.lens/36
 def models():
+    if equipment:
+        sys.path.insert(0, str(root/'scripts'))
+        from blender_mesh import geometry
+        for model in json.loads(equipment.read_text()):
+            key = model['id']
+            if selected and key not in selected:
+                continue
+            board = model['kind'] == 'boards'
+            collection = bpy.data.collections.new(key)
+            collection['folder'] = model['kind']
+            pivot = bpy.data.objects.new(key, None)
+            collection.objects.link(pivot)
+            for spec in model['meshes']:
+                obj = bpy.data.objects.new(spec['name'], geometry(spec))
+                collection.objects.link(obj)
+                obj.parent = pivot
+            # Lift the airframes clear of the studio floor and show the planform.
+            low = min(v.co.z for obj in collection.objects if obj.type == 'MESH' for v in obj.data.vertices)
+            for obj in pivot.children:
+                obj.location.z = (0 if board else .12 if key in ('skyboard', 'carpet', 'cloud', 'sword') else .46) - low
+            if board:
+                yield collection, -63, .46
+            elif key == 'sword':
+                yield collection, -70, .49
+            elif key in ('carpet', 'cloud'):
+                yield collection, -62, .56 if key == 'carpet' else .28
+            elif key == 'skyboard':
+                yield collection, -53, .24
+            else:
+                yield collection, -59, .64
+        return
     if catalog:
         # Some aircraft share names with cars. Use only the Road subtree.
         with bpy.data.libraries.load(str(root/'assets/blender/dustline-fleet.blend')) as (_,output):
@@ -107,10 +142,10 @@ def models():
             output.collections = [name]
         yield output.collections[0],angle,tilt
 
-if catalog:
+if catalog and not equipment:
     destination = root/'public/vehicles'
     destination.mkdir(exist_ok=True)
-else:
+elif not catalog:
     rows = len(shots)//2
     pixels = array('f',[0])*(w*h*4*len(shots))
 with TemporaryDirectory() as temp:
@@ -119,6 +154,9 @@ with TemporaryDirectory() as temp:
         vehicle_id = name.split()[0].lower()
         if selected and vehicle_id not in selected:
             continue
+        if equipment:
+            destination = root/'public'/collection['folder']
+            destination.mkdir(exist_ok=True)
         scene.collection.children.link(collection)
         pivot, = [obj for obj in collection.objects if obj.parent is None]
         pivot.location = (0,0,0)

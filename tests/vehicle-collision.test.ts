@@ -4,7 +4,7 @@ import { getVehicle, LONGBOARDS, VEHICLES, vehicleClearance } from '../src/conte
 import { getStage } from '../src/content/stages.ts';
 import { Track } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
-import { resolveVehicleCollisions, vehicleBody, type VehicleMovement } from '../src/simulation/vehicle-collision.ts';
+import { mayHaveContact, resolveVehicleCollisions, vehicleBody, type VehicleMovement } from '../src/simulation/vehicle-collision.ts';
 
 const STEP = 1 / 60;
 const falconWidth = 2 * vehicleBody(getVehicle('falcon')).halfWidth;
@@ -12,6 +12,16 @@ const close = (a: number, b: number, tolerance = 1e-6) => assert.ok(Math.abs(a -
 function movement(id: string, x: number, z: number, vx = 0, vz = 0, dt = STEP, vehicle = getVehicle('falcon'), heading = 0): VehicleMovement {
   return { id, vehicle, heading, before: { x, y: 0, z }, after: { x: x + vx * dt, y: 0, z: z + vz * dt } };
 }
+
+test('the traffic precheck rejects separated packs but keeps fast crossings between any two vehicles', () => {
+  const dt = .15;
+  const pack = [movement('player', 50, 100), movement('a', 0, 6, 0, -90, dt), movement('b', 0, -6, 0, -90, dt)];
+  assert.equal(mayHaveContact(pack, dt), false);
+  pack[2] = movement('b', 0, -6, 0, 90, dt);
+  assert.equal(mayHaveContact(pack, dt), true);
+  assert.equal(mayHaveContact(pack.reverse(), dt), true);
+  assert.equal(resolveVehicleCollisions(pack, dt).bodies.filter(body => body.collided).length, 2);
+});
 
 test('a fast rear-end collision transfers momentum without crossing through the leading car', () => {
   const dt = 0.2;
@@ -119,6 +129,21 @@ test('the race applies player/rival impact, damage and persistent AI displacemen
   const distance = car.distance;
   race.update(STEP, idleControls());
   assert.ok(car.distance > distance, 'AI retains momentum after contact');
+});
+
+test('active traffic slots follow a changing lineup across resets', () => {
+  const race = running();
+  const a = rival(race, 0, 150), b = rival(race, 2, 300);
+  race.update(STEP, idleControls());
+  a.active = false;
+  race.placeOnTrack(295); race.speed = 75;
+  race.update(STEP, idleControls());
+  assert.ok(b.speed > 10 && a.speed === 0);
+  race.reset(); race.phase = 'racing';
+  race.placeOnTrack(10); race.speed = 75;
+  const first = rival(race, 0, 15);
+  race.update(STEP, idleControls());
+  assert.ok(first.speed > 10 && race.integrity < 100);
 });
 
 test('AI-to-AI overlap is separated even when the player is far away', () => {

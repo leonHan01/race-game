@@ -1,4 +1,4 @@
-import { groundCoverFor } from './ground-cover';
+import { groundCoverFor, growthAt } from './ground-cover';
 import * as THREE from 'three';
 import type { PassSites } from './mountain-pass';
 import { buildRetainingWalls } from './mountain-foot';
@@ -8,6 +8,7 @@ import type { StageDefinition } from '../content/stages';
 import type { Track } from '../simulation/track';
 import { terrainNoise } from '../simulation/ground';
 import { buildPassSigns } from './pass-furniture';
+import { buildOutcrops } from './pass-outcrops';
 
 const { smoothstep } = THREE.MathUtils;
 
@@ -68,6 +69,9 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
       // Fade shelves into one another at the heads of side gullies.
       const fault = terrainNoise(frame.x * .86 - 32 * cleft, frame.z * 1.24 + 19 * contour);
       const shoulder = uphill * smoothstep(fault + .24 * contour, -.64, .54);
+      // Shift the two rock shelves together at a spur and let them pinch
+      // apart in a gully. Keep the apron, drainage and terrain seam fixed.
+      const spur = face * (.52 * Math.sin(.31 * d + 2 * contour) + .43 * cleft);
       for (let j = 0; j < stride; j++) {
         const [reach, height, rock, light] = cut[j];
         const [run, drop, gravel, shade] = fill[j];
@@ -76,7 +80,9 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
         // monotone across the bank and fixed at both ends of the shoulder.
         const lateral = (u - 3.4) / 28.6;
         const sweep = (uphill * (.73 * fan - .23) + valley * (.9 * fan - .52)) * smoothstep(u, 4, 13);
-        const setback = u <= 3.4 ? u : 3.4 + lateral * (1 + sweep * (1 - lateral)) * (width - 3.4);
+        const lip = smoothstep(u, 3.4, 6) * (1 - smoothstep(u, 10, 16));
+        const ridge = spur * lip + .26 * face * lip * Math.sin(1.2 * u - .22 * d);
+        const setback = u <= 3.4 ? u : 3.4 + (lateral * (1 + sweep * (1 - lateral)) + ridge / 28.6) * (width - 3.4);
         const lane = side * (track.shoulderEdge + setback);
         const x = frame.x + frame.rx * lane, z = frame.z + frame.rz * lane;
         let y = frame.y + height / 100;
@@ -90,7 +96,7 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
           const slump = (3.8 * gully + 1.6 * cleft - 1.4 * fan) * smoothstep(u, 3.4, 11);
           const bankHeight = -.41 + face * erosion * (height + 41) * .01
             + valley * ((drop + 41) * .01 * (1.15 - .42 * fan) - slump);
-          y = THREE.MathUtils.lerp(frame.y + bankHeight, ground(x, z) - .82, toe);
+          y = THREE.MathUtils.lerp(frame.y + bankHeight - .68 * ridge, ground(x, z) - .82, toe);
         }
         if (j) y = sites.carve(x, z, y, 0);
         const n = vertices.length / 3;
@@ -101,8 +107,9 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
         const exposure = smoothstep(bare + .54 * fractureTint + .32 * cleft - .29 * ledge * gully, .06, .98);
         const edgeBlend = smoothstep(u, 10 + 3 * shoulder, 21 + 2 * shoulder);
         coverage.push(exposure * (1 - edgeBlend), edgeBlend);
+        const margin = u < 6 ? u + 1.85 * (growthAt(x, z) - .5) * smoothstep(u, 0, 1.35) : u;
         tint.copy(turf).offsetHSL(.023 * cleft, 0, .055 * contour)
-          .lerp(stone, exposure).lerp(soil, 1 - smoothstep(u, .15, 3.6 + 1.25 * cleft));
+          .lerp(stone, exposure).lerp(soil, 1 - smoothstep(margin, .15, 3.6 + 1.25 * cleft));
         if (!soft) {
           const shade = gully * smoothstep(u, 3, 9) * (1 - exposure);
           tint.offsetHSL(.042 * shade, -.049 * shade, -.094 * shade);
@@ -201,7 +208,7 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
     }
     return base;
   }
-  function shade(x: number, z: number, radius: number, amount: number) {
+  function shade(x: number, z: number, radius: number, amount: number, mineral?: THREE.Color) {
     const road = track.project(x, z);
     if (Math.abs(road.lane) > track.shoulderEdge + 32 + radius) return;
     const station = Math.round((road.distance + 130) * sections / span);
@@ -212,10 +219,22 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
         const k = (start + i) * stride + j;
         const r2 = (positions.getX(k) - x) ** 2 + (positions.getZ(k) - z) ** 2;
         if (r2 >= radius * radius) continue;
-        const factor = 1 - amount * (1 - r2 / (radius * radius));
-        color.setXYZ(k, color.getX(k) * factor, color.getY(k) * factor, color.getZ(k) * factor);
+        const weight = 1 - r2 / (radius * radius);
+        tint.fromBufferAttribute(color, k);
+        if (mineral && j >= 3) {
+          // Extend the parent rock into the apron under the actual ledge.
+          // Use the existing exposure channel to carry the broken edge.
+          const uv = geometry.attributes.uv;
+          const chips = weight * (.49 + .27 * terrainNoise(positions.getX(k) * 9, positions.getZ(k) * 9));
+          const deposit = chips * (1 - uv.getX(k)) * (1 - uv.getY(k));
+          uv.setX(k, uv.getX(k) + deposit);
+          tint.lerp(mineral, deposit);
+        }
+        tint.multiplyScalar(1 - amount * weight);
+        color.setXYZ(k, tint.r, tint.g, tint.b);
       }
     }
   }
-  return { height, blendEdges, shade };
+  const outcrops = buildOutcrops(root, track, stage, sites, positions, sections, height, shade);
+  return { height, blendEdges, shade, outcrops };
 }

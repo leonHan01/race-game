@@ -38,7 +38,7 @@ export class DownhillWind extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderM
           float lane = fract(floor(id * .5) * .38197 + .14 * side);
           vec2 ray = vec2(side, 1.74 * lane - .90);
           if (mod(floor(id * .5), 4.) > 2.5) ray = vec2(1.8 * lane - .9, side);
-          float len = (.17 + .43 * seed) * (.45 + .55 * strength);
+          float len = (.17 + .43 * seed) * (.52 + .86 * strength);
           float d = .39 + .78 * t * t + u * len;
           float wave = 5.5 * d - 2. * travel + id;
           float curl = .022 * sin(wave) + .16 * turn * d * d;
@@ -46,12 +46,12 @@ export class DownhillWind extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderM
           vec2 tangent = ray + vec2(-.121 * cos(wave) - .32 * turn * d, .099 * cos(wave + 1.));
           vec2 normal = normalize(vec2(-tangent.y, tangent.x * aspect));
           float taper = sin(3.14159 * u);
-          float width = (.0026 + .0038 * seed) * (.34 + .66 * strength) * (.14 + taper);
+          float width = (.0026 + .0038 * seed) * (.43 + .93 * strength) * (.14 + taper);
           across = position.y;
           p += normal * vec2(1. / aspect, 1.) * across * width;
           gl_Position = vec4(p, 0., 1.);
           float fade = smoothstep(0., .26, t) * (1. - smoothstep(.62, .97, t));
-          alpha = smoothstep(.28, .50, max(abs(p.x), p.y)) * taper * fade * strength * (.32 + .48 * seed);
+          alpha = smoothstep(.28, .50, max(abs(p.x), p.y)) * taper * fade * strength * (.44 + .60 * seed);
         }`,
       fragmentShader: `
         varying float alpha, across;
@@ -70,16 +70,16 @@ export class DownhillWind extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderM
 
   update(speed: number, steering: number, dt: number, aspect: number, low: boolean) {
     const load = windLoad(speed);
-    const intensity = THREE.MathUtils.smoothstep(load, .17, .88);
+    const intensity = load * THREE.MathUtils.smoothstep(load, .1, .38);
     this.visible = intensity > 0;
     if (!this.visible) { this.bend = 0; this.time = 0; return 0; }
     this.bend += (steering - this.bend) * (1 - Math.exp(-dt * 6));
-    this.time += dt * (.6 + 1.65 * intensity);
+    const rush = intensity * intensity;
+    this.time += dt * (.6 + 1.55 * intensity + 1.65 * rush);
     this.geometry.setDrawRange(0, (low ? 28 : ribbons) * segments * 6);
     const u = this.material.uniforms;
     u.travel.value = this.time; u.strength.value = intensity;
     u.turn.value = this.bend; u.aspect.value = aspect;
-    // Camera FOV retains its original response, independent of ribbon opacity.
-    return THREE.MathUtils.smoothstep(load, .3, .98);
+    return rush;
   }
 }

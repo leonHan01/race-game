@@ -1,10 +1,12 @@
 import type { RidePose } from './simulation/road-ride';
-import { clamp, type Track } from './simulation/track';
+import { clamp, type Track, type TrackPoint } from './simulation/track';
 import type { Controls, Race } from './simulation/race';
 import type { RivalPose } from './simulation/opponents';
 import { longboardPoseKeys, type LongboardPose } from './simulation/longboard-motion';
 
 const STEP = 1 / 60;
+const YAW_RESPONSE = 1 - Math.exp(-STEP * 7);
+const HEIGHT_DECAY = Math.exp(-8 * STEP);
 type VehicleMotion = Pick<Race, 'position' | 'heading' | 'travelHeading' | 'driftAngle' | 'steerVisual' | 'speed' | 'elapsed' | 'distance'>
   & { ride?: RidePose; suspension?: { roll: number; travel: number[] }; pitch: number; airHeight: number; airborne: boolean; flightRoll: number; longboardPose: LongboardPose };
 export type VehiclePose = VehicleMotion & { roadHeading: number; cameraHeight: number; rivals: RivalPose[] };
@@ -18,15 +20,24 @@ const rivalFlags = ['airborne', 'drifting', 'boosting'] as const;
 
 /** The viewing direction spans several road samples to avoid polyline corner snaps. */
 export function roadViewHeading(track: Track, distance: number) {
-  const behind = track.sample(distance - 10); const ahead = track.sample(distance + 24);
-  return Math.atan2(-(ahead.x - behind.x), -(ahead.z - behind.z));
+  return track.headingBetween(distance - 10, distance + 24);
 }
 const viewHeading = (race: Race) => race.isFree ? race.heading : roadViewHeading(race.track, race.distance);
 function captureRide(ride?: RidePose) {
   return ride && { height: ride.height, pitch: ride.pitch, roll: ride.roll, travel: [...ride.travel] };
 }
 
-function blendRide(target?: RidePose, from?: RidePose, to = from, t = 0) {
+function copyPoint(target: TrackPoint, source: TrackPoint) {
+  target.x = source.x; target.y = source.y; target.z = source.z;
+}
+
+function copyRide(target?: RidePose, source?: RidePose) {
+  if (!target || !source) return;
+  target.height = source.height; target.pitch = source.pitch; target.roll = source.roll;
+  for (let i = 0; i < target.travel.length; i++) target.travel[i] = source.travel[i];
+}
+
+function blendRide(target: RidePose | undefined, from: RidePose | undefined, to: RidePose | undefined, t: number) {
   if (!target || !from || !to) return;
   target.height = from.height + (to.height - from.height) * t;
   target.pitch = from.pitch + (to.pitch - from.pitch) * t;
@@ -50,22 +61,23 @@ export function capturePose(race: Race): VehiclePose {
 function copyRivals(target: RivalPose[], source: RivalPose[]) {
   for (let i = 0; i < source.length; i++) {
     const car = source[i];
-    Object.assign(target[i].position, car.position);
-    blendRide(target[i].ride, car.ride);
+    copyPoint(target[i].position, car.position);
+    copyRide(target[i].ride, car.ride);
     for (const key of rivalMotion) target[i][key] = car[key];
     for (const key of rivalFlags) target[i][key] = car[key];
   }
 }
-function copy(target: VehiclePose, source: VehicleMotion) {
-  Object.assign(target.position, source.position);
-  blendRide(target.ride, source.ride);
+function copy(target: VehiclePose, source: Race) {
+  copyPoint(target.position, source.position);
+  copyRide(target.ride, source.ride);
   for (const key of motionKeys) target[key] = source[key];
   if (source.suspension && target.suspension) {
     target.suspension.roll = source.suspension.roll;
     for (let i = 0; i < source.suspension.travel.length; i++) target.suspension.travel[i] = source.suspension.travel[i];
   }
   target.airborne = source.airborne;
-  Object.assign(target.longboardPose, source.longboardPose);
+  if (source.isBoard) Object.assign(target.longboardPose, source.longboardPose);
+  copyRivals(target.rivals, source.opponents.cars);
 }
 
 /** One shared, interpolated pose for the car, camera, and tyre effects. */
@@ -88,7 +100,7 @@ export class RaceTimeline {
     this.smoothHeight = this.race.position.y; this.heightVelocity = 0;
     const heading = viewHeading(this.race);
     for (const pose of [this.previous, this.current, this.pose]) {
-      copy(pose, this.race); pose.roadHeading = heading; pose.cameraHeight = this.race.position.y; copyRivals(pose.rivals, this.race.opponents.cars);
+      copy(pose, this.race); pose.roadHeading = heading; pose.cameraHeight = this.race.position.y;
     }
   }
   advance(dt: number, controls: Controls) {
@@ -104,23 +116,23 @@ export class RaceTimeline {
       this.current.roadHeading = this.previous.roadHeading;
       const wasFinished = this.race.phase === 'finished';
       this.race.update(STEP, controls);
-      copy(this.current, this.race);
-      copyRivals(this.current.rivals, this.race.opponents.cars);
+      // During catch-up only the final two snapshots can be interpolated.
+      // Physics and camera damping still advance on every fixed tick.
+      if (this.accumulator < 3 * STEP) copy(this.current, this.race);
       // Camera yaw is presentation-only. Its fixed-step damping never changes
       // the player's heading or movement and stays identical across paint rates.
       if (this.race.phase !== 'finished') {
         const desired = viewHeading(this.race);
         const error = Math.atan2(Math.sin(desired - this.current.roadHeading), Math.cos(desired - this.current.roadHeading));
-        this.current.roadHeading += clamp(error * (1 - Math.exp(-STEP * 7)), -STEP * 1.4, STEP * 1.4);
+        this.current.roadHeading += clamp(error * YAW_RESPONSE, -STEP * 1.4, STEP * 1.4);
       }
       if (this.race.track.hasJumps || (this.race.isFree && !this.race.isFlying)) {
         // A critically damped height anchor softens landing without adding a bounce.
         // Rise with the car so the low view cannot sink through the road or bonnet.
         const delta = this.smoothHeight - this.race.position.y;
         const spring = this.heightVelocity + 8 * delta;
-        const decay = Math.exp(-8 * STEP);
-        this.smoothHeight = this.race.position.y + (delta + spring * STEP) * decay;
-        this.heightVelocity = (this.heightVelocity - 8 * spring * STEP) * decay;
+        this.smoothHeight = this.race.position.y + (delta + spring * STEP) * HEIGHT_DECAY;
+        this.heightVelocity = (this.heightVelocity - 8 * spring * STEP) * HEIGHT_DECAY;
         this.current.cameraHeight = Math.max(this.smoothHeight, this.race.position.y - 0.15);
         if (this.race.stageId === 'open-range') this.current.cameraHeight = Math.min(this.current.cameraHeight, this.race.position.y + 0.9);
       } else this.current.cameraHeight = this.race.position.y;
@@ -154,7 +166,9 @@ export class RaceTimeline {
       for (let i = 0; i < chassis.travel.length; i++) chassis.travel[i] = before.travel[i] + (after.travel[i] - before.travel[i]) * alpha;
     }
     pose.airborne = this.previous.airborne || this.current.airborne;
-    for (const key of longboardPoseKeys) pose.longboardPose[key] = this.previous.longboardPose[key] + (this.current.longboardPose[key] - this.previous.longboardPose[key]) * alpha;
+    if (this.race.isBoard) {
+      for (const key of longboardPoseKeys) pose.longboardPose[key] = this.previous.longboardPose[key] + (this.current.longboardPose[key] - this.previous.longboardPose[key]) * alpha;
+    }
     for (const key of viewAngles) {
       const difference = this.current[key] - this.previous[key];
       pose[key] = this.previous[key] + Math.atan2(Math.sin(difference), Math.cos(difference)) * alpha;

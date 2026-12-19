@@ -1,13 +1,13 @@
-import { bestTime, recordKey, saveRecord } from './settings';
+import { bestTime, RECORD_PREFIX, recordKey, saveRecord, stageRecordPrefix } from './settings';
 import { getVehicle } from './content/vehicles';
 import { getAircraft } from './content/aircraft';
 import type { Race } from './simulation/race';
-import { ghostRunId, ghostTrackSignature, rankGhosts, validGhost, validGhostRun, type GhostRun } from './simulation/ghost';
+import { ghostRunId, ghostTrackSignature, matchesGhostFinish, rankGhosts, validGhost, validGhostRun, type GhostRun } from './simulation/ghost';
 
 export interface GhostStorage {
   load(key: string): Promise<unknown>;
   /** Read every category for a layout; replay history is independent of driving settings. */
-  loadAll?(track: string): Promise<unknown[]>;
+  loadAll?(track: string, stageId?: string): Promise<unknown[]>;
   /** Atomically append a finish and return the retained history. */
   save(key: string, run: GhostRun): Promise<unknown>;
 }
@@ -51,17 +51,27 @@ export class IndexedGhostStorage implements GhostStorage {
     });
   }
 
-  async loadAll(track: string): Promise<unknown[]> {
+  async loadAll(track: string, stageId?: string): Promise<unknown[]> {
     const db = await this.open();
+    const prefix = stageId && stageRecordPrefix(stageId);
     return new Promise((resolve, reject) => {
       const transaction = db.transaction('best', 'readonly');
-      const request = transaction.objectStore('best').openCursor();
+      const store = transaction.objectStore('best');
+      const request = store.openKeyCursor();
       const runs: unknown[] = [];
       request.onsuccess = () => {
         const cursor = request.result;
         if (!cursor) return;
-        for (const run of candidates(cursor.value)) {
-          if (run && typeof run === 'object' && 'track' in run && run.track === track) runs.push(run);
+        // Avoid deserializing thousands of frames for unrelated stages.
+        // Read unknown legacy keys and still check the exact layout below.
+        const key = cursor.primaryKey;
+        if (!prefix || typeof key !== 'string' || !key.startsWith(RECORD_PREFIX) || key.startsWith(prefix)) {
+          const read = store.get(key);
+          read.onsuccess = () => {
+            for (const run of candidates(read.result)) {
+              if (run && typeof run === 'object' && 'track' in run && run.track === track) runs.push(run);
+            }
+          };
         }
         cursor.continue();
       };
@@ -103,21 +113,25 @@ export class GhostRecords {
   async load(race: Category & { spectating?: boolean; eventId?: string }): Promise<GhostRun[]> {
     if (race.eventId && race.eventId !== 'race') return [];
     const category = snapshot(race); const spectating = race.spectating;
+    const signature = ghostTrackSignature(category.track);
     let stored: unknown[] = [];
     let failed = false;
     try {
       stored = this.storage.loadAll
-        ? await this.storage.loadAll(ghostTrackSignature(category.track))
+        ? await this.storage.loadAll(signature, category.stageId)
         : spectating ? [await this.storage.load(recordKey(category))] : await this.loadCategory(category);
     } catch { failed = true; }
-    const runs = [...stored.flatMap(candidates), ...[...this.session.values()].flat()]
-      .filter((run): run is GhostRun => {
-        if (!validGhostRun(run)) return false;
-        const vehicle = category.track.definition.flight ? getAircraft(run.vehicleId) : getVehicle(run.vehicleId);
-        return vehicle.id === run.vehicleId && validGhost(run, {
-          track: category.track, vehicleId: vehicle.id, isLongboard: vehicle.mode === 'longboard',
-        });
-      });
+    const runs: GhostRun[] = [];
+    const collect = (run: unknown) => {
+      if (!run || typeof run !== 'object' || !('track' in run) || run.track !== signature || !validGhostRun(run)) return;
+      const vehicle = category.track.definition.flight ? getAircraft(run.vehicleId) : getVehicle(run.vehicleId);
+      if (vehicle.id === run.vehicleId && matchesGhostFinish(run, category.track, vehicle.mode === 'longboard')) runs.push(run);
+    };
+    for (const value of stored) {
+      if (Array.isArray(value)) value.forEach(collect);
+      else collect(value);
+    }
+    for (const group of this.session.values()) group.forEach(collect);
     if (failed && !runs.length && spectating) throw new Error('Historical replay storage unavailable');
     return rankGhosts(runs);
   }

@@ -1,3 +1,4 @@
+import type { LooseStone } from './loose-stone';
 import { marshMud } from './mud-flats';
 import { RockBreaks } from './rock-breaks';
 import { treadHeight } from './pass-obstacles';
@@ -46,6 +47,7 @@ export class Suspension {
   private readonly spin: number[];
   private readonly marsh: boolean;
   readonly rocks: RockBreaks;
+  private readonly hits: { x: number; z: number; block?: LooseStone }[];
   private readonly ground: number[];
   private readonly previous: number[];
   private pitchRate = 0;
@@ -56,6 +58,7 @@ export class Suspension {
     this.contacts = this.wheels.length;
     this.travel = this.wheels.map(() => 0);
     this.marsh = surface.definition?.offroad === 'mud';
+    this.hits = this.wheels.map(() => ({x:0,z:0}));
     this.rocks = new RockBreaks(this.marsh);
     this.sink = this.travel.slice();
     this.spin = this.travel.slice();
@@ -157,8 +160,10 @@ export class Suspension {
         if (dt) this.settle(i, marshMud(wx, wz), contact, dt, speed, effort);
         contact -= this.sink[i];
       }
+      const hit = dt ? this.hits[i] : undefined;
+      if (hit) { hit.x = wx; hit.z = wz; }
       this.ground[i] = this.surface.definition?.offroad
-        ? treadHeight(wx, wz, s, c, radius, this.spec.width, sr * cp, contact, this.rocks) : contact;
+        ? treadHeight(wx, wz, s, c, radius, this.spec.width, sr * cp, contact, this.rocks, hit) : contact;
     }
   }
 
@@ -181,7 +186,7 @@ export class Suspension {
     this.constrain();
   }
 
-  update(dt: number, p: TrackPoint, yaw: number, forwardAcceleration: number, rightAcceleration: number, speed = 0, effort = 0) {
+  update(dt: number, p: TrackPoint, yaw: number, forwardAcceleration: number, rightAcceleration: number, speed = 0, effort = 0, course = yaw) {
     if (dt <= 0) return;
     for (const i of this.wheels) this.previous[i] = this.ground[i];
     this.sample(p, yaw, dt, speed, effort);
@@ -198,10 +203,13 @@ export class Suspension {
       const damper = 2 * damping * omega * clamp(relativeSpeed, -3, 2.3) * (relativeSpeed > 0 ? .54 : 1);
       const stop = Math.max(0, compression - .78 * bump);
       const support = clamp(GRAVITY + omega ** 2 * compression + damper + 1600 * stop ** 2, 0, 78) / this.wheels.length;
+      const hit = this.hits[i];
+      if (hit.block) this.rocks.press(hit.block,hit.x,hit.z,course,speed,support*this.wheels.length/GRAVITY,dt);
       lift += support;
       pitchTorque += forward * support;
       rollTorque += x * support;
     }
+    this.rocks.advance(dt);
     this.velocity += (lift - GRAVITY) * dt;
     this.height += this.velocity * dt;
     const load = Math.min(1, lift / GRAVITY) * cg;

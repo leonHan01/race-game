@@ -1,3 +1,5 @@
+import { CARPET, CLOUD, SWORD, type MagicRide } from './magic-rides';
+import type { LongboardMotion } from '../simulation/longboard-motion';
 import { SKYBOARD, skyboardContactSource } from './skyboard';
 import type { VehicleId } from './vehicles';
 
@@ -230,8 +232,8 @@ export const JET_AIRFRAMES: readonly AirframeDefinition[] = [
       [2.07, 0.926, 0.421, 0.488, 0.521], [2.53, 0.675, 0.412, 0.43, 0.483], [2.91, 0, 0.36, 0, 0]],
     finish: { color: '#606b78', name: '石墨灰折线', accent: '#b9c5ca', glass: '#c7974d', number: '35' } },
 ];
-export type FlightFrame = AirframeDefinition | typeof SKYBOARD;
-export const AIRFRAMES: readonly FlightFrame[] = [...JET_AIRFRAMES, SKYBOARD];
+export type FlightFrame = AirframeDefinition | typeof SKYBOARD | MagicRide;
+export const AIRFRAMES: readonly FlightFrame[] = [...JET_AIRFRAMES, SKYBOARD, CARPET, CLOUD, SWORD];
 export const getAirframe = (id: unknown) => AIRFRAMES.find(frame => frame.id === id) ?? falcon;
 
 // Give the rolled metal cuff enough overlap to cover the lower-resolution duct rim.
@@ -389,15 +391,20 @@ export function airframeDuct(frame: AirframeDefinition) {
 export const canopyRise = (t: number) => Math.sqrt(1 - t * t) * (1 + 0.14 * t - 0.54 * t * t);
 export const canopyBows = (frame: AirframeDefinition) => frame.canopy.frameless ? [] : frame.canopy.seats === 2 ? [-0.78, 0, 0.78] : [-0.48, 0.62];
 export const airframeExhaustPorts = (frame: FlightFrame): readonly AirframePoint[] =>
-  'deck' in frame ? frame.engineX.map(x => [x, frame.engineY, frame.nozzleZ] as const) :
+  frame.nozzle === 'none' ? [] : 'deck' in frame ? frame.engineX.map(x => [x, frame.engineY, frame.nozzleZ] as const) :
   frame.engineX.map(x => [x, 0.36, 3.45 * frame.length + 0.05] as const);
 
 const contactCache = new WeakMap<AirframeDefinition, readonly AirframePoint[]>();
 const movingContacts = new WeakMap<AirframeDefinition, readonly number[]>();
 /** Contact hull follows the selected geometry; it does not require Three.js or a renderer. */
-const standingContacts = skyboardContactSource()(0);
+const standingContacts = {
+  skyboard: skyboardContactSource()(0),
+  carpet: skyboardContactSource(undefined, 'carpet')(0),
+  cloud: skyboardContactSource(undefined, 'cloud')(0),
+  sword: skyboardContactSource(undefined, 'sword')(0),
+};
 export function airframeContacts(frame: FlightFrame): readonly AirframePoint[] {
-  if ('deck' in frame) return standingContacts;
+  if ('deck' in frame) return standingContacts[frame.id];
   const cached = contactCache.get(frame); if (cached) return cached;
   const points: AirframePoint[] = []; const moving: number[] = [];
   const rings = airframeBodyRings(frame);
@@ -461,8 +468,8 @@ export function airframeContacts(frame: FlightFrame): readonly AirframePoint[] {
 
 export type AirframeContactSource = readonly AirframePoint[] | ((speed: number, steering?: number) => readonly AirframePoint[]);
 /** A private mutable hull per flight; static aircraft keep sharing their cached points. */
-export function airframeContactSource(frame: FlightFrame): AirframeContactSource {
-  if ('deck' in frame) return skyboardContactSource();
+export function airframeContactSource(frame: FlightFrame, motion?: LongboardMotion): AirframeContactSource {
+  if ('deck' in frame) return skyboardContactSource(motion, frame.id);
   const base = airframeContacts(frame);
   if (!frame.sweep) return base;
   const points = base.slice(); const moving = movingContacts.get(frame)!; let last = NaN;

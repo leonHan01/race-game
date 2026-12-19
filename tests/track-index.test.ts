@@ -28,6 +28,8 @@ test('distance buckets reproduce exact segment headings, crest heights and lap b
       const frame = track.sample(distance);
       assert.equal(frame.heading, heading, stage.id);
       assert.equal(track.headingAt(distance), heading);
+      const behind = track.sample(distance - 10), ahead = track.sample(distance + 24);
+      assert.equal(track.headingBetween(distance - 10, distance + 24), Math.atan2(-(ahead.x - behind.x), -(ahead.z - behind.z)));
       const point = { x: NaN, y: NaN, z: NaN };
       const lane = distance < 0 ? -2.5 : 3.75;
       assert.equal(track.positionInto(point, distance, lane), heading);

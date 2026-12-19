@@ -1,3 +1,4 @@
+import { mixedVehicle } from './content/mixed';
 import { offroadStage } from './content/free-roam';
 import { parseLandscape, type LandscapeSetting } from './content/landscapes';
 import type { Difficulty } from './simulation/race';
@@ -7,20 +8,23 @@ import { getVehicle, LONGBOARD, type VehicleId } from './content/vehicles';
 import { getAircraft } from './content/aircraft';
 import type { RaceMode } from './content/modes';
 import { FLIGHT_STAGES } from './content/flight-stages';
-import { parseEvent, type EventId, type PursuitRole } from './content/events';
+import { eventStageAllowed, parseEvent, type EventId, type PursuitRole } from './content/events';
 
 export const LIVERIES = [
   { name: '砂岩白', color: '#dedbd0', accent: '#d77c35' },
   { name: '森林绿', color: '#52675a', accent: '#e8c25b' },
   { name: '竞赛红', color: '#ae4133', accent: '#efebe0' },
 ];
-export const RIDER_OUTFITS = { alpine: '山岚 T 恤＋短裤', varsity: '27 号球衫＋短裤', leathers: '竞速皮衣' };
+export const RIDER_OUTFITS = {
+  alpine: '山岚 T 恤＋短裤', varsity: '27 号球衫＋短裤', breaker: '蓝潮 T 恤＋短裤', voltage: '闪电 T 恤＋短裤',
+  bloom: '野花 T 恤＋短裤', checkers: '方格旗 T 恤＋短裤', orbit: '星环 T 恤＋短裤', leathers: '竞速皮衣',
+};
 export type RiderOutfit = keyof typeof RIDER_OUTFITS;
 export const isRiderOutfit = (id: unknown): id is RiderOutfit => typeof id === 'string' && Object.hasOwn(RIDER_OUTFITS, id);
 const toggles = ['sound', 'voice', 'autoThrottle', 'night', 'rain'] as const;
 export type ToggleSetting = typeof toggles[number];
-export interface Settings extends Record<ToggleSetting, boolean> { landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; riderOutfit: RiderOutfit; livery: number; camera: number; stageId: StageId; vehicleId: VehicleId; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; mountainStageId: StageId; mountainVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
-export const settings: Settings = { landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, autoThrottle: false, difficulty: 'medium', riderOutfit: 'alpine', livery: 0, camera: 0, stageId: 'pine', vehicleId: 'falcon', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
+export interface Settings extends Record<ToggleSetting, boolean> { mixedStageId: StageId; mixedVehicleId: VehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; riderOutfit: RiderOutfit; livery: number; camera: number; stageId: StageId; vehicleId: VehicleId; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; mountainStageId: StageId; mountainVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
+export const settings: Settings = { mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, autoThrottle: false, difficulty: 'medium', riderOutfit: 'alpine', livery: 0, camera: 0, stageId: 'pine', vehicleId: 'falcon', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
 try {
   const saved: unknown = JSON.parse(localStorage.getItem('dustline-settings') ?? 'null');
   if (saved && typeof saved === 'object') {
@@ -29,6 +33,9 @@ try {
     if (s.quality === 'low' || s.quality === 'standard') settings.quality = s.quality;
     for (const key of toggles) if (typeof s[key] === 'boolean') settings[key] = s[key];
     settings.difficulty = parseDifficulty(s.difficulty);
+    settings.mixedVehicleId = mixedVehicle(s.mixedVehicleId).id;
+    const mixedStage = getStage(s.mixedStageId);
+    if (s.mixedStageId && eventStageAllowed('mixed', mixedStage)) settings.mixedStageId = mixedStage.id;
     settings.eventId = parseEvent(s.eventId); settings.pursuitRole = s.pursuitRole === 'chase' ? 'chase' : 'escape';
     settings.mountainStageId = offroadStage(s.mountainStageId).id;
     const mountainVehicle = getVehicle(s.mountainVehicleId);
@@ -60,7 +67,9 @@ export function weatherLabel(stage: StageDefinition, preferences: Weather = sett
 }
 export function saveSettings() { try { localStorage.setItem('dustline-settings', JSON.stringify(settings)); } catch { /* Keep session settings. */ } }
 export type RecordCategory = Pick<Settings, 'difficulty' | 'autoThrottle'> & Partial<Pick<Settings, 'stageId' | 'vehicleId' | 'mode'>>;
-export const recordKey = (category: RecordCategory, difficulty: string = category.difficulty) => `dustline-best-v3-${category.stageId ?? 'pine'}-${category.vehicleId ?? 'falcon'}-${difficulty}-${category.autoThrottle ? 'auto' : 'manual'}${category.mode && category.mode !== 'classic' ? `-${category.mode}` : ''}`;
+export const RECORD_PREFIX = 'dustline-best-v3-';
+export const stageRecordPrefix = (stageId: string) => `${RECORD_PREFIX}${stageId}-`;
+export const recordKey = (category: RecordCategory, difficulty: string = category.difficulty) => `${stageRecordPrefix(category.stageId ?? 'pine')}${category.vehicleId ?? 'falcon'}-${difficulty}-${category.autoThrottle ? 'auto' : 'manual'}${category.mode && category.mode !== 'classic' ? `-${category.mode}` : ''}`;
 export function bestTime(category: RecordCategory = settings): number | null {
   try {
     const current = localStorage.getItem(recordKey(category));

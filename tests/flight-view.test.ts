@@ -73,8 +73,26 @@ test('vapor follows both tips across the fleet and sweep range with bounded reus
         assert.equal(vapor.mesh.visible, i > 0);
         assert.equal(positions, vapor.mesh.geometry.getAttribute('position'));
         if (!i) continue;
-        const minSpan = 'deck' in frame ? .55 : 1;
-        assert.ok(positions.getX(1) < -minSpan && positions.getX(positions.count / 2 + 1) > minSpan);
+        const { index, drawRange } = vapor.mesh.geometry;
+        const left = index!.getX(drawRange.start), right = positions.count / 2;
+        if (frame.nozzle === 'none') {
+          const [x, y, z] = frame.wake;
+          for (const [vertex, side] of [[left + 1, -1], [right + 1, 1]]) {
+            const origin = new THREE.Vector3().fromBufferAttribute(positions, vertex);
+            assert.ok(origin.distanceTo(new THREE.Vector3(x * side, y, z - i * 3)) < 1e-5, frame.id);
+          }
+        } else {
+          const minSpan = 'deck' in frame ? .55 : 1;
+          assert.ok(positions.getX(left + 1) < -minSpan && positions.getX(right + 1) > minSpan, frame.id);
+        }
+        assert.ok(drawRange.count < index!.count);
+        const color = vapor.mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+        const last = index!.getX(drawRange.start + drawRange.count - 2);
+        assert.ok(color.getW(left + 1) > 0 && color.getW(right + 1) > 0);
+        assert.equal(color.getW(right - 2), 0);
+        assert.equal(color.getW(last - 1), 0);
+        assert.deepEqual(color.updateRanges, [{ start: left * 4, count: (last + 1 - left) * 4 }]);
+        assert.deepEqual((positions as THREE.BufferAttribute).updateRanges, [{ start: left * 3, count: (last + 1 - left) * 3 }]);
         assert.ok(positions.array.every(Number.isFinite));
       }
       vapor.reset(); assert.equal(vapor.mesh.visible, false);

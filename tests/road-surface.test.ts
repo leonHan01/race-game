@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { STAGES, DOWNHILL_STAGES } from '../src/content/stages.ts';
 import { OFFROAD_STAGES, freeStage } from '../src/content/free-roam.ts';
 import { Track } from '../src/simulation/track.ts';
-import { ribbon } from '../src/render/road.ts';
+import { ribbon, ribbonGeometry } from '../src/render/road.ts';
+import { growthAt } from '../src/render/ground-cover.ts';
 import { bindRoadSurface, surfaceTile, wheelWear } from '../src/render/road-surface.ts';
 import { buildIndoorVenue } from '../src/render/venue.ts';
 import { buildFreeWorld } from '../src/render/free-world.ts';
@@ -54,13 +55,100 @@ test('road detail wraps at the finish line and does not change surface geometry'
       if (track.closed) {
         assert.deepEqual(wear.array.slice(-8), wear.array.slice(0, 8));
         const scale = uniforms.tileScale.value;
-        for (const rate of [scale.y, scale.w, uniforms.pitScale.value.y, uniforms.jointRate.value,
+        const skew = uniforms.tileSkew.value;
+        for (const rate of [scale.y, scale.w, skew.x, skew.y, uniforms.pitScale.value.y, uniforms.jointRate.value,
           uniforms.rippleRate.value / (2 * Math.PI)]) {
           const repeats = rate * track.length;
           assert.ok(Math.abs(Math.round(repeats) - repeats) < 1e-8, stage.id);
         }
       }
     } finally { disposeObject(road); }
+  }
+});
+
+test('shared shoulder rows preserve the old triangles and join at the finish without a normal seam', () => {
+  const track = new Track(STAGES.find(stage => stage.closed && !stage.venue)!);
+  const edge = track.shoulderEdge;
+  for (const side of [-1, 1]) {
+    const lanes = [track.roadWidth/2, edge, edge+1, edge+2, edge+3, edge+4].map(l => side*l);
+    const g = ribbonGeometry(track, lanes, x => -.05 * Math.abs(x));
+    try {
+      const { position, normal } = g.attributes;
+      const rows = position.count / lanes.length;
+      assert.equal(g.index!.count, (rows-1)*5*6);
+      assert.equal(position.count, rows * 6);
+      const n = new THREE.Vector3();
+      for (let j = 0; j < lanes.length; j++) {
+        const end = (rows-1)*lanes.length+j;
+        assert.ok(n.fromBufferAttribute(normal, j).y > .9);
+        assert.ok(n.equals(new THREE.Vector3().fromBufferAttribute(normal, end)));
+      }
+    } finally { g.dispose(); }
+  }
+});
+
+test('both margins of unsealed roads reach the same tint in dry and wet conditions', () => {
+  const tile = surfaceTile();
+  for (const stage of STAGES.filter(s => !s.venue && !s.downhill && !s.flight &&
+    !s.freeRoam && !['ASPHALT', 'CONCRETE'].includes(s.surfaceCode))) {
+    const track = new Track(stage);
+    const edge = (part: 'road' | 'shoulder') => {
+      const material = new THREE.MeshStandardMaterial();
+      bindRoadSurface(track, material, tile, part);
+      const shader = shaderFor(material);
+      material.dispose();
+      assert.match(shader.fragmentShader, /\.5 \* sharedSoil/);
+      const ratio = shader.uniforms.edgeRatio.value;
+      const own = new THREE.Color(stage.theme[part]);
+      return new THREE.Vector3(own.r, own.g, own.b).multiply(ratio.clone().addScalar(1)).multiplyScalar(.5);
+    };
+    const road = edge('road'), shoulder = edge('shoulder');
+    assert.ok(road.distanceTo(shoulder) < 1e-6, stage.id);
+    assert.ok(road.multiplyScalar(.66).distanceTo(shoulder.multiplyScalar(.66)) < 1e-6, stage.id);
+  }
+  tile.map.dispose();
+});
+
+test('soil and grass remain aligned after rebasing and the verge shares the terrain texture and quality switch', () => {
+  for (const [x,z] of [[31,-51],[883.3,-112.8],[-71.08,3022]]) {
+    assert.ok(Math.abs(growthAt(x,z) - growthAt(x-4096,z+4096)) < 1e-11);
+  }
+  const track = new Track(STAGES.find(s => !s.venue && !s.downhill)!);
+  const sky = new ScenicSky(), tile = surfaceTile();
+  const verge = new THREE.MeshStandardMaterial({ name: 'shoulder', vertexColors: true });
+  const land = new THREE.MeshStandardMaterial({ name: 'landscape', vertexColors: true });
+  const image = globalThis.Image, load = THREE.TextureLoader.prototype.load;
+  const assets = new Map<string, THREE.Texture>();
+  try {
+    globalThis.Image = class {} as typeof Image;
+    THREE.TextureLoader.prototype.load = url => {
+      assert.ok(!assets.has(url));
+      const texture = new THREE.Texture();
+      assets.set(url, texture);
+      return texture;
+    };
+    verge.userData.bedding = land.userData.bedding = 'woods';
+    land.userData.terrainDetail = true;
+    bindRoadSurface(track, verge, tile, 'shoulder');
+    sky.bindSurfaces([verge, land]);
+    const shoulder = shaderFor(verge), terrain = shaderFor(land);
+    assert.equal(assets.size, 2);
+    assert.equal(shoulder.uniforms.bedding.value, terrain.uniforms.bedding.value);
+    assert.equal(shoulder.uniforms.shoulderEdge.value, track.shoulderEdge);
+    assert.equal(shoulder.fragmentShader.match(/texture2D\(map,/g)?.length, 2);
+    for (const shader of [shoulder, terrain]) {
+      assert.equal(shader.fragmentShader.match(/texture2D\(bedding,/g)?.length, 1);
+      assert.match(shader.fragmentShader, /if \(!lightweight\)[\s\S]*field \+ coverWarp/);
+    }
+    assert.match(terrain.fragmentShader, /if \(sideWeight > .*\)[\s\S]*textureGrad\(groundTile/);
+    sky.update(1, true);
+    assert.equal(shoulder.uniforms.lightweight.value, true);
+    sky.update(2, false);
+    assert.equal(shoulder.uniforms.lightweight.value, false);
+  } finally {
+    THREE.TextureLoader.prototype.load = load;
+    globalThis.Image = image;
+    tile.map.dispose(); verge.dispose(); land.dispose(); disposeObject(sky);
   }
 });
 
@@ -88,7 +176,7 @@ test('free terrain carries its tyre grooves across tile seams and leaves flight 
       const { ruts } = buildFreeWorld(root, stage);
       const mesh = root.getObjectByName('free-terrain') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
       sky.bindSurface(mesh.material);
-      const { fragmentShader, uniforms } = shaderFor(mesh.material);
+      const { vertexShader, fragmentShader, uniforms } = shaderFor(mesh.material);
       assert.equal(!!ruts, stage.offroad === 'mud');
       assert.equal(!!uniforms.rutMap, !!ruts);
       if (ruts) {
@@ -99,6 +187,13 @@ test('free terrain carries its tyre grooves across tile seams and leaves flight 
         assert.match(fragmentShader, /float silt =/);
       }
       assert.equal(mesh.geometry.hasAttribute('trail'), !stage.flight);
+      if (!stage.flight) {
+        const size = stage.offroad ? 4 : 2;
+        assert.equal(mesh.geometry.getAttribute('trail').itemSize, size);
+        assert.ok(vertexShader.includes(`attribute vec${size} trail; varying vec${size} roadSection;`));
+        assert.ok(fragmentShader.includes(`varying vec${size} roadSection;`));
+        if (size === 2) assert.doesNotMatch(fragmentShader, /roadSection\.[xy]*[zw]/);
+      }
       assert.equal(fragmentShader.includes('dFdx(surfaceHeight)'), !stage.flight);
       assert.equal(fragmentShader.includes('float soaked ='), stage.offroad === 'mud');
       assert.equal(fragmentShader.includes('float rutMask ='), stage.offroad === 'granite');

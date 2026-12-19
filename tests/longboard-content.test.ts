@@ -1,4 +1,5 @@
 import { offroadStage } from '../src/content/free-roam.ts';
+import { mixedVehicle } from '../src/content/mixed.ts';
 import test from 'node:test';
 import { parseLandscape } from '../src/content/landscapes.ts';
 import { parseDifficulty } from '../src/content/difficulties.ts';
@@ -42,7 +43,7 @@ test('all downhill courses descend continuously and every board can cross their 
       const race = new Race(track, vehicle); race.phase = 'racing';
       for (let gate = 1; gate <= SECTORS; gate++) {
         race.placeOnTrack(track.length * gate / SECTORS - .1); race.speed = 20;
-        race.update(1 / 60, { ...idleControls(), nitro: true });
+        race.update(1 / 60, { ...idleControls(), tuck: true });
         assert.equal(race.splits.length, gate, `${stage.id}/${vehicle.id}`);
       }
       assert.equal(race.phase, 'finished'); assert.equal(race.mode, 'downhill');
@@ -63,7 +64,7 @@ test('mixed board opponents can finish every descent under their own speed limit
   }
 });
 
-test('every board can reach 297 km/h on a descent and cannot exceed it', () => {
+test('every board can reach 297 km/h while tucked and needs nitro to exceed it', () => {
   const track = new Track({ ...DOWNHILL_STAGE, points: [
     { x: 0, z: 0, y: 500 }, { x: 0, z: -1500, y: 275 }, { x: 0, z: -3000, y: 50 },
   ] });
@@ -71,11 +72,18 @@ test('every board can reach 297 km/h on a descent and cannot exceed it', () => {
     const race = new Race(track, vehicle); race.phase = 'racing'; race.placeOnTrack(50);
     race.speed = 296 / 3.6;
     for (let tick = 0; tick < 120; tick++) {
-      race.update(1 / 60, { ...idleControls(), nitro: true });
+      race.update(1 / 60, { ...idleControls(), tuck: true });
       assert.ok(race.speed * 3.6 <= 297 + 1e-8, vehicle.id);
     }
     assert.equal(race.speed * 3.6, 297, vehicle.id);
     assert.equal(race.boosting, false, 'tucking cannot bypass the downhill limit');
+    for (let tick = 0; tick < 60; tick++) race.update(1 / 60, { ...idleControls(), tuck: true, nitro: true });
+    assert.ok(race.tucking && race.boosting);
+    assert.ok(Math.abs(race.speed * 3.6 - 367) < 1e-8);
+    const charge = race.nitro;
+    race.update(1 / 60, { ...idleControls(), tuck: true });
+    assert.ok(!race.boosting && race.speed * 3.6 > 365 && race.speed * 3.6 < 367);
+    assert.equal(race.nitro, charge);
   }
 });
 
@@ -104,7 +112,7 @@ test('board choices change live handling, physical deck geometry and catalogue a
   assert.ok(Math.abs(ride('needle', { ...idleControls(), steering: 1 }, 15).heading) > Math.abs(ride('carbon', { ...idleControls(), steering: 1 }, 15).heading));
   assert.ok(ride('switchblade', { ...idleControls(), drift: true, steering: .2 }, 20).speed < ride('breeze', { ...idleControls(), drift: true, steering: .2 }, 20).speed);
   for (const vehicle of LONGBOARDS) {
-    assert.ok(ride(vehicle.id, { ...idleControls(), nitro: true }, 40).speed * 3.6 <= vehicle.topSpeed + 1e-8);
+    assert.ok(ride(vehicle.id, { ...idleControls(), tuck: true }, 40).speed * 3.6 <= vehicle.topSpeed + 1e-8);
   }
 });
 
@@ -141,7 +149,7 @@ test('settings reload both selections and records remain isolated by map and boa
   const localStorage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) };
   values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle', landscape: 'mountains' }));
   const source = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
-  const context = vm.createContext({ exports: {}, localStorage, offroadStage, getStage, getVehicle, getAircraft, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent, parseLandscape });
+  const context = vm.createContext({ exports: {}, localStorage, offroadStage, mixedVehicle, getStage, getVehicle, getAircraft, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent, parseLandscape });
   vm.runInContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }), context);
   assert.equal(context.exports.settings.landscape, 'mountains');
   assert.equal(context.exports.settings.downhillStageId, 'maple-descent'); assert.equal(context.exports.settings.downhillVehicleId, 'needle');

@@ -31,8 +31,48 @@ const describe = (object: THREE.Object3D) => {
 };
 
 const [mode, path] = process.argv.slice(2);
-if (!path || !['wings', 'fleet', 'bikes', 'shells', 'sports'].includes(mode)) throw new Error('Specify wings|fleet|bikes|shells|sports and output path');
-if (mode === 'sports') {
+if (!path || !['wings', 'fleet', 'bikes', 'shells', 'sports', 'equipment'].includes(mode)) throw new Error('Specify wings|fleet|bikes|shells|sports|equipment and output path');
+if (mode === 'equipment') {
+  const { AIRFRAMES } = await import('../src/content/airframes.ts');
+  const { LONGBOARDS } = await import('../src/content/vehicles.ts');
+  const { buildFighterJet } = await import('../src/render/fighter-jet.ts');
+  const { LongboardRider } = await import('../src/render/longboard.ts');
+  const { disposeObject } = await import('../src/render/dispose.ts');
+  const models = [];
+  // Bake nested rider poses and wheel transforms into the static studio meshes.
+  const capture = (id: string, kind: 'aircraft' | 'boards', group: THREE.Group) => {
+    group.updateMatrixWorld(true);
+    const meshes: ReturnType<typeof describe>[] = [];
+    group.traverseVisible(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      const mesh = node.clone(false);
+      mesh.geometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
+      if (!mesh.geometry.index) mesh.geometry.setIndex(Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => i));
+      meshes.push(describe(mesh));
+      mesh.geometry.dispose();
+    });
+    models.push({ id, kind, meshes });
+  };
+  const selected = new Set(process.argv.slice(4));
+  for (const frame of AIRFRAMES) {
+    if (selected.size && !selected.has(frame.id)) continue;
+    const model = buildFighterJet(frame, frame.finish.color, frame.finish.accent);
+    capture(frame.id, 'aircraft', model.group);
+    if (frame.sweep) {
+      model.setSpeed(frame.sweep.endSpeed);
+      capture(frame.id + '-swept', 'aircraft', model.group);
+    }
+    disposeObject(model.group);
+  }
+  for (const board of LONGBOARDS) {
+    if (selected.size && !selected.has(board.id)) continue;
+    const { group } = new LongboardRider(undefined, board);
+    group.getObjectByName('downhill-athlete')!.visible = false;
+    capture(board.id, 'boards', group);
+    disposeObject(group);
+  }
+  writeFileSync(path, JSON.stringify(models));
+} else if (mode === 'sports') {
   const { sportsBody } = await import('../src/render/sports-body.ts');
   const { sportsNoseJoint } = await import('../src/render/vehicle-model.ts');
   const joints = VEHICLES.filter(sportsBody).map(car => [car.body, sportsNoseJoint(car)]);

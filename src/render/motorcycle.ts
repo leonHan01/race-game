@@ -128,8 +128,7 @@ function shellOverlay(sections: readonly ShellSection[], segments: number, outli
 
 // Solid finishes need no texture coordinates. Leave the separate animated flame UVs intact.
 function merge(parts: THREE.BufferGeometry[]) {
-  for (const part of parts) part.deleteAttribute('uv');
-  const geometry = mergeVehicleGeometry(parts);
+  const geometry = mergeVehicleGeometry(parts, 'solid');
   packNormals(geometry);
   return geometry;
 }

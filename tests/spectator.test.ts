@@ -30,6 +30,26 @@ test('spectating ignores driving, waits for history, pauses, and finishes all AI
   race.start(); assert.equal(race.elapsed, 0); assert.ok(race.opponents.cars.every(car => car.finishTime === null));
 });
 
+test('manual focus only samples the selected entry and automatic focus preserves ties', () => {
+  const race = createRace();
+  race.ghost.setReplays([replay(8), replay(10)]);
+  const sample = race.ghost.sample.bind(race.ghost);
+  const calls: number[] = [];
+  race.ghost.sample = (t, i = 0) => { calls.push(i); return sample(t, i); };
+  race.spectatorTarget = 2;
+  assert.equal(spectatorFocus(race).index, 2);
+  assert.deepEqual(calls, []);
+  race.spectatorTarget = 6;
+  assert.equal(spectatorFocus(race).index, 6);
+  assert.deepEqual(calls, [1]);
+  race.spectatorTarget = -1;
+  for (const car of race.opponents.cars) car.distance = 0;
+  assert.equal(spectatorFocus(race).index, 0);
+  for (const car of race.opponents.cars) car.finishTime = 2;
+  assert.equal(spectatorFocus(race, 9).index, 6);
+  assert.equal(spectatorFocus(race, 11).index, 0);
+});
+
 test('all five historical runs participate, remain at the finish, and can be selected', () => {
   const race = createRace(); race.spectating = true; race.start(); race.phase = 'racing';
   race.ghost.setReplays([10, 20, 30, 40, 50].map(replay));

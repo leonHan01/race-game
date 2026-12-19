@@ -12,7 +12,7 @@ import { buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-
 
 test('the showroom lists every road vehicle exactly once without race selection actions', () => {
   const html = showroomPage();
-  const ids = [...html.matchAll(/<option value="([^"]+)"/g)].map(match => match[1]);
+  const ids = [...html.matchAll(/<button data-model="([^"]+)"[^>]*><img /g)].map(match => match[1]);
   assert.deepEqual(ids, showroomModels.map(model => model.id));
   assert.deepEqual(ids.slice().sort(), [...VEHICLES, ...OFFROAD_VEHICLES].map(v => v.id).sort());
   assert.doesNotMatch(html, /data-vehicle=|data-action="start"/);
@@ -147,18 +147,21 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
   const ctx = { createRadialGradient: () => gradient, fillRect() {}, fillText() {}, beginPath() {},
     arc() {}, stroke() {}, translate() {}, rotate() {} };
   class Element extends EventTarget {
-    selectedIndex = -1;
+    pressed = false;
+    innerHTML = '';
+    hidePopover() {}
     focus() {}
     dataset: {view?: string} = {};
     setPointerCapture() {}
-    setAttribute() {}
+    setAttribute(key: string, value: string) { if (key === 'aria-pressed') this.pressed = value === 'true'; }
     getBoundingClientRect() { return { top: 130, height: 550 }; }
     querySelector(selector: string) { return elements.get(selector) ?? new Element(); }
-    querySelectorAll() { return buttons; }
+    querySelectorAll(selector: string) { return selector === '[data-model]' ? choices : buttons; }
     fire(type: string, data = {}) { this.dispatchEvent(Object.assign(new Event(type), data)); }
   }
-  const stage = new Element(), picker = new Element();
-  const elements = new Map([['.showroom-stage', stage], ['select', picker]]);
+  const stage = new Element(), current = new Element();
+  const choices = showroomModels.map(model => Object.assign(new Element(), { innerHTML: model.name }));
+  const elements = new Map([['.showroom-stage', stage], ['.showroom-current', current]]);
   const buttons = ['next','demo','driver','reset','auto'].map(view => {
     const button = new Element(); button.dataset.view = view;
     elements.set('[data-view=' + view + ']', button);
@@ -204,8 +207,9 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     first.driver.geometry.addEventListener('dispose', () => disposed++);
     next.fire('click'); draw(800);
     assert.equal(disposed, 1);
-    const index = picker.selectedIndex;
+    const index = choices.findIndex(choice => choice.pressed);
     assert.equal(showroomModels[index].id, 'comet');
+    assert.equal(current.innerHTML, showroomModels[index].name);
     stage.fire('pointerdown', { button: 1, pointerId: 3, clientX: 100, clientY: 100 });
     stage.fire('pointermove', { pointerId: 3, clientX: 230, clientY: 100 });
     draw(900);
@@ -217,15 +221,26 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     assert.ok(frames.at(-1)!.eye.y > frames.at(-2)!.eye.y);
     const rotated = frames.at(-1)!;
     stage.fire('wheel', { deltaY: -100, deltaMode: 0 }); draw(1100);
-    assert.ok(frames.at(-1)!.fov < rotated.fov);
+    const zoomed = frames.at(-1)!.fov;
+    assert.ok(zoomed < rotated.fov);
     stage.fire('keydown', { key: 'Enter' }); draw(1200);
+    near(frames.at(-1)!.fov, zoomed);
+    draw(1425);
+    assert.ok(frames.at(-1)!.fov > zoomed && frames.at(-1)!.fov < rotated.fov);
+    draw(1650);
     near(frames.at(-1)!.fov, rotated.fov);
     assert.deepEqual(frames.at(-1)!.eye, rotated.eye);
+    const count = frames.length;
+    draw(1800); assert.equal(frames.length, count);
     frames.at(-1)!.driver.geometry.addEventListener('dispose', () => disposed++);
-    room.dispose(); next.fire('click');
+    choices[0].fire('click');
+    assert.equal(current.innerHTML, showroomModels[0].name);
+    assert.equal(choices[index].pressed, false);
+    assert.equal(disposed, 2);
+    room.dispose(); next.fire('click'); choices[index].fire('click');
     assert.equal(backdropReleases, 1);
     assert.equal(disposed, 2);
-    assert.equal(picker.selectedIndex, index);
+    assert.equal(choices.findIndex(choice => choice.pressed), 0);
   } finally {
     Reflect.deleteProperty(globalThis, 'document');
     Reflect.deleteProperty(globalThis, 'window');

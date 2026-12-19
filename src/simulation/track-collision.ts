@@ -1,7 +1,7 @@
 import type { Track, TrackPoint } from './track';
 
 /** Sweep a conservative vehicle footprint along the road corridor, including in flight. */
-export function moveWithinTrack(track: Track, position: TrackPoint, vx: number, vz: number, dt: number, clearance: number, referenceDistance: number) {
+export function moveWithinTrack(track: Track, position: TrackPoint, vx: number, vz: number, dt: number, clearance: number, referenceDistance: number, stopImpactSpeed = Infinity) {
   const limit = Math.max(0, track.boundaryEdge - clearance);
   const frame = track.sample(referenceDistance);
   // A point inside this known road cross-section is already safe; avoid another
@@ -30,12 +30,29 @@ export function moveWithinTrack(track: Track, position: TrackPoint, vx: number, 
   // A long update must not tunnel through the outside of a bend and land on a
   // different part of the circuit. Normal fixed ticks usually need one step.
   const steps = Math.max(1, Math.ceil(Math.hypot(vx, vz) * dt / Math.max(0.5, limit / 2)));
+  let railFraction: number | undefined;
   for (let i = 0; i < steps; i++) {
+    const stepX = position.x, stepZ = position.z;
     position.x += vx * dt / steps; position.z += vz * dt / steps;
     road = track.project(position.x, position.z, road.distance);
-    constrain();
+    if (constrain() && impactSpeed >= stopImpactSpeed && !correctedStart) {
+      // A fallen board stops at first contact instead of sliding along the rail.
+      // A previous substep may already have slid along the rail.
+      let low = 0, high = 1 / steps;
+      for (let j = 0; j < 12; j++) {
+        const mid = (low + high) / 2;
+        const x = stepX + vx * dt * mid, z = stepZ + vz * dt * mid;
+        const sample = track.project(x, z, road.distance);
+        if (Math.hypot(x - sample.x, z - sample.z) > limit) high = mid;
+        else low = mid;
+      }
+      railFraction = i / steps + low;
+      position.x = stepX + vx * dt * low; position.z = stepZ + vz * dt * low;
+      road = track.project(position.x, position.z, road.distance);
+      break;
+    }
   }
-  return { road, blocked, impactSpeed, correctedStart,
+  return { road, blocked, impactSpeed, correctedStart, railFraction,
     vx: blocked ? (position.x - startX) / dt : vx,
     vz: blocked ? (position.z - startZ) / dt : vz };
 }

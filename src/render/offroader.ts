@@ -54,7 +54,7 @@ export class Offroader {
   loadError = false;
 
   constructor(readonly vehicle: VehicleDefinition) {
-    const { halfTrack, halfBase, radius, width, lift, tail, tower, nose } = vehicle.suspension!;
+    const { halfTrack, halfBase, radius, width, lift, tail, tower, nose, sideExhaust } = vehicle.suspension!;
     this.indices = wheelIndices(vehicle.suspension!);
     this.treadSlip = this.indices.map(() => 0);
     this.hubs = this.indices.map(() => new THREE.Group());
@@ -66,7 +66,16 @@ export class Offroader {
     this.driver = new Driver(vehicle);
     this.group.add(this.driver.mesh);
     const solid = vehicle.id === 'titan';
-    this.exhaust = new ExhaustFlames([[-.38, lift + .02, tail + .11], [.38, lift + .02, tail + .11]]);
+    if (sideExhaust) {
+      const { x, y, z } = sideExhaust;
+      const ports = [-1, 1].flatMap(sign => z.map(offset => [sign * x, lift + y, offset] as const));
+      this.exhaust = new ExhaustFlames(ports, undefined, 0, false, .42);
+      for (const jet of this.exhaust.group.children) {
+        jet.rotation.y = Math.sign(jet.position.x) * Math.PI / 2;
+      }
+    } else {
+      this.exhaust = new ExhaustFlames([[-.38, lift + .02, tail + .11], [.38, lift + .02, tail + .11]]);
+    }
     this.group.add(this.exhaust.group);
     const arm = new THREE.CylinderGeometry(solid ? .057 : .036, solid ? .057 : .036, 1, 8);
     // Turned damper bodies with spring seats, a piston seal and stepped

@@ -16,7 +16,8 @@ export function patchGeometry(name: Patch) {
  * X axis points away from the road, Z follows the direction of the bedding. */
 export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDefinition,
   height: (x: number, z: number) => number, distance: (x: number, z: number) => number, random: () => number,
-  shade?: (x: number, z: number, radius: number, amount: number) => void, shelves: TrackPoint[] = []) {
+  shade?: (x: number, z: number, radius: number, amount: number, mineral?: THREE.Color) => void, shelves: TrackPoint[] = [],
+  pockets: TrackPoint[] = []) {
   const kind = stage.scenery?.landscape;
   const dry = isMesa(stage) || kind === 'desert';
   const meadow = kind === 'prairie' || kind === 'fields';
@@ -35,7 +36,7 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
       side: name === 'fern' ? THREE.DoubleSide : THREE.FrontSide,
     });
     if (!shrub) material.userData.landscape = dry ? 'wasteland' : kind;
-    material.userData.drawDistance = name === 'fern' ? 82 : name === 'scarp' ? 330 : 155;
+    material.userData.drawDistance = name === 'fern' ? 82 : name === 'scarp' ? (stage.downhill ? 245 : 330) : 155;
     const geometry = name === 'fern' ? understoryGeometry('fern') : patchGeometry(name);
     const capacity = name === 'fern' ? 900 : brush ? 2400 : 300;
     const group = new THREE.InstancedMesh(geometry, material, capacity);
@@ -101,7 +102,7 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
     group.setMatrixAt(group.count, transform.matrix);
     tint.copy(shrub ? foliage : stone).offsetHSL((random() - .5) * .046, 0, (random() - .5) * .085);
     group.setColorAt(group.count++, tint.multiplyScalar(name === 'fern' ? 1.67 : shrub ? 1.72 : 1.09));
-    shade?.(x, z, name === 'scarp' ? 6 : name === 'talus' ? 4 : 2.1, shrub ? .19 : .34);
+    shade?.(x, z, name === 'scarp' ? 6 : name === 'talus' ? 4 : 2.1, shrub ? .19 : .34, shrub ? undefined : tint);
   }
   // Scatter groups in random order. A reduced instance prefix still samples
   // the whole route. Use the slope on each arm instead of alternating sides.
@@ -177,6 +178,25 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
       }
       const crown = uphill ? 11 + 4 * random() : 4.38 + random() * 2;
       add('juniper', d + 2.12, side, crown, .96, 1.17, lush * (1.13 + random()));
+    }
+  }
+  // Low spreading scrub and taller shoots break the exposed lips of the
+  // cut. Share the existing atlas, material and culling cells.
+  if (pockets.length) {
+    const brush = batch('juniper');
+    const tips = new THREE.Color(stage.theme.ground);
+    for (const p of pockets) {
+      if (brush.count >= brush.instanceMatrix.count) break;
+      if (distance(p.x, p.z) < track.shoulderEdge + 2.8) continue;
+      const size = .37 + random() * .64;
+      transform.position.set(p.x, p.y - .16 * size, p.z);
+      transform.rotation.set(0, random() * Math.PI * 2, 0);
+      transform.scale.set(size, size * (.5 + random() * .84), size * 1.18);
+      transform.updateMatrix();
+      brush.setMatrixAt(brush.count, transform.matrix);
+      tint.copy(foliage).lerp(tips, .16 + random() * .55).multiplyScalar(1.24 + .88 * random());
+      brush.setColorAt(brush.count++, tint);
+      shade?.(p.x, p.z, 1.85 * size, .22);
     }
   }
   return Array.from(groups.values(), mesh => ({ mesh, count: mesh.count }));

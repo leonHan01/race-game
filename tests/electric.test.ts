@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { AUDI_VEHICLES, ELECTRIC_VEHICLES, RACING_VEHICLES, VEHICLES, getVehicle, roadSpec, fuelRoadSpec } from '../src/content/vehicles.ts';
+import { AUDI_VEHICLES, ELECTRIC_VEHICLES, RACING_VEHICLES, SPORTS_VEHICLES, VEHICLES, getVehicle, roadSpec, fuelRoadSpec } from '../src/content/vehicles.ts';
 import { eventSelection } from '../src/content/modes.ts';
 import { createPlayerVehicle } from '../src/render/car.ts';
 import { RoadCar } from '../src/render/road-car.ts';
@@ -16,10 +16,10 @@ import { Track } from '../src/simulation/track.ts';
 import { LIVERIES } from '../src/settings.ts';
 
 const near = (a: number, b: number, tolerance = .0001) => assert.ok(Math.abs(a-b) < tolerance, a + ' vs ' + b);
-for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...RACING_VEHICLES]) {
+for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLES, ...RACING_VEHICLES]) {
   const { id } = vehicle;
   const spec = roadSpec(vehicle)!;
-  const path = (vehicle.racer ? '/racers/' : vehicle.audi ? '/audi/' : '/electric/') + id;
+  const path = (vehicle.racer ? '/racers/' : vehicle.audi ? '/audi/' : vehicle.sports ? '/sports/' : '/electric/') + id;
   test(id + ' is selectable in classic and free driving, with the correct drivetrain', () => {
     assert.ok(VEHICLES.includes(vehicle));
     assert.equal(getVehicle(id), vehicle);

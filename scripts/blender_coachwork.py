@@ -71,6 +71,7 @@ profiles = {
 
 
 class Coach:
+    side_window = None
     def __init__(self):
         self.key = b.key
         self.gt = b.key=='chisel'
@@ -209,6 +210,9 @@ class Coach:
         return (u*self.width(z,v),self.sill+h*v+self.crown(z,u)*crown,
                 self.wrap(z,u,v)+d*dz)
 
+    def arch_liner(self,s,x,y,z):
+        return [(s*.491,y,z),(x,y,z)]
+
     def skin(self):
         count = len(b.bm.verts)
         opening = self.arch
@@ -256,7 +260,7 @@ class Coach:
                         y = b.r+(opening+extra)*cos(a) if a==t else self.sill
                         return self.side(s,axle+(opening+extra)*sin(a),y,dx)
                     x,y,z = edge(0,0)
-                    liner.append([(s*.491,y,z),(x,y,z)])
+                    liner.append(self.arch_liner(s,x,y,z))
                     lip.append([edge(0,-.018),edge(.002,.004),edge(.012,.011),edge(.032,-.004)])
                 patch(dark,liner)
                 b.splash_shield(s,.491,self.sill-.004,[row[0] for row in liner])
@@ -311,7 +315,9 @@ class Coach:
                 for m,row in zip([mat,black if mat!=b.paint else mat,b.paint],rows):
                     patch(m,row)
             # The daylight opening is trimmed into the curved sail panel.
-            if self.pickup:
+            if self.side_window:
+                start,end,post = self.side_window
+            elif self.pickup:
                 start,end,post = a+.274,.505,.409
             elif self.rally:
                 start,end,post = a+.358,1.258,.356
@@ -324,6 +330,8 @@ class Coach:
             def side(z,y,dx=0):
                 return (s*(self.glass_width(z,y)+dx),y,z)
             def band(z):
+                if self.side_window:
+                    return self.window_band(z)
                 if self.pickup or self.rally:
                     base = self.line(z)+(.054 if self.pickup else .048)
                     peak = hermite(self.roof,z)-(.044 if self.pickup else .057)
@@ -347,7 +355,7 @@ class Coach:
                     (post,post+.053,black,2),(post+.053,end,window,12),(end,c,b.paint,10)]
             if self.pickup:
                 bays = [(a,start,b.paint,7),(start,end,window,23),(end,c,b.paint,10)]
-            elif self.lm:
+            elif self.lm or (self.side_window and self.single_pane):
                 bays = [(a,start,b.paint,7),(start,end,window,30),(end,c,b.paint,11)]
             for lo,hi,mat,n in bays:
                 rows = [[],[],[]]
@@ -380,6 +388,10 @@ class Coach:
                 tube(black,(s*(self.w-.301),self.line(z)+.026,z-.043),
                      (s*(self.w-.124),self.line(z)+.087,z),.015,7)
             mirror(s,self.w+.025,self.line(z)+.111,z,self.low)
+            if self.side_window:
+                self.door(s)
+                self.interior(s)
+                continue
             for z0 in [start+.016,post+.027]:
                 path = []
                 for t in steps(0,1,18):
@@ -395,11 +407,14 @@ class Coach:
             y = self.fender(z)-.074
             pod(black,self.side(s,z,y,.002),(.015,.018,.092),10)
             pod(b.paint,self.side(s,z,y+.006,.008),(.019,.013,.083),10)
-            seat(s*.372)
-            tube(alloy,(s*.557,.716,.35),(-s*.488,b.spec.get('roofHeight',b.spec['height'])-.112,.43),.017,7)
+            self.interior(s)
         for x in [-.428,.39]:
             rail(black,[self.screen(a+.22+.034*t,x+.36*t,.011) for t in steps(-1,1,14)],.007,5)
         box(black,(0,self.belt-.053,a+.23),(1.35,.151,.281),.039)
+
+    def interior(self,s):
+        seat(s*.372)
+        tube(alloy,(s*.557,.716,.35),(-s*.488,b.spec.get('roofHeight',b.spec['height'])-.112,.43),.017,7)
 
     def graphics(self):
         # Wrap numbers, lacquer stripes and pinstripes onto the panels.

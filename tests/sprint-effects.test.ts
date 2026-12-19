@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { PROCEDURAL_VEHICLES as VEHICLES } from '../src/content/vehicles.ts';
+import { LONGBOARDS, PROCEDURAL_VEHICLES as VEHICLES } from '../src/content/vehicles.ts';
+import { LongboardRider } from '../src/render/longboard.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
 import { SprintView } from '../src/render/sprint-view.ts';
 import { CAR_EXHAUST_PORTS, buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-model.ts';
@@ -37,6 +38,34 @@ test('motorcycle flames follow the actual silencer through lean, pitch, yaw and 
     const flameDirection = new THREE.Vector3(0, 0, 1).transformDirection(jet.matrixWorld);
     assert.ok(flameDirection.distanceTo(outletDirection) < 1e-9);
     disposeObject(bike.group);
+  }
+});
+
+test('every longboard emits one rearward flame from the trailing edge in either stance', () => {
+  for (const vehicle of LONGBOARDS) {
+    const rider = new LongboardRider(undefined, vehicle);
+    try {
+      assert.equal(rider.exhaust, undefined);
+      const deck = rider.group.getObjectByName(`${vehicle.board!.shape}-deck`) as THREE.Mesh;
+      deck.geometry.computeBoundingBox();
+      const bounds = deck.geometry.boundingBox!;
+      rider.suspension.rotation.z = .04;
+      for (const yaw of [0, Math.PI, -Math.PI]) {
+        rider.group.rotation.y = yaw;
+        rider.alignToRoad(3, -.09, 0, false);
+        const flame = rider.tailExhaust(yaw);
+        flame.update(true, 64, .1);
+        rider.group.updateMatrixWorld(true);
+        const port = flame.group.children[0];
+        const tail = bounds.getCenter(new THREE.Vector3());
+        tail.z = yaw === 0 ? bounds.max.z : bounds.min.z;
+        assert.ok(port.getWorldPosition(new THREE.Vector3()).distanceTo(deck.localToWorld(tail)) < 1e-6);
+        assert.ok(port.getWorldDirection(new THREE.Vector3()).z > .99);
+        assert.ok(flame.group.visible && flame.group.children.length === 1);
+        flame.reset();
+        assert.equal(flame.group.visible, false);
+      }
+    } finally { disposeObject(rider.group); }
   }
 });
 

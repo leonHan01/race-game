@@ -1,23 +1,56 @@
 import * as THREE from 'three';
-import type { Track } from '../simulation/track';
+import type { Track, TrackFrame } from '../simulation/track';
 
-export function ribbon(track: Track, left: number, right: number, y: number | ((lane: number) => number), material: THREE.Material, step = track.definition.venue || track.hasJumps ? 2 : 5, start = track.closed ? 0 : -130, end = track.length + (track.closed ? 0 : 100)) {
-  const vertices: number[] = []; const uvs: number[] = []; const indices: number[] = [];
+export function ribbon(track: Track, left: number, right: number, y: number | ((lane: number) => number),
+  material: THREE.Material, step?: number, start?: number, end?: number) {
+  return new THREE.Mesh(ribbonGeometry(track, [left, right], y, step, start, end), material);
+}
+
+// Share intermediate vertices across the shoulder profile. Keep the same
+// diagonal on both verges and reverse only the winding on the left.
+export function ribbonGeometry(track: Track, lanes: number[], y: number | ((lane: number) => number),
+  step = track.definition.venue || track.hasJumps ? 2 : 5, start = track.closed ? 0 : -130, end = track.length + (track.closed ? 0 : 100)) {
+  const stride = lanes.length, reverse = lanes[0] > lanes[1];
   const count = Math.ceil((end - start) / step);
+  const vertexCount = (count + 1) * stride;
+  const vertices = new Float32Array(vertexCount * 3), uvs = new Float32Array(vertexCount * 2);
+  const Index = vertexCount > 65535 ? Uint32Array : Uint16Array;
+  const indices = new Index(count * (stride - 1) * 6);
+  let frame: TrackFrame | undefined, vertex = 0, uv = 0, cursor = 0;
   for (let i = 0; i <= count; i++) {
     // Mountain banks use equal spans, including the last section.
     const d = track.definition.downhill ? start + (end - start) * i / count : Math.min(end, start + i * step);
-    const frame = track.sample(d);
-    for (const lane of [left, right]) {
-      vertices.push(frame.x + frame.rx * lane, frame.y + (typeof y === 'number' ? y : y(lane)), frame.z + frame.rz * lane);
+    frame = track.sample(d, frame);
+    for (const lane of lanes) {
+      vertices[vertex++] = frame.x + frame.rx * lane;
+      vertices[vertex++] = frame.y + (typeof y === 'number' ? y : y(lane));
+      vertices[vertex++] = frame.z + frame.rz * lane;
       // Centreline-relative UVs stay continuous across separate shoulder strips.
-      uvs.push(lane / 5, d / 5);
+      uvs[uv++] = lane / 5; uvs[uv++] = d / 5;
     }
-    if (i < count) { const n = i * 2; indices.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
+    if (i < count) for (let j = 0; j < stride - 1; j++) {
+      const n = i * stride + j, next = n + stride;
+      indices[cursor++] = n;
+      indices[cursor++] = reverse ? next : n + 1;
+      indices[cursor++] = reverse ? n + 1 : next;
+      indices[cursor++] = n + 1;
+      indices[cursor++] = reverse ? next : next + 1;
+      indices[cursor++] = reverse ? next + 1 : next;
+    }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices); geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, material);
+  geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1)); geometry.computeVertexNormals();
+  if (track.closed && start === 0 && end === track.length) {
+    const normal = geometry.attributes.normal;
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let j = 0; j < stride; j++) {
+      const finish = count * stride + j;
+      a.fromBufferAttribute(normal, j).add(b.fromBufferAttribute(normal, finish)).normalize();
+      normal.setXYZ(j, a.x, a.y, a.z);
+      normal.setXYZ(finish, a.x, a.y, a.z);
+    }
+  }
+  return geometry;
 }

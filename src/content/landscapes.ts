@@ -23,11 +23,11 @@ const defaults: Partial<Record<StageId, Landscape>> = {
 };
 
 const palettes: Record<Landscape, Omit<StageDefinition['theme'], 'road' | 'shoulder'>> = {
-  wasteland: { sky: '#608998', horizon: '#ff9a4c', fog: '#d69a6d', ground: '#985335', rock: '#673c33', trees: '#70542b', density: 0 },
-  prairie: { sky: '#449bd0', horizon: '#ffefc4', fog: '#bddabb', ground: '#83a848', rock: '#989369', trees: '#467541', density: .085 },
+  wasteland: { sky: '#608998', horizon: '#ff9a4c', fog: '#cda58b', ground: '#985335', rock: '#673c33', trees: '#70542b', density: 0 },
+  prairie: { sky: '#449bd0', horizon: '#ffefc4', fog: '#aabdc6', ground: '#83a848', rock: '#989369', trees: '#467541', density: .085 },
   mountains: { sky: '#437ead', horizon: '#ffebcd', fog: '#b6cdda', ground: '#79914f', rock: '#727575', trees: '#345d48', density: .56 },
-  fields: { sky: '#799fc6', horizon: '#ffda92', fog: '#e5bd83', ground: '#ca963b', rock: '#a37347', trees: '#6d792f', density: .065 },
-  desert: { sky: '#2985ac', horizon: '#ffe1a0', fog: '#edbe85', ground: '#da984e', rock: '#ae5731', trees: '#678154', density: 0 },
+  fields: { sky: '#799fc6', horizon: '#ffda92', fog: '#d4bea1', ground: '#ca963b', rock: '#a37347', trees: '#6d792f', density: .065 },
+  desert: { sky: '#2985ac', horizon: '#ffe1a0', fog: '#e2c29d', ground: '#da984e', rock: '#ae5731', trees: '#678154', density: 0 },
 };
 
 export function supportsLandscape(stage: StageDefinition) {

@@ -54,8 +54,8 @@ test('missed flight gates penalize timed challenges without awarding points or s
   }
 });
 
-test('all nine choices match compatible courses, keep standard driving disciplines, and reject invalid IDs', () => {
-  assert.equal(EVENT_IDS.length, 9); assert.equal(parseEvent('__proto__'), 'race'); assert.equal(parseEvent(null), 'race');
+test('all ten choices match compatible courses, keep standard driving disciplines, and reject invalid IDs', () => {
+  assert.equal(EVENT_IDS.length, 10); assert.equal(parseEvent('__proto__'), 'race'); assert.equal(parseEvent(null), 'race');
   for (const event of EVENT_IDS) for (const mode of ['classic', 'downhill', 'flight'] as const) {
     const selection = eventSelection(event, mode, 'pine', 'apex');
     assert.ok(eventStageAllowed(event, selection.stage), `${event}/${mode}`);

@@ -34,11 +34,21 @@
 
 苍岩山口按 **G** 到巨石阵，或在野外对准大岩石开过去。芦湾泥地从起点向左前方约 18 米就能找到第一块。低速挡也能撞碎岩石，碰撞会让车辆稍微减速。保持油门，前后轮会依次压上高低不一的石块。按 **C** 可以从侧面观察。
 
-| 撞击前 | 碎块飞散 | 石堆留在原地 |
+| 撞击前 | 碎块飞散 | 断石落地 |
 | --- | --- | --- |
 | ![芦湾泥地路边的岩石](previews/rock-intact.png) | ![撞击时碎片飞起](previews/rock-chips.png) | ![车轮可以碾过的碎石堆](previews/rock-settled.png) |
 
-上图在 Blender 中离线渲染，仅展示地形和岩石。每堆有 17 块参与轮胎支撑的碎石，飞起的细小石屑只参与显示。按 **R** 回营地会保留石堆，重新出发会恢复整块岩石。
+撞击后，17 块断石和 10 块小碎石会沿撞击方向不均匀地散开。轮胎压到石块时，较大的岩板会缓慢挪动，小块更容易被推向侧面、翻滚或撞到旁边的碎石。泥地比山路更容易让石块停下。按 **R** 回营地会保留碎石的位置和朝向，重新出发会恢复整块岩石。
+
+| 前轮压上 | 后轮经过 |
+| --- | --- |
+| ![右前轮抬起，压上岩板](previews/rock-on.png) | ![右后轮碾过，石块向前移动](previews/rock-rear.png) |
+| 碾压前 | 车辆驶离后 |
+| ![芦湾泥地的碎石原位](previews/rock-before.png) | ![碎石重新停稳的位置](previews/rock-after.png) |
+
+这四张图使用芦湾泥地同一机位、同一组碎石和 Scorpion 的悬挂数据，在 Blender 中离线渲染。可对比岩板左侧和后方的小块。上排与下排均按低速挡每秒 2.5 米计算。光照和地表材质与游戏内有差异。
+
+[Blender 工程](../art/rock-fragments.blend)包含楔形石、岩板、厚岩块和薄石片。在项目根目录运行 `nice -n 15 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-rock-fragments.py` 可重新生成工程和[四组网格](../src/render/generated/rock-fragments.json)。轮胎使用随石块姿态更新的近似接触面，空中短暂飞散的石屑仅用于显示。
 
 ## 营地东侧的攀爬挑战
 
@@ -55,10 +65,55 @@
 
 ## 选择车辆
 
+苍岩山口和芦湾泥地共用 24 款越野车。下表列出游戏内的悬挂调校，车库中的行程为压缩与下垂之和。
+
+| 奔驰大 G · AMG G 63 | 路虎卫士 110 | 丰田兰德酷路泽 LC 300 |
+| --- | --- | --- |
+| ![深灰色大 G、圆形日行灯与直瀑格栅](../public/offroad/g63.png) | ![带涉水喉和装备箱的卫士](../public/offroad/defender.png) | ![珠白色兰德酷路泽与横条格栅](../public/offroad/landcruiser.png) |
+
+| Jeep 牧马人 Rubicon | 福特烈马 Heritage | 铃木吉姆尼 |
+| --- | --- | --- |
+| ![红色四门牧马人](../public/offroad/wrangler.png) | ![蓝白双色双门烈马](../public/offroad/bronco.png) | ![带车顶行李架的吉姆尼](../public/offroad/jimny.png) |
+
+![六款越野车的前脸，按上表顺序排列](previews/offroad-six-front.png)
+
+外观参考了厂商资料，轮胎尺寸和轮拱间隙按游戏内的悬挂行程调整。上排可对比[大 G 的直瀑式中网](https://media.mercedes-benz.com/en/article/774b6e06-c667-48b3-b04b-050bdd11cdae)、[卫士的悬浮式车顶和高位侧窗](https://croatia.landrover.com/uploads/Land-Rover-Defender-Brochure.pdf#page=10)、[兰德酷路泽的高位格栅和内凹机盖](https://global.toyota/en/mobility/toyota-brand/toyota-design/landcruiser/)。下排可对比[牧马人的独立前翼子板](https://www.jeep.com/content/dam/cross-regional/asean/jeep/common/brochure/E-Brochure-Jeep-Wrangler.pdf#page=1)、[烈马 Heritage 的白色中网和红色字标](https://www.fromtheroad.ford.com/content/dam/fordmediasite/us/en/library/2024/order-guides/2024_Ford_Bronco_Order_Guide.pdf#page=36)、[吉姆尼的五孔格栅和圆灯](https://www.globalsuzuki.com/automobile/lineup/jimny/)。
+
+![正面和尾部逐车对照，从左到右为大 G、卫士、兰德酷路泽、牧马人、烈马和吉姆尼](previews/offroad-six-faces.png)
+
+从正面看，大 G 的机盖中央隆起，卫士的深色灯框向翼子板收拢，兰德酷路泽的机盖中段下凹。牧马人和吉姆尼的格栅各有七个和五个竖向凹槽，烈马的双排通风孔沿白色格栅横向排列。
+
+从后面看，兰德酷路泽的牌照嵌在尾门内，牧马人和烈马的牌照移到后杠左侧。吉姆尼保留后杠内的低位灯组，卫士的方形尾灯嵌在黑色饰板内，大 G 的备胎罩下方有独立锁扣。
+
+![六款车的同尺度侧视图](previews/offroad-six-profile.png)
+
+下表为游戏内静止模型的外廓尺寸，含备胎、行李架等附件。轮圈直径按胎圈座计算，外缘略大。轮圈链接指向相应的厂商资料。
+
+| 车型 | 模型全长 × 全高 | 轮圈 | 灯组细节 |
+| --- | --- | --- | --- |
+| 大 G | 4.91 × 1.97 m | [22 英寸交叉辐条](https://www.mbusa.com/en/inventory/mercedes-benz-of-tysons-corner/80215/G/suv/G63W4/W1NWH5AB4TX066880) | 环形日行灯、横向灯眉、低位双层尾灯 |
+| 卫士 110 | 5.05 × 2.08 m | [20 英寸深灰五辐](https://croatia.landrover.com/uploads/Land-Rover-Defender-Brochure.pdf#page=92) | 半圆光带、独立角灯、圆角方形尾灯 |
+| 兰德酷路泽 | 5.02 × 1.96 m | [20 英寸双色双辐](https://www.toyota.com.au/-/media/toyota/main-site/vehicle-hubs/lc300/files/20260924-lc300_spec_table_gto010157.pdf#page=2) | 三透镜前灯、折线日行灯、环绕式尾灯 |
+| 牧马人 | 4.91 × 1.93 m | [17 英寸防脱圈造型](https://www.jeep.com/wrangler/specs.rubicon.html) | 分层圆灯、翼子板灯、X 形尾灯 |
+| 烈马 | 4.50 × 1.94 m | [17 英寸白色轮盘](https://www.fromtheroad.ford.com/content/dam/fordmediasite/us/en/library/2024/order-guides/2024_Ford_Bronco_Order_Guide.pdf#page=44) | 横向光带、上下双透镜、竖置尾灯 |
+| 吉姆尼 | 3.81 × 1.90 m | [15 英寸五辐](https://www.suzuki.com.au/vehicles/4x4/jimny/specifications/) | 圆形反光碗、琥珀色转向灯、分格尾灯 |
+
+![轮圈及前灯特写](previews/offroad-six-details.png)
+
+![六款越野车的车尾，上排为大 G、卫士、兰德酷路泽，下排为牧马人、烈马、吉姆尼](previews/offroad-six-rear.png)
+
+在「360° 车辆欣赏」中转到车尾，可以对比大 G 的金属包边备胎罩、卫士右侧的车顶梯、兰德酷路泽延伸至后翼子板的尾灯。按住鼠标中键转到侧面，可查看牧马人的防脱圈、烈马的白色轮盘和吉姆尼的五辐轮圈。大 G 的四个排气口位于后轮前方，加速火焰从两侧排出。
+
 ![从左至右为 ORYX RS、AERO X 和 RIDGE D4](previews/offroad-touring.png)
 
 | 车型 | 轴距 | 压缩 / 下垂 | 适用路况 |
 | --- | ---: | ---: | --- |
+| 奔驰大 G | 2.89 m | 156 / 202 mm | 加速快、悬挂偏硬，适合碎石直道冲坡 |
+| 路虎卫士 110 | 3.022 m | 214 / 267 mm | 长行程悬挂，适合跨沟和翻越倒木 |
+| 丰田兰德酷路泽 | 2.85 m | 178 / 226 mm | 回弹沉稳，适合长坡和起伏路面 |
+| Jeep 牧马人 | 3.01 m | 205 / 278 mm | 四门长轴，适合低速攀岩和跨越深沟 |
+| 福特烈马 | 2.55 m | 191 / 238 mm | 宽轮距，加速快，适合起伏的碎石路 |
+| 铃木吉姆尼 | 2.25 m | 148 / 209 mm | 车身窄、转向快，适合绕石和急弯 |
 | ORYX RS | 2.534 m | 142 / 183 mm | 轻量越野轿跑，适合碎石发夹弯 |
 | AERO X | 2.928 m | 146 / 190 mm | 溜背 SUV，适合高速穿越缓坡 |
 | RIDGE D4 | 3.25 m | 187 / 249 mm | 双排皮卡，适合低速通过沟坎 |
@@ -89,7 +144,7 @@ LYNX XR 和下面三款车都采用并排双座、开放式防滚架和独立悬
 
 [前脸和斜前方](previews/vehicle-body.html) · [车轮和侧面](previews/vehicle-wheels.html) · [追车视角](previews/vehicle-chase.html)
 
-图册中选择「越野车」即可查看十八款车型。
+离线图册收录了其中 18 款车型。在「360° 车辆欣赏 → 山地越野」中可以查看全部 24 款。
 
 ## 姿态与接地
 
@@ -111,7 +166,7 @@ nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/ble
 
 [山体工程](../art/granite-relief.blend) · [山脊和沟谷生成脚本](../scripts/blender-granite-relief.py)
 
-路外山坡使用宽 384 米、采样间距 3 米的循环高度图。地表网格与车轮接地共用这份数据。山体高度图在主路、浅滩和攀爬区淡出，主路另有局部起伏。叠加在坡面上的岩片和碎石堆仅用于表现岩层，原有大岩石仍会阻挡车辆。
+路外山坡使用宽 384 米、采样间距 3 米的循环高度图。地表网格与车轮接地共用这份数据。山体高度图在主路、浅滩和攀爬区淡出，主路另有局部起伏。叠加在坡面上的岩片和碎石堆仅用于表现岩层，可撞碎的大岩石和撞击产生的石块另有碰撞与支撑计算。
 
 如需手工调整山形，在 Blender 中沿 Z 轴雕刻，保留顶点顺序和网格尺寸。最末一行和一列重复显示起始边界，导出时会忽略。保存后运行以下命令更新 `src/simulation/granite-relief.json`。
 
@@ -135,11 +190,19 @@ nice -n 15 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/ble
 
 [可编辑模型](../assets/blender/offroad.blend) · [建模脚本](../scripts/blender-offroad.py)
 
-用 Blender 5.2.3 在项目根目录执行以下命令，会覆盖十八款模型、静态预览和车库缩略图。
+用 Blender 5.2.3 在项目根目录执行以下命令，会覆盖 24 款模型、静态预览和车库缩略图。
 
 ```sh
 nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py
 ```
+
+只更新部分车型时，在命令末尾添加以下参数之一。脚本只生成对应的 GLB 和车库缩略图，保留其他车型和现有 Blender 模型库。
+
+- `-- --wagons` 更新[奔驰大 G、路虎卫士 110 和丰田兰德酷路泽](../scripts/blender_wagons.py)。
+- `-- --hardtops` 更新[牧马人、烈马和吉姆尼](../scripts/blender_hardtops.py)。
+- `-- --six-suvs` 更新这六款车的模型、车库缩略图、正面与尾部对照图、斜视图、侧视图和局部特写。[车身曲面](../scripts/blender_4x4_panels.py)、[轮圈样式](../scripts/blender_4x4_wheels.py)和[灯组光学件](../scripts/blender_4x4_lights.py)按车型生成。
+
+如只修改一辆车，可在 `--wagons` 或 `--hardtops` 后追加 `--only` 和车型编号。例如 `-- --hardtops --only jimny` 仅更新吉姆尼的 GLB 和缩略图。
 
 六款攀爬车使用[独立建模脚本](../scripts/blender_crawlers.py)。在命令末尾加 `-- --crawlers --skip-gallery` 可只更新六款车的 GLB 和完整模型库。
 

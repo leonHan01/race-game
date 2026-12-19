@@ -93,10 +93,10 @@ test('slide onset preloads, countersteer reduces the angle, and release restores
 test('180 slides keep world travel forward, swap the physical leading foot, and can return to regular', () => {
   const race = raceAt(); const heading = race.heading;
   assert.equal(race.switchLongboardStance(), true); assert.equal(race.switchLongboardStance(), false);
-  for (let i = 0; i < 60; i++) race.update(step, { ...idleControls(), throttle: true, nitro: true });
+  for (let i = 0; i < 60; i++) race.update(step, { ...idleControls(), throttle: true, tuck: true });
   assert.equal(race.longboard.stance, 'switch'); assert.equal(race.heading, heading); assert.equal(race.wrongWay, false);
   assert.ok(Math.abs(Math.abs(race.longboardPose.stanceYaw) - Math.PI) < 1e-9);
-  assert.ok(race.distance > 10); assert.equal(race.nitro, 0);
+  assert.ok(race.distance > 10); assert.equal(race.nitro, 100);
   const rider = new LongboardRider(); animate(rider, race);
   assert.ok(point(rider, 'right-foot').z < point(rider, 'left-foot').z, 'the opposite foot leads after the 180');
   switchOnce(race); animate(rider, race);
@@ -143,7 +143,7 @@ test('inactive races, cars, motorcycles and parked boards reject switch; X never
 
 test('brake wins over both slide inputs and tuck, while Space wins over standing slides', () => {
   const race = raceAt();
-  race.update(step, { throttle: true, brake: true, drift: true, steering: 1, nitro: true, standupSlide: true });
+  race.update(step, { throttle: true, brake: true, drift: true, steering: 1, nitro: true, tuck: true, standupSlide: true });
   assert.equal(race.footbraking, true); assert.equal(race.longboard.style, 'none'); assert.equal(race.tucking, false);
   race.update(step, { ...idleControls(), drift: true, standupSlide: true });
   assert.equal(race.longboard.style, 'low');

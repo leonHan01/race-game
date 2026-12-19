@@ -15,7 +15,7 @@ const suit = '#23394b', stripe = '#f7ab38', ivory = '#f5f2df', rubber = '#121c27
 export function driverSeat(vehicle: VehicleDefinition) {
   const road = roadSpec(vehicle);
   if (road) {
-    const driver = vehicle.racer?.driver;
+    const driver = vehicle.racer?.driver ?? vehicle.sports?.driver;
     if (driver) return new V(driver.x, driver.y, driver.z);
     if (vehicle.id === 'kite') return new V(0, .938, .052);
     const van = vehicle.id === 'mega';
@@ -25,6 +25,8 @@ export function driverSeat(vehicle: VehicleDefinition) {
   if (vehicle.suspension) {
     const bucket: [number, number, number] = [-.326, 1.083, .092];
     const seats: Record<string, [number, number, number]> = {
+      g63: [-.382, 1.185, .07], defender: [-.382, 1.207, .07], landcruiser: [-.382, 1.175, .07],
+      wrangler: [-.382, 1.182, .01], bronco: [-.382, 1.16, .07], jimny: [-.35, 1.087, .07],
       oryx: [-.39, .89, .044], aero: [-.39, 1.085, -.078], ridge: [-.39, 1.216, -.078],
       ibex: [-.382, 1.17, .07], bison: [-.382, 1.19, .07], titan: [-.382, 1.18, .07],
       atlas: [-.382, 1.15, .01], strata: [-.382, 1.064, .01],
@@ -219,7 +221,7 @@ export class Driver {
       limb(arm, .066, true);
       limb(leg, .088, false);
     }
-    return mergeVehicleGeometry(parts);
+    return mergeVehicleGeometry(parts, 'solid');
   }
 
   update(frontYaw: number, drift: number, speed: number, braking: boolean, throttle: boolean, dt: number) {

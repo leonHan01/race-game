@@ -83,7 +83,7 @@ export class TyreFragments {
     this.offsetZ = offsetZ;
   }
 
-  private readonly ground = (x: number, z: number) => {
+  readonly ground = (x: number, z: number) => {
     const track = this.track;
     if (track.definition.freeRoam) return track.surfaceHeight(x + this.offsetX, z + this.offsetZ);
     // Follow the raised road ribbon, sloping apron and terrain beyond it.

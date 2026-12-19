@@ -6,6 +6,7 @@ import ts from 'typescript';
 import * as freeRoam from '../src/content/free-roam.ts';
 import * as landscapes from '../src/content/landscapes.ts';
 import * as difficulties from '../src/content/difficulties.ts';
+import * as mixed from '../src/content/mixed.ts';
 import * as events from '../src/content/events.ts';
 import * as flightStages from '../src/content/flight-stages.ts';
 import * as stages from '../src/content/stages.ts';
@@ -26,7 +27,7 @@ function storedSettings(saved: unknown, values = new Map<string, string>()) {
     './content/landscapes': landscapes, './content/difficulties': difficulties, './content/stages': stages, './content/vehicles': vehicles,
     './content/flight-stages': flightStages,
     './content/aircraft': aircraft,
-    './content/events': events,
+    './content/events': events, './content/mixed': mixed,
   };
   const context = vm.createContext({ exports: {}, require: (id: string) => imports[id], localStorage: {
     getItem: (key: string) => values.get(key) ?? null,
@@ -172,4 +173,14 @@ test('higher difficulty reduces grip without adding steering assistance', () => 
     return Math.abs(race.heading - race.travelHeading);
   });
   assert.ok(slip[0] < slip[1] && slip[1] < slip[2]);
+});
+
+test('mixed grid settings restore the selected seat and route independently', () => {
+  const { module, values } = storedSettings({ eventId: 'mixed', mixedVehicleId: 'kestrel', mixedStageId: 'valley',
+    stageId: 'pine', vehicleId: 'apex', flightVehicleId: 'tomcat' });
+  module.saveSettings();
+  const saved = storedSettings(JSON.parse(values.get('dustline-settings')!)).module.settings;
+  assert.equal(saved.mixedVehicleId, 'kestrel'); assert.equal(saved.mixedStageId, 'valley');
+  assert.equal(saved.vehicleId, 'apex'); assert.equal(saved.flightVehicleId, 'tomcat');
+  assert.equal(saved.stageId, 'pine');
 });

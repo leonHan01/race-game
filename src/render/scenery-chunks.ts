@@ -1,9 +1,27 @@
 import * as THREE from 'three';
 
 const CELL_SIZE = 512;
+const RIDGE_CELL_SIZE = CELL_SIZE * 2;
 type StaticMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
-interface InstanceChunk { mesh: THREE.InstancedMesh; indices: number[] }
+type InstanceIds = number[] | Uint16Array | Uint32Array;
+interface InstanceChunk { mesh: THREE.InstancedMesh; indices: InstanceIds }
 type Partitions = Map<THREE.InstancedBufferAttribute, { count: number; chunks: InstanceChunk[] }>;
+
+// A densely ordered static layer can keep views of the original storage.
+// Scatter other layers into exact-size buffers without identity/tint prefills.
+function partitionAttribute(source: THREE.InstancedBufferAttribute, indices: InstanceIds, dense: boolean) {
+  const stride = source.itemSize, data = source.array;
+  if (dense) {
+    const first = indices[0] * stride;
+    return new THREE.InstancedBufferAttribute(data.subarray(first, first + indices.length * stride), stride, source.normalized);
+  }
+  const values = new Float32Array(indices.length * stride);
+  for (let i = 0, dest = 0; i < indices.length; i++) {
+    const start = indices[i] * stride;
+    for (let j = 0; j < stride; j++) values[dest++] = data[start + j];
+  }
+  return new THREE.InstancedBufferAttribute(values, stride);
+}
 
 /** Keep related static batches together while culling each by its own cells. */
 export class SceneryGroup extends THREE.Group {}
@@ -11,9 +29,12 @@ export class SceneryGroup extends THREE.Group {}
 /** Split static scenery spatially while sharing materials and vertex buffers.
  * Only indices change, so road seams, terrain normals and texture UVs stay exact. */
 export class SceneryChunks {
-  private readonly entries: { mesh: StaticMesh; sphere: THREE.Sphere; range: number; bounds?: THREE.Box3 }[] = [];
+  private readonly entries: { mesh: StaticMesh; sphere: THREE.Sphere; range: number; fogScale: number; bounds?: THREE.Box3 }[] = [];
   private readonly frustum = new THREE.Frustum();
   private readonly viewProjection = new THREE.Matrix4();
+  private readonly lastView = new THREE.Matrix4();
+  private readonly lastProjection = new THREE.Matrix4();
+  private lastFogFar = NaN;
   private readonly eye = new THREE.Vector3();
   // Only sources retained by quality controls need their instance remapping.
   private readonly instances = new WeakMap<THREE.InstancedMesh, InstanceChunk[]>();
@@ -45,7 +66,8 @@ export class SceneryChunks {
       // These chunks and their world-space culling bounds are static together.
       mesh.matrixAutoUpdate = false;
       mesh.matrixWorldAutoUpdate = false;
-      const range = mesh.material instanceof THREE.Material ? mesh.material.userData.drawDistance : undefined;
+      const data = mesh.material instanceof THREE.Material ? mesh.material.userData : undefined;
+      const range = data?.drawDistance;
       // A long, thin verge can fill the diameter of a cell's sphere. Test
       // the actual instance bounds for short-range details at switchbacks.
       let bounds: THREE.Box3 | undefined;
@@ -58,17 +80,18 @@ export class SceneryChunks {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
         bounds = mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
       }
-      this.entries.push({ mesh, sphere, range: range ?? Infinity, bounds });
+      this.entries.push({ mesh, sphere, range: range ?? Infinity, fogScale: data?.passRange ?? 1, bounds });
     }
   }
 
   private splitGeometry(source: StaticMesh): StaticMesh[] {
     const geometry = source.geometry; const index = geometry.index;
     if (!index || index.count < 3000 || Array.isArray(source.material)) return [source];
+    const cellSize = source.material.userData.passRange ? RIDGE_CELL_SIZE : CELL_SIZE;
     const positions = geometry.getAttribute('position');
     // One cell ID per triangle replaces three growable JS index entries.
     // Count first, then write straight into each cell's final GPU buffer.
-    const cells = new Uint32Array(index.count / 3);
+    const cells = index.count / 3 <= 65536 ? new Uint16Array(index.count / 3) : new Uint32Array(index.count / 3);
     const buckets: { size: number; max: number; cursor: number }[] = [];
     const byCell = new Map<string, number>();
     let lastX = NaN, lastZ = NaN, cell = -1;
@@ -76,7 +99,7 @@ export class SceneryChunks {
       const a = index.getX(i); const b = index.getX(i + 1); const c = index.getX(i + 2);
       const x = (positions.getX(a) + positions.getX(b) + positions.getX(c)) / 3;
       const z = (positions.getZ(a) + positions.getZ(b) + positions.getZ(c)) / 3;
-      const cx = Math.floor(x / CELL_SIZE), cz = Math.floor(z / CELL_SIZE);
+      const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
       if (cx !== lastX || cz !== lastZ) {
         lastX = cx; lastZ = cz;
         const key = `${cx},${cz}`;
@@ -129,21 +152,16 @@ export class SceneryChunks {
       source.count = 0;
       return [source];
     }
-    const matrix = new THREE.Matrix4(), color = new THREE.Color();
+    // Only retain the original allocation when all of it is in use. Sparse
+    // batches can then release rejected placements along with the source.
+    const dense = groups.every(ids => ids[ids.length - 1] - ids[0] + 1 === ids.length)
+      && groups.reduce((total, ids) => total + ids.length, 0) === source.instanceMatrix.count;
     const chunks = groups.map((indices, cell) => {
-      const mesh = new THREE.InstancedMesh(source.geometry, source.material, shared ? 0 : indices.length);
+      const mesh = new THREE.InstancedMesh(source.geometry, source.material, 0);
       mesh.name = 'scenery-instances'; mesh.renderOrder = source.renderOrder;
-      if (shared) {
-        mesh.instanceMatrix = shared[cell].mesh.instanceMatrix;
-        mesh.count = indices.length;
-      } else {
-        indices.forEach((original, i) => {
-          source.getMatrixAt(original, matrix); mesh.setMatrixAt(i, matrix);
-        });
-      }
-      if (source.instanceColor) indices.forEach((original, i) => {
-        source.getColorAt(original, color); mesh.setColorAt(i, color);
-      });
+      mesh.count = indices.length;
+      mesh.instanceMatrix = shared ? shared[cell].mesh.instanceMatrix : partitionAttribute(source.instanceMatrix, indices, dense);
+      if (source.instanceColor) mesh.instanceColor = partitionAttribute(source.instanceColor, indices, dense);
       return { mesh, indices };
     });
     partitions.set(source.instanceMatrix, { count: source.count, chunks });
@@ -153,21 +171,28 @@ export class SceneryChunks {
 
   private groupInstances(source: THREE.InstancedMesh) {
     const buckets = new Map<string, number[]>();
-    const matrix = new THREE.Matrix4();
+    // Distant silhouettes are cheap enough to share larger cells. Keep
+    // the finer subdivision for the road and all close-up meshes.
+    const distant = source.material instanceof THREE.Material && source.material.userData.passRange;
+    // A large retaining wall batch can span multiple hairpins, although
+    // individual panels are only visible over a short stretch of road.
+    const cell = distant ? RIDGE_CELL_SIZE : source.name === 'retaining-stone' ? CELL_SIZE / 4 : CELL_SIZE;
+    const e = source.instanceMatrix.array;
     for (let i = 0; i < source.count; i++) {
-      source.getMatrixAt(i, matrix);
-      const e = matrix.elements;
+      const n = i * 16;
       // Rejected tree and rock sites have zero scale. Keep original indices
       // for quality selection, but never submit collapsed geometry.
-      if (e[0] === 0 && e[1] === 0 && e[2] === 0 &&
-          e[4] === 0 && e[5] === 0 && e[6] === 0 &&
-          e[8] === 0 && e[9] === 0 && e[10] === 0) continue;
-      const key = `${Math.floor(e[12] / CELL_SIZE)},${Math.floor(e[14] / CELL_SIZE)}`;
+      if (e[n] === 0 && e[n+1] === 0 && e[n+2] === 0 &&
+          e[n+4] === 0 && e[n+5] === 0 && e[n+6] === 0 &&
+          e[n+8] === 0 && e[n+9] === 0 && e[n+10] === 0) continue;
+      const key = `${Math.floor(e[n+12] / cell)},${Math.floor(e[n+14] / cell)}`;
       let bucket = buckets.get(key);
       if (!bucket) { bucket = []; buckets.set(key, bucket); }
       bucket.push(i);
     }
-    return [...buckets.values()];
+    const Ids = source.count <= 65536 ? Uint16Array : Uint32Array;
+    // Tiny cells cost less without a separate ArrayBuffer.
+    return Array.from(buckets.values(), ids => ids.length < 32 ? ids : new Ids(ids));
   }
 
   /** Preserve the original deterministic quality subset across spatial batches. */
@@ -178,21 +203,30 @@ export class SceneryChunks {
         const middle = (low + high) >> 1;
         if (indices[middle] < count) low = middle + 1; else high = middle;
       }
-      mesh.count = low;
+      if (mesh.count !== low) {
+        mesh.count = low;
+        this.lastFogFar = NaN;
+      }
     }
   }
 
   update(camera: THREE.Camera, fogFar: number) {
     camera.updateWorldMatrix(true, false);
+    if (fogFar === this.lastFogFar && this.lastView.equals(camera.matrixWorldInverse)
+      && this.lastProjection.equals(camera.projectionMatrix)) return this.frustum;
+    this.lastFogFar = fogFar;
+    this.lastView.copy(camera.matrixWorldInverse);
+    this.lastProjection.copy(camera.projectionMatrix);
     const view = camera.matrixWorldInverse.elements;
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const { mesh, sphere, range, bounds } of this.entries) {
+    for (const { mesh, sphere, range, fogScale, bounds } of this.entries) {
+      const horizon = fogFar * fogScale;
       const p = sphere.center;
       // Fog is based on view depth, not radial distance: wide views must retain
       // side scenery, and free cameras must cull relative to their own position.
       const depth = -(view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]);
-      if (depth - sphere.radius > fogFar || depth + sphere.radius < 0 ||
+      if (depth - sphere.radius > horizon || depth + sphere.radius < 0 ||
         (mesh instanceof THREE.InstancedMesh && mesh.count === 0)) {
         mesh.visible = false;
         continue;
@@ -203,7 +237,7 @@ export class SceneryChunks {
       const closest = -(view[2] * (view[2] > 0 ? bounds.max.x : bounds.min.x)
         + view[6] * (view[6] > 0 ? bounds.max.y : bounds.min.y)
         + view[10] * (view[10] > 0 ? bounds.max.z : bounds.min.z) + view[14]);
-      mesh.visible = closest <= fogFar && (range === Infinity || bounds.distanceToPoint(this.eye) <= range)
+      mesh.visible = closest <= horizon && (range === Infinity || bounds.distanceToPoint(this.eye) <= range)
         && this.frustum.intersectsBox(bounds);
     }
     return this.frustum;

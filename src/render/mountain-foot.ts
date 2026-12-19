@@ -1,7 +1,8 @@
 import { rootPatch, understoryMaterial, understoryPatch } from './ecology';
+import { growthAt } from './ground-cover';
 import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
-import type { Track } from '../simulation/track';
+import type { Track, TrackPoint } from '../simulation/track';
 import { shoulderBlend, terrainNoise } from '../simulation/ground';
 import models from './generated/foot.json';
 import type { PassSites } from './mountain-pass';
@@ -44,7 +45,7 @@ export function buildRetainingWalls(root: THREE.Object3D, stage: StageDefinition
     name: 'bedrock', color: new THREE.Color(stage.theme.rock).lerp(new THREE.Color('#af9e85'), .58),
     vertexColors: true, flatShading: true,
   });
-  material.userData.drawDistance = 285;
+  material.userData.drawDistance = 185;
   const mesh = new THREE.InstancedMesh(footGeometry('revetment'), material, anchors.length);
   mesh.name = 'retaining-stone';
   const a = new THREE.Vector3(), b = new THREE.Vector3(), across = new THREE.Vector3();
@@ -69,18 +70,19 @@ export function buildRetainingWalls(root: THREE.Object3D, stage: StageDefinition
  * passes keep half the plants on each side in the low-quality subset. */
 export function buildGroundCover(root: THREE.Object3D, stage: StageDefinition, track: Track,
   sample: (x: number, z: number, slope?: THREE.Vector2) => number, random: () => number,
-  distance: (x: number, z: number) => number) {
+  distance: (x: number, z: number) => number, pockets: TrackPoint[] = []) {
   const kind = stage.scenery?.landscape;
   const arid = isMesa(stage) || kind === 'desert';
   const alpine = !kind && stage.surfaceCode === 'SNOW';
   const spacing = arid ? 3.85 : alpine ? 3.2 : stage.downhill ? 1.52 : 1.62;
   const runs = Math.min(6900, Math.ceil(track.length / spacing));
   const grass = understoryPatch(arid || kind === 'fields' ? 1 : alpine ? 2 : 0);
-  const tufts = new THREE.InstancedMesh(grass, understoryMaterial(100), runs * (stage.downhill ? 2 : 4));
+  const tufts = new THREE.InstancedMesh(grass, understoryMaterial(100), runs * (stage.downhill ? 2 : 4) + pockets.length * 2);
   tufts.name = 'bank-grass';
   tufts.count = 0;
   const leaf = new THREE.Color(arid ? '#ca9958' : alpine ? '#a4bdb8' : kind === 'fields' ? '#dcb356' : '#90aa4b');
   const base = new THREE.Color(stage.theme.ground);
+  const straw = new THREE.Color(stage.theme.shoulder).lerp(leaf, .31);
   const tint = new THREE.Color(), transform = new THREE.Object3D();
   const slope = new THREE.Vector2();
   for (const parity of [0, 1]) for (let i = parity; i < runs; i += 2) {
@@ -110,16 +112,41 @@ export function buildGroundCover(root: THREE.Object3D, stage: StageDefinition, t
           }
         }
         if (!Number.isFinite(y)) continue;
-        const height = (arid ? .87 : alpine ? .9 : 1.32) * (.69 + random() * .75 + .47 * patch);
+        // The same pockets carry more humus in the ground shader. Keep
+        // growth stunted near the gravel edge and on steep exposed faces.
+        const growth = growthAt(x, z);
+        const shelter = THREE.MathUtils.smoothstep(offset + 1.85 * (growth - .5), 1.28, 4.55);
+        const exposed = THREE.MathUtils.smoothstep(slope.length(), .36, 1.08);
+        const vigour = (.52 + .48 * shelter) * (.74 + .54 * growth) * (1 - .38 * exposed);
+        const height = (arid ? .87 : alpine ? .9 : 1.32) * (.69 + random() * .75 + .47 * patch) * vigour;
         transform.position.set(x, y - .085, z);
         transform.rotation.y = frame.heading + (side < 0 ? Math.PI : 0) + (random() - .5) * .61;
-        transform.scale.set(.83 + row*.51 + random() * .46, height*(.78+row*.34), 1.21 + random() * 1.16);
+        const spread = .71 + .29 * shelter;
+        transform.scale.set((.83 + row*.51 + random() * .46)*spread, height*(.78+row*.34), (1.21 + random() * 1.16)*spread);
         transform.updateMatrix();
         tufts.setMatrixAt(tufts.count, rootPatch(transform.matrix, slope));
         tint.copy(base).lerp(leaf, .49 + random() * .49).multiplyScalar(.98 + random() * .73);
-        tint.lerp(base, .43 * THREE.MathUtils.smoothstep(slope.length(), .36, 1.08));
+        tint.lerp(straw, .39 * (1 - shelter) + .24 * (1 - growth)).lerp(base, .43 * exposed);
         tufts.setColorAt(tufts.count++, tint);
       }
+    }
+  }
+  // Short fans of grass around shrubs, aligned to the individual ledge
+  // rather than to the road. These are the first to go at reduced detail.
+  for (const p of pockets) {
+    for (const side of [-1, 1]) {
+      const angle = random() * Math.PI;
+      const x = p.x + side * Math.cos(angle) * .74, z = p.z + side * Math.sin(angle) * .74;
+      const y = sample(x, z, slope);
+      if (!Number.isFinite(y) || Math.abs(y - p.y) > .68 || slope.length() > .9 || distance(x,z) < track.shoulderEdge + 2.4) continue;
+      const size = .48 + .51 * random();
+      transform.position.set(x, y - .075, z);
+      transform.rotation.y = angle;
+      transform.scale.set(size, size * (.54 + .73 * random()), size * 1.23);
+      transform.updateMatrix();
+      tufts.setMatrixAt(tufts.count, rootPatch(transform.matrix, slope));
+      tint.copy(base).lerp(leaf, random()).multiplyScalar(1.32 + random() * .65);
+      tufts.setColorAt(tufts.count++, tint);
     }
   }
   root.add(tufts);

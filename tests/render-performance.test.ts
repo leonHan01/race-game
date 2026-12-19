@@ -90,6 +90,44 @@ test('instanced quality changes retain the same original subset and restore all 
   disposeObject(root); assert.equal(geometryDisposals, 1); assert.equal(materialDisposals, 1);
 });
 
+test('dense cells share storage and refresh cached visibility on projection, fog and count changes', () => {
+  const root = new THREE.Group(), matrix = new THREE.Matrix4(), tint = new THREE.Color();
+  const source = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 80);
+  for (let i = 0; i < 80; i++) {
+    source.setMatrixAt(i, matrix.makeTranslation(i < 40 ? 0 : 600, i, -700));
+    source.setColorAt(i, tint.setRGB(i / 128, .5, 1));
+  }
+  root.add(source);
+  const chunks = new SceneryChunks(root);
+  const [near, side] = root.children[0].children as THREE.InstancedMesh[];
+  for (const part of [near, side]) {
+    assert.equal(part.instanceMatrix.array.buffer, source.instanceMatrix.array.buffer);
+    assert.equal(part.instanceColor!.array.buffer, source.instanceColor!.array.buffer);
+    assert.equal(part.instanceMatrix.count, 40);
+  }
+  assert.equal(side.instanceColor!.getX(0), 40 / 128);
+  const camera = new THREE.PerspectiveCamera(100, 1, .1, 2000);
+  const frustum = chunks.update(camera, 800);
+  assert.ok(near.visible && side.visible);
+  let tests = 0;
+  const intersects = frustum.intersectsBox.bind(frustum);
+  frustum.intersectsBox = box => { tests++; return intersects(box); };
+  chunks.update(camera, 800);
+  assert.equal(tests, 0);
+  camera.fov = 40; camera.updateProjectionMatrix();
+  chunks.update(camera, 800);
+  assert.ok(tests > 0 && near.visible && !side.visible);
+  chunks.update(camera, 500);
+  assert.equal(near.visible, false);
+  chunks.update(camera, 800);
+  assert.equal(near.visible, true);
+  chunks.setInstanceCount(source, 0); chunks.update(camera, 800);
+  assert.equal(near.visible, false);
+  chunks.setInstanceCount(source, 80); chunks.update(camera, 800);
+  assert.equal(near.visible, true);
+  disposeObject(root);
+});
+
 test('paired scenery shares partitioned transforms without sharing tint, bounds or active count', () => {
   const root = new THREE.Group(), material = new THREE.MeshBasicMaterial();
   const crowns = new THREE.InstancedMesh(new THREE.BoxGeometry(6, 6, 6), material, 100);

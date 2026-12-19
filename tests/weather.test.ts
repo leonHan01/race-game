@@ -90,18 +90,23 @@ test('switching conditions restores the original light, horizon, road and visibi
 
 test('rain follows the camera, pauses and reduces particle count without replacing buffers', () => {
   const rain = new Rain(), camera = new THREE.PerspectiveCamera();
-  const buffer = rain.geometry.getAttribute('position');
+  const buffer = rain.geometry.getAttribute('seed');
   try {
     rain.update(camera, 0.1, false, false);
-    assert.equal(rain.geometry.drawRange.count, buffer.count);
+    assert.ok(buffer instanceof THREE.InstancedBufferAttribute);
+    assert.equal(buffer.count, 6400);
+    assert.equal(rain.geometry.instanceCount, buffer.count);
+    const ends = rain.geometry.getAttribute('position');
+    assert.deepEqual([...ends.array], [0, 0, 0, 1, 0, 0]);
+    assert.ok(buffer.array.every(value => value >= 0 && value <= 32));
     camera.position.set(4030, 300, -25);
     rain.update(camera, 0, true, false);
     assert.ok(rain.position.equals(camera.position));
     assert.equal(rain.material.uniforms.time.value, 0.1);
-    const low = rain.geometry.drawRange.count;
-    assert.ok(low > 0 && low < buffer.count);
+    assert.equal(rain.geometry.instanceCount, 2400);
     rain.update(camera, 0.1, false, true);
-    assert.ok(rain.geometry.drawRange.count < low);
-    assert.equal(rain.geometry.getAttribute('position'), buffer);
+    assert.equal(rain.geometry.instanceCount, 1200);
+    assert.equal(rain.geometry.getAttribute('seed'), buffer);
+    assert.equal(rain.geometry.getAttribute('position'), ends);
   } finally { disposeObject(rain); }
 });

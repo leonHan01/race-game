@@ -33,6 +33,29 @@ test('indexed material batches preserve triangle attributes, UV seams, tint and 
   merged.dispose();
 });
 
+test('vehicle batches retain large indices and omit only attributes unused by each finish', () => {
+  for (const layout of ['textured', 'solid', 'silhouette'] as const) {
+    const panel = new THREE.BufferGeometry();
+    panel.setAttribute('position', new THREE.BufferAttribute(new Float32Array(65535 * 3), 3));
+    panel.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(65535 * 3), 3));
+    panel.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(65535 * 2), 2));
+    panel.setIndex([0, 1, 65534]);
+    const lens = tintGeometry(new THREE.PlaneGeometry(), '#ff0000');
+    const merged = mergeVehicleGeometry([panel, lens], layout);
+    try {
+      assert.ok(merged.index!.array instanceof Uint32Array);
+      assert.deepEqual([...merged.index!.array], [0, 1, 65534, 65535, 65537, 65536, 65537, 65538, 65536]);
+      assert.equal(merged.hasAttribute('uv'), layout === 'textured');
+      assert.equal(merged.hasAttribute('normal'), layout !== 'silhouette');
+      assert.equal(merged.hasAttribute('color'), layout !== 'silhouette');
+      if (layout !== 'silhouette') {
+        assert.equal(merged.attributes.color.getY(65534), 1);
+        assert.equal(merged.attributes.color.getY(65535), 0);
+      }
+    } finally { merged.dispose(); }
+  }
+});
+
 test('curved wings have visible upper and lower skins and supercar intake panels stay outside the body', () => {
   for (const detail of ['player', 'rival'] as const) {
     for (const id of ['comet', 'vortex']) {

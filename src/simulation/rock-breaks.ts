@@ -1,17 +1,18 @@
 import type { TrackPoint } from './track';
 import type { OffroadSpec } from '../content/vehicles';
 import { marshTrailX } from './mud-flats';
-import { nearbyObstacles, type PassObstacle } from './pass-obstacles';
+import { nearbyObstacles } from './pass-obstacles';
 import { avoidMountainRocks, ROCK_CELL } from './mountain';
-import { marshSurface, terrainSurface } from './free-roam';
+import { LooseStone, STONE_SHAPES } from './loose-stone';
 
-export const BLOCK_COUNT = 17;
+const PRIMARY = 17;
+export const BLOCK_COUNT = PRIMARY + 10;
 export interface Boulder { x: number; z: number; radius: number; height: number }
 export interface RockPile extends Boulder {
   time: number;
   impact: number;
   direction: number;
-  blocks: PassObstacle[];
+  blocks: LooseStone[];
 }
 
 export const rockKey = (rock: Pick<Boulder, 'x' | 'z'>) => rock.x + ':' + rock.z;
@@ -28,8 +29,11 @@ export const marshBoulders: Boulder[] = Array.from({length: 11}, (_, i) => {
 // tiles. Only wheel queries within reach of a broken site visit its blocks.
 export class RockBreaks {
   readonly piles = new Map<string, RockPile>();
-  private readonly cells = new Map<string, PassObstacle[]>();
+  private readonly cells = new Map<string, LooseStone[]>();
+  private readonly moving = new Set<LooseStone>();
+  private readonly loaded = new Set<LooseStone>();
   version = 0;
+  motion = 0;
   time = 0;
 
   constructor(readonly marsh: boolean) {}
@@ -37,6 +41,8 @@ export class RockBreaks {
   reset() {
     this.piles.clear();
     this.cells.clear();
+    this.moving.clear();
+    this.loaded.clear();
     this.time = 0;
     this.version++;
   }
@@ -50,42 +56,139 @@ export class RockBreaks {
     return this.cells.get(Math.floor(x/ROCK_CELL) + ':' + Math.floor(z/ROCK_CELL));
   }
 
-  fracture(rock: Boulder, direction: number, impact: number) {
-    if (this.broken(rock)) return;
-    const { x, z, radius, height } = rock;
-    let seed = Math.imul(Math.floor(x*100), 7193) ^ Math.imul(Math.floor(z*100), 9719);
-    const random = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296;
-    const ground = this.marsh ? marshSurface : (u: number, v: number) => terrainSurface(u,v,false,true);
-    const blocks: PassObstacle[] = [];
-    const span = Math.max(1.05, radius);
-    // One core plus two irregular rings. Fore and aft taper down to a
-    // shallow ramp; the two wheel paths meet different broken faces.
-    for (let i = 0; i < BLOCK_COUNT; i++) {
-      const outer = i > 6;
-      const a = -direction + (i + .47*random()) * Math.PI / (outer ? 5 : 3);
-      const r = i === 0 ? 0 : span * (outer ? 1.01 + .49*random() : .59 + .13*random());
-      const wx = x + r*Math.cos(a), wz = z + r*Math.sin(a);
-      const yaw = a + (random()-.5)*1.68;
-      const c = Math.cos(yaw), s = Math.sin(yaw);
-      const half = span * (i === 0 ? .68 : outer ? .31 : .5) * (.81 + random()*.43);
-      const width = half * (.69 + .27*random());
-      const peak = Math.min(.56, .24 + .17*height);
-      const h = peak * (i === 0 ? 1 : outer ? .27 + .24*random() : .56 + .37*random());
-      const grade = (ground(wx+c*half,wz+s*half)-ground(wx-c*half,wz-s*half))/(2*half);
-      const block: PassObstacle = {kind:'rock', x:wx, z:wz, c, s, half, width, height:h, grade, base:ground(wx,wz)};
-      blocks.push(block);
-      // Include a tyre radius and tread overhang across cell boundaries.
-      const reach = half + 2;
-      for (let j = Math.floor((wz-reach)/ROCK_CELL); j <= Math.floor((wz+reach)/ROCK_CELL); j++) {
-        for (let k = Math.floor((wx-reach)/ROCK_CELL); k <= Math.floor((wx+reach)/ROCK_CELL); k++) {
-          const key = k + ':' + j;
-          if (!this.cells.has(key)) this.cells.set(key, []);
-          this.cells.get(key)!.push(block);
+  // Register a padded footprint. A sliding rock needs reindexing only
+  // after travelling half a metre from its last registered centre.
+  private index(block: LooseStone) {
+    if (Math.abs(block.x-block.cellX) < .5 && Math.abs(block.z-block.cellZ) < .5) return;
+    const reach = block.reach + .5;
+    const register = (x: number, z: number, add: boolean) => {
+      for (let j = Math.floor((z-reach)/ROCK_CELL); j <= Math.floor((z+reach)/ROCK_CELL); j++) {
+        for (let i = Math.floor((x-reach)/ROCK_CELL); i <= Math.floor((x+reach)/ROCK_CELL); i++) {
+          const key = i + ':' + j, list = this.cells.get(key);
+          if (add) {
+            if (list) list.push(block);
+            else this.cells.set(key,[block]);
+          } else if (list) {
+            list.splice(list.indexOf(block),1);
+            if (!list.length) this.cells.delete(key);
+          }
         }
       }
+    };
+    if (Number.isFinite(block.cellX)) register(block.cellX, block.cellZ, false);
+    block.cellX = block.x;
+    block.cellZ = block.z;
+    register(block.x,block.z,true);
+  }
+
+  fracture(rock: Boulder, direction: number, impact: number) {
+    if (this.broken(rock)) return;
+    const {x,z,radius,height} = rock;
+    let seed = Math.imul(Math.floor(x*100), 7193) ^ Math.imul(Math.floor(z*100), 9719);
+    const random = () => (seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296;
+    const blocks: LooseStone[] = [];
+    const span = Math.max(1.05,radius), peak = Math.min(.53,.22+.15*height);
+    const s = Math.sin(direction), c = Math.cos(direction);
+    const bias = random()-.5, shape = Math.floor(random()*STONE_SHAPES);
+    const scatter = Math.min(1,impact/14);
+    // Retain a few split pieces close to the original centre. Cast the
+    // smaller chips farther along the impact path, leaving gaps between fans.
+    for (let i = 0; i < BLOCK_COUNT; i++) {
+      const chip = i >= PRIMARY;
+      const weight = chip ? random()*.065 : i === 0 ? 1 : (.12 + .7*(1-i/PRIMARY)**1.55)*(.78+.41*random());
+      const length = chip ? .045+weight : Math.min(1.18,span*(.054+.5*weight));
+      const depth = length*(.48+.47*random());
+      const thickness = Math.min(length*.83, peak*(.14+.49*weight)*(.84+.29*random()));
+      let wx = x, wz = z, best = -Infinity;
+      const origin = chip ? blocks[3 + Math.floor(random()*(PRIMARY-3))] : rock;
+      for (let attempt = 0; attempt < 14; attempt++) {
+        const fan = 1-weight;
+        const side = (random()-random()+bias*fan)*(.26+1.69*fan);
+        const along = (random()-random())*(.25+1.95*fan) + fan*fan*scatter*.95;
+        const spread = chip ? .43 : span;
+        const tx = origin.x + spread*(c*side-s*along), tz = origin.z - spread*(s*side+c*along);
+        let gap = Infinity;
+        for (const other of blocks) {
+          const separation = Math.hypot(tx-other.x,tz-other.z);
+          gap = Math.min(gap,separation - .78*(Math.max(other.half,other.width)+length));
+        }
+        if (gap > best) { wx = tx; wz = tz; best = gap; }
+        if (gap >= 0) break;
+      }
+      const block = new LooseStone(wx,wz,(shape+i)%STONE_SHAPES,random(),
+        random()*Math.PI*2,length,thickness,depth,this.marsh);
+      blocks.push(block);
+      this.index(block);
     }
-    this.piles.set(rockKey(rock), {...rock, time:this.time, direction, impact, blocks});
+    this.piles.set(rockKey(rock), {...rock,time:this.time,direction,impact,blocks});
     this.version++;
+  }
+
+  // Called once per loaded tyre, never during static suspension probes.
+  press(block: LooseStone, x: number, z: number, course: number, speed: number, load: number, dt: number) {
+    if (load <= 0 || dt <= 0) return;
+    this.loaded.add(block);
+    if (Math.abs(speed) < .045) return;
+    const fx = -Math.sin(course)*Math.sign(speed), fz = -Math.cos(course)*Math.sign(speed);
+    const dx = block.x-x, dz = block.z-z;
+    const offset = Math.max(-1,Math.min(1,(dz*fx-dx*fz)/block.radius));
+    const ahead = Math.max(0,Math.min(1,.5+.7*(dx*fx+dz*fz)/block.radius));
+    const push = Math.min(5,Math.abs(speed)*.75)*block.mobility;
+    const transfer = 1-Math.exp(-dt*13*Math.min(2,load));
+    block.vx += ((fx*ahead-fz*offset)*push-block.vx)*transfer;
+    block.vz += ((fz*ahead+fx*offset)*push-block.vz)*transfer;
+    this.moving.add(block);
+  }
+
+  advance(dt: number) {
+    if (dt <= 0 || !this.moving.size) {
+      this.loaded.clear();
+      return;
+    }
+    // Neighbours woken by an impact start moving on the next step.
+    // Bound downhill acceleration by the loss from digging into the bed.
+    let remaining = this.moving.size;
+    for (const o of this.moving) {
+      if (remaining-- === 0) break;
+      const resistance = (this.marsh ? 1.3 : .68) + .8*(1-o.mobility);
+      const slope = Math.hypot(o.slope.x,o.slope.y);
+      const gravity = dt*Math.min(6*o.mobility,.82*resistance/Math.max(.001,slope));
+      o.vx -= gravity*o.slope.x;
+      o.vz -= gravity*o.slope.y;
+      const speed = Math.hypot(o.vx,o.vz);
+      const next = (speed - dt*resistance)*Math.exp(-dt*(this.marsh ? 3.7 : 1.95));
+      if (next < .012) {
+        o.vx = o.vz = 0;
+        if (this.loaded.has(o)) continue;
+        if (o.settle(dt)) {
+          this.index(o);
+          this.motion++;
+        } else this.moving.delete(o);
+        continue;
+      }
+      o.vx *= next/speed;
+      o.vz *= next/speed;
+      // Transfer part of an approaching impulse to a neighbouring chip.
+      // No positional correction for the overlapping buried portions.
+      for (const b of this.under(o.x,o.z)!) {
+        if (o === b) continue;
+        const dx = b.x-o.x, dz = b.z-o.z, d2 = dx*dx+dz*dz;
+        if (d2 > (o.radius+b.radius)**2 || d2 < 1e-8) continue;
+        const closing = (o.vx-b.vx)*dx + (o.vz-b.vz)*dz;
+        if (closing <= .025*Math.sqrt(d2)) continue;
+        const impulse = 1.2*closing/d2;
+        const split = o.radius**3 / (o.radius**3+b.radius**3);
+        o.vx -= dx*impulse*(1-split);
+        o.vz -= dz*impulse*(1-split);
+        b.vx += dx*impulse*split;
+        b.vz += dz*impulse*split;
+        this.moving.add(b);
+      }
+      o.move(o.vx*dt,o.vz*dt);
+      this.index(o);
+      this.motion++;
+    }
+    this.loaded.clear();
   }
 
   collide(p: Pick<TrackPoint, 'x' | 'z'>, spec: OffroadSpec, yaw: number, course: number, speed: number, clearance: number) {

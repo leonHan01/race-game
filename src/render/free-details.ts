@@ -1,4 +1,5 @@
 import { rootPatch, understoryMaterial, understoryPatch } from './ecology';
+import { growthAt } from './ground-cover';
 import { commitInstances } from './instance-batch';
 import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
@@ -108,21 +109,22 @@ export function freeUnderstory(root: THREE.Object3D, stage: StageDefinition) {
         if (Math.floor(x0/span) !== i) continue;
         if (!stage.offroad && trailDistance(x0,z0) > 28 && k%3) continue;
         for (let n = 0; n < 3; n++) {
-          const wx = x0 + random()*2-1, wz = z0 + n*1.31;
+          const wx = x0 + random()*2-1, wz = z0 + n*(1.16 + .37*Math.sin(x0*.48 + z0*.39));
           if (stage.offroad && inClimbPark(wx,wz)) continue;
           if (pass && (trailOffset(wx,wz) < 5.65 || bankDistance(wx,wz) < 1.55 || nearBuilding(wx,wz,1.4))) continue;
           if (marsh && (Math.abs(marshOffset(wx,wz)) < 7.3 || marshMud(wx,wz) > .86)) continue;
           if (!stage.offroad && trailDistance(wx,wz) < 12.5) continue;
           const y = marsh ? marshSurface(wx,wz,slope) : terrainSurface(wx,wz,false,pass,slope);
           if (pass && y > 144) continue;
-          const size = .84 + random()*.85;
-          m.scale.set(size, (marsh ? 1.72 : arid ? .78 : 1.33) * size, size);
+          const growth = growthAt(wx, wz);
+          const size = (.84 + random()*.85) * (.78 + .32*growth);
+          const vigour = (.7 + .58*growth) * (1 - .31*Math.min(1, slope.length()));
+          m.scale.set(size, (marsh ? 1.72 : arid ? .78 : 1.33) * size * vigour, size);
           m.rotation.y = random()*Math.PI;
           m.position.set(wx-cx*span, y-.045, wz-cz*span);
           m.updateMatrix();
           cover.setMatrixAt(cover.count, rootPatch(m.matrix, slope));
-          const patch = .5 + .25 * Math.sin(wx / 13 + wz / 9) + .25 * Math.cos(wz / 4.7);
-          tint.copy(base).lerp(sun, random()*.38 + patch*.43);
+          tint.copy(base).lerp(sun, random()*.38 + (1-growth)*.43);
           cover.setColorAt(cover.count++, tint.lerp(soil, .12 + .23 * Math.min(1, slope.length())));
         }
       }

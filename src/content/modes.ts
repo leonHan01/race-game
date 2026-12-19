@@ -1,3 +1,4 @@
+import { mixedVehicle } from './mixed';
 import { getStage, DOWNHILL_STAGE } from './stages';
 import { getVehicle, getOffroader, LONGBOARD } from './vehicles';
 import { freeStage, offroadStage } from './free-roam';
@@ -18,6 +19,10 @@ export function raceSelection(mode: RaceMode, stageId: unknown, vehicleId: unkno
 
 /** Choose a compatible course when a challenge needs a different driving discipline. */
 export function eventSelection(event: EventId, mode: RaceMode, stageId: unknown, vehicleId: unknown) {
+  if (event === 'mixed') {
+    const stage = getStage(stageId);
+    return { mode: 'classic' as const, stage: eventStageAllowed(event, stage) ? stage : getStage('pine'), vehicle: mixedVehicle(vehicleId) };
+  }
   if (event === 'air-combat') return { mode: 'flight' as const, stage: freeStage(true), vehicle: getAircraft(vehicleId) };
   if (mode === 'mountain') {
     if (event === 'free') return { mode, ...raceSelection(mode, stageId, vehicleId) };

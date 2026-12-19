@@ -1,3 +1,4 @@
+import type { LooseStone } from './loose-stone';
 import type { RockBreaks } from './rock-breaks';
 import { trailX } from './mountain';
 import { terrainSurface } from './free-roam';
@@ -70,15 +71,16 @@ export function nearbyObstacles(z: number) {
 // Sweep a round tread over them so a narrow log lifts the wheel before the
 // hub reaches it. Only wheels in the obstacle's neighbourhood pay for this.
 export function treadHeight(x: number, z: number, sin: number, cos: number, radius: number, width: number,
-  roll: number, ground: number, breaks?: RockBreaks) {
+  roll: number, ground: number, breaks?: RockBreaks, hit?: { block?: LooseStone }) {
+  if (hit) hit.block = undefined;
   const nearby = breaks?.marsh ? undefined : nearbyObstacles(z);
   const blocks = breaks?.under(x,z);
   if (nearby) ground = support(nearby,x,z,sin,cos,radius,width,roll,ground,breaks);
-  return blocks ? support(blocks,x,z,sin,cos,radius,width,roll,ground) : ground;
+  return blocks ? support(blocks,x,z,sin,cos,radius,width,roll,ground,undefined,hit) : ground;
 }
 
-function support(nearby: PassObstacle[], x: number, z: number, sin: number, cos: number,
-  radius: number, width: number, roll: number, ground: number, breaks?: RockBreaks) {
+function support<T extends PassObstacle>(nearby: T[], x: number, z: number, sin: number, cos: number,
+  radius: number, width: number, roll: number, ground: number, breaks?: RockBreaks, hit?: { block?: T }) {
   for (const o of nearby) {
     const dx = x - o.x, dz = z - o.z;
     if (dx * dx + dz * dz > (Math.max(o.half,o.width) + radius + width / 2) ** 2) continue;
@@ -96,7 +98,11 @@ function support(nearby: PassObstacle[], x: number, z: number, sin: number, cos:
         const t = 1 - v * v - (o.kind === 'rock' ? (u / o.half) ** 2 : 0);
         if (t < 0) continue;
         const h = o.kind === 'rock' ? o.height * Math.sqrt(t) : o.height - o.width + o.width * Math.sqrt(t);
-        ground = Math.max(ground, o.base + u * o.grade + h + Math.sqrt(radius ** 2 - along ** 2) - radius - lateral * roll);
+        const contact = o.base + u * o.grade + h + Math.sqrt(radius ** 2 - along ** 2) - radius - lateral * roll;
+        if (contact > ground) {
+          ground = contact;
+          if (hit) hit.block = o;
+        }
       }
     }
   }

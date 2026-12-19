@@ -68,6 +68,12 @@ test('rock cuts and chevrons stay off the pavement, with a visible drop beyond t
             position.getZ(start) - p.z) < .001, stage.id + ' bank seam at ' + i);
           assert.equal(uv.getY(start + stride - 1), 1);
           assert.equal(uv.getX(start + stride - 1), 0);
+          let previous = 0;
+          for (let j = 1; j < stride; j++) {
+            const run = Math.hypot(position.getX(start+j) - p.x, position.getZ(start+j) - p.z);
+            assert.ok(run > previous, stage.id + ' folded rock shelf at ' + i);
+            previous = run;
+          }
         }
         // The low-quality prefix must still cover both sides of the road.
         const grass = scenery.cover!;
@@ -85,6 +91,9 @@ test('rock cuts and chevrons stay off the pavement, with a visible drop beyond t
           // The two meshes address separate halves of the same atlas.
           const forest = scenery.forest.mesh.geometry;
           assert.equal(forest.index!.count / 3, 4);
+          assert.ok(scenery.crowns!.geometry.index!.count / 3 <= 240);
+          assert.equal(scenery.crowns!.instanceMatrix, scenery.trunks!.instanceMatrix);
+          assert.ok(scenery.crowns!.material.userData.drawDistance <= 400);
           for (const [geometry, start] of [[forest, .5], [scenery.crowns!.geometry, 0]] as const) {
             const { position, uv } = geometry.attributes;
             assert.equal(uv.count, position.count);
@@ -107,6 +116,20 @@ test('rock cuts and chevrons stay off the pavement, with a visible drop beyond t
           assert.ok(panels > 10);
         }
         const sites = passSites(track);
+        const outcrops = scenery.verges!.find(layer => layer.mesh.name === 'pass-outcrops')!;
+        assert.ok(outcrops.count > 0 && outcrops.count <= 1050, stage.id);
+        assert.ok(outcrops.mesh.material.userData.drawDistance <= 140);
+        const stone = outcrops.mesh.geometry;
+        assert.ok((stone.index?.count ?? stone.attributes.position.count) / 3 <= 96);
+        const quarters = new Set<number>();
+        for (let i = 0; i < outcrops.count; i++) {
+          outcrops.mesh.getMatrixAt(i, matrix);
+          const { x, z } = new THREE.Vector3().setFromMatrixPosition(matrix);
+          const local = track.project(x,z);
+          assert.ok(Math.abs(local.lane) > track.shoulderEdge + 1.5 && !sites.reserved(x,z), stage.id);
+          if (i < outcrops.count / 2) quarters.add(Math.floor(4 * local.distance / track.length));
+        }
+        for (let q = 0; q < 4; q++) assert.ok(quarters.has(q), stage.id + ' reduced rock coverage ' + q);
         const deck = root.getObjectByName('pass-viaduct')!;
         const water = root.getObjectByName('pass-cascade')!;
         const vault = root.getObjectByName('pass-vault')!;

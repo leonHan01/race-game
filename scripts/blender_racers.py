@@ -68,13 +68,13 @@ def foil(mat, span, y, z, chord, rise, sweep=0):
                for u in steps(-1,1,10)])
 
 
-def exhausts():
+def exhausts(offset=0, radius=None, inset=0):
     y = b.spec['exhaustY']
-    z = b.tail-b.spec['exhaustInset']
+    z = b.tail-b.spec['exhaustInset']-inset
     for s in sides:
-        x = s*b.spec['exhaustX']
+        x = s*(b.spec['exhaustX']+offset)
         # Rolled stainless tips, with a dark bore rather than a flat silver cap.
-        rad = .052 if b.key in ('quartz','laurel','anvil') else .067
+        rad = radius or (.052 if b.key in ('quartz','laurel','anvil') else .067)
         for mat,levels in [(alloy,[(-.198,.943),(-.015,1)]),(chrome,[(-.015,1),(.002,.99),(.003,.89)]),
                            (dark,[(.003,.89),(-.052,.84)])]:
             patch(mat,[[(x+rad*k*cos(a),y+rad*k*sin(a),z+dz) for a in steps(0,2*pi,20)] for dz,k in levels])

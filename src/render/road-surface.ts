@@ -1,4 +1,5 @@
 import { landscapeFor } from '../content/landscapes';
+import { groundCoverShader, groundDrift, type Floor } from './ground-cover';
 import { roadProfile } from '../simulation/road-profile';
 import * as THREE from 'three';
 import type { Track } from '../simulation/track';
@@ -43,13 +44,16 @@ export function wheelWear(track: Track, geometry: THREE.BufferGeometry) {
 
 const grain = (road: boolean) => `
   vec2 metres = vMapUv * 5.;
-  vec2 repairUV = metres * tileScale.zw;
-  ${road ? 'repairUV.x += wear.z;' : ''}
+  // Skew the two existing projections in different directions. Only the
+  // textures move, never the physical cells, slab joints or tyre paths.
+  vec2 repairUV = metres * tileScale.zw + metres.yx * vec2(tileSkew.x, -.0081);
+  ${road ? 'repairUV.x += wear.z * (1. - smoothstep(halfRoad - 1.3, halfRoad, abs(metres.x)));' : ''}
   vec3 patchData = texture2D(map, repairUV).rgb;
   // Displace the small grains with the longer repair pattern. Both
   // frequencies still wrap exactly at the finish line.
-  vec2 warp = (patchData.br-.5) * vec2(.072,.045);
-  vec3 grit = texture2D(map, metres * tileScale.xy + warp).rgb;
+  vec2 warp = (patchData.b-.5) * vec2(.076,-.043) + (patchData.r-.5) * .005;
+  vec2 grainUV = metres * tileScale.xy + metres.yx * vec2(-tileSkew.y, .033);
+  vec3 grit = texture2D(map, grainUV + warp).rgb;
   if (!pavementReady) { grit = vec3(.5); patchData = vec3(.5,.78,.5); }
   float aggregate = grit.r - .5;
   float drift = patchData.b - .5;
@@ -193,7 +197,40 @@ const gutter = `
   gutter -= .22 * (1. - smoothstep(.29,.35,abs(border - .675)));
   diffuseColor.rgb *= max(.1, mix(gravel, gutter, concrete));
   surfaceHeight += .018 * aggregate * (1. - concrete) - .012 * concrete * groove;
+  // Crushed stone breaks up the outer lip without covering the drain.
+  float edgeGravel = smoothstep(1.04, 1.35, border + .17*drift + .064*chips);
+  diffuseColor.rgb *= 1. + edgeGravel * (.63 + .35*patina);
+  surfaceHeight += edgeGravel * (.014*chips + .012*drift);
 `;
+
+// The colour attribute carries the finished hillside, including baked shade.
+// Let leaf litter and grit interrupt the gravel boundary at different scales.
+function vergeBlend(floor: Floor) {
+  return `
+  float distanceFromEdge = lateral - shoulderEdge;
+  vec3 looseTint = diffuseColor.rgb;
+  diffuseColor.rgb = vColor.rgb;
+  float boundary = distanceFromEdge + .71*drift + .36*chips;
+  float soilRelief = 0.;
+  if (!lightweight) {
+    vec2 field = vergeXZ;
+    ${groundDrift}
+    float patchTint = driftField.z * .16;
+    float detailTint = driftField.y * .18;
+    float dry = 1. - growth;
+    ${groundCoverShader(floor, false, false)}
+    soilRelief = bedRelief;
+    boundary += 1.85*(growth-.5) + .49*driftField.y + 6.*bedRelief;
+  }
+  float edgeMix = smoothstep(-.58, 3.46, boundary);
+  edgeMix = mix(edgeMix, 1., smoothstep(2.75, 4., distanceFromEdge));
+  float edgeScatter = 4. * edgeMix * (1. - edgeMix) * closeUp;
+  diffuseColor.rgb = mix(looseTint, diffuseColor.rgb, edgeMix)
+    * (1. + edgeScatter * (.31*chips + .27*aggregate));
+  surfaceHeight = mix(surfaceHeight, soilRelief, edgeMix) + .018*edgeScatter*chips;
+  surfaceFinish = mix(surfaceFinish, 1., edgeMix);
+  `;
+}
 
 const bendBars = `
   float number = floor(sqrt(max(0., 2. * (approach.x - 3.))) + .5);
@@ -230,6 +267,7 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
   const pass = !!downhill;
   const snow = surfaceCode === 'SNOW';
   const paved = road && (surfaceCode === 'ASPHALT' || surfaceCode === 'CONCRETE');
+  const unsealed = !venue && !floor && !pass && surfaceCode !== 'ASPHALT' && surfaceCode !== 'CONCRETE';
   const packed = surfaceCode === 'CLAY' || surfaceCode === 'HARDPACK';
   const dirt = surfaceCode === 'LOOSE DIRT';
   const sand = dirt && landscapeFor(track.definition, 'auto') === 'desert';
@@ -237,14 +275,16 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
   const size = paved || floor ? 3.27 : packed ? 4 : dirt ? 5 : coarse ? 8 : 6.5;
   const rate = (period: number) => track.closed && !floor ? Math.round(track.length / period) / track.length : 1 / period;
   const profile = roadProfile(track);
+  const verge: Floor | undefined = part === 'shoulder' && !pass ? material.userData.bedding : undefined;
   const shade = material.onBeforeCompile;
   material.map = tile.map;
-  material.customProgramCacheKey = () => `surface-${part}-${surfaceCode}-${pass}-${!!venue}-${sand}`;
+  material.customProgramCacheKey = () => `surface-${part}-${surfaceCode}-${pass}-${!!venue}-${sand}-${verge}`;
   material.onBeforeCompile = (shader, renderer) => {
     shade.call(material, shader, renderer);
     Object.assign(shader.uniforms, {
       halfRoad: { value: track.roadWidth / 2 }, pavementReady: tile.ready,
       tileScale: { value: new THREE.Vector4(1 / size, rate(size), 1 / 15.7, rate(27.3)) },
+      tileSkew: { value: new THREE.Vector2(rate(103.7), rate(37.1)) },
       pitScale: { value: new THREE.Vector2(1 / 5, profile.pitRate) },
       surfaceOrigin: { value: new THREE.Vector2(profile.originX, profile.originY) },
       stoneAmount: { value: packed ? .46 : dirt ? .64 : coarse ? 1.35 : 1 },
@@ -268,11 +308,26 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
       uniform float halfRoad, jointRate, lapCells, rippleRate, stoneAmount, rutDepth, roughHeight;
       uniform bool pavementReady;
       uniform vec4 tileScale;
-      uniform vec2 pitScale, surfaceOrigin;
+      uniform vec2 pitScale, surfaceOrigin, tileSkew;
       uniform vec3 accent;
       ${road ? 'varying vec4 wear;' : 'const vec4 wear = vec4(0.);'}
     ` + shader.fragmentShader;
     let detail = grain(road);
+    if (unsealed) {
+      // Mix both sides of a dirt road towards the same loose mineral colour
+      // at the seam. A ratio keeps the rain tint applied by the renderer.
+      const theme = track.definition.theme;
+      const own = new THREE.Color(road ? theme.road : theme.shoulder);
+      const other = new THREE.Color(road ? theme.shoulder : theme.road);
+      shader.uniforms.edgeRatio = { value: new THREE.Vector3(
+        other.r / Math.max(.001, own.r), other.g / Math.max(.001, own.g), other.b / Math.max(.001, own.b)) };
+      shader.fragmentShader = 'uniform vec3 edgeRatio;\n' + shader.fragmentShader;
+      detail += `
+        float looseMargin = clamp(.81 + .62*drift + .42*chips + .21*aggregate, .32, 1.45);
+        float sharedSoil = 1. - smoothstep(0., looseMargin, abs(border));
+        diffuseColor.rgb *= mix(vec3(1.), edgeRatio, .5 * sharedSoil);
+      `;
+    }
     if (floor) detail += concrete;
     else if (pass && !road) detail += gutter;
     else {
@@ -281,6 +336,17 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
       detail += paved ? asphalt : loose(snow, !road, sand);
       if (surfaceCode === 'CONCRETE') detail += concrete;
       if (road && (paved || venue)) detail += paint(pass, !!venue);
+    }
+    if (verge) {
+      shader.uniforms.shoulderEdge = { value: track.shoulderEdge };
+      Object.assign(shader.uniforms, material.userData.vergeUniforms ?? {
+        lightweight: { value: true }, beddingReady: { value: false }, bedding: { value: null },
+      });
+      shader.vertexShader = 'varying vec2 vergeXZ;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>', '#include <project_vertex>\nvergeXZ = (modelMatrix * vec4(transformed, 1.)).xz;');
+      shader.fragmentShader = 'uniform float shoulderEdge; uniform bool lightweight, beddingReady; uniform sampler2D bedding; varying vec2 vergeXZ;\n'
+        + shader.fragmentShader.replace('#include <color_fragment>', '');
+      detail += vergeBlend(verge);
     }
     surfaceRelief(shader, detail);
   };

@@ -17,6 +17,7 @@ export class Input {
   }
   private touches = new Map<number, string>();
   private buttonKeys = new Map<string, string>();
+  private readonly pressedControls = new Set<string>();
   private orbitDrag?: { canvas: HTMLCanvasElement; id: number; x: number; y: number };
   private spaceDownAt: number | null = null;
   private spaceTapAt: number | null = null;
@@ -49,19 +50,20 @@ export class Input {
         if (this.enabled && !event.repeat) this.onCommand(focusedCommand);
         return;
       }
-      if (this.enabled && (drivingCodes.has(event.code) || (this.combatMode && ['KeyJ', 'KeyK'].includes(event.code)))) event.preventDefault();
+      if (this.enabled && (drivingCodes.has(event.code) || (this.downhill && event.code === 'KeyG') || (this.combatMode && ['KeyJ', 'KeyK'].includes(event.code)))) event.preventDefault();
       if (event.code === 'Escape') event.preventDefault();
       if (event.code === 'Space' && this.enabled) this.pressSpace(event);
       if (!event.repeat && (event.code === 'KeyQ' || event.code === 'KeyE')) {
         this.lastSide = event.code === 'KeyQ' ? -1 : 1;
       }
       if (event.code !== 'Enter' && event.code !== 'NumpadEnter') this.keys.add(event.code);
+      if (this.downhill && event.code === 'KeyG') return;
       if (!event.repeat && (climbKeys[event.code] || ['Escape', 'KeyP', 'KeyC', 'KeyL', 'KeyF', 'KeyR', 'KeyQ', 'Enter'].includes(event.code))) this.onCommand(event.code);
     });
     window.addEventListener('keyup', event => {
       if (event.code === 'Space') this.releaseSpace(event.timeStamp);
-      this.keys.delete(event.code); this.buttonKeys.delete(event.code);
-      this.updatePressedButtons();
+      this.keys.delete(event.code);
+      if (this.buttonKeys.delete(event.code)) this.updatePressedButtons();
     });
     window.addEventListener('blur', () => this.clear());
     document.querySelectorAll<HTMLButtonElement>('[data-control]').forEach(button => {
@@ -70,9 +72,12 @@ export class Input {
         event.preventDefault();
         button.setPointerCapture(event.pointerId);
         this.touches.set(event.pointerId, button.dataset.control!);
+        this.pressedControls.add(button.dataset.control!);
         button.classList.add('pressed');
       });
-      const release = (event: PointerEvent) => { this.touches.delete(event.pointerId); this.updatePressedButtons(); };
+      const release = (event: PointerEvent) => {
+        if (this.touches.delete(event.pointerId)) this.updatePressedButtons();
+      };
       button.addEventListener('pointerup', release);
       button.addEventListener('pointercancel', release);
       button.addEventListener('lostpointercapture', release);
@@ -138,12 +143,12 @@ export class Input {
   }
   clear() {
     this.endOrbitDrag();
-    this.keys.clear(); this.touches.clear(); this.buttonKeys.clear();
+    this.keys.clear(); this.touches.clear(); this.buttonKeys.clear(); this.pressedControls.clear();
     this.resetSpace();
     document.querySelectorAll('[data-control].pressed').forEach(button => button.classList.remove('pressed'));
   }
   private pressSpace(event: KeyboardEvent) {
-    if (!this.flightMode || event.repeat || this.spaceHeld) return;
+    if (!this.flightMode || this.longboardMode || event.repeat || this.spaceHeld) return;
     this.spaceHeld = true;
     const gap = this.spaceTapAt === null ? Infinity : event.timeStamp - this.spaceTapAt;
     this.spaceTapAt = null; this.spaceDownAt = event.timeStamp;
@@ -161,15 +166,36 @@ export class Input {
     this.spaceDownAt = null; this.spaceTapAt = null; this.spaceHeld = false;
   }
   private updatePressedButtons() {
-    const controls = [...this.touches.values(), ...this.buttonKeys.values()];
-    document.querySelectorAll<HTMLButtonElement>('[data-control]').forEach(button => button.classList.toggle('pressed', controls.includes(button.dataset.control!)));
+    // Rebuild only on input events. Multiple pointers can hold one control.
+    this.pressedControls.clear();
+    for (const code of this.touches.values()) this.pressedControls.add(code);
+    for (const code of this.buttonKeys.values()) this.pressedControls.add(code);
+    document.querySelectorAll<HTMLButtonElement>('[data-control]').forEach(button =>
+      button.classList.toggle('pressed', this.pressedControls.has(button.dataset.control!)));
   }
+  private held(code: string) {
+    return this.keys.has(code) || this.pressedControls.has(code);
+  }
+  private get downhill() { return this.longboardMode && !this.flightMode; }
   read(): Controls {
     if (!this.enabled) return idleControls();
-    const buttons = [...this.touches.values(), ...this.buttonKeys.values()];
-    const held = (...codes: string[]) => codes.some(code => this.keys.has(code) || buttons.includes(code));
-    return { throttle: held('KeyW', 'ArrowUp'), brake: held('KeyS', 'ArrowDown'), steering: Number(held('KeyD', 'ArrowRight')) - Number(held('KeyA', 'ArrowLeft')), drift: held('Space'), nitro: held('ShiftLeft', 'ShiftRight', 'Nitro'), ...(held('KeyX', 'Standup') ? { standupSlide: true } : {}), ...(this.combatMode && held('KeyJ', 'Fire') ? { fire: true } : {}),
-      ...(this.combatMode && held('KeyK', 'Missile') ? { missile: true } : {}),
-      ...(this.flightMode ? { lift: Number(held('Space', 'Ascend')) - Number(held('KeyQ', 'Descend')) } : {}) };
+    const shift = this.held('ShiftLeft') || this.held('ShiftRight');
+    const controls: Controls = {
+      throttle: this.held('KeyW') || this.held('ArrowUp'),
+      brake: this.held('KeyS') || this.held('ArrowDown'),
+      steering: Number(this.held('KeyD') || this.held('ArrowRight')) - Number(this.held('KeyA') || this.held('ArrowLeft')),
+      drift: this.held('Space'),
+      nitro: (this.downhill ? this.held('KeyG') : shift) || this.held('Nitro'),
+    };
+    if (this.downhill && (shift || this.held('Tuck'))) controls.tuck = true;
+    if (this.held('KeyX') || this.held('Standup')) controls.standupSlide = true;
+    if (this.combatMode && (this.held('KeyJ') || this.held('Fire'))) controls.fire = true;
+    if (this.combatMode && (this.held('KeyK') || this.held('Missile'))) controls.missile = true;
+    if (this.flightMode) {
+      const climb = this.longboardMode ? this.held('KeyE') : controls.drift;
+      const descend = this.held(this.longboardMode ? 'KeyZ' : 'KeyQ');
+      controls.lift = Number(climb || this.held('Ascend')) - Number(descend || this.held('Descend'));
+    }
+    return controls;
   }
 }

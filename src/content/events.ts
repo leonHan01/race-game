@@ -1,9 +1,10 @@
 import type { StageDefinition } from './stages';
 
-export type EventId = 'race' | 'free' | 'elimination' | 'survival' | 'drift' | 'stunt' | 'air-obstacles' | 'air-combat' | 'pursuit';
+export type EventId = 'race' | 'mixed' | 'free' | 'elimination' | 'survival' | 'drift' | 'stunt' | 'air-obstacles' | 'air-combat' | 'pursuit';
 export type PursuitRole = 'escape' | 'chase';
 export const EVENTS: Record<EventId, { name: string; brief: string }> = {
   race: { name: '标准竞速', brief: '按顺序通过检查点，与五位车手争夺冲线名次。' },
+  mixed: { name: '混合竞速', brief: '汽车、摩托车、滑板、飞机六人同场，沿同一赛道依次通过检查点，争夺第一。' },
   free: { name: '自由探索', brief: '独自探索无限地图，没有计时、对手或终点。' },
   elimination: { name: '末位淘汰赛', brief: '每 30 秒淘汰最后一名，闭环连续绕圈，坚持到只剩你。' },
   survival: { name: '极限续时赛', brief: '通过检查点获得续时，奖励逐段减少；在时间耗尽前冲线。' },
@@ -18,6 +19,7 @@ export const parseEvent = (value: unknown): EventId => typeof value === 'string'
 export function eventStageAllowed(id: EventId, stage: StageDefinition) {
   if (id === 'air-combat') return stage.id === 'open-sky';
   if (id === 'free' || stage.freeRoam) return id === 'free' && Boolean(stage.freeRoam);
+  if (id === 'mixed') return !stage.flight && !stage.downhill && !stage.venue && !stage.jumps?.length;
   if (id === 'elimination') return Boolean(stage.closed) && !stage.downhill;
   if (id === 'drift') return Boolean(stage.closed) && !stage.flight && !stage.downhill;
   if (id === 'stunt') return !stage.flight && !stage.downhill && (stage.jumps?.length ?? 0) >= 3;

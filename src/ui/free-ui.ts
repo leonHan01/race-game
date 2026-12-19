@@ -1,3 +1,4 @@
+import { flyingRiderControls } from './flight-ui';
 import { mudTrials } from '../simulation/mud-flats';
 import { climbTrails } from '../simulation/climb-trails';
 import { OFFROAD_VEHICLES } from '../content/vehicles';
@@ -19,13 +20,16 @@ export function freeDialog(type: string, race: Race) {
   const flying = race.isFlying, name = race.isMountain ? '山地越野' : freeName(flying);
   const stage = race.track.definition;
   const back = '<button class="secondary-button dialog-primary" data-action="close">返回</button>';
-  if (race.isMountain && type === 'garage') return `<span class="eyebrow">${stage.english} / 4×4 + 6×6</span><h2>选择越野车</h2>
+  if (race.isMountain && type === 'garage') return `<header><span class="eyebrow">${stage.english} / 4×4 + 6×6</span><h2>选择越野车</h2></header>
     <div class="catalog-grid offroad-grid">${OFFROAD_VEHICLES.map(v => {
       const spec = v.suspension!;
       return `<button class="catalog-card vehicle-card ${v.id === race.vehicleId ? 'selected' : ''}" data-vehicle="${v.id}"
-        aria-pressed="${v.id === race.vehicleId}" ${race.phase === 'menu' ? '' : 'disabled'}>
-        ${vehicleThumbnail(v)}<strong>${v.name}</strong><span class="offroad-type">${v.type} · ${v.power} HP</span>
-        <span class="catalog-description">${v.description}</span><span class="catalog-specs">轮径 ${Math.round(spec.radius * 2000)} mm · 行程 ${Math.round((spec.bump + spec.droop) * 1000)} mm</span></button>`;
+        aria-pressed="${v.id === race.vehicleId}" title="${v.description}" ${race.phase === 'menu' ? '' : 'disabled'}>
+        ${vehicleThumbnail(v)}<span class="offroad-info">
+          <strong>${v.name}</strong><span class="offroad-type">${v.type} · ${v.power} HP</span>
+          <span class="catalog-description">${v.description}</span>
+          <span class="catalog-specs">轮径 ${Math.round(spec.radius * 2000)} mm · 行程 ${Math.round((spec.bump + spec.droop) * 1000)} mm</span>
+        </span></button>`;
     }).join('')}</div>${back}`;
   if (type === 'pause') return `<span class="eyebrow">${stage.english}</span><h2>${name}已暂停</h2>
     <p class="dialog-intro">${stage.name} · ${race.vehicle.name} · 本次里程 ${freeDistance(race.distance)}</p>
@@ -48,9 +52,9 @@ export function freeDialog(type: string, race: Race) {
     <p class="dialog-intro">${stage.description}</p><p class="driver-tip">地图向四周无限延伸。切换到竞赛玩法可选择固定路线。</p>${back}`;
   if (type !== 'controls') return null;
   const controls = [
-    ['W / ↑', '加速'], ['S / ↓', flying ? '减速至悬停' : '刹车，停稳后倒车'], ['A / D', '左右转向'],
+    ...(race.isFlyingRider ? flyingRiderControls : [['W / ↑', '加速'], ['S / ↓', flying ? '减速至悬停' : '刹车，停稳后倒车'], ['A / D', '左右转向'],
     ...(flying ? [['SPACE / Q', '上升 / 下降'], ['双击 SPACE', '翻滚一周'], ['SHIFT', '加力推进，松开充能']]
-      : [['SPACE', race.vehicleMode === 'motorcycle' ? '后刹滑胎蓄能' : '手刹漂移蓄能'], ['SHIFT', '氮气加速']]),
+      : [['SPACE', race.vehicleMode === 'motorcycle' ? '后刹滑胎蓄能' : '手刹漂移蓄能'], ['SHIFT', '氮气加速']])]),
     ...(race.isMountain ? [['L', '低速挡 · 约 9 km/h · 再按退出'],
       ['G', race.isMarsh ? '切换泥地试车道 · 自动使用低速挡' : '切换攀爬场地 · 自动使用低速挡'], ['Z / X', '分别开关前差速锁和后差速锁'],
       ['T', '六款攀爬车切换四轮反向、蟹行和前轮转向'],

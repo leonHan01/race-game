@@ -1,4 +1,5 @@
 import { OFFROAD_VEHICLES, VEHICLES } from '../content/vehicles';
+import { vehicleThumbnail } from './vehicle-thumbnail';
 
 const groups = [
   { label: '公路与拉力', models: VEHICLES.filter(v => v.mode === 'car') },
@@ -16,8 +17,11 @@ export function showroomPage() {
       <div class="eyebrow"><span class="tiny-line"></span>车辆欣赏 · 360° <span data-index></span></div>
       <div class="showroom-picker">
         <button data-view="previous" aria-label="上一辆">‹</button>
-        <label><select aria-label="选择欣赏车辆">${groups.map(group =>
-          `<optgroup label="${group.label}">${group.models.map(v => `<option value="${v.id}">${v.name}</option>`).join('')}</optgroup>`).join('')}</select></label>
+        <button class="showroom-current" popovertarget="showroom-list" aria-label="选择欣赏车辆"></button>
+        <div id="showroom-list" popover aria-label="选择欣赏车辆" role="group">
+          ${groups.map(group => `<h3>${group.label}</h3>${group.models.map(v =>
+            `<button data-model="${v.id}" aria-pressed="false">${vehicleThumbnail(v)}<span>${v.name}</span></button>`).join('')}`).join('')}
+        </div>
         <button data-view="next" aria-label="下一辆">›</button>
       </div>
       <div class="showroom-demo">

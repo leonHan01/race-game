@@ -6,7 +6,31 @@ import ts from 'typescript';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { PaintClock, RaceTimeline } from '../src/presentation.ts';
-import { getStage } from '../src/content/stages.ts';
+import { DOWNHILL_STAGE, getStage } from '../src/content/stages.ts';
+import { LONGBOARD } from '../src/content/vehicles.ts';
+
+test('catch-up frames keep the last two complete snapshots and all camera damping steps', () => {
+  const controls = { ...idleControls(), throttle: true, steering: .35 };
+  for (const board of [false, true]) {
+    const track = new Track(board ? DOWNHILL_STAGE : getStage('pine'));
+    const start = () => {
+      const race = new Race(track, board ? LONGBOARD : undefined);
+      race.phase = 'racing'; race.speed = 22;
+      return new RaceTimeline(race);
+    };
+    const batch = start(), single = start();
+    let remainder = .093;
+    batch.advance(remainder, controls);
+    while (remainder >= 1 / 60) {
+      single.advance(1 / 60, controls);
+      remainder -= 1 / 60;
+    }
+    single.advance(remainder, controls);
+    assert.deepEqual(batch.pose, single.pose);
+    batch.advance(1 / 60, controls); single.advance(1 / 60, controls);
+    assert.deepEqual(batch.pose, single.pose);
+  }
+});
 
 test('skipped paints keep the same final interpolated driver, camera and opponent poses', () => {
   const track = new Track();

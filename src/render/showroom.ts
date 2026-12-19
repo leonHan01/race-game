@@ -5,6 +5,7 @@ import { disposeObject } from './dispose';
 import { Offroader } from './offroader';
 import { RoadCar } from './road-car';
 import { createVehicleEnvironment } from './vehicle-environment';
+import { returnProgress } from './camera-return';
 
 const clamp = THREE.MathUtils.clamp;
 const initialAngle = -.76;
@@ -89,13 +90,18 @@ export class VehicleShowroom {
   private readonly floor = studioFloor();
   private readonly bounds = new THREE.Box3();
   private readonly stage: HTMLElement;
-  private readonly picker: HTMLSelectElement;
+  private readonly picker: HTMLElement;
+  private readonly current: HTMLButtonElement;
+  private readonly choices: HTMLButtonElement[];
+  private index = -1;
   private readonly status: HTMLElement;
   private readonly abort = new AbortController();
   private model?: ReturnType<typeof createPlayerVehicle>;
   private angle = initialAngle;
   private pitch = initialPitch;
   private zoom = 1;
+  private zoomReturn?: { from: number; start?: number };
+  private readonly reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   private spinning = false;
   private demo = false;
   private demoTime = 0;
@@ -108,7 +114,9 @@ export class VehicleShowroom {
   constructor(private readonly root: HTMLDialogElement, id: string, private readonly livery: number) {
     this.stage = root.querySelector('.showroom-stage')!;
     this.status = this.stage.querySelector('[role=status]')!;
-    this.picker = root.querySelector('select')!;
+    this.picker = root.querySelector('#showroom-list')!;
+    this.current = root.querySelector('.showroom-current')!;
+    this.choices = Array.from(this.picker.querySelectorAll<HTMLButtonElement>('[data-model]'));
     this.scene.background = studioBackdrop();
     this.scene.environment = createVehicleEnvironment('#b0c8dc', '#fff1dc', '#77878c', true);
     const key = new THREE.DirectionalLight('#fff4df', 2.6);
@@ -126,9 +134,14 @@ export class VehicleShowroom {
       this.model.group.removeFromParent();
       disposeObject(this.model.group);
     }
-    this.picker.selectedIndex = index;
-    this.demoTime = 0;
+    this.choices[this.index]?.setAttribute('aria-pressed', 'false');
+    this.index = index;
     const vehicle = showroomModels[index];
+    const choice = this.choices[index];
+    choice.setAttribute('aria-pressed', 'true');
+    this.current.innerHTML = choice.innerHTML;
+    this.current.setAttribute('aria-label', '选择欣赏车辆，当前为 ' + vehicle.name);
+    this.demoTime = 0;
     if (this.closeUp) this.pitch = vehicle.body === 'roadster' ? .5 : .15;
     this.root.querySelector('[data-index]')!.textContent = `${String(index + 1).padStart(2, '0')} / ${showroomModels.length}`;
     this.root.querySelector('.showroom-specs')!.textContent =
@@ -174,6 +187,7 @@ export class VehicleShowroom {
 
   private adjust(dx: number, dy: number, factor = 1) {
     if (this.spinning) this.spin(false);
+    if (factor !== 1) this.zoomReturn = undefined;
     this.angle -= dx;
     this.pitch = clamp(this.pitch + dy, 0, 1.52);
     this.zoom = clamp(this.zoom * factor, .65, 3.5);
@@ -183,7 +197,7 @@ export class VehicleShowroom {
   private action(action: string) {
     const count = showroomModels.length;
     if (action === 'next' || action === 'previous') {
-      this.select((this.picker.selectedIndex + (action === 'next' ? 1 : -1) + count) % count);
+      this.select((this.index + (action === 'next' ? 1 : -1) + count) % count);
     } else if (action === 'auto') this.spin(!this.spinning);
     else if (action === 'demo') {
       this.demo = !this.demo;
@@ -198,18 +212,35 @@ export class VehicleShowroom {
       this.angle = this.closeUp ? -1.55 : action === 'rear' ? 0 : action === 'front' ? Math.PI : action === 'side' ? -Math.PI / 2 : initialAngle;
       this.pitch = action === 'reset' || (action === 'driver' && !this.closeUp) ? initialPitch : .07;
       if (this.closeUp) this.pitch = this.model?.vehicle.body === 'roadster' ? .5 : .15;
-      this.zoom = 1;
+      this.zoomReturn = undefined; this.zoom = 1;
     }
     this.dirty = true;
   }
 
   private bindControls() {
     const options = { signal: this.abort.signal };
-    this.picker.addEventListener('change', () => this.select(this.picker.selectedIndex), options);
+    this.picker.addEventListener('toggle', () => {
+      if (this.picker.matches(':popover-open')) this.choices[this.index].focus();
+    }, options);
+    this.choices.forEach((button, index) => button.addEventListener('click', () => {
+      if (index !== this.index) this.select(index);
+      this.picker.hidePopover();
+      this.current.focus();
+    }, options));
     this.root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(button =>
       button.addEventListener('click', () => this.action(button.dataset.view!), options));
     this.root.addEventListener('keydown', e => {
-      if (e.target === this.picker || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (this.picker.matches(':popover-open')) {
+        // Let Escape dismiss only the picker, and keep arrows away from the orbit camera.
+        e.stopPropagation();
+        const i = this.choices.indexOf(e.target as HTMLButtonElement);
+        const last = this.choices.length - 1;
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? last :
+          e.key === 'ArrowUp' ? Math.max(0, i - 1) : e.key === 'ArrowDown' ? Math.min(last, i + 1) : null;
+        if (next !== null) { e.preventDefault(); this.choices[next].focus(); }
+        return;
+      }
       switch (e.key) {
         case 'ArrowLeft': this.adjust(.1, 0); break;
         case 'ArrowRight': this.adjust(-.1, 0); break;
@@ -226,7 +257,8 @@ export class VehicleShowroom {
     this.stage.addEventListener('keydown', e => {
       if (e.key !== 'Enter' || this.zoom === 1) return;
       e.preventDefault(); e.stopPropagation();
-      this.zoom = 1; this.dirty = true;
+      this.zoomReturn ??= { from: this.zoom };
+      this.dirty = true;
     }, options);
     this.stage.addEventListener('wheel', e => {
       if (!e.deltaY || e.ctrlKey) return;
@@ -271,7 +303,13 @@ export class VehicleShowroom {
       this.dirty = true;
     }
     const elapsed = now - this.lastPaint;
-    if (!resized && !this.dirty && (!(this.spinning || this.demo) || !car.group.visible || elapsed < 1000 / 30 - .5)) return;
+    if (!resized && !this.dirty && (!(this.spinning || this.demo || this.zoomReturn) || !car.group.visible || elapsed < 1000 / 30 - .5)) return;
+    if (this.zoomReturn) {
+      const start = this.zoomReturn.start ??= now;
+      const t = returnProgress((now - start) / 1000, !!this.reduced?.matches);
+      this.zoom = THREE.MathUtils.lerp(this.zoomReturn.from, 1, t);
+      if (t === 1) this.zoomReturn = undefined;
+    }
     if (this.spinning) this.angle += Math.min(100, elapsed) * .00031;
     this.floor.visible = car.group.visible;
     if (car.group.visible) {

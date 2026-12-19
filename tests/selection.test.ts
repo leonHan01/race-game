@@ -16,6 +16,63 @@ import { disposeObject } from '../src/render/dispose.ts';
 import { UI } from '../src/ui/ui.ts';
 import { longboardDriveState } from '../src/ui/longboard-ui.ts';
 
+test('route path keeps the exact sampling and packed markers update after rivals leave and return', () => {
+  const previous = globalThis.document;
+  const track = new Track(), race = new Race(track);
+  let reads = 0;
+  const element = () => ({
+    style: { display: '' }, attrs: new Map<string, string>(), removed: false,
+    getAttribute(k: string) { reads++; return this.attrs.get(k); },
+    setAttribute(k: string, v: string) { this.attrs.set(k, v); },
+    remove() { this.removed = true; }, append() {}, prepend() {},
+  });
+  const layer = element();
+  const ui = Object.assign(Object.create(UI.prototype), {
+    track, mapMarkers: new Map(), markerPositions: [], markerPoint: { x: 0, y: 0 },
+    get() { return { querySelector: () => layer }; },
+  });
+  try {
+    globalThis.document = { createElementNS: element } as unknown as Document;
+    ui.buildMap();
+    const expected = track.points.map(p => ui.mapPosition(p)).filter((_, i) => i % 6 === 0 || i === track.points.length - 1)
+      .map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(' ') + (track.closed ? ' Z' : '');
+    assert.equal(ui.routePath, expected);
+    for (const car of race.opponents.cars) Object.assign(car.position, race.position);
+    ui.updateMap(race);
+    const [a, b] = race.opponents.cars;
+    const first = ui.mapMarkers.get(a.id), second = ui.mapMarkers.get(b.id);
+    assert.equal(ui.mapMarkers.size, 6);
+    assert.notEqual(first.dot.attrs.get('cy'), second.dot.attrs.get('cy'));
+    const y = first.dot.attrs.get('cy');
+    reads = 0;
+    ui.updateMap(race);
+    assert.equal(reads, 0);
+    a.active = false; ui.updateMap(race);
+    assert.ok(first.dot.removed && first.line.removed);
+    assert.equal(second.dot.attrs.get('cy'), y);
+    a.active = true; ui.updateMap(race);
+    assert.equal(ui.mapMarkers.size, 6);
+    assert.notEqual(second.dot.attrs.get('cy'), y);
+  } finally { globalThis.document = previous; }
+});
+
+test('ghost legend changes at individual finish times, rewind and replay replacement', () => {
+  let html = '', writes = 0;
+  const ui = Object.assign(Object.create(UI.prototype), {
+    ghostTimes: [], finishedGhosts: 0, ghostHTML: '',
+    get() { return { set innerHTML(value: string) { html = value; writes++; } }; },
+  });
+  const runs = [{ totalTime: 8, duration: 8 }, { totalTime: 10, duration: 5 }];
+  ui.updateGhostLegend(runs, 0); ui.updateGhostLegend(runs, 5);
+  assert.equal(writes, 1);
+  ui.updateGhostLegend(runs, 5.01);
+  assert.match(html, /历史第 2 名 · 00:10\.00 · 已完赛/);
+  ui.updateGhostLegend(runs, 2); assert.doesNotMatch(html, /已完赛/);
+  ui.updateGhostLegend([{ totalTime: 7, duration: 7 }, runs[1]], 2);
+  assert.match(html, /00:07\.00/);
+  ui.updateGhostLegend([], 2); assert.equal(html, '');
+});
+
 test('spectator standings reuse unchanged markup and skip hidden driving instruments', () => {
   const previous = globalThis.document;
   const race = new Race(new Track());

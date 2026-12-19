@@ -1,14 +1,17 @@
+import { MIXED_GRID, MIXED_JET, MIXED_ALTITUDE, mixedClass } from '../content/mixed';
 import { RoadRide, type RidePose } from './road-ride';
 import { getVehicle, LONGBOARDS, VEHICLES, vehicleClearance, type VehicleDefinition, type VehicleMode } from '../content/vehicles';
 import { getAircraft } from '../content/aircraft';
 import { clamp, type Track, type TrackPoint } from './track';
 import type { Race } from './race';
 import { LONGBOARD_ACCELERATION_SCALE, longboardAcceleration, PUSH_SPEED_LIMIT } from './longboard';
+import { FALL_SECONDS, type DownhillTraffic, type RiderFall } from './downhill-traffic';
+import type { RailBrush } from './longboard-motion';
 import { VerticalMotion } from './vertical-motion';
 import { moveWithinTrack } from './track-collision';
 import { difficultyProfile, type Difficulty, type DifficultyProfile } from '../content/difficulties';
 import { NITRO_CAPACITY, NITRO_DRAIN_PER_SECOND, NITRO_CHARGE_PER_SECOND, NITRO_ACCELERATION, NITRO_SPEED_BONUS_KMH } from './nitro';
-import { vehicleBody } from './vehicle-collision';
+import { vehicleBody, type VehicleMovement } from './vehicle-collision';
 import { updateRivalDrift, type DriftPhase } from './opponent-drift';
 import { flightGates, flightGateCrossing, FLIGHT_RECHARGE, FLIGHT_CLEARANCE, FLIGHT_SPEED_MULTIPLIER, FLIGHT_NITRO_SPEED_BONUS_KMH } from './flight';
 
@@ -20,14 +23,17 @@ export const RIVAL_DRIVERS = [
   { id: 'rival-5', name: '周野', vehicle: 'thunder', color: '#b592b7', pace: 1.02 },
 ] as const;
 const motorcycles = VEHICLES.filter(vehicle => vehicle.mode === 'motorcycle');
-export const rivalDrivers = (mode: VehicleMode) => {
-  const lineup = mode === 'motorcycle' ? motorcycles : mode === 'longboard' ? LONGBOARDS : null;
+export const rivalDrivers = (mode: VehicleMode, mixedPlayer?: string) => {
+  const lineup = mixedPlayer ? MIXED_GRID.filter(vehicle => vehicle.id !== mixedPlayer) : mode === 'motorcycle' ? motorcycles : mode === 'longboard' ? LONGBOARDS : null;
   return RIVAL_DRIVERS.map((driver, i) => ({
     ...driver, vehicle: lineup ? lineup[i % lineup.length] : getVehicle(driver.vehicle),
   }));
 };
 export interface RivalPose { ride?: RidePose; position: TrackPoint; heading: number; speed: number; steering: number; pitch: number; airHeight: number; airborne: boolean; driftAngle: number; drifting: boolean; boosting: boolean }
 export interface Rival extends RivalPose {
+  fall?: RiderFall;
+  railImpact: number;
+  railBrush?: RailBrush;
   ride?: RoadRide;
   id: string; name: string; color: string; vehicle: VehicleDefinition; pace: number;
   distance: number; lane: number; targetLane: number; planIn: number;
@@ -41,6 +47,22 @@ export interface Rival extends RivalPose {
   collisionVelocity: { x: number; z: number };
 }
 export interface Standing { id: string; name: string; color: string; vehicle: string; distance: number; finishTime: number | null; player: boolean }
+
+// Use the same tie breaks for the live rank and the full results table.
+function compareProgress(race: Race, a: string, aTime: number | null, aDistance: number,
+  b: string, bTime: number | null, bDistance: number) {
+  if (race.eventId === 'elimination') {
+    const ai = race.challenge.eliminated.indexOf(a), bi = race.challenge.eliminated.indexOf(b);
+    if (ai >= 0 || bi >= 0) return ai < 0 ? -1 : bi < 0 ? 1 : bi - ai;
+  }
+  if (aTime !== null && bTime !== null) return aTime - bTime || a.localeCompare(b);
+  if (aTime !== null) return -1;
+  if (bTime !== null) return 1;
+  return bDistance - aDistance || Number(a === 'player') - Number(b === 'player') || a.localeCompare(b);
+}
+
+const playerProgress = (race: Race) => Math.min(race.distance, race.nextCheckpointDistance) + race.challenge.laps * race.track.length;
+const playerFinish = (race: Race) => race.phase === 'finished' && race.challenge.outcome !== 'lost' ? race.elapsed : null;
 export interface Traffic {
   distance: number; lane: number; targetLane: number; speed: number; id: string;
   radius: number; lateralExtent: number;
@@ -56,15 +78,15 @@ export class Opponents {
   readonly cars: Rival[];
   private readonly traffic: Traffic[] = [];
   private readonly laneSpacing: number;
-  constructor(readonly track: Track, mode: VehicleMode = 'car') {
+  constructor(readonly track: Track, mode: VehicleMode = 'car', private readonly mixedPlayer?: string) {
     this.laneSpacing = Math.min(4.2, track.roadWidth * 0.28);
-    this.cars = track.definition.freeRoam ? [] : rivalDrivers(mode).map(driver => ({ ...driver,
-      ride: track.definition.flight ? undefined : new RoadRide(track, driver.vehicle),
+    this.cars = track.definition.freeRoam ? [] : rivalDrivers(mode, mixedPlayer).map(driver => ({ ...driver,
+      ride: track.definition.flight || (mixedPlayer && driver.vehicle.id === MIXED_JET) ? undefined : new RoadRide(track, driver.vehicle),
       vehicle: track.definition.flight ? getAircraft(driver.vehicle.id) : driver.vehicle,
       position: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0, steering: 0, distance: 0, lane: 0,
       targetLane: 0, planIn: 0, acceleration: 0, laneVelocity: 0, laneHold: 0, finishTime: null, braking: false, gatesPassed: 0,
       driftAngle: 0, drifting: false, boosting: false, nitro: 0, usingNitro: false, nitroCooldown: 0,
-      driftPhase: 'grip', driftCooldown: 0, active: true, laps: 0, lapSpeed: 0,
+      driftPhase: 'grip', driftCooldown: 0, active: true, laps: 0, lapSpeed: 0, railImpact: 0,
       pitch: 0, airHeight: 0, airborne: false, vertical: new VerticalMotion(), collisionVelocity: { x: 0, z: 0 } }));
     this.reset();
   }
@@ -72,6 +94,9 @@ export class Opponents {
     const grid = startingGrid(this.track);
     this.cars.forEach((car, i) => {
       car.ride?.reset();
+      car.fall = undefined;
+      car.railImpact = 0;
+      car.railBrush = undefined;
       car.distance = grid[i + 1].distance; car.lane = grid[i + 1].lane;
       car.targetLane = car.lane; car.planIn = i * 0.06;
       car.speed = 0; car.steering = 0; car.braking = false; car.finishTime = null;
@@ -85,6 +110,14 @@ export class Opponents {
       car.heading = this.track.positionInto(car.position, car.distance, car.lane);
       car.pitch = this.track.hasJumps ? Math.atan(this.track.grade(car.distance)) : 0;
       car.airHeight = 0; car.airborne = false; car.vertical.reset(car.position.y, car.pitch);
+      if (this.mixedPlayer && car.vehicle.id === MIXED_JET) {
+        car.airborne = true; car.airHeight = MIXED_ALTITUDE;
+        car.position.y += car.airHeight;
+        // The finish solver can shorten a tick and rebase every body against the road.
+        car.vertical.airborne = true;
+        car.vertical.height = car.position.y;
+        car.vertical.clearance = car.airHeight;
+      }
       if (this.track.definition.flight) {
         car.nitro = NITRO_CAPACITY;
         car.airborne = true; car.airHeight = car.position.y - this.track.definition.flight.floor;
@@ -174,6 +207,17 @@ export class Opponents {
     row.speed = speed; row.radius = radius; row.lateralExtent = lateralExtent;
   }
 
+  checkDownhillContact(traffic: DownhillTraffic, car: Rival, move: VehicleMovement, from: number, to: number) {
+    if (car.fall || car.finishTime !== null) return;
+    car.fall = traffic.strike(this.track, car, move, from, to, car.lapSpeed);
+    if (!car.fall) return;
+    car.targetLane = car.fall.cause === 'rail' ? Math.sign(car.lane) * this.laneSpacing : car.lane;
+    car.steering = car.laneVelocity = car.acceleration = car.planIn = car.laneHold = 0;
+    car.collisionVelocity.x = car.collisionVelocity.z = 0;
+    car.braking = car.boosting = car.usingNitro = car.drifting = false;
+    car.driftAngle = 0; car.driftPhase = 'grip';
+  }
+
   update(dt: number, player: Race, startTime: number, deferFinish = false) {
     if (dt <= 0) return;
     for (const car of this.cars) if (car.active && car.finishTime === null) car.lapSpeed = car.speed;
@@ -183,16 +227,41 @@ export class Opponents {
     const traffic = this.traffic;
     let count = 0;
     for (const car of this.cars) {
-      if (car.active && car.finishTime === null) this.snapshot(count++, car.id, car, car.targetLane, car.speed);
+      if (car.active && car.finishTime === null && !(this.mixedPlayer && car.vehicle.id === MIXED_JET)) this.snapshot(count++, car.id, car, car.targetLane, car.speed);
     }
-    if (!count) { traffic.length = 0; return; }
-    if (!player.spectating && Math.abs(player.lane) < this.track.roadWidth / 2 + 1.5) {
+    if (!count && !this.mixedPlayer) { traffic.length = 0; return; }
+    if (!player.spectating && !player.isMixedJet && Math.abs(player.lane) < this.track.roadWidth / 2 + 1.5) {
       const roadHeading = this.track.headingAt(player.distance);
       this.snapshot(count++, 'player', player, player.lane, Math.max(0, player.speed * Math.cos(player.travelHeading - roadHeading)));
     }
     traffic.length = count;
+    const uphill = player.downhillTraffic?.car;
     for (const car of this.cars) {
       if (!car.active || car.finishTime !== null) continue;
+      if (car.fall) {
+        if (startTime + dt - car.fall.startedAt >= FALL_SECONDS) car.fall = undefined;
+        continue;
+      }
+      if (this.mixedPlayer && car.vehicle.id === MIXED_JET) {
+        // The air lane shares road progress and braking distances, but has no surface traffic.
+        const limit = car.vehicle.topSpeed / 3.6;
+        const bend = this.track.curvature(car.distance);
+        const target = this.targetSpeed(car, difficulty, limit, bend);
+        car.acceleration = clamp((target - car.speed) * 1.4, -car.vehicle.braking,
+          car.vehicle.acceleration * difficulty.acceleration * (1 - car.speed / (limit * 1.1)));
+        car.speed = clamp(car.speed + car.acceleration * dt, 0, limit);
+        car.distance += car.speed * dt;
+        if (!deferFinish && car.distance >= this.track.length) {
+          car.finishTime = startTime + dt - (car.distance - this.track.length) / Math.max(.001, car.speed);
+          car.distance = this.track.length; car.speed = 0;
+        }
+        car.heading = this.track.positionInto(car.position, car.distance, car.lane);
+        car.airHeight = MIXED_ALTITUDE + 1.5 * (1 - Math.cos(car.distance * .017));
+        car.position.y += car.airHeight;
+        car.pitch = Math.atan(this.track.grade(car.distance) + .0255 * Math.sin(car.distance * .017));
+        car.steering = clamp(-bend * car.speed * 2, -1, 1);
+        continue;
+      }
       const expert = difficulty.id === 'hard';
       const powered = expert && car.vehicle.mode !== 'longboard';
       if (Math.abs(car.targetLane - car.lane) < 0.2) car.laneHold = Math.max(0, car.laneHold - dt);
@@ -203,6 +272,14 @@ export class Opponents {
             other.distance > car.distance ? Math.max(0, car.speed - other.speed) * 3.5 + 12 : 0));
         if (clearLine) car.targetLane = this.racingLine(car);
         else this.chooseLane(car, traffic, difficulty);
+        // An uphill car is a passing hazard, never a leader to follow or draft.
+        if (uphill) {
+          const gap = uphill.distanceAt(startTime) - car.distance;
+          if (gap > -4 && gap < (car.speed + uphill.speed) * 4 && Math.abs(car.targetLane - uphill.lane) < 2) {
+            car.targetLane = uphill.lane + (car.lane > uphill.lane ? 2.2 : -2.2);
+            car.targetLane = clamp(car.targetLane, -this.track.roadWidth / 2 + .6, this.track.roadWidth / 2 - .6);
+          }
+        }
         car.planIn = expert ? 0.2 : 0.45;
       }
       const normalLimit = car.vehicle.topSpeed / 3.6;
@@ -261,7 +338,7 @@ export class Opponents {
         Math.max(0, car.vehicle.acceleration * difficulty.acceleration * (1 - car.speed / (normalLimit * 1.1))) + boostAcceleration);
       // A controlled power slide costs traction, but still allows exit acceleration.
       if (car.drifting && acceleration > 0) acceleration *= 1 - Math.abs(car.driftAngle) * (expert ? 0.35 : 0.5);
-      if (car.vehicle.mode === 'longboard') {
+      if (!this.mixedPlayer && car.vehicle.mode === 'longboard') {
         const natural = longboardAcceleration(car.speed, this.track.grade(car.distance), car.speed < PUSH_SPEED_LIMIT, car.speed >= PUSH_SPEED_LIMIT, false, false, 1, car.vehicle);
         acceleration = Math.min(natural * car.pace * difficulty.acceleration,
           clamp((target - car.speed) * 1.4, -car.vehicle.braking, 5 * LONGBOARD_ACCELERATION_SCALE));
@@ -297,10 +374,12 @@ export class Opponents {
       car.laneVelocity = laneStep / dt;
       car.lane += laneStep;
       let roadHeading = this.track.positionInto(car.position, car.distance, car.lane);
+      car.railImpact = 0;
       if (Math.hypot(car.collisionVelocity.x, car.collisionVelocity.z) > 0.001) {
         const movement = moveWithinTrack(this.track, car.position, car.collisionVelocity.x, car.collisionVelocity.z,
           dt, vehicleClearance(car.vehicle), car.distance);
         car.distance = movement.road.distance; car.lane = movement.road.lane;
+        car.railImpact = movement.impactSpeed;
         roadHeading = movement.road.heading;
         car.position.y = this.track.surfaceHeight(car.position.x, car.position.z, movement.road);
         const decay = Math.exp(-dt * (car.airborne ? 0.3 : 5));
@@ -319,6 +398,13 @@ export class Opponents {
         car.position.y = car.vertical.height; car.pitch = car.vertical.pitch;
         car.airHeight = car.vertical.clearance; car.airborne = car.vertical.airborne;
         if (car.airborne) { car.boosting = false; car.usingNitro = false; car.drifting = false; car.driftPhase = 'exit'; car.driftCooldown = 0.25; }
+      }
+      // Spectating and player falls bypass Race's shared collision solver.
+      if (player.downhillTraffic && !deferFinish && (Math.abs(car.lane) > this.track.roadWidth / 2
+        || (uphill && previousDistance <= uphill.distanceAt(startTime) + 6 && car.distance >= uphill.distanceAt(startTime + dt) - 6))) {
+        this.checkDownhillContact(player.downhillTraffic, car, { id: car.id, vehicle: car.vehicle, heading: car.heading + car.driftAngle,
+          before: this.track.position(previousDistance, previousLane), after: car.position }, startTime, startTime + dt);
+        if (car.fall) continue;
       }
       // Keep distant traffic on the coarse trajectory, outside the draw range.
       if (player.spectating || (car.position.x - player.position.x) ** 2 + (car.position.z - player.position.z) ** 2 < 230 ** 2) {
@@ -368,21 +454,22 @@ export class Opponents {
     });
   }
 
+  playerRank(player: Race) {
+    const distance = playerProgress(player), time = playerFinish(player);
+    let rank = 1;
+    for (const car of this.cars) {
+      if (!car.active && !player.challenge.eliminated.includes(car.id)) continue;
+      if (compareProgress(player, car.id, car.finishTime, car.distance + car.laps * this.track.length,
+        'player', time, distance) < 0) rank++;
+    }
+    return rank;
+  }
+
   standings(player: Race): Standing[] {
-    const rows: Standing[] = this.cars.filter(car => car.active || player.challenge.eliminated.includes(car.id)).map(car => ({ id: car.id, name: car.name, color: car.color, vehicle: car.vehicle.name,
+    const rows: Standing[] = this.cars.filter(car => car.active || player.challenge.eliminated.includes(car.id)).map(car => ({ id: car.id, name: player.isMixed ? car.name + '·' + mixedClass(car.vehicle) : car.name, color: car.color, vehicle: car.vehicle.name,
       distance: car.distance + car.laps * this.track.length, finishTime: car.finishTime, player: false }));
-    rows.push({ id: 'player', name: '你', color: '#f1d175', vehicle: player.vehicle.name, player: true,
-      distance: Math.min(player.distance, player.nextCheckpointDistance) + player.challenge.laps * this.track.length,
-      finishTime: player.phase === 'finished' && player.challenge.outcome !== 'lost' ? player.elapsed : null });
-    return rows.sort((a, b) => {
-      if (player.eventId === 'elimination') {
-        const ai = player.challenge.eliminated.indexOf(a.id); const bi = player.challenge.eliminated.indexOf(b.id);
-        if (ai >= 0 || bi >= 0) return ai < 0 ? -1 : bi < 0 ? 1 : bi - ai;
-      }
-      if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime || a.id.localeCompare(b.id);
-      if (a.finishTime !== null) return -1;
-      if (b.finishTime !== null) return 1;
-      return b.distance - a.distance || Number(a.player) - Number(b.player) || a.id.localeCompare(b.id);
-    });
+    rows.push({ id: 'player', name: player.isMixed ? '你·' + mixedClass(player.vehicle) : '你', color: '#f1d175', vehicle: player.vehicle.name, player: true,
+      distance: playerProgress(player), finishTime: playerFinish(player) });
+    return rows.sort((a, b) => compareProgress(player, a.id, a.finishTime, a.distance, b.id, b.finishTime, b.distance));
   }
 }

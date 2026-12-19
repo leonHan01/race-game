@@ -5,15 +5,17 @@ import { buildPavement } from './pavement';
 import { roadShade } from './road-shade';
 import { buildPass, passShelves, passSites } from './mountain-pass';
 import { buildDownhillRoad, hillsideHeight, uphillSide } from './downhill-road';
-import { landform, shadeLandforms, softenTerrain, terrainGeometry } from './landforms';
+import { slopeScatter } from './slope-scatter';
+import { buildRidgeStone, landform, shadeLandforms, slopeCover, softenTerrain, terrainGeometry } from './landforms';
 import { landscapeStage } from '../content/landscapes';
 import { buildRoadside, terrainSampler } from './roadside';
 import { buildGroundCover } from './mountain-foot';
 import { buildHillside } from './hillside';
 import { buildVerges } from './verge';
 import { isMesa } from './horizon';
-import { buildTreeline, roadsideCanopy, treeTrunk, usesSpruce } from './vegetation';
+import { buildSlopeScrub, buildTreeline, roadsideCanopy, treeTrunk, usesSpruce } from './vegetation';
 import { buildFreeWorld } from './free-world';
+import { freeGrassGround, meadow as buildMeadow } from './meadow';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SECTORS, Track } from '../simulation/track';
@@ -21,7 +23,7 @@ import { terrainNoise as noise, terrainOffset as terrainHeight, shoulderBlend } 
 import { startingGrid } from '../simulation/opponents';
 import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
 import { bindRoadSurface, surfaceTile, wheelWear } from './road-surface';
-import { ribbon } from './road';
+import { ribbon, ribbonGeometry } from './road';
 import { buildIndoorVenue } from './venue';
 import { buildTrackBarriers } from './track-barriers';
 import { buildCoasterPark } from './coaster-park';
@@ -30,6 +32,7 @@ import { SceneryChunks } from './scenery-chunks';
 import { buildFlightWorld } from './flight-world';
 
 export interface WorldScenery {
+  grass?: ReturnType<typeof buildMeadow>;
   free?: ReturnType<typeof buildFreeWorld>;
   crowns?: THREE.InstancedMesh;
   trunks?: THREE.InstancedMesh;
@@ -61,9 +64,13 @@ function signTexture(text: string, subtext: string, background = '#e5b644') {
 export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscapeStage(track.definition, 'auto')): WorldScenery {
   const landscape = stage.scenery?.landscape;
   const downhill = stage.downhill;
+  const meadow = downhill && (landscape === 'prairie' || landscape === 'fields');
+  // Only extend the ground and its low-cost silhouettes. Roads, props and
+  // near trees keep the normal scene fog and visibility budget.
+  const passRange = downhill ? (stage.id === 'mist-descent' && !landscape ? 1.55 : 2.2) : 1;
   const terrainKind = landscape ?? (isMesa(stage) ? 'wasteland' : downhill || stage.surfaceCode === 'SNOW' ? 'mountains' : undefined);
   if (track.definition.freeRoam) {
-    return { treeCount: 0, free: buildFreeWorld(scene, stage) };
+    return { treeCount: 0, free: buildFreeWorld(scene, stage), grass: buildMeadow(scene, stage, freeGrassGround(stage)) };
   }
   if (track.definition.flight) return buildFlightWorld(scene, track);
   if (track.definition.venue) { buildIndoorVenue(scene, track); buildCourseFurniture(scene, track); return { treeCount: 0 }; }
@@ -79,27 +86,31 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   const guide = Array.from({ length: Math.ceil((track.length + 320) / 18) + 1 }, (_, i) => track.sample(i * 18 - 160));
   const guideIndex = new SegmentIndex(guide);
   const groundHit: SegmentHit = { index: 0, fraction: 0, distanceSquared: Infinity };
+  const groundSample = { height: 0, distance: 0, side: 0 };
   const groundAt = (x: number, z: number) => {
     const hit = guideIndex.nearest(x, z, groundHit);
     const a = guide[hit.index]; const b = guide[hit.index + 1];
     let elevation = a.y + (b.y - a.y) * hit.fraction;
-    const roadDistance = (hit.index + hit.fraction) * 18 - 160;
     const distance = Math.sqrt(hit.distanceSquared);
+    groundSample.distance = distance;
     if (downhill) {
       const rx = a.rx + (b.rx - a.rx) * hit.fraction, rz = a.rz + (b.rz - a.rz) * hit.fraction;
       const side = Math.sign((x - a.x) * rx + (z - a.z) * rz) * uphillSide(rx, rz);
-      const height = hillsideHeight(x, z, elevation, distance, side, terrainMargin);
-      return { height, distance, side };
+      groundSample.side = side;
+      groundSample.height = hillsideHeight(x, z, elevation, distance, side, terrainMargin);
+    } else {
+      if (track.hasJumps) elevation = track.elevation((hit.index + hit.fraction) * 18 - 160);
+      groundSample.height = elevation + terrainHeight(x, z, distance);
     }
-    if (track.hasJumps) elevation = track.elevation(roadDistance);
-    return { height: elevation + terrainHeight(x, z, distance), distance, side: 0 };
+    return groundSample;
   };
   // Cover the full route and its scenery without increasing the terrain vertex budget.
   const extent = downhill ? 470 : 260;
-  const minX = Math.min(...guide.map(point => point.x)) - extent;
-  const maxX = Math.max(...guide.map(point => point.x)) + extent;
-  const minZ = Math.min(...guide.map(point => point.z)) - extent;
-  const maxZ = Math.max(...guide.map(point => point.z)) + extent;
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (const point of guide) {
+    minX = Math.min(minX, point.x - extent); maxX = Math.max(maxX, point.x + extent);
+    minZ = Math.min(minZ, point.z - extent); maxZ = Math.max(maxZ, point.z + extent);
+  }
   const terrainWidth = maxX - minX; const terrainDepth = maxZ - minZ;
   const cell = Math.max(12, Math.sqrt(terrainWidth * terrainDepth / (140 * 282)));
   const columns = Math.max(1, Math.floor(terrainWidth / cell));
@@ -107,6 +118,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   const color = new THREE.Color();
   const terrainMargin = edge + Math.hypot(terrainWidth / columns, terrainDepth / rows) + 5;
   const stone = new THREE.Color(theme.rock), soil = new THREE.Color(theme.shoulder);
+  const groundTint = new THREE.Color(theme.ground);
   const slopeMask = new Float32Array((columns + 1) * (rows + 1));
   // Preserve double precision until shading and height adjustments are complete.
   const positions = new Float64Array(slopeMask.length * 3);
@@ -121,13 +133,13 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
       const wave = x * .034 + z * .018 + 1.7 * Math.sin(z * .027 - x * .011);
       const n = i * (columns + 1) + j;
       slopeMask[n] = THREE.MathUtils.smoothstep(ground.distance - terrainMargin, 0, 38);
-      const amplitude = downhill ? .57 + .24 * ground.side : 1;
+      const amplitude = downhill ? (meadow ? 1.08 : .57) + .24 * ground.side : 1;
       const relief = fade * amplitude * landform(terrainKind, x, z, wave);
       positions[n * 3] = x;
       positions[n * 3 + 1] = Math.max(-24, ground.height + relief);
       positions[n * 3 + 2] = z;
       const patch = noise(x + 45, z - 73);
-      color.set(theme.ground).offsetHSL(patch * .019, patch * .045, noise(x, z) * .053 + .025);
+      color.copy(groundTint).offsetHSL(patch * .019, patch * .045, noise(x, z) * .053 + .025);
       color.lerp(soil, 1 - THREE.MathUtils.smoothstep(ground.distance, edge, edge + 6));
       if (downhill) color.multiplyScalar(1 + .16 * fade * ground.side);
       if (ground.distance > edge) {
@@ -148,11 +160,13 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
     }
     buildPass(scene, track, sites);
   }
-  shadeLandforms(positions, colors, columns, rows, cell, stone, terrainKind);
+  const ridgeStone = meadow ? stone.clone().lerp(new THREE.Color('#686760'), .72) : stone;
+  const crests = shadeLandforms(positions, colors, columns, rows, cell, ridgeStone, terrainKind, downhill ? slopeMask : undefined);
   const terrain = terrainGeometry(positions, colors, columns, rows, slopeMask);
   const groundMesh = new THREE.Mesh(terrain, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
   groundMesh.material.userData.landscape = terrainKind;
   groundMesh.material.userData.terrainDetail = true;
+  if (downhill) Object.assign(groundMesh.material.userData, { passRange, ridgeStone });
   groundMesh.material.userData.bedding = groundCoverFor(stage);
   groundMesh.material.name = 'landscape'; groundMesh.name = 'rally-terrain'; scene.add(groundMesh);
 
@@ -160,7 +174,6 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   floor.rotation.x = -Math.PI / 2; floor.position.set((minX + maxX) / 2, -28, (minZ + maxZ) / 2); scene.add(floor);
 
   const baseHeight = terrainSampler(terrain, columns, rows, minX, maxZ, terrainWidth, terrainDepth);
-  if (!sites) buildRallySurface(scene, track, theme, baseHeight);
   const banks = sites ? buildDownhillRoad(scene, track, stage, baseHeight, sites) : undefined;
   const sampleTerrain = banks?.height ?? ((x: number, z: number, slope?: THREE.Vector2) =>
     baseHeight(x, z, undefined, undefined, slope));
@@ -188,19 +201,38 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   const roadDistance = (x: number, z: number) => Math.sqrt(guideIndex.nearest(x, z, groundHit).distanceSquared);
   const shelves = sites ? passShelves(track, sites) : [];
   const verges = buildVerges(scene, track, stage, plantHeight, roadDistance, randomSource(829));
-  verges.push(...buildHillside(scene, track, stage, plantHeight, roadDistance, randomSource(754), banks?.shade, shelves));
+  const ledges = downhill ? buildRidgeStone(scene, track, ridgeStone, passRange, baseHeight, roadDistance, shadeGround, randomSource(1061)) : undefined;
+  if (ledges) verges.push(ledges);
+  if (banks) verges.push(banks.outcrops.layer);
+  verges.push(...buildHillside(scene, track, stage, plantHeight, roadDistance, randomSource(754), banks?.shade, shelves, banks?.outcrops.shrubs));
   verges.push(...roadsideDetails(scene, track, stage, plantHeight, roadDistance, shadeGround));
-  const cover = buildGroundCover(scene, stage, track, plantHeight, randomSource(993), roadDistance);
+  const cover = buildGroundCover(scene, stage, track, plantHeight, randomSource(993), roadDistance, banks?.outcrops.shrubs);
   const details = landscape ? buildRoadside(scene, track, landscape, plantHeight, roadDistance, randomSource(828), shadeGround) : undefined;
   const wooded = usesSpruce(stage) || (!landscape && theme.density >= .42);
-  const forest = wooded ? buildTreeline(scene, track, stage, plantHeight, roadDistance, shadeGround, randomSource(438)) : undefined;
-  const scenery = { treeCount, cover, forest, verges, details, detailCount: details?.count };
-  if (!treeCount) {
-    banks?.blendEdges();
-    return { ...scenery, chunks: new SceneryChunks(scene) };
+  const forest = wooded || meadow ? buildTreeline(scene, track, stage, plantHeight, roadDistance, shadeGround, randomSource(438), ledges?.mesh, crests) : undefined;
+  if (downhill && forest) forest.mesh.material.userData.passRange = passRange;
+  if (ledges) {
+    const scrub = forest ? buildSlopeScrub(scene, track, stage, plantHeight, roadDistance, ledges.mesh, forest.mesh, randomSource(819)) : undefined;
+    if (scrub) verges.push(scrub);
+    const contacts = slopeCover(minX, maxZ, terrainWidth, terrainDepth, forest?.mesh, ledges.mesh, scrub?.mesh);
+    const scatter = slopeScatter(randomSource(491));
+    Object.assign(groundMesh.material.userData, { contacts, scatter });
+    groundMesh.material.addEventListener('dispose', () => { contacts.map.dispose(); scatter.dispose(); });
   }
+  const grass = buildMeadow(scene, stage, (x, z, slope) =>
+    roadDistance(x, z) < edge + 1.1 ? NaN : plantHeight(x, z, slope));
+  const scenery = { treeCount, cover, forest, verges, details, detailCount: details?.count, grass };
+  // Sample the final undergrowth and rock shadows, including on treeless stages.
+  function finishGround() {
+    if (banks) banks.blendEdges();
+    else buildRallySurface(scene, track, stage, baseHeight);
+    return new SceneryChunks(scene);
+  }
+  if (!treeCount) return { ...scenery, chunks: finishGround() };
 
   const crownGeometry = roadsideCanopy(stage);
+  const treeTint = new THREE.Color(theme.trees);
+  const placement = { x: 0, y: 0, z: 0 };
   const spruce = crownGeometry.name === 'spruce';
   const leafy = crownGeometry.name === 'broadleaf';
   const autumn = !landscape && stage.weather.includes('秋晴');
@@ -215,9 +247,14 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   crowns.material.userData.broadleaf = leafy;
   const trunkHeight = spruce ? 13 : bamboo ? 13.5 : dry ? 7.3 : 9.72;
   const trunks = new THREE.InstancedMesh(treeTrunk(trunkHeight, leafy, bamboo),
-    new THREE.MeshStandardMaterial({ color: bark, roughness: 1, vertexColors: true }), 0);
+    new THREE.MeshStandardMaterial({ name: bamboo ? '' : 'bark', color: bark, roughness: 1, vertexColors: true }), 0);
   trunks.instanceMatrix = crowns.instanceMatrix;
   trunks.count = treeCount;
+  if (downhill && forest) {
+    // The low-poly forest continues beyond the detailed roadside crowns.
+    crowns.material.userData.drawDistance = trunks.material.userData.drawDistance = 380;
+  }
+  const pockets = banks?.outcrops.trees;
   const transform = new THREE.Object3D();
   // Reuse the unused instance slots left by trees rejected near the
   // pavement. Keep the original placements and their baked shade in sync.
@@ -242,19 +279,26 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
       lane += (random() - .5) * (woodland ? 9 : 12);
     }
     grove--;
-    const p = track.position(d, lane);
+    const young = wooded && pockets?.length && i % 4 === 1 ? pockets.pop() : undefined;
+    if (!young) track.positionInto(placement, d, lane);
+    const p = young ?? placement;
     const ground = groundAt(p.x, p.z);
     const floorHeight = sampleTerrain(p.x, p.z);
     transform.position.set(p.x, (Number.isFinite(floorHeight) ? floorHeight : ground.height) - .25, p.z);
-    const clearance = woodland ? edge + (ground.side > 0 ? 9 : 5.4) : downhill ? edge + 15 : edge + 6;
+    const clearance = young ? edge + 5 : woodland ? edge + (ground.side > 0 ? 9 : 5.4) : downhill ? edge + 15 : edge + 6;
     const growth = ground.distance < clearance || sites?.reserved(p.x, p.z) ? 0 : woodland ? .54 + random() ** 1.35 * 1.13 : .7 + random() * 1.35;
-    const size = woodland ? growth * (.52 + .48 * THREE.MathUtils.smoothstep(ground.distance - edge, 6, 16)) : growth;
+    const size = young ? growth * .42 : woodland ? growth * (.52 + .48 * THREE.MathUtils.smoothstep(ground.distance - edge, 6, 16)) : growth;
     shadeGround(p.x, p.z, 12, size * (dry ? .15 : .29));
     if (ground.distance < edge + 48 && size) {
       shadows?.tree(p.x, transform.position.y, p.z, size);
       banks?.shade(p.x, p.z, 2.8 + size * 2, .43);
     }
     transform.scale.set(size * (0.7 + random() * 0.4), size, size * (0.7 + random() * 0.4));
+    if (young) {
+      // Broader, shorter juveniles occupy the openings below mature crowns.
+      transform.scale.x *= 1.28;
+      transform.scale.z *= 1.28;
+    }
     if (dry) transform.scale.y *= 0.68;
     transform.rotation.set((random() - 0.5) * 0.05, random() * 6.28, (random() - 0.5) * 0.06); transform.updateMatrix();
     if (!size && ledgeTrees.length) {
@@ -267,27 +311,25 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
     }
     crowns.setMatrixAt(i, transform.matrix);
     const hue = autumn ? random() * 0.14 - 0.067 : random() * 0.062 - 0.031;
-    color.set(theme.trees).offsetHSL(hue, random() * 0.09, -0.074 + random() * 0.13);
+    color.copy(treeTint).offsetHSL(hue, random() * 0.09, -0.074 + random() * 0.13);
     if (spruce) {
       const sun = noise(p.x, p.z);
       color.setRGB(1.11 + .31 * sun, 1.19 + .13 * sun, 1.23 - .19 * sun).multiplyScalar(.98 + 6 * hue);
     }
     if (leafy) color.lerp(leafTint,.32).multiplyScalar(1.42 + .29*noise(p.x,p.z));
+    if (young) color.multiplyScalar(1.24);
     crowns.setColorAt(i, color);
   }
   scene.add(crowns, trunks);
-  if (details) {
-    banks?.blendEdges();
-    return { ...scenery, crowns, trunks, chunks: new SceneryChunks(scene) };
-  }
+  if (details) return { ...scenery, crowns, trunks, chunks: finishGround() };
 
   const rocks = new THREE.InstancedMesh(rockGeometry('erratic'), new THREE.MeshStandardMaterial({ name: 'bedrock', vertexColors: true, roughness: 1 }), 650);
   rocks.material.userData.landscape = terrainKind;
   const slope = new THREE.Vector2(), normal = new THREE.Vector3();
-  const rockDust = new THREE.Color(theme.ground);
   for (let i = 0; i < rocks.count; i++) {
     const lane = (random() < 0.5 ? -1 : 1) * (edge + 1 + random() * 48);
-    const p = track.position(random() * track.length, lane);
+    const p = placement;
+    track.positionInto(p, random() * track.length, lane);
     const ground = groundAt(p.x, p.z);
     const size = downhill && (ground.distance < edge + 5 || sites?.reserved(p.x, p.z)) ? 0 : 0.35 + random() ** 2 * 3;
     const y = sampleTerrain(p.x, p.z, slope);
@@ -301,50 +343,50 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
     transform.scale.set(size * 1.36, size * (.56 + .39 * random()), size);
     transform.updateMatrix();
     rocks.setMatrixAt(i, transform.matrix);
-    color.set(theme.rock).lerp(rockDust, .23 * normal.y).offsetHSL(0, 0, -.07 + random() * .13);
+    color.copy(stone).lerp(groundTint, .23 * normal.y).offsetHSL(0, 0, -.07 + random() * .13);
     rocks.setColorAt(i, color);
     if (size > .9) {
       shadeGround(p.x, p.z, size * 1.9, .24);
       banks?.shade(p.x, p.z, size * 1.54, .32);
     }
   }
-  banks?.blendEdges();
   scene.add(rocks);
-  return { ...scenery, crowns, trunks, rocks, chunks: new SceneryChunks(scene) };
+  return { ...scenery, crowns, trunks, rocks, chunks: finishGround() };
 }
 
-function buildRallySurface(scene: THREE.Object3D, track: Track, theme: Track['definition']['theme'],
+function buildRallySurface(scene: THREE.Object3D, track: Track, stage: Track['definition'],
   sample: ReturnType<typeof terrainSampler>) {
+  const theme = stage.theme;
   const edge = track.shoulderEdge;
   const width = track.roadWidth;
   const tile = surfaceTile();
   const surface = new THREE.MeshStandardMaterial({ name: 'road', color: theme.road, side: THREE.DoubleSide });
   const shoulderMaterial = new THREE.MeshStandardMaterial({ name: 'shoulder', color: theme.shoulder, side: THREE.DoubleSide });
   bindRoadSurface(track, surface, tile, 'road');
+  shoulderMaterial.userData.bedding = groundCoverFor(stage);
   bindRoadSurface(track, shoulderMaterial, tile, 'shoulder');
   // Meet the road at its exact edge instead of shading a second surface under it.
   const apronParts = [];
   const edgeHeight = (offset: number) => Math.abs(offset) <= width / 2 ? .04 : -.07 - 1.03 * shoulderBlend(offset, edge);
+  const profile = [width / 2, edge, edge + 1, edge + 2, edge + 3, edge + 4];
   for (const side of [-1, 1]) {
-    apronParts.push(ribbon(track, side * width / 2, side * edge, edgeHeight, shoulderMaterial).geometry);
-    for (let lane = edge; lane < edge + 4; lane++) {
-      apronParts.push(ribbon(track, side * lane, side * (lane + 1), edgeHeight, shoulderMaterial).geometry);
-    }
+    apronParts.push(ribbonGeometry(track, profile.map(lane => side * lane), edgeHeight));
   }
   const apronGeometry = mergeGeometries(apronParts)!;
   apronParts.forEach(geometry => geometry.dispose());
-  // Feather the last four metres into the actual hillside tint. Duplicate
-  // ribbon vertices use identical world samples, including the closing seam.
-  const { position, uv } = apronGeometry.attributes;
-  const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3).fill(1), 3);
-  const tint = new THREE.Color(), base = shoulderMaterial.color;
+  // Keep actual linear ground colour, not a ratio against the dry shoulder.
+  // Rain can then darken the gravel independently of the hillside.
+  const { position, uv, normal } = apronGeometry.attributes;
+  const colors = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+  const tint = new THREE.Color(), axis = new THREE.Vector3(), n = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), z = position.getZ(i);
     const offset = Math.abs(uv.getX(i) * 5) - edge;
-    if (offset <= 0 || !Number.isFinite(sample(x,z,tint))) continue;
-    const blend = THREE.MathUtils.smoothstep(offset + .74 * noise(x*7,z*7), .25, 3.9);
-    const ratio = (value: number, channel: number) => 1 + blend * (Math.min(3,value/Math.max(.01,channel)) - 1);
-    colors.setXYZ(i,ratio(tint.r,base.r),ratio(tint.g,base.g),ratio(tint.b,base.b));
+    const height = sample(position.getX(i), position.getZ(i), tint, axis);
+    if (Number.isFinite(height)) {
+      n.fromBufferAttribute(normal, i).lerp(axis, THREE.MathUtils.smoothstep(offset, 1.3, 4)).normalize();
+      normal.setXYZ(i, n.x, n.y, n.z);
+    } else tint.set(theme.ground);
+    colors.setXYZ(i, tint.r, tint.g, tint.b);
   }
   apronGeometry.setAttribute('color', colors);
   shoulderMaterial.vertexColors = true;

@@ -59,9 +59,37 @@ test('Tomcat wings sweep symmetrically with airspeed, carry their details, and r
       assert.equal(mesh.geometry.getAttribute('position'), originals[i].position); assert.equal(mesh.geometry.getAttribute('normal'), originals[i].normal);
       assert.deepEqual(Array.from(mesh.geometry.getAttribute('position').array), originals[i].data, 'slowing restores the original pose without accumulating drift');
     });
-    const svg = aircraftThumbnail(jet.vehicle), swept = aircraftThumbnail(jet.vehicle, 300);
-    assert.match(svg, /data-wing-sweep="20"/); assert.match(svg, /wing-sweep-limit/); assert.match(swept, /data-wing-sweep="68"/);
-    assert.notEqual(svg.match(/data-part="wing" d="([^"]+)"/)![1], swept.match(/data-part="wing" d="([^"]+)"/)![1]);
+    assert.ok(aircraftThumbnail(jet.vehicle).includes('src="/aircraft/tomcat.webp"'));
+    assert.ok(aircraftThumbnail(jet.vehicle, 300).includes('src="/aircraft/tomcat-swept.webp"'));
+  } finally { disposeObject(jet.group); }
+});
+
+test('partial wing and exhaust uploads reconstruct every changed component through sweep and rewind', () => {
+  const jet = new FighterJet(getAircraft('tomcat'));
+  try {
+    const model = jet.group.getObjectByName('fighter-airframe')!;
+    const attributes = meshes(model).flatMap(mesh => Object.values(mesh.geometry.attributes) as THREE.BufferAttribute[])
+      .filter(attribute => attribute.usage === THREE.DynamicDrawUsage);
+    const buffers = attributes.map(attribute => attribute.array.slice());
+    for (const speed of [140, 225, 300, 160, 0]) {
+      const versions = attributes.map(attribute => attribute.version);
+      update(jet, speed);
+      let full = 0, changed = 0;
+      attributes.forEach((attribute, i) => {
+        if (attribute.version !== versions[i]) {
+          full += attribute.array.length;
+          assert.ok(attribute.updateRanges.length);
+          for (const { start, count } of attribute.updateRanges) {
+            assert.ok(start >= 0 && count > 0 && start + count <= attribute.array.length);
+            buffers[i].set(attribute.array.subarray(start, start + count), start);
+            changed += count;
+          }
+          attribute.clearUpdateRanges();
+        }
+        assert.deepEqual(buffers[i], attribute.array);
+      });
+      assert.ok(changed > 0 && changed < full / 2);
+    }
   } finally { disposeObject(jet.group); }
 });
 
@@ -109,6 +137,7 @@ test('a saved Tomcat replay reconstructs its variable wings from recorded speed,
   const fleet = new GhostFleet();
   try {
     fleet.update(race, 0, race.position); const model = fleet.group.getObjectByName('fighter-airframe')!;
+    for (const mesh of meshes(model)) assert.deepEqual(Object.keys(mesh.geometry.attributes), ['position']);
     assert.equal(model.userData.airframeId, 'tomcat'); const open = span(model);
     fleet.update(race, 2, race.position); assert.ok(span(model) < open * 0.7);
     fleet.update(race, 0, race.position); assert.ok(Math.abs(span(model) - open) < 1e-6);

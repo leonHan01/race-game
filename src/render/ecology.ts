@@ -14,8 +14,40 @@ export function rockGeometry(name: Stone) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(p.map(v => v * .001), 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(c.map(v => v * .001), 3));
   geometry.setIndex(i);
+  if (name === 'erratic') fractureEdges(geometry);
   geometry.computeVertexNormals();
   return geometry;
+}
+
+// Refine the exposed rim of the small field stones. Share each split edge
+// across its neighbours to keep the silhouette closed under grazing light.
+function fractureEdges(geometry: THREE.BufferGeometry) {
+  const positions = Array.from(geometry.attributes.position.array);
+  const colors = Array.from(geometry.attributes.color.array);
+  const index = geometry.index!.array, count = positions.length / 3;
+  const faces: number[] = [], edges = new Map<number, number>();
+  const midpoint = (a: number, b: number) => {
+    const key = Math.min(a,b) * count + Math.max(a,b);
+    const known = edges.get(key);
+    if (known !== undefined) return known;
+    const id = positions.length / 3;
+    edges.set(key, id);
+    const fracture = Math.sin(key * 12.13) * Math.cos(key * 2.4);
+    const length = .5 * (1.026 + .082 * fracture);
+    for (let axis = 0; axis < 3; axis++) {
+      positions.push((positions[3*a + axis] + positions[3*b + axis]) * length);
+      colors.push((colors[3*a + axis] + colors[3*b + axis]) * (.49 + .11 * fracture));
+    }
+    return id;
+  };
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i], b = index[i+1], c = index[i+2];
+    const ab = midpoint(a,b), bc = midpoint(b,c), ca = midpoint(c,a);
+    faces.push(a,ab,ca, ab,b,bc, ca,bc,c, ab,bc,ca);
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(faces);
 }
 
 export function understoryMaterial(range: number) {
@@ -51,13 +83,14 @@ export function rootPatch(matrix: THREE.Matrix4, slope: THREE.Vector2) {
 
 // Each pair of cells holds two silhouettes of one species. Offset the
 // roots along the bank and twist the tips to break up the crossed planes.
-export function understoryPatch(tile: 0 | 1 | 2 | 3) {
+export function understoryPatch(tile: 0 | 1 | 2 | 3, distant = false) {
   const shrub = tile === 3;
   const xyz: number[] = [], uv: number[] = [], colors: number[] = [], indices: number[] = [];
-  for (let j = 0; j < (shrub ? 7 : 4); j++) {
-    const a = j*2.4 + .17*Math.sin(3*j), s = Math.sin(a), c = Math.cos(a);
+  const cards = distant ? 2 : shrub ? 7 : 4;
+  for (let j = 0; j < cards; j++) {
+    const a = distant ? j*Math.PI/2 : j*2.4 + .17*Math.sin(3*j), s = Math.sin(a), c = Math.cos(a);
     const width = (shrub ? 1.21 : .94) * (1 - .15*Math.sin(j*2.7)**2);
-    const spread = j ? (shrub ? .42 : .29) : 0;
+    const spread = j && !distant ? (shrub ? .42 : .29) : 0;
     const species = tile === 0 && j === 2 ? 1 : tile;
     const col = 2*(species%2) + (j%2);
     const h = (shrub ? 1.87 : 1.09) * (.83 + .17*Math.cos(j*2.12));

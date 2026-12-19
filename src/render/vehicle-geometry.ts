@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeAttributes } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Point = [number, number, number];
 
@@ -20,18 +20,30 @@ export function tube(points: Point[], radius: number, segments = 12) {
 
 /** A small indexed patch; winding stays explicit for mirrored body surfaces. */
 export function vehicleSurface(rows: number, columns: number, point: (u: number, v: number) => [number, number, number], reverse = false) {
-  const positions: number[] = [], uv: number[] = [], indices: number[] = [];
+  const count = (rows + 1) * (columns + 1);
+  const positions = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+  const Index = count > 65535 ? Uint32Array : Uint16Array;
+  const indices = new Index(rows * columns * 6);
+  let cursor = 0;
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= columns; j++) {
-    positions.push(...point(i / rows, j / columns)); uv.push(j / columns, i / rows);
+    const a = i * (columns + 1) + j, u = i / rows, v = j / columns;
+    const p = point(u, v);
+    positions[a * 3] = p[0]; positions[a * 3 + 1] = p[1]; positions[a * 3 + 2] = p[2];
+    uv[a * 2] = v; uv[a * 2 + 1] = u;
     if (i < rows && j < columns) {
-      const a = i * (columns + 1) + j, b = a + columns + 1;
-      indices.push(...(reverse ? [a, a + 1, b, a + 1, b + 1, b] : [a, b, a + 1, a + 1, b, b + 1]));
+      const b = a + columns + 1;
+      indices[cursor++] = a;
+      indices[cursor++] = reverse ? a + 1 : b;
+      indices[cursor++] = reverse ? b : a + 1;
+      indices[cursor++] = a + 1;
+      indices[cursor++] = reverse ? b + 1 : b;
+      indices[cursor++] = reverse ? b : b + 1;
     }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(indices); geometry.computeVertexNormals();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1)); geometry.computeVertexNormals();
   return geometry;
 }
 
@@ -44,17 +56,39 @@ export function tintGeometry(geometry: THREE.BufferGeometry, tint: THREE.ColorRe
   return geometry;
 }
 
-export function mergeVehicleGeometry(parts: THREE.BufferGeometry[]) {
-  // A coloured brake disc may share a batch with uncoloured spokes/body fittings.
-  if (parts.some(part => part.hasAttribute('color'))) {
-    for (const part of parts) if (!part.hasAttribute('color')) tintGeometry(part, '#ffffff');
+/** Static patches share a layout except for optional RGB tint. Write flat
+ * triangles and pre-indexed patches into the same final index buffer. */
+export function mergeVehicleGeometry(parts: THREE.BufferGeometry[], layout: 'textured' | 'solid' | 'silhouette' = 'textured') {
+  let vertices = 0, elements = 0;
+  for (const part of parts) {
+    const count = part.attributes.position.count;
+    vertices += count;
+    elements += part.index?.count ?? count;
   }
-  // Preserve shared vertices, UV seams and hard normals from the source patches.
-  // Expanding every indexed patch tripled the body and wheel attribute buffers.
-  for (const part of parts) if (!part.index) {
-    part.setIndex(Array.from({ length: part.getAttribute('position').count }, (_, i) => i));
+  const Index = vertices > 65535 ? Uint32Array : Uint16Array;
+  const indices = new Index(elements);
+  const colors = layout !== 'silhouette' && parts.some(part => part.hasAttribute('color')) ? new Float32Array(vertices * 3) : null;
+  let base = 0, cursor = 0;
+  for (const part of parts) {
+    const count = part.attributes.position.count, index = part.index;
+    if (index) {
+      for (let i = 0; i < index.count; i++) indices[cursor++] = base + index.array[i];
+    } else {
+      for (let i = 0; i < count; i++) indices[cursor++] = base + i;
+    }
+    if (colors) {
+      if (part.attributes.color) colors.set(part.attributes.color.array, base * 3);
+      else colors.fill(1, base * 3, (base + count) * 3);
+    }
+    base += count;
   }
-  const result = mergeGeometries(parts)!;
+  const result = new THREE.BufferGeometry();
+  result.setIndex(new THREE.BufferAttribute(indices, 1));
+  for (const key of Object.keys(parts[0].attributes)) {
+    if (key === 'color' || (layout !== 'textured' && key === 'uv') || (layout === 'silhouette' && key === 'normal')) continue;
+    result.setAttribute(key, mergeAttributes(parts.map(part => part.attributes[key] as THREE.BufferAttribute)));
+  }
+  if (colors) result.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   new Set(parts).forEach(part => part.dispose());
   return result;
 }

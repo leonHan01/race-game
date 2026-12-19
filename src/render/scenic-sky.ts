@@ -1,4 +1,4 @@
-import { groundCoverShader } from './ground-cover';
+import { groundCoverShader, groundDrift } from './ground-cover';
 import { graniteStream } from './granite-water';
 import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
@@ -8,6 +8,7 @@ import { RUT_LEVEL, RUT_UNITS, type MudRuts } from './mud-ruts';
 import { reliefNormal, surfaceRelief } from './road-surface';
 import { PASS_SUN } from './road-shade';
 import { noiseField } from './noise-field';
+import { rangeHills } from './range-hills';
 import { horizonGeometry, panoramaFor, valleyFor, type Panorama, type Valley } from './horizon';
 
 // One repeatable single-channel field for clouds, terrain and water, shared across stages.
@@ -26,7 +27,9 @@ function weatherNoise() {
 // frame as the ground normals, even when recycling or rebasing a tile.
 function trailSurface(granite: boolean, marsh: boolean) {
   return `
-    vec3 groundSample = texture2D(map, landscapePosition.xz / 8.).rgb - .5;
+    // Keep the aggregate oblique to the trail, independent of the tyre masks.
+    vec2 trailUV = mat2(481., -177., 177., 481.) * landscapePosition.xz / 4096.;
+    vec3 groundSample = texture2D(map, trailUV).rgb - .5;
     if (!surfaceReady) groundSample = vec3(0.);
     float pebble = smoothstep(.12, .42, groundSample.r + .42 * groundSample.b);
     float surfaceHeight = .019 * groundSample.r + .029 * groundSample.b + .014 * pebble;
@@ -103,8 +106,7 @@ function trailSurface(granite: boolean, marsh: boolean) {
         chips += .19 * lip - .35 * rut;`}
     diffuseColor.rgb *= mix(vec3(1.), vec3(1.36,1.06,.62),
       clamp(dryFines * smoothstep(.54, .95, roughness), 0., 1.));
-    vec2 reliefUV = landscapePosition.xz;
-    surfaceHeight += .012 * sin((reliefUV.x + reliefUV.y) * 1.57079633) * cos((reliefUV.x - reliefUV.y) * .78539816);
+    surfaceHeight += .018 * groundSample.r * groundSample.b;
     diffuseColor.rgb *= vec3(.38,.31,.23) * max(.2, 1. + chips);
   `;
 }
@@ -112,7 +114,7 @@ function trailSurface(granite: boolean, marsh: boolean) {
 const skyFragment = `
   varying vec3 direction;
   uniform vec3 top, bottom, sunlight, sunDirection, haze;
-  uniform float cover, clockTime, phase, valleyMist, rangeHeight, clearPass;
+  uniform float cover, clockTime, phase, valleyMist, rangeHeight, clearPass, rangeParallax, horizonFade;
   uniform bool aurora, lightweight, night, rain, dust;
   uniform sampler2D weather, panorama, valley;
   uniform bool hasPanorama, hasValley;
@@ -188,12 +190,13 @@ const skyFragment = `
     bool showValley = hasPanorama && hasValley;
     float elevation = asin(clamp(d.y, -1., 1.));
     float azimuth = atan(d.x, -d.z) * .15915494 + phase;
+    float lateral = dot(cameraPosition.xz, vec2(-d.z, d.x));
     // The high passes look down onto the lake. Distant summits only shift
     // a fraction as much as the foothills during the descent.
     float descent = showValley ? clamp(cameraPosition.y / 5300., 0., .10) : 0.;
     float altitude = elevation + .39 * descent;
     if (hasPanorama) {
-      vec4 range = sampleBand(panorama, vec2(azimuth, altitude * 1.567 / rangeHeight));
+      vec4 range = sampleBand(panorama, vec2(azimuth + lateral * rangeParallax, altitude * 1.567 / rangeHeight));
       vec3 slopes = range.rgb;
       if (night) slopes *= vec3(.052, .094, .20);
       else if (rain) slopes *= vec3(.55, .68, .82);
@@ -202,15 +205,15 @@ const skyFragment = `
         slopes *= mix(vec3(1.), vec3(.69, .79, .92), clearPass * (1. - smoothstep(.45, .88, slopes.b)));
         slopes += sunlight * (.035 * pow(sun, 13.) + .075 * pow(sun, 90.));
       }
-      float mist = (rain ? .58 : .026) + .07 * cloud;
+      float mist = (rain ? .58 : .018) + .05 * cloud;
       float bank = 1. - smoothstep(.012, .19, h + .045 * (density - .5));
       slopes = mix(slopes, haze, min(.94, mist + valleyMist * bank * .42));
-      sky = mix(sky, slopes, range.a * smoothstep(.0, .033, altitude));
+      sky = mix(sky, slopes, range.a * smoothstep(.0, horizonFade * .73, altitude));
     }
     if (showValley) {
       // Tangential camera travel gives the nearer tree line continuous
       // parallax through hairpins without adding any meshes or draw calls.
-      float travel = dot(cameraPosition.xz, vec2(-d.z, d.x)) / 52000.;
+      float travel = lateral / 52000.;
       float v = .39 + (elevation + descent) * 2.75;
       vec4 valleyView = sampleBand(valley, vec2(azimuth + travel, v));
       vec3 foothills = valleyView.rgb;
@@ -224,12 +227,13 @@ const skyFragment = `
     gl_FragColor = vec4(sky, 1.);
     #include <tonemapping_fragment>
     // Three applies scene fog after tone mapping. Match it at the horizon.
-    float floorFade = showValley ? smoothstep(-.14, -.068, elevation + descent) : smoothstep(0., .045, h);
+    float floorFade = showValley ? smoothstep(-.14, -.068, elevation + descent) : smoothstep(0., horizonFade, h);
     gl_FragColor.rgb = mix(haze, gl_FragColor.rgb, floorFade);
     #include <colorspace_fragment>
   }`;
 
 export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
+  private hills?: ReturnType<typeof rangeHills>;
   private bands: Partial<Record<'panorama' | 'valley', { name: Panorama | Valley, texture: THREE.Texture }>> = {};
   private groundTile?: THREE.Texture;
   private cascadeTile?: THREE.Texture;
@@ -261,6 +265,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, haze: { value: new THREE.Color() },
         sunlight: { value: new THREE.Color() }, sunDirection: { value: new THREE.Vector3() },
         panorama: { value: null }, hasPanorama: { value: false }, rangeHeight: { value: 1 },
+        rangeParallax: { value: 0 }, horizonFade: { value: .045 },
         valley: { value: null }, hasValley: { value: false }, clearPass: { value: 0 },
         valleyMist: { value: 0 }, cover: { value: 0 }, phase: { value: 0 }, clockTime: { value: 0 }, weather: { value: weather },
         dust: { value: false }, aurora: { value: false }, lightweight: { value: false }, night: { value: false }, rain: { value: false },
@@ -311,6 +316,13 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     const { theme, weather, venue } = stage;
     const granite = stage.id === 'granite-pass';
     const range = panoramaFor(stage);
+    const landscape = stage.scenery?.landscape;
+    const hills = stage.id === 'open-range' ? landscape : undefined;
+    if (hills && !this.hills) {
+      this.hills = rangeHills(this.material.uniforms);
+      this.add(this.hills.mesh);
+    }
+    this.hills?.configure(hills);
     this.setBand('panorama', range);
     this.setBand('valley', valleyFor(stage, range));
     if (venue) {
@@ -319,19 +331,23 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       return { sky: theme.sky, horizon: theme.horizon, fog: theme.fog };
     }
     ambient.intensity = 2.5;
-    const landscape = stage.scenery?.landscape;
     const dust = landscape === 'wasteland';
     const warm = dust || landscape === 'fields' || /夕照|落日|晚霞|晨光/.test(weather);
     const overcast = !landscape && /阴|多云|山雾/.test(weather);
     const aurora = !landscape && stage.id === 'aurora-ring' && !rain;
     const u = this.material.uniforms;
+    // A 22 km skyline moves more slowly than the nearer pass. Free roam
+    // rebases the camera, so only its world-aligned geometry supplies motion.
+    u.rangeParallax.value = stage.freeRoam ? 0 : 1 / (2 * Math.PI * 22000);
+    u.horizonFade.value = range === 'coast' ? .019 : range === 'prairie' ? .045 : .036;
     u.rangeHeight.value = stage.coaster && !landscape ? .62 : stage.flight ? .72
       : stage.downhill && range === 'mountains' ? .68 : range === 'wasteland' ? .85 : stage.downhill ? .9 : 1;
     u.night.value = night;
     u.rain.value = rain;
     u.clearPass.value = !stage.downhill || night || rain || overcast ? 0 : warm || range === 'wasteland' ? .32 : 1;
     u.dust.value = dust && !rain && !night;
-    u.valleyMist.value = granite ? .46 : !stage.downhill ? 0 : rain ? .93 : overcast ? .81 : dust || landscape === 'desert' ? .24 : .59;
+    u.valleyMist.value = granite ? .46 : !stage.downhill ? 0 : rain ? .79
+      : stage.id === 'mist-descent' && !landscape ? .7 : overcast ? .51 : dust || landscape === 'desert' ? .16 : .24;
     let seed = 0;
     for (const char of stage.id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) >>> 0;
     u.phase.value = (seed % 997) / 997;
@@ -344,7 +360,8 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     u.bottom.value.set(theme.horizon);
     if (warm && !dust) u.bottom.value.lerp(new THREE.Color('#ffac72'), 0.58);
     if (aurora) u.bottom.value.set('#817eac');
-    const fog = night ? (rain ? '#354761' : '#253659') : rain ? '#879baa' : theme.fog;
+    const fog = night ? (rain ? '#354761' : '#253659') : rain ? '#879baa'
+      : stage.downhill && landscape === 'prairie' ? '#afc9d2' : theme.fog;
     u.haze.value.set(fog);
     sun.position.set(-220, dust ? 163 : warm ? 105 : aurora ? 150 : 330, -450);
     sun.color.set(dust ? '#ffae65' : aurora ? '#bdd5ff' : warm ? '#ffbc83' : overcast ? '#e4efff' : '#ffe5bc');
@@ -426,9 +443,27 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     const aerial = water && material.userData.aerial;
     const currents = aerial || (creek && !cascade);
     const { weather, clockTime, lightweight, sunDirection, sunlight, bottom, valleyMist } = this.material.uniforms;
+    const passRange: number | undefined = material.userData.passRange;
+    const rangeKey = (passRange ? `-range-${passRange}` : '') + (material.userData.rangeScatter ? '-scatter' : '');
     // Raise the atmospheric veil below the camera, keeping the immediate
     // road and trees clear. No transparent planes or depth prepass.
     const mist = (shader: THREE.WebGLProgramParametersWithUniforms, altitude: string) => {
+      if (material.userData.rangeScatter) {
+        // Free-roam props have no collision walls. Dissolve the entire object
+        // from its root, including its crown, before it can hide the vehicle.
+        shader.vertexShader = 'varying float scatterOpacity;\n' + shader.vertexShader.replace(
+          '#include <project_vertex>', `#include <project_vertex>
+            float scatterDistance = length((modelMatrix * instanceMatrix[3]).xz - cameraPosition.xz);
+            scatterOpacity = smoothstep(4., 10., scatterDistance) * (1. - smoothstep(159., 196., scatterDistance));`);
+        shader.fragmentShader = 'varying float scatterOpacity;\n' + shader.fragmentShader.replace(
+          '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+            if (scatterOpacity <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;`);
+      }
+      // Match SceneryChunks' extended horizon without changing fog on the road.
+      if (passRange) shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+        #ifdef USE_FOG
+          vFogDepth /= ${passRange.toFixed(2)};
+        #endif`);
       shader.uniforms.valleyMist = valleyMist;
       shader.fragmentShader = 'uniform float valleyMist;\n' + shader.fragmentShader.replace(
         '#include <fog_fragment>', `#include <fog_fragment>
@@ -503,10 +538,38 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       };
       return;
     }
+    if (material.name === 'bark') {
+      material.customProgramCacheKey = () => 'bark' + rangeKey;
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, { weather, lightweight });
+        shader.vertexShader = 'varying vec3 wood; varying float trunkHeight;\n' + shader.vertexShader.replace(
+          '#include <project_vertex>', `#include <project_vertex>
+            wood = position;
+            trunkHeight = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).y;
+            wood.xz += fract(instanceMatrix[3].xz * .125) * 2.;`);
+        shader.fragmentShader = 'varying vec3 wood; varying float trunkHeight; uniform sampler2D weather; uniform bool lightweight;\n'
+          + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+            if (!lightweight) {
+              vec2 trunk = wood.xz + wood.y * vec2(.14, -.17);
+              float knot = texture2D(weather, trunk * .92).r - .5;
+              vec2 grainUV = vec2(wood.x + wood.z * .64 + .043 * knot, wood.y * .094);
+              float grain = texture2D(weather, grainUV * 2.4).r - .5;
+              float fissure = smoothstep(.035, .24, -grain + knot * .37);
+              float root = 1. - smoothstep(.05, 1.8, wood.y + .85 * knot);
+              float surfaceHeight = .021 * grain - .012 * fissure + .009 * knot;
+              ${reliefNormal}
+              diffuseColor.rgb *= max(.32, 1.08 + .85 * knot + .53 * grain - .48 * fissure);
+              diffuseColor.rgb *= mix(vec3(1.), vec3(.55, .72, .47), root);
+            }`);
+        mist(shader, 'trunkHeight');
+      };
+      return;
+    }
     if (material.name === 'foliage') {
       const spruce = !!material.userData.conifers;
       const leafy = !!material.userData.broadleaf;
       const grass = !!material.userData.understory;
+      const blades = !!material.userData.blades;
       if (grass && !this.grassAtlas && typeof Image !== 'undefined') {
         this.grassAtlas = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/understory.png', texture => {
           if (texture !== this.grassAtlas) return;
@@ -537,7 +600,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       }
       if (leafy && this.branchAtlas) used?.add(this.branchAtlas);
       if (spruce && this.needleAtlas) used?.add(this.needleAtlas);
-      material.customProgramCacheKey = () => spruce ? 'needle-sprays' : leafy ? 'broadleaf' : grass ? 'understory' : 'foliage';
+      material.customProgramCacheKey = () => (spruce ? 'needle-sprays' : leafy ? 'broadleaf' : grass ? 'understory' : blades ? 'blades' : 'foliage') + rangeKey;
       material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, { clockTime, lightweight });
         shader.vertexShader = 'varying float leafHeight;\n' + shader.vertexShader.replace(
@@ -549,7 +612,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             #endif`);
         shader.fragmentShader = 'varying float leafHeight;\n' + shader.fragmentShader;
         mist(shader, 'leafHeight');
-        if (grass) {
+        if (grass || blades) {
           // The roots follow the bank, but the leaf volume stays upright.
           // Three's default instance normal assumes an unsheared transform.
           shader.vertexShader = shader.vertexShader.replace('#include <defaultnormal_vertex>', `
@@ -561,7 +624,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
               #include <defaultnormal_vertex>
             #endif`);
         }
-        if (leafy || spruce || grass) {
+        if (leafy || spruce || grass || blades) {
           // Atlas surfaces share the normal of their surrounding crown.
           // Undo Three's back-face flip so the two sides light continuously.
           Object.assign(shader.uniforms, { sunDirection, sunlight });
@@ -587,8 +650,16 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             + shader.fragmentShader.replace('#include <map_fragment>', `
               if (leavesReady) {
                 vec4 leaf = texture2D(branchAtlas, branchUV);
-                if (leaf.a < .35) discard;
-                diffuseColor.rgb *= leaf.rgb;
+                ${passRange && grass ? `
+                // Keep hillside scrub in the same haze as its roots. Thin
+                // the silhouette before the 800 m instance cutoff.
+                #ifdef USE_FOG
+                  float leafOpacity = leaf.a * (1. - smoothstep(530., 790., vFogDepth * ${passRange.toFixed(2)}));
+                #else
+                  float leafOpacity = leaf.a;
+                #endif` : 'float leafOpacity = leaf.a;'}
+                if (leafOpacity < .35) discard;
+                diffuseColor.rgb *= leaf.rgb${passRange ? ' * inversesqrt(leaf.a)' : ''};
               } else {
                 ${grass ? 'discard;' : ''}
                 vec2 cluster = vec2(fract(branchUV.x*2.),branchUV.y) - .5;
@@ -604,7 +675,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             '#include <map_fragment>', `if (needlesReady) {
               vec4 needles = texture2D(needleAtlas, needleUV);
               if (needles.a < .34) discard;
-              diffuseColor.rgb *= needles.rgb;
+              diffuseColor.rgb *= needles.rgb${passRange ? ' * inversesqrt(needles.a)' : ''};
             } else {
               // Keep a tapered silhouette while the texture is loading.
               vec2 tile = fract(needleUV * 2.);
@@ -612,15 +683,30 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
               diffuseColor.rgb *= vec3(.043, .115, .071);
             }`);
         }
+        if (leafy || spruce) {
+          shader.vertexShader = 'varying float crownLight;\n' + shader.vertexShader.replace(
+            '#include <color_vertex>', `#include <color_vertex>
+              float outerLeaf = smoothstep(.24, 3.4, length(position.xz));
+              crownLight = .59 + .24 * outerLeaf + .32 * smoothstep(1., 10., position.y);`);
+          shader.fragmentShader = 'varying float crownLight;\n' + shader.fragmentShader.replace(
+            '#include <color_fragment>', `#include <color_fragment>
+              diffuseColor.rgb *= vec3(crownLight, crownLight, mix(.86, crownLight, .65));`);
+        }
         shader.vertexShader = 'uniform float clockTime; uniform bool lightweight;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', `#include <begin_vertex>
           #ifdef USE_INSTANCING
+            ${blades ? `
+            vec2 grassRoot = (modelMatrix * instanceMatrix[3]).xz;
+            float visibility = 1. - smoothstep(14., 23., distance(cameraPosition.xz, grassRoot));
+            transformed.xz *= visibility;
+            transformed.y = min(0., position.y) + max(0., position.y) * visibility;
+            transformed.y -= .06 * (1. - visibility);` : ''}
             if (!lightweight) {
               vec2 anchor = (modelMatrix * instanceMatrix[3]).xz;
               float gust = clockTime * 1.6 + dot(anchor, vec2(85., 46.)) * (6.283185307 / 4096.);
-              float tip = smoothstep(0., ${grass ? '1.15' : spruce || leafy ? '10.' : '1.8'}, position.y);
+              float tip = smoothstep(0., ${blades ? '.34' : grass ? '1.15' : spruce || leafy ? '10.' : '1.8'}, position.y);
               float flutter = sin(2. * gust + .69 * clockTime + dot(position, vec3(.94, 2.17, .72)));
-              float bend = (.78 * sin(gust) + .22 * flutter) * tip * ${grass ? '.085' : '.15'};
+              float bend = (.78 * sin(gust) + .22 * flutter) * tip * ${blades ? '.065 * visibility' : grass ? '.085' : '.15'};
               vec2 wind = vec2(instanceMatrix[0].x, instanceMatrix[2].x);
               transformed.xz += bend * wind / max(length(wind), .001);
             }
@@ -655,7 +741,65 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       this.beddingTile.anisotropy = 2;
     }
     if (floor && this.beddingTile) used?.add(this.beddingTile);
+    // The shoulder retains its road material hook. Share the terrain tile
+    // and the live quality toggle without replacing its wear and roughness.
+    if (material.name === 'shoulder') {
+      material.userData.vergeUniforms = {
+        lightweight, beddingReady: this.beddingReady, bedding: { value: this.beddingTile ?? null },
+      };
+      return;
+    }
     const landscape = material.userData.landscape;
+    // Mip-filtered, world-space gullies and strata take over as the close
+    // ground cover fades. Reuse the sky noise even on the lightweight path.
+    const ridge = passRange && material.name === 'landscape' ? `
+        vec2 ridgeUV = landscapePosition.xz + vec2(.32, -.39) * landscapePosition.y;
+        float folds = texture2D(weather, landscapePosition.xz / 512.).r - .5;
+        float veins = texture2D(weather, (landscapePosition.xz - vec2(.49, .26) * landscapePosition.y + 41. * folds) / 116.).r - .5;
+        float steep = 1. - abs(normalize(groundAxis).y);
+        vec2 contact = texture2D(slopeMap, (landscapePosition.xz - slopeBounds.xy) * slopeBounds.zw).rg;
+        float bare = smoothstep(.24, .56, steep + .86 * folds + .61 * veins);
+        // Broken beds follow elevation but erode into separate outcrops.
+        vec2 beds = vec2(dot(ridgeUV, vec2(.72, .61)), landscapePosition.y * 2.2);
+        float fracture = texture2D(weather, (beds + 36. * veins + 58. * folds) / 84.).r - .5;
+        // One coarse sample preserves scree and brush at distances where
+        // the near-field ground and normal projections are no longer useful.
+        vec2 grain = detailReady && !lightweight
+          ? texture2D(groundTile, (ridgeUV + vec2(veins, folds) * 9.) / 148.).rg - .5 : vec2(0.);
+        vec3 cover = diffuseColor.rgb * (1. + vec3(1.54, 1.12, .57) * folds + .93 * veins + .56 * fracture + grain.y);
+        vec3 ledge = ridgeStone * max(.21, .82 + .92 * veins + 1.47 * fracture + 1.25 * grain.x);
+        // A broken fringe of scree and vegetation bridges the colour gap
+        // between the exposed shelf and the grass below it.
+        float scree = smoothstep(.025, .67, contact.g * (1. + veins + fracture + grain.x));
+        float fringe = 4. * bare * (1. - bare);
+        cover = max(cover, vec3(0.)) * mix(vec3(1.), vec3(.23, .36, .49), contact.r);
+        cover = mix(cover, ledge, .36 * fringe * smoothstep(-.16, .22, grain.x - veins));
+        bare = mix(bare * (1. - .62 * contact.r), 1., .84 * scree);
+        ledge *= 1. - .37 * contact.g;
+        // The two channels for each feature keep the lit tips offset from
+        // their shadows. Break up repeats with the existing drainage fields.
+        vec3 scatterUV = (landscapePosition + 3.6 * vec3(veins, fracture, folds)) / 85.;
+        vec4 scatter = texture2D(scatterMap, scatterUV.xz);
+        // Do not stretch stones down steep faces. Derivatives are taken
+        // before branching so grazing cuts retain stable mip selection.
+        vec3 ds = dFdx(scatterUV), dt = dFdy(scatterUV);
+        if (!lightweight && steep > .11) {
+          vec3 axis = abs(groundAxis);
+          vec4 yz = textureGrad(scatterMap, scatterUV.zy, ds.zy, dt.zy);
+          vec4 xy = textureGrad(scatterMap, scatterUV.xy, ds.xy, dt.xy);
+          float side = smoothstep(-.34, .34, axis.z - axis.x);
+          scatter = mix(scatter, mix(yz, xy, side), smoothstep(.11, .41, steep));
+        }
+        float loose = smoothstep(.12, .68, .36 * bare + .89 * contact.g + .84 * fracture - .83 * veins);
+        vec3 slopeTint = mix(cover, ledge, bare);
+        ${landscape === 'desert' || landscape === 'wasteland' ? '' : `
+        float growth = smoothstep(-.19, .15, veins + .53 * folds + .46 * contact.r - .18 * steep);
+        float scrub = growth * (1. - .84 * loose);
+        vec3 brush = vec3(.105, .155, .043) * (1. + .83 * veins);
+        slopeTint = slopeTint * (1. - .88 * scrub * scatter.r) + brush * scrub * scatter.g;`}
+        slopeTint = slopeTint * (1. - .68 * loose * scatter.b) + ridgeStone * (1.51 * loose * scatter.a);
+        float ridgeDistance = length(vViewPosition);
+        diffuseColor.rgb = mix(diffuseColor.rgb, slopeTint, smoothstep(65., 220., ridgeDistance));` : '';
     // Use the same noise samples on every surface. Fade fine lines before they alias at speed.
     const pattern = landscape === 'fields' ? `
           float rows = dot(field, vec2(1577., 532.)) / 2048.;
@@ -671,10 +815,25 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
           float gust = sin(dot(field, vec2(117., 31.)) * (6.283185307 / 4096.) + patchTint * 7. - clockTime * 1.6);
           diffuseColor.rgb *= 1. + vec3(.19, .095, .02) * smoothstep(.25, .95, gust + detailTint);` : '';
     material.customProgramCacheKey = () => cascade ? 'mountain-cascade' : creek ? 'mountain-current' : aerial ? 'aerial-water' : water ? 'sunlit-water'
-      : `ground-${material.name}-${floor}-${landscape}-${detailed}-${granite}-${marsh}-${!!surfaceReady}`;
+      : `ground-${material.name}-${floor}-${landscape}-${detailed}-${granite}-${marsh}-${!!surfaceReady}-${!!material.userData.groveShade}${rangeKey}`;
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, { weather, clockTime, lightweight, sunDirection, sunlight, bottom });
       mist(shader, 'landscapePosition.y');
+      if (material.userData.groveShade) {
+        shader.uniforms.groveShade = { value: material.userData.groveShade };
+        shader.fragmentShader = 'uniform sampler2D groveShade;\n' + shader.fragmentShader.replace(
+          '#include <color_fragment>', `#include <color_fragment>
+            float contact = texture2D(groveShade, landscapePosition.xz / 512.).r;
+            float radial = length(cameraPosition.xz - landscapePosition.xz);
+            diffuseColor.rgb *= 1. - contact * smoothstep(3., 10., radial) * (1. - smoothstep(159., 196., radial));`);
+      }
+      if (ridge) {
+        shader.uniforms.ridgeStone = { value: material.userData.ridgeStone };
+        shader.uniforms.scatterMap = { value: material.userData.scatter };
+        shader.uniforms.slopeMap = { value: material.userData.contacts.map };
+        shader.uniforms.slopeBounds = { value: material.userData.contacts.bounds };
+        shader.fragmentShader = 'uniform vec3 ridgeStone; uniform sampler2D slopeMap, scatterMap; uniform vec4 slopeBounds;\n' + shader.fragmentShader;
+      }
       shader.vertexShader = 'varying vec3 landscapePosition;\n' + shader.vertexShader.replace(
         '#include <project_vertex>', `#include <project_vertex>
           #ifdef USE_INSTANCING
@@ -692,10 +851,11 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         shader.fragmentShader = 'uniform sampler2D groundTile; uniform bool detailReady;\n' + shader.fragmentShader;
       }
       if (surfaceReady) {
-        shader.vertexShader = 'attribute vec4 trail; varying vec4 roadSection;\n' + shader.vertexShader.replace(
+        const section = granite || marsh ? 'vec4' : 'vec2';
+        shader.vertexShader = `attribute ${section} trail; varying ${section} roadSection;\n` + shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\nroadSection = trail;');
         shader.uniforms.surfaceReady = surfaceReady;
-        shader.fragmentShader = 'varying vec4 roadSection; uniform bool surfaceReady;\n' + shader.fragmentShader;
+        shader.fragmentShader = `varying ${section} roadSection; uniform bool surfaceReady;\n` + shader.fragmentShader;
         if (marsh) {
           const ruts: MudRuts = material.userData.ruts;
           shader.uniforms.rutMap = { value: ruts.texture };
@@ -739,9 +899,11 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         // Surface colour and relief must be available before direct lighting.
         shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>',
           `#include <normal_fragment_maps>
-        if (!lightweight) {
+        ${ridge}
+        if (!lightweight${ridge ? ' && ridgeDistance < 360.' : ''}) {
+          ${ridge ? 'vec3 baseTint = diffuseColor.rgb, baseNormal = normal;' : ''}
           vec2 field = landscapePosition.xz;
-          float patchTint = texture2D(weather, field / 512.).r - 0.5;
+          float patchTint = ${ridge ? 'folds' : 'texture2D(weather, field / 512.).r - 0.5'};
           float detailTint = texture2D(weather, field / 32.).r - 0.5;
           // Break up broad colour bands with small patches of grit and dry grass.
           // Project along a diagonal so steep faces retain grain at road level.
@@ -751,28 +913,66 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
           diffuseColor.rgb *= 1. + patchTint * vec3(.78, .54, .35) + detailTint * .56 + grit * .58;
           diffuseColor.rgb *= mix(vec3(1.), vec3(1.25, 1.08, .91), dry);
           ${pattern}
-          ${floor ? groundCoverShader(floor, !!surfaceReady, granite) : ''}
+          ${floor ? groundDrift + groundCoverShader(floor, !!surfaceReady, granite, detailed || granite) : ''}
+          ${floor && surfaceReady ? 'surfaceHeight += bedRelief;' : ''}
           ${detailed ? `
           if (detailReady) {
             vec3 axis = abs(normalize(groundAxis));
             float exposure = 1. - axis.y + .19 * detailTint + .08 * grit;
             float slope = smoothstep(.12, .63, exposure);
-            float rockMask = ${rock || masonry ? '1.' : cliff ? 'max(slope, bedrock)' : 'slope'};
+            ${cliff ? `
+            float transition = 4. * bedrock * (1. - bedrock);
+            float brokenEdge = bedrock + transition * (.69 * detailTint + .44 * grit);
+            float rockMask = max(slope, smoothstep(.01, .99, brokenEdge));` : `
+            float rockMask = ${rock || masonry ? '1.' : 'slope'};`}
             // Triplanar projection keeps the stone scale consistent from
             // horizontal shelves to vertical cuts, even around a hairpin.
             // Exactly 341 repeats per floating-origin shift.
             vec3 uvw = landscapePosition * (341. / 4096.) + .041 * vec3(detailTint, patchTint, grit);
+            ${floor ? 'uvw.xz += .041 * coverWarp;' : ''}
             axis *= axis;
             axis *= axis;
             axis /= max(.001, axis.x + axis.y + axis.z);
+            ${!cliff && !rock && !masonry ? `
+            // Skip both vertical projections on gently sloping terrain.
+            // Compute derivatives before branching so mip selection stays
+            // stable across the boundary between the two paths.
+            vec3 du = dFdx(uvw), dv = dFdy(uvw);
+            vec3 micro = texture2D(groundTile, uvw.xz).rgb;
+            float sideWeight = 1. - axis.y;
+            if (sideWeight > .009) {
+              vec3 sides = axis.x * textureGrad(groundTile, uvw.zy, du.zy, dv.zy).rgb
+                         + axis.z * textureGrad(groundTile, uvw.xy, du.xy, dv.xy).rgb;
+              micro += smoothstep(.009,.045,sideWeight) * (sides - sideWeight * micro);
+            }
+            micro -= .5;` : `
             vec3 micro = axis.x * texture2D(groundTile, uvw.zy).rgb
               + axis.y * texture2D(groundTile, uvw.xz).rgb
-              + axis.z * texture2D(groundTile, uvw.xy).rgb - .5;
+              + axis.z * texture2D(groundTile, uvw.xy).rgb - .5;`}
             float groundGrain = mix(micro.g, micro.b, ${landscape === 'desert' || landscape === 'wasteland' ? '1.' : 'dry'});
-            // Height in metres. Share the three filtered texels between the
+            // Height in metres. Share the filtered texels between the
             // material tint and its lighting, including on vertical rock faces.
             float surfaceHeight = mix(.026 * groundGrain, .105 * micro.r, rockMask)${floor ? ' + bedRelief * (1. - rockMask)' : ''};
+            ${rock || cliff ? `
+            // Fractures run through the projected faces, with narrow deposits
+            // on the exposed lips and darker dirt collected inside joints.
+            float closeRock = rockMask * (1. - smoothstep(26., 78., length(vViewPosition)));
+            vec3 facePoint = landscapePosition + vec3(.16, .09, -.11) * micro.r;
+            vec2 jointUV = vec2(dot(facePoint.xz, vec2(83., -57.)) / 4096. + facePoint.y * .097,
+                                dot(facePoint.xz, vec2(39., 42.)) / 4096. + facePoint.y * .19);
+            float split = texture2D(weather, jointUV).r - .5 + .12 * micro.g;
+            float fractureWidth = max(.008, fwidth(split));
+            float joint = 1. - smoothstep(.005, .019 + fractureWidth, abs(split));
+            joint *= (1. - smoothstep(.025, .14, fractureWidth)) * smoothstep(-.18,.09,detailTint + .55 * micro.r);
+            float chips = smoothstep(.04, .22, micro.b + .29 * grit);
+            surfaceHeight += closeRock * (.008 * chips - .016 * joint);
+            diffuseColor.rgb *= 1. + closeRock * (.12 * chips - .43 * joint);
+            ` : ''}
             ${reliefNormal}
+            ${cliff && landscape !== 'desert' && landscape !== 'wasteland' ? `
+            // Keep damp, grass-coloured gaps between runs of dry gravel.
+            vec3 gritTint = mix(vec3(.62, .84, .59), vec3(1.08, .98, .86), rockMask);
+            diffuseColor.rgb *= mix(vec3(1.), gritTint, transition * (.71 + .42 * micro.b));` : ''}
             // The fine grain fades with mip level. Keep the broad rock strata
             // visible along steep faces and let finer grass cover the ledges.
             diffuseColor.rgb *= 1. + mix(groundGrain * 1.04, micro.r * 1.19, rockMask);
@@ -790,6 +990,16 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             diffuseColor.rgb *= mix(vec3(1.), vec3(1.09,.93,.78), gritMask * (1. - rockMask));`}
 
           }` : ''}
+          ${passRange && rock ? `
+          // Broad variation remains visible after the triplanar grain fades.
+          float cleft = 1. - smoothstep(.0, .09, abs(detailTint + .62 * patchTint));
+          float patina = smoothstep(-.16, .24, detailTint + grit);
+          diffuseColor.rgb *= mix(vec3(.68, .69, .61), vec3(1.26, 1.18, 1.09), patina) * (1. - .32 * cleft);` : ''}
+          ${ridge ? `
+          // Finish fading the detailed projections before the branch boundary.
+          float farSlope = smoothstep(205., 330., ridgeDistance);
+          diffuseColor.rgb = mix(diffuseColor.rgb, baseTint, farSlope);
+          normal = normalize(mix(normal, baseNormal, farSlope));` : ''}
           ${cliff ? `
           vec3 p = landscapePosition;
           vec2 fault = vec2(p.x + .47*p.z, p.y - .39*p.z);

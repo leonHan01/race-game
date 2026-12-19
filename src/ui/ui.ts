@@ -13,6 +13,7 @@ import { configureCompetitionUI, updateCompetitionHUD, competitionDialog, compet
 import { spectatorFocus, spectatorStandings } from '../simulation/spectator';
 import type { Race } from '../simulation/race';
 import { clamp, Track, type TrackPoint } from '../simulation/track';
+import { bestEventRecord } from '../event-records';
 import { bestTime, isRiderOutfit, LIVERIES, saveSettings, settings, weatherLabel, type ToggleSetting } from '../settings';
 import { DIFFICULTIES, difficultyProfile, parseDifficulty, type Difficulty } from '../content/difficulties';
 import { STAGES, stageDrop } from '../content/stages';
@@ -21,7 +22,8 @@ import { ADVENTURE_STAGES } from '../content/adventure-stages';
 import { CHALLENGE_CIRCUITS } from '../content/challenge-circuits';
 import { COASTER_CIRCUITS } from '../content/coaster-circuits';
 import { FESTIVAL_STAGES } from '../content/festival-stages';
-import { VEHICLES, roadMargin, roadSpec, type VehicleMode } from '../content/vehicles';
+import { VEHICLES, getVehicle, roadMargin, roadSpec, type VehicleMode } from '../content/vehicles';
+import { aircraftThumbnail } from './aircraft-thumbnail';
 import { vehicleThumbnail } from './vehicle-thumbnail';
 import { stagePreview } from './stage-preview';
 import { RACE_MODES, type RaceMode } from '../content/modes';
@@ -56,13 +58,13 @@ export const ghostLegend = (runs: readonly GhostRun[], elapsed: number) => runs.
 export function vehicleModePicker(mode: VehicleMode, disabled = false) {
   return `<div class="vehicle-mode-picker" role="group" aria-label="驾驶模式">${([
     ['car', 'falcon', '汽车模式'], ['motorcycle', 'apex', '摩托车模式'],
-  ] as const).map(([value, id, label]) => `<button data-vehicle-mode="${value}" data-vehicle="${id}" aria-pressed="${mode === value}" ${disabled ? 'disabled' : ''}>${label}</button>`).join('')}</div>`;
+  ] as const).map(([value, id, label]) => `<button data-vehicle-mode="${value}" data-vehicle="${id}" aria-pressed="${mode === value}" ${disabled ? 'disabled' : ''}>${vehicleThumbnail(getVehicle(id))}${label}</button>`).join('')}</div>`;
 }
 
 export function liveryPicker(race: Race) {
   const suspension = race.vehicle.suspension;
   const original = suspension ? { name: '原厂涂装', color: '#' + suspension.color }
-    : (race.isFlying && getAirframe(race.vehicleId).finish) || LIVERIES[0];
+    : (race.isAircraft && getAirframe(race.vehicleId).finish) || LIVERIES[0];
   const paints = [original, ...LIVERIES.slice(1)];
   return `<div class="livery-picker" role="group" aria-label="选择涂装">涂装
     ${paints.map((paint, i) => `<button data-livery="${i}" style="--swatch:${paint.color}" aria-label="${paint.name}" aria-pressed="${i === settings.livery}"></button>`).join('')}
@@ -84,9 +86,10 @@ export class UI {
   onSetting: (key: ToggleSetting | 'landscape' | 'riderOutfit' | 'quality' | 'difficulty' | 'livery') => void = () => {};
   onSelect: (kind: 'stage' | 'vehicle', id: string) => void = () => {};
   private routePath = '';
-  private mapPoints: { x: number; y: number }[] = [];
   private mapBounds = { minX: 0, maxZ: 0, width: 1, depth: 1 };
-  private mapMarkers = new Map<string, { dot: SVGCircleElement; line: SVGLineElement }>();
+  private mapMarkers = new Map<string, { dot: SVGCircleElement; line: SVGLineElement; x: number; y: number; placedY: number }>();
+  private readonly markerPositions: number[] = [];
+  private readonly markerPoint = { x: 0, y: 0 };
   private phase = '';
   private stageFilter: 'all' | 'outdoor' | 'indoor' | 'jumps' | 'endurance' | 'circuit' | 'adventure' | 'coaster' = 'all';
   private lastSplit = 0;
@@ -99,6 +102,8 @@ export class UI {
   private readonly rpmBars: NodeListOf<HTMLElement>;
   private litBars = 0;
   private ghostHTML = '';
+  private readonly ghostTimes: number[] = [];
+  private finishedGhosts = 0;
   private toastTimer?: ReturnType<typeof setTimeout>;
   private cache = new Map<string, HTMLElement>();
 
@@ -139,6 +144,7 @@ export class UI {
             </span>
           </button>
           <button class="car-caption" data-action="garage" aria-haspopup="dialog" aria-labelledby="vehicle-selection-label car-name">
+            <span id="selected-vehicle-image"></span>
             <span class="choice-label"><span id="vehicle-selection-label"></span> ↗</span>
             <strong id="car-name"></strong><span id="car-spec"></span>
           </button>
@@ -191,9 +197,13 @@ export class UI {
             <span class="nitro-track" aria-hidden="true"><i id="nitro-fill"></i></span>
             <span id="nitro-status" class="nitro-status">转向漂移积攒氮气</span>
           </button>
-          <div class="flight-actions" aria-label="飞行高度控制"><button data-control="Ascend" aria-label="按住上升，快捷键空格">↑ 上升 · SPACE</button><button data-control="Descend" aria-label="按住下降，快捷键 Q">↓ 下降 · Q</button></div>
+          <div class="flight-actions" aria-label="飞行高度控制"><button data-control="Ascend" aria-label="按住上升，快捷键空格">↑ 上升 · SPACE</button><button data-control="Descend" aria-label="按住下降，快捷键 Q">↓ 下降 · Q</button><button data-action="skyboard-roll" aria-label="翻滚一周，快捷键 F">翻滚 · F</button></div>
           <div class="longboard-actions" aria-label="长板技巧">
-            <div class="longboard-action-row"><button id="standup-button" data-control="Standup" aria-label="按住站立式刹滑，快捷键 X" aria-pressed="false"><kbd>X</kbd> 站立刹滑</button><button id="switch-button" data-action="switch-stance" aria-label="180 度滑转切换站姿，快捷键 Q" title="按 Q 切换站姿，11 km/h 以上可用"><kbd>Q</kbd> 180° Switch</button></div>
+            <div class="longboard-action-row">
+              <button id="tuck-button" data-control="Tuck" aria-label="按住收身降低风阻，快捷键 Shift" aria-pressed="false"><kbd>Shift</kbd> 收身</button>
+              <button id="standup-button" data-control="Standup" aria-label="按住站立式刹滑，快捷键 X" aria-pressed="false"><kbd>X</kbd> 站立刹滑</button>
+              <button id="switch-button" data-action="switch-stance" aria-label="180 度滑转切换站姿，快捷键 Q" title="按 Q 切换站姿，11 km/h 以上可用"><kbd>Q</kbd> 180°<span> Switch</span></button>
+            </div>
             <div class="longboard-stance-row"><strong id="longboard-stance">REGULAR</strong><span id="longboard-action">左脚在前</span></div>
           </div>
         </div>
@@ -243,55 +253,71 @@ export class UI {
 
   private buildMap() {
     const p = this.track.points;
-    const minX = Math.min(...p.map(v => v.x)); const maxX = Math.max(...p.map(v => v.x));
-    const minZ = Math.min(...p.map(v => v.z)); const maxZ = Math.max(...p.map(v => v.z));
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const point of p) {
+      minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+      minZ = Math.min(minZ, point.z); maxZ = Math.max(maxZ, point.z);
+    }
     this.mapBounds = { minX, maxZ, width: Math.max(1, maxX - minX), depth: Math.max(1, maxZ - minZ) };
-    this.mapPoints = p.map(point => this.mapPosition(point));
-    this.routePath = this.mapPoints.filter((_, i) => i % 6 === 0 || i === p.length - 1).map((point, i) => `${i === 0 ? 'M' : 'L'}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ') + (this.track.closed ? ' Z' : '');
+    const path: string[] = [];
+    for (let i = 0; i < p.length; i++) {
+      if (i % 6 && i !== p.length - 1) continue;
+      const { x, y } = this.mapPosition(p[i], this.markerPoint);
+      path.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    this.routePath = path.join(' ') + (this.track.closed ? ' Z' : '');
   }
-  private mapPosition(point: Pick<TrackPoint, 'x' | 'z'>) {
+  private mapPosition(point: Pick<TrackPoint, 'x' | 'z'>, out = { x: 0, y: 0 }) {
     const { minX, maxZ, width, depth } = this.mapBounds;
-    return { x: 16 + (maxZ - point.z) / depth * 288, y: 17 + (point.x - minX) / width * 70 };
+    out.x = 16 + (maxZ - point.z) / depth * 288;
+    out.y = 17 + (point.x - minX) / width * 70;
+    return out;
   }
 
   private updateMap(race: Race) {
-    const cars = [{ id: 'player', name: '你', color: '#f1d175', position: race.position }, ...race.opponents.cars.filter(car => car.active)];
-    for (const [id, marker] of this.mapMarkers) if (!cars.some(car => car.id === id)) {
-      marker.dot.remove(); marker.line.remove(); this.mapMarkers.delete(id);
-    }
-    const placed: { x: number; y: number }[] = [];
-    for (const car of cars) {
-      let marker = this.mapMarkers.get(car.id);
+    const cars = race.opponents.cars, placed = this.markerPositions;
+    let count = 1, used = 0;
+    for (const car of cars) if (car.active) count++;
+    for (let index = -1; index < cars.length; index++) {
+      const car = index < 0 ? null : cars[index];
+      if (car && !car.active) continue;
+      const id = car?.id ?? 'player';
+      let marker = this.mapMarkers.get(id);
       if (!marker) {
         const layer = this.get('race-map').querySelector('[data-map-markers]')!;
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-        const player = car.id === 'player';
-        dot.id = player ? 'map-dot' : `map-${car.id}`;
+        const player = !car, color = car?.color ?? '#f1d175', name = car?.name ?? '你';
+        dot.id = player ? 'map-dot' : `map-${id}`;
         dot.setAttribute('r', player ? '5' : '4');
-        dot.setAttribute('fill', car.color);
+        dot.setAttribute('fill', color);
         dot.setAttribute('stroke', player ? '#faf6df' : '#262b24');
         dot.setAttribute('stroke-width', '1.5');
-        dot.setAttribute('aria-label', car.name);
-        title.textContent = car.name; dot.append(title);
-        line.setAttribute('stroke', car.color); line.setAttribute('stroke-width', '1');
+        dot.setAttribute('aria-label', name);
+        title.textContent = name; dot.append(title);
+        line.setAttribute('stroke', color); line.setAttribute('stroke-width', '1');
         line.setAttribute('opacity', '0.7');
         layer.prepend(line); layer.append(dot);
-        marker = { dot, line }; this.mapMarkers.set(car.id, marker);
+        marker = { dot, line, x: NaN, y: NaN, placedY: NaN }; this.mapMarkers.set(id, marker);
       }
-      const point = this.mapPosition(car.position);
-      const x = clamp(point.x, 8, 312); const y = clamp(point.y, 8, 100);
+      const point = this.mapPosition(car?.position ?? race.position, this.markerPoint);
+      const x = clamp(point.x, 8, 312), y = clamp(point.y, 8, 100);
       let markerY = y;
       // Keep a packed starting grid or finish group readable, with lines to the real positions.
-      for (let attempt = 0; attempt <= cars.length * 2; attempt++) {
+      for (let attempt = 0; attempt <= count * 2; attempt++) {
         const candidate = y + Math.ceil(attempt / 2) * 10 * (attempt % 2 ? -1 : 1);
         if (candidate < 8 || candidate > 100) continue;
-        if (placed.every(other => Math.hypot(x - other.x, candidate - other.y) >= 10)) {
-          markerY = candidate; break;
+        let clear = true;
+        for (let i = 0; i < used; i += 2) {
+          const dx = x - placed[i];
+          if (Math.abs(dx) < 10 && Math.hypot(dx, candidate - placed[i + 1]) < 10) { clear = false; break; }
         }
+        if (clear) { markerY = candidate; break; }
       }
-      placed.push({ x, y: markerY });
+      placed[used++] = x; placed[used++] = markerY;
+      if (marker.x === x && marker.y === y && marker.placedY === markerY) continue;
+      marker.x = x; marker.y = y; marker.placedY = markerY;
       const cx = x.toFixed(2), cy = markerY.toFixed(2);
       setAttributeIfChanged(marker.dot, 'cx', cx);
       setAttributeIfChanged(marker.dot, 'cy', cy);
@@ -304,6 +330,26 @@ export class UI {
         setAttributeIfChanged(marker.line, 'y2', cy);
       }
     }
+    if (this.mapMarkers.size > count) {
+      for (const [id, marker] of this.mapMarkers) if (id !== 'player' && !cars.some(car => car.active && car.id === id)) {
+        marker.dot.remove(); marker.line.remove(); this.mapMarkers.delete(id);
+      }
+    }
+  }
+
+  private updateGhostLegend(runs: readonly GhostRun[], elapsed: number) {
+    // Retain just the displayed times, never the replay frame arrays.
+    let changed = runs.length !== this.ghostTimes.length, finished = 0;
+    for (let i = 0; i < runs.length; i++) {
+      if (runs[i].duration < elapsed) finished |= 1 << i;
+      if (runs[i].totalTime !== this.ghostTimes[i]) changed = true;
+      this.ghostTimes[i] = runs[i].totalTime;
+    }
+    if (!changed && finished === this.finishedGhosts) return;
+    this.ghostTimes.length = runs.length;
+    this.finishedGhosts = finished;
+    const legend = ghostLegend(runs, elapsed);
+    if (legend !== this.ghostHTML) { this.get('ghost-legend').innerHTML = legend; this.ghostHTML = legend; }
   }
 
   updateStageSummary() {
@@ -330,10 +376,12 @@ export class UI {
     brakeButton.textContent = rearBrake; brakeButton.setAttribute('aria-label', rearBrake);
     const brakeHint = this.get('driving-hint').querySelector('[data-brake-hint]');
     if (brakeHint) brakeHint.textContent = vehicle.mode === 'motorcycle' ? '后刹蓄能' : '漂移蓄能';
-    document.body.dataset.raceMode = race.mode;
+    document.body.dataset.raceMode = race.isMixedJet ? 'flight' : race.isLongboard ? 'downhill' : race.mode;
+    document.body.dataset.skyboard = String(race.isFlyingRider);
     this.set('start-label', '开始赛段');
     this.set('mode-description', '与 5 位车手同场出发，争夺领先。宽阔赛道，留下你的超车路线。');
     this.set('car-name', vehicle.name);
+    this.get('selected-vehicle-image').innerHTML = race.isAircraft ? aircraftThumbnail(vehicle) : vehicleThumbnail(vehicle);
     const mapAction = race.isMountain ? '选择越野地图' : race.isFree ? (supportsLandscape(stage) ? '地图与背景' : '地图介绍') : race.isFlying ? '选择航线' : '选择地图';
     this.set('stage-action-label', mapAction);
     this.set('car-spec', `${vehicle.type} · ${vehicle.power} HP · ${vehicle.weight.toLocaleString()} KG`);
@@ -343,7 +391,7 @@ export class UI {
     this.set('stage-surface', stage.surface); this.set('stage-level', stage.level);
     this.set('hud-stage', `${RACE_MODES[race.mode]} / ${stage.name} · ${vehicle.name}`);
     this.set('map-stage-name', stage.english);
-    if (!race.isFree) this.set('best-time', formatTime(bestTime(race)));
+    if (!race.isFree) this.set('best-time', formatTime(race.isMixed ? bestEventRecord(race)?.time ?? null : bestTime(race)));
     this.canvas.setAttribute('aria-label', `${stage.name} 3D ${vehicle.mode === 'motorcycle' ? '摩托车竞速' : '拉力赛'}场景`);
     this.get('hud').setAttribute('aria-label', race.isFree ? '探索仪表' : '比赛仪表');
     this.get('pause-button').setAttribute('aria-label', race.isFree ? '暂停探索' : '暂停比赛');
@@ -402,7 +450,7 @@ export class UI {
   private get(id: string) { return this.cache.get(id) ?? document.getElementById(id)!; }
   private set(id: string, value: string) { const element = this.get(id); if (element.textContent !== value) element.textContent = value; }
   private mapSVG(id: string) {
-    const first = this.mapPoints[0]; const last = this.mapPoints[this.mapPoints.length - 1];
+    const first = this.mapPosition(this.track.points[0]), last = this.mapPosition(this.track.points.at(-1)!);
     return `<svg id="${id}" viewBox="0 0 320 108" fill="none" aria-label="${this.track.definition.name}赛段路线"><path d="${this.routePath}" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${first.x}" cy="${first.y}" r="4" fill="currentColor"/><rect x="${last.x - 4}" y="${last.y - 4}" width="8" height="8" fill="currentColor"/><text x="${first.x}" y="${first.y - 10}" fill="currentColor">S</text><text x="${last.x}" y="${last.y - 10}" fill="currentColor">F</text>${id === 'race-map' ? '<g data-map-markers></g>' : ''}</svg>`;
   }
 
@@ -427,9 +475,8 @@ export class UI {
     this.set('free-camera-toggle', freeCamera ? '返回跟拍 · F' : '自由镜头 · F');
     if (freeCamera) this.set('free-camera-height', `离地高度 ${Math.round(freeCameraHeight!)} m`);
     if (race.spectating) {
-      const focus = spectatorFocus(race);
       this.set('spectator-camera', race.cameraOrbit && !freeCamera ? '复原视角 · 回车' : '切换跟拍 · C');
-      this.set('spectator-focus', freeCamera ? '自由镜头 · 自主移动' : `${race.spectatorTarget < 0 ? '自动跟随 · ' : '正在跟拍 · '}${focus.name}`);
+      this.set('spectator-focus', freeCamera ? '自由镜头 · 自主移动' : `${race.spectatorTarget < 0 ? '自动跟随 · ' : '正在跟拍 · '}${spectatorFocus(race).name}`);
       this.set('spectator-status', `${formatTime(race.elapsed)} · ${race.phase === 'finished' ? '全部完赛' : race.phase === 'paused' ? '已暂停' : race.phase === 'countdown' ? `发车倒计时 ${Math.ceil(race.countdown)}` : race.ghost.loading ? '正在载入历史轨迹' : race.ghost.loadError ? '历史存档读取失败，请重新观赛重试' : race.ghost.replays.length ? `${race.ghost.replays.length} 辆历史赛车同场回放` : '本浏览器暂无此地图的完整回放，完赛后可记录；仅有成绩数字无法回放'} · 当前地图最快 5 次完整回放 · 不限车辆、难度和油门设置`);
       if (race.elapsed >= this.nextLeaderboardUpdate || race.phase !== this.phase || this.spectatorReplayCount !== race.ghost.replays.length) {
         this.spectatorReplayCount = race.ghost.replays.length;
@@ -449,7 +496,7 @@ export class UI {
       this.get('hud').classList.toggle('hidden', menu || race.phase === 'finished');
       this.get('pause-button').classList.toggle('hidden', menu || race.phase === 'finished');
       document.body.dataset.phase = race.phase;
-      if (!race.isFree) this.set('best-time', formatTime(bestTime(race)));
+      if (!race.isFree) this.set('best-time', formatTime(race.isMixed ? bestEventRecord(race)?.time ?? null : bestTime(race)));
       if (race.phase === 'countdown') { this.lastSplit = 0; this.lastPenalty = 0; this.lastMissedFlightGates = 0; }
     }
     this.get('countdown').classList.toggle('hidden', race.phase !== 'countdown');
@@ -469,15 +516,14 @@ export class UI {
       this.set('race-time', formatTime(race.totalTime));
       this.set('ghost-status', race.ghost.loading ? '正在载入历史影子' : race.ghost.replays.length
         ? `本地图历史影子 ${race.ghost.replays.length}/${MAX_GHOSTS} · 不限车型` : '本场轨迹记录中');
-      const legend = ghostLegend(race.ghost.replays, race.elapsed);
-      if (legend !== this.ghostHTML) { this.get('ghost-legend').innerHTML = legend; this.ghostHTML = legend; }
-      const standings = race.standings;
-      this.set('race-rank', String(standings.findIndex(row => row.player) + 1));
+      this.updateGhostLegend(race.ghost.replays, race.elapsed);
       if (race.elapsed >= this.nextLeaderboardUpdate) {
+        const standings = race.standings;
+        this.set('race-rank', String(standings.findIndex(row => row.player) + 1));
         const board = standings.map((row, i) => `<li class="${row.player ? 'is-player' : ''}"><span>${i + 1}</span><i style="background:${row.color}"></i><strong>${row.name}</strong><small>${race.challenge.eliminated.includes(row.id) ? '已淘汰' : row.finishTime !== null ? '完赛' : row.player ? '你' : `${Math.round(Math.abs(row.distance - race.distance - race.challenge.laps * race.track.length))} m`}</small></li>`).join('');
         if (this.leaderboardHTML !== board) { this.get('race-leaderboard').innerHTML = board; this.leaderboardHTML = board; }
         this.nextLeaderboardUpdate = race.elapsed + 0.15;
-      }
+      } else this.set('race-rank', String(race.rank));
       this.set('progress-label', `${Math.floor(race.progress * 100)}%`);
       this.get('progress-fill').style.width = `${race.progress * 100}%`;
       this.set('sector-label', `${String(race.sector).padStart(2, '0')} / ${String(race.checkpointCount).padStart(2, '0')}`);
@@ -487,19 +533,14 @@ export class UI {
     }
     this.set('speed', Math.round(Math.abs(race.speed) * 3.6).toString().padStart(3, '0'));
     const gear = race.gear;
-    if (!race.isFlying && !race.isLongboard) this.set('gear', gear === -1 ? 'R' : race.lowRange ? 'L' : gear === 0 ? 'N' : race.vehicle.electric ? 'D' : String(gear));
+    if (!race.isAircraft && !race.isLongboard) this.set('gear', gear === -1 ? 'R' : race.lowRange ? 'L' : gear === 0 ? 'N' : race.vehicle.electric ? 'D' : String(gear));
     const nitroButton = this.get('nitro-button') as HTMLButtonElement;
     nitroButton.toggleAttribute('disabled', race.phase !== 'racing' || race.lowRange);
-    if (race.isLongboard) {
-      setAttributeIfChanged(nitroButton, 'data-state', race.tucking ? 'boosting' : 'ready');
-      setAttributeIfChanged(nitroButton, 'aria-pressed', String(race.tucking));
-    } else {
-      setAttributeIfChanged(nitroButton, 'data-state', race.boosting ? 'boosting' : race.nitroCharging ? 'charging' : race.nitro >= 100 ? 'full' : race.nitro > 0 ? 'ready' : 'empty');
-      setAttributeIfChanged(nitroButton, 'aria-pressed', String(race.boosting));
-      this.set('nitro-amount', `${Math.ceil(race.nitro)}%`);
-      this.get('nitro-fill').style.transform = `scaleX(${race.nitro / 100})`;
-    }
-    if (!race.isFlying && !race.isLongboard) this.set('nitro-status', race.phase !== 'racing' ? '开始后可用'
+    setAttributeIfChanged(nitroButton, 'data-state', race.boosting ? 'boosting' : race.nitroCharging ? 'charging' : race.nitro >= 100 ? 'full' : race.nitro > 0 ? 'ready' : 'empty');
+    setAttributeIfChanged(nitroButton, 'aria-pressed', String(race.boosting || (race.isFlyingRider && race.tucking)));
+    this.set('nitro-amount', `${Math.ceil(race.nitro)}%`);
+    this.get('nitro-fill').style.transform = `scaleX(${race.nitro / 100})`;
+    if (!race.isAircraft && !race.isLongboard) this.set('nitro-status', race.phase !== 'racing' ? '开始后可用'
       : race.lowRange ? '退出低速挡后可加速'
       : race.airborne ? '腾空中 · 落地后加速'
       : race.speed < 0 ? '倒车中 · 前进后可加速'
@@ -511,7 +552,7 @@ export class UI {
     const sliding = race.driftIntensity > 0.2;
     const boardState = longboardDriveState(race);
     if (boardState) this.set('drive-state', boardState);
-    else if (!race.isFlying) this.set('drive-state', race.missedCheckpoint ? '漏过计时点 · R 救援'
+    else if (!race.isAircraft) this.set('drive-state', race.missedCheckpoint ? '漏过计时点 · R 救援'
       : race.airborne ? `腾空 ${race.vertical.airTime.toFixed(1)}s · 离地 ${race.airHeight.toFixed(1)}m`
       : race.speed < -0.5 ? '倒车中 · W / ↑ 切回前进'
       : race.wrongWay ? '逆向行驶 · 调头或 R 救援'
@@ -527,7 +568,7 @@ export class UI {
     this.set('camera-key', race.cameraOrbit ? '回车' : 'C');
     this.set('camera-label', sideView ? (sideView < 0 ? '左侧视角' : '右侧视角')
       : race.cameraOrbit ? '自由环视' : race.isMountain ? race.mountainCameraLabel
-      : race.isFlying ? (settings.camera === 1 ? '低位飞行' : '低空跟随')
+      : race.isAircraft ? (settings.camera === 1 ? '低位飞行' : '低空跟随')
       : settings.camera === 0 ? (race.isFree || race.isLongboard ? '跟随视角' : '赛道追尾') : '低位视角');
     this.get('driving-hint').classList.toggle('hidden', race.elapsed > 12 || race.phase === 'paused');
     const rpm = race.isLongboard ? race.speed * 3.6 / race.vehicle.topSpeed * this.rpmBars.length : gear === 0 ? 0 : 4 + race.engineRevs * 14;
@@ -561,7 +602,7 @@ export class UI {
     if (race.penalty > this.lastPenalty) {
       const added = race.penalty - this.lastPenalty; const missed = race.missedFlightGates - this.lastMissedFlightGates;
       this.lastPenalty = race.penalty; this.lastMissedFlightGates = race.missedFlightGates;
-      if (!missed) this.toast(race.isFlying ? `飞行罚时 +${added} 秒` : `${race.isLongboard ? '滑手' : '车辆'}已救援回赛道 · 罚时 +${added} 秒`);
+      if (!missed) this.toast(race.isAircraft ? `飞行罚时 +${added} 秒` : `${race.isLongboard ? '滑手' : '车辆'}已救援回赛道 · 罚时 +${added} 秒`);
     }
   }
 
@@ -636,7 +677,7 @@ export class UI {
         </div>`);
     }
     if (type === 'garage' && race.phase === 'menu') {
-      const entry = race.isLongboard ? outfitPicker() : race.isFlying ? '' : showroomEntry;
+      const entry = race.isLongboard ? outfitPicker() : race.isAircraft || race.isMixed ? '' : showroomEntry;
       this.dialog.querySelector('.catalog-grid')?.insertAdjacentHTML('beforebegin', `<div class="garage-tools">${liveryPicker(race)}${entry}</div>`);
     }
     this.dialog.dataset.page = type;

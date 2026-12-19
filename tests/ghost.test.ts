@@ -10,7 +10,7 @@ import { MAX_GHOST_FRAMES, validGhost, rankGhosts } from '../src/simulation/ghos
 import { RaceTimeline } from '../src/presentation.ts';
 import { GhostFleet, GhostVehicle } from '../src/render/ghost.ts';
 import { disposeObject } from '../src/render/dispose.ts';
-import { GhostRecords, type GhostStorage } from '../src/ghost-records.ts';
+import { GhostRecords, IndexedGhostStorage, type GhostStorage } from '../src/ghost-records.ts';
 import { bestTime, recordKey } from '../src/settings.ts';
 import type { GhostRun } from '../src/simulation/ghost.ts';
 import { GHOST_COLORS, MAX_GHOSTS } from '../src/content/ghosts.ts';
@@ -58,6 +58,23 @@ test('playback interpolates world position and takes the short path across wrapp
   assert.equal(race.ghost.sample(run.duration + 0.001), null);
   assert.equal(race.ghost.sample(-1), null); assert.equal(race.ghost.sample(NaN), null);
   assert.equal(race.ghost.sample(0)!.position.z, 0, 'rewinding must not retain the last cursor');
+});
+
+test('replay cursors survive seeks, duplicate rescue times and a new run at the same timestamp', () => {
+  const race = new Race(shortTrack());
+  const run = finishRun(race);
+  const rescue = { ...run.frames[2], cut: true, position: { x: 9, y: 0, z: -60 } };
+  run.frames.splice(3, 0, rescue);
+  race.ghost.setReplays([run]);
+  for (const t of [0, .2, 1.99, 2, 2, 3.5, 4, 2, .5, 2]) {
+    const pose = race.ghost.sample(t)!;
+    // The open road clamps the very last sample just inside the finish.
+    assert.ok(Math.abs(pose.position.z + 30 * t) < .00002);
+    if (t === 2) assert.equal(pose.position.x, 9);
+    if (t < 2) assert.equal(pose.position.x, 0);
+  }
+  race.ghost.setReplays([finishRun(new Race(shortTrack()), 8)]);
+  assert.equal(race.ghost.sample(2)!.position.z, -30);
 });
 
 test('flight ghosts preserve a full roll while older flight recordings remain upright and valid', () => {
@@ -129,6 +146,21 @@ test('longboard pose samples are independent snapshots and replay stance transit
   race.ghost.setReplays([run]);
   assert.equal(race.ghost.sample(1.5)!.longboardPose!.stanceYaw, Math.PI / 2);
   assert.equal(race.ghost.sample(1.5)!.longboardPose!.tuck, 0.5);
+});
+
+test('longboard replay interpolates rail recovery and accepts runs recorded before it existed', () => {
+  const race = new Race(shortTrack(), LONGBOARD);
+  const run = finishRun(race);
+  run.frames[2].longboardPose!.railSway = -.8;
+  race.ghost.setReplays([run]);
+  assert.equal(race.ghost.sample(1.5)!.longboardPose!.railSway, -.4);
+  for (const frame of run.frames) {
+    Reflect.deleteProperty(frame.longboardPose!, 'railSway');
+    Reflect.deleteProperty(frame.longboardPose!, 'railBrace');
+  }
+  assert.ok(validGhost(run, race));
+  race.ghost.setReplays([run]);
+  assert.equal(race.ghost.sample(1.5)!.longboardPose!.railSway, 0);
 });
 
 test('endurance recordings stay bounded while preserving the start, finish and rescue cuts', () => {
@@ -445,6 +477,7 @@ test('driving fleet uses original vehicle models and replaces them when the top 
 for (const ids of [
   ['manta', 'kestrel', 'specter', 'lancer', 'tomcat'],
   ['j20', 'su35', 'rafale', 'f35a', 'skyboard'],
+  ['carpet', 'cloud', 'sword'],
 ]) test(`aircraft records reload their chosen models and stay out of ground replays (${ids.join(', ')})`, async t => {
   localScores(t);
   const stage = getStage('cloud-gates');
@@ -472,6 +505,42 @@ for (const ids of [
   assert.deepEqual(await groundRecords.load(new Race(shortTrack())), []);
   storage.values.set('unknown-flight-aircraft', { ...runs[0], id: 'unknown', vehicleId: 'missing' });
   assert.deepEqual((await new GhostRecords(storage).load(watching)).map(run => run.vehicleId), ids);
+});
+
+test('indexed history skips unrelated frame data and checks legacy keys and exact layouts', async () => {
+  const race = new Race(shortTrack());
+  const run = finishRun(race, 5), legacy = finishRun(new Race(shortTrack()), 7);
+  const current = recordKey(race);
+  const unrelated = recordKey({ ...race, stageId: 'alpine', vehicleId: race.vehicleId });
+  const rows = new Map<string, unknown>([
+    [unrelated, [run]], [current, [run, { ...run, track: run.track + '-old', id: 'stale' }]], ['legacy', legacy],
+  ]);
+  const reads: string[] = [];
+  const keys = rows.keys();
+  const store = {
+    openKeyCursor() {
+      const request = { result: null as null | { primaryKey: string; continue(): void }, onsuccess() {} };
+      function next() {
+        const { value, done } = keys.next();
+        request.result = done ? null : { primaryKey: value, continue() { queueMicrotask(next); } };
+        request.onsuccess();
+        if (done) transaction.oncomplete();
+      }
+      queueMicrotask(next);
+      return request;
+    },
+    get(key: string) {
+      reads.push(key);
+      const request = { result: rows.get(key), onsuccess() {} };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    },
+  };
+  const transaction = { objectStore: () => store, oncomplete() {} };
+  const storage = new IndexedGhostStorage();
+  Object.assign(storage, { database: Promise.resolve({ transaction: () => transaction }) });
+  assert.deepEqual(await new GhostRecords(storage).load(race), [run, legacy]);
+  assert.deepEqual(reads, [current, 'legacy']);
 });
 
 test('spectator loading rejects stale layouts and reports unavailable storage instead of an empty history', async () => {

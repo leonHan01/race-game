@@ -8,14 +8,14 @@
 
 [敞篷车驾驶员](previews/driver-solar.png) · [封闭座舱驾驶员](previews/driver-falcon.png)
 
-以上两张是单独布光的离线近景。45 款汽车的方向盘和驾驶员在运行时一起生成，使用一份骨骼网格。转向跟随两只前轮的平均转角，手掌固定在轮圈两侧，手肘按肩膀到握点的距离求解。驾驶员会随转弯和漂移调整视线，行驶中制动时身体轻微前倾。摩托车沿用原有骑手。下表的车身和车轮预算不包含驾驶员。
+以上两张是单独布光的离线近景。59 款汽车的方向盘和驾驶员在运行时一起生成，使用一份骨骼网格。转向跟随两只前轮的平均转角，手掌固定在轮圈两侧，手肘按肩膀到握点的距离求解。驾驶员会随转弯和漂移调整视线，行驶中制动时身体轻微前倾。摩托车沿用原有骑手。下表的车身和车轮预算不包含驾驶员。
 
-## 45 款汽车和 5 款摩托车的细节
+## 59 款汽车和 5 款摩托车的细节
 
-[六款代表车型的静态棚拍](previews/vehicle-details.png) · [车轮特写](previews/blender-falcon-wheel.png) · [纯电车](electric.md) · [奥迪](audi.md) · [山地越野车](mountain.md) · [摩托车](previews/blender-road-bikes-front.png)
+[六款代表车型的静态棚拍](previews/vehicle-details.png) · [车轮特写](previews/blender-falcon-wheel.png) · [纯电车](electric.md) · [奥迪](audi.md) · [经典跑车与超跑](sports.md) · [山地越野车](mountain.md) · [摩托车](previews/blender-road-bikes-front.png)
 
 - 13 款经典赛车采用带透光效果的挡风玻璃，封闭座舱增加前排头枕、方向盘、仪表台和内后视镜。前卡钳随转向节偏转，轮圈单独旋转。后卡钳仍与车身合批。
-- 4 款电车和 2 款奥迪增加胎肩细纹、气门嘴、制动盘磨痕和独立卡钳。雨刮和后窗加热线沿玻璃曲面布置。18 款越野车增加制动盘细节和避震器弹簧座，活塞与筒身共用原有悬挂安装点。
+- 4 款电车和 2 款奥迪增加胎肩细纹、气门嘴、制动盘磨痕和独立卡钳。雨刮和后窗加热线沿玻璃曲面布置。24 款越野车增加制动盘细节和避震器弹簧座，活塞与筒身共用原有悬挂安装点。
 - 5 款摩托车的前叉油封和油管随转向组件一起运动。制动盘增加金属摩擦带，前后轮继续共用几何。
 - 游戏根据轮距、轴距和胎宽生成接地阴影，室内外使用不同的静态反射环境。棚拍使用 Blender 的独立布光，实际赛道上的反光和颜色会随环境变化。
 
@@ -25,7 +25,19 @@
 
 [45 台车的车轮特写和整车侧面](previews/vehicle-wheels.html) · [车轮总览](previews/vehicle-wheel.png)
 
-每台车的特写都以左前轴心为基准，按轮胎半径调整机位。经典车共用车削纹和钻孔贴图，只有制动盘的摩擦带采样图案。32 台 GLB 汽车使用分层盘面、轮辋卷边和独立卡钳，卡钳随转向节运动，轮圈与制动盘绕轴旋转。KITE 保留光头胎，越野车保留立体胎块。
+每台车的特写都以左前轴心为基准，按轮胎半径调整机位。经典车共用车削纹和钻孔贴图，只有制动盘的摩擦带采样图案。46 台 GLB 汽车使用分层盘面、轮辋卷边和独立卡钳，卡钳随转向节运动，轮圈与制动盘绕轴旋转。KITE 保留光头胎，越野车保留立体胎块。
+
+### 越野轿跑、溜背 SUV 和双排皮卡的车身比例
+
+[正侧面对比](previews/touring-bodies-side.png) · [斜前方对比](previews/touring-bodies-front.png) · [斜后方对比](previews/touring-bodies-rear.png) · [三车合照](previews/offroad-touring.png)
+
+三张对比图均为左旧右新。每行采用相同机位，正侧面使用正交投影。三辆车保留原有轴距、轮距、轮胎尺寸和悬挂行程。
+
+- [ORYX RS](previews/blender-oryx-front.png) 的前翼子板从圆灯平顺延伸到前轮上方。后侧窗缩短，后柱加宽，[后窗下沿](previews/blender-oryx-rear.png)收进尾盖。
+- [AERO X](previews/blender-aero-front.png) 的前风挡前移，车顶最高处至[后窗](previews/blender-aero-rear.png)连成一段长弧。窗台向后缓慢抬升，腰线跨过轮拱时保持连贯。
+- [RIDGE D4](previews/blender-ridge-front.png) 抬高车头和驾驶室，立起后壁。后轮拱在肩线下方外扩，[货斗两侧](previews/blender-ridge-rear.png)等高，斜撑向后延长。
+
+[Blender 越野车库](../assets/blender/offroad.blend)由[车身脚本](../scripts/blender-offroad.py)生成。车顶、风挡和侧窗沿接缝共用顶点。下方全车侧面总览仍保留先前造型。
 
 ### GT 赛车、长尾耐力车和爬山赛车的车身比例
 
@@ -142,18 +154,26 @@ Blender 用同一机位分别渲染包含车辆和阴影的完整赛道画面与
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-vehicle-gallery.py -- --catalog
 ```
 
-下面前五条命令更新越野车、电车、奥迪和两组竞赛车及其 PNG 缩略图。只更新 GLB 和 Blender 模型库时可以传入 `--skip-gallery`。最后一条命令重绘棚拍。
+飞行器和长板使用同一套棚拍灯光。以下命令直接导出游戏模型，并在 `public/aircraft/` 和 `public/boards/` 中生成 WebP。飞行滑板保留滑手，速降长板单独展示板面和轮组。要单独更新 F-14，可在第二条命令末尾追加 `tomcat tomcat-swept`，分别渲染展开和后掠状态。
+
+```sh
+node --import tsx scripts/export-fleet.ts equipment /tmp/dustline-equipment.json
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-vehicle-gallery.py -- --equipment /tmp/dustline-equipment.json
+```
+
+下面前六条命令更新越野车、电车、奥迪、经典跑车和两组竞赛车及其 PNG 缩略图。只更新 GLB 和 Blender 模型库时可以传入 `--skip-gallery`。最后一条命令重绘棚拍。
 
 ```sh
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --electric
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --audi
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --sports
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --racers
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --legends
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-vehicle-gallery.py
 ```
 
-六个 Blender 模型库更新后，在项目根目录运行以下命令即可重绘全车追车图册。只检查某几辆车的构图时，可在第一次渲染命令末尾加上 `--draft quartz titan`，并跳过后续合成。
+七个 Blender 模型库更新后，在项目根目录运行以下命令即可重绘全车追车图册。只检查某几辆车的构图时，可在第一次渲染命令末尾加上 `--draft quartz titan`，并跳过后续合成。
 
 ```sh
 out=$(mktemp -d)
@@ -199,7 +219,7 @@ cp "$out/vehicle-wheel.png" "$out/vehicle-side.png" "$out/vehicle-wheels.html" d
 
 ## 车尾横截面
 
-车库中有 45 款汽车。13 款经典车使用 Blender 零件与曲面装配，另外 8 款赛车、6 款公路车和 18 款越野车按车型加载 GLB。车尾设计保留后轮上方的轮眉，在尾门处逐渐收平。QUARTZ 的后窗下方采用中央略高的弧面，灯带、玻璃下沿和后围跟随同一条轮廓。
+车库中有 59 款汽车。13 款经典车使用 Blender 零件与曲面装配，另外 8 款赛车、14 款公路车和 24 款越野车按车型加载 GLB。车尾设计保留后轮上方的轮眉，在尾门处逐渐收平。QUARTZ 的后窗下方采用中央略高的弧面，灯带、玻璃下沿和后围跟随同一条轮廓。
 
 [赛车后视图](previews/racers-rear.png) · [另四台赛车的后视图](previews/legends-rear.png) · [越野车后视图](previews/vehicle-chase.html)
 

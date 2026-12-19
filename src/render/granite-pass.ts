@@ -54,8 +54,8 @@ export function graniteLandmarks(root: THREE.Object3D) {
 
 // Store signed distances and mud/rock masks on the terrain grid, independent of the
 // floating origin. The fragment shader can resolve details finer than 3 m.
-export function trailCoordinates(geometry: THREE.PlaneGeometry) {
-  const trail = new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 4), 4);
+export function trailCoordinates(geometry: THREE.BufferGeometry, components: 2 | 4) {
+  const trail = new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * components), components);
   geometry.setAttribute('trail', trail);
   return trail;
 }

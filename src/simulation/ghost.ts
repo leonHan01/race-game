@@ -6,6 +6,7 @@ import { MAX_GHOSTS } from '../content/ghosts';
 const SAMPLE_INTERVAL = 1 / 20;
 export const MAX_GHOST_FRAMES = 12000;
 const scalarKeys = ['time', 'speed', 'steering', 'driftAngle', 'pitch', 'airHeight', 'distance'] as const;
+const axes = ['x', 'y', 'z'] as const;
 
 export interface GhostFrame {
   time: number; position: TrackPoint; yaw: number; speed: number; steering: number;
@@ -30,12 +31,12 @@ export function ghostTrackSignature(track: Track) {
 
 function capture(race: Race, braking: boolean, cut: boolean): GhostFrame {
   return { time: race.elapsed, position: { ...race.position },
-    yaw: race.heading + race.driftAngle + (race.isLongboard ? race.longboardPose.stanceYaw : 0),
+    yaw: race.isFlyingRider ? race.heading : race.heading + race.driftAngle + (race.isLongboard ? race.longboardPose.stanceYaw : 0),
     speed: race.speed, steering: race.steerVisual, driftAngle: race.driftAngle,
     pitch: race.pitch, airHeight: race.airHeight, distance: race.distance,
     airborne: race.airborne, braking, handbrake: race.handbrake, cut, boosting: race.boosting,
     ...(race.isFlying ? { flightRoll: race.flightRoll } : {}),
-    ...(race.isLongboard ? { longboardPose: { ...race.longboardPose } } : {}) };
+    ...(race.isBoard ? { longboardPose: { ...race.longboardPose } } : {}) };
 }
 
 /** Fixed-step recording and time-based playback, independent of opponents and WebGL. */
@@ -47,6 +48,8 @@ export class RaceGhost {
   private interval = SAMPLE_INTERVAL;
   private valid = true;
   private poses: GhostFrame[] = [];
+  private readonly cursors = new Uint16Array(MAX_GHOSTS);
+  private readonly sampledAt = new Float64Array(MAX_GHOSTS);
   private runId?: string;
 
   reset(race: Race) {
@@ -83,6 +86,8 @@ export class RaceGhost {
 
   setReplays(runs: readonly GhostRun[]) {
     this.replays = rankGhosts(runs); this.loading = false;
+    this.cursors.fill(0);
+    this.sampledAt.fill(NaN);
     this.poses = this.replays.map(run => {
       const first = run.frames[0];
       return { ...first, position: { ...first.position },
@@ -90,18 +95,29 @@ export class RaceGhost {
     });
   }
 
-  /** Reuses one output pose; binary search also supports restart and delayed loads. */
+  /** Each replay has one borrowed pose shared by the model, camera and HUD. */
   sample(time: number, index = 0): GhostFrame | null {
     const run = this.replays[index]; const pose = this.poses[index];
     if (!run || !pose || !Number.isFinite(time) || time < 0 || time > run.duration) return null;
-    let low = 0; let high = run.frames.length;
-    while (low + 1 < high) {
-      const mid = (low + high) >> 1;
-      if (run.frames[mid].time <= time) low = mid; else high = mid;
+    if (this.sampledAt[index] === time) return pose;
+    const frames = run.frames;
+    let low = this.cursors[index];
+    // Most paints stay on the same interval or advance by one sample.
+    // Seek on larger jumps and resolve equal-time rescue cuts to the last frame.
+    if (low + 1 < frames.length && frames[low + 1].time <= time) low++;
+    if (frames[low].time > time || (low + 1 < frames.length && frames[low + 1].time <= time)) {
+      low = 0;
+      let high = frames.length;
+      while (low + 1 < high) {
+        const mid = (low + high) >> 1;
+        if (frames[mid].time <= time) low = mid; else high = mid;
+      }
     }
-    const a = run.frames[low]; const b = run.frames[Math.min(high, run.frames.length - 1)];
+    this.cursors[index] = low;
+    this.sampledAt[index] = time;
+    const a = frames[low], b = frames[low + 1] ?? a;
     const alpha = b.time > a.time && !b.cut ? (time - a.time) / (b.time - a.time) : 0;
-    for (const axis of ['x', 'y', 'z'] as const) pose.position[axis] = a.position[axis] + (b.position[axis] - a.position[axis]) * alpha;
+    for (const axis of axes) pose.position[axis] = a.position[axis] + (b.position[axis] - a.position[axis]) * alpha;
     for (const key of scalarKeys) pose[key] = a[key] + (b[key] - a[key]) * alpha;
     const angle = b.yaw - a.yaw;
     pose.yaw = a.yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
@@ -110,7 +126,10 @@ export class RaceGhost {
     pose.boosting = a.boosting ?? false;
     pose.flightRoll = (a.flightRoll ?? 0) + ((b.flightRoll ?? 0) - (a.flightRoll ?? 0)) * alpha;
     if (pose.longboardPose && a.longboardPose && b.longboardPose) {
-      for (const key of longboardPoseKeys) pose.longboardPose[key] = a.longboardPose[key] + (b.longboardPose[key] - a.longboardPose[key]) * alpha;
+      for (const key of longboardPoseKeys) {
+        const start = a.longboardPose[key] ?? 0;
+        pose.longboardPose[key] = start + ((b.longboardPose[key] ?? 0) - start) * alpha;
+      }
     }
     return pose;
   }
@@ -127,22 +146,35 @@ export function validGhostRun(value: unknown): value is GhostRun {
     || !Array.isArray(run.frames) || run.frames.length < 2 || run.frames.length > MAX_GHOST_FRAMES) return false;
   let previousTime = -1;
   for (const frame of run.frames) {
-    if (!frame || !frame.position || !scalarKeys.every(key => Number.isFinite(frame[key])) || !Number.isFinite(frame.yaw)
-      || !['x', 'y', 'z'].every(axis => Number.isFinite(frame.position[axis as keyof TrackPoint]))
-      || !['airborne', 'braking', 'handbrake', 'cut'].every(key => typeof frame[key as keyof GhostFrame] === 'boolean')
+    if (!frame || !frame.position || !Number.isFinite(frame.yaw)
+      || typeof frame.airborne !== 'boolean' || typeof frame.braking !== 'boolean'
+      || typeof frame.handbrake !== 'boolean' || typeof frame.cut !== 'boolean'
       || ((run.version === 2 || frame.boosting !== undefined) && typeof frame.boosting !== 'boolean')
       || (frame.flightRoll !== undefined && !Number.isFinite(frame.flightRoll))
       || frame.time < previousTime || frame.time < 0 || frame.time > run.duration!) return false;
-    if (run.frames[0].longboardPose && (!frame.longboardPose || !longboardPoseKeys.every(key => Number.isFinite(frame.longboardPose![key])))) return false;
+    for (const key of scalarKeys) if (!Number.isFinite(frame[key])) return false;
+    for (const axis of axes) if (!Number.isFinite(frame.position[axis])) return false;
+    if (run.frames[0].longboardPose) {
+      if (!frame.longboardPose) return false;
+      for (const key of longboardPoseKeys) {
+        // Older runs predate the two scrape response channels.
+        if ((key === 'railSway' || key === 'railBrace') && frame.longboardPose[key] === undefined) continue;
+        if (!Number.isFinite(frame.longboardPose[key])) return false;
+      }
+    }
     previousTime = frame.time;
   }
   return run.frames[0].time === 0 && run.frames.at(-1)!.time === run.duration;
 }
 
+export function matchesGhostFinish(run: GhostRun, track: Track, isLongboard: boolean) {
+  return (!isLongboard || Boolean(run.frames[0].longboardPose))
+    && Math.abs(run.frames.at(-1)!.distance - track.length) < 0.01;
+}
+
 export function validGhost(value: unknown, race: Pick<Race, 'track' | 'vehicleId' | 'isLongboard'>, time?: number): value is GhostRun {
   return validGhostRun(value) && value.track === ghostTrackSignature(race.track) && value.vehicleId === race.vehicleId
-    && (time === undefined || value.totalTime === time) && (!race.isLongboard || Boolean(value.frames[0].longboardPose))
-    && Math.abs(value.frames.at(-1)!.distance - race.track.length) < 0.01;
+    && (time === undefined || value.totalTime === time) && matchesGhostFinish(value, race.track, race.isLongboard);
 }
 
 export const ghostRunId = (run: GhostRun) => run.id ?? `legacy:${run.track}:${run.vehicleId}:${run.totalTime}:${run.duration}`;
