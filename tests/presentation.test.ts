@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { RallyRenderer } from '../src/render/renderer.ts';
+import type { WaistPlumes } from '../src/render/dust-trail.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { settings } from '../src/settings.ts';
@@ -12,11 +13,14 @@ import { FlightCue, FlightView } from '../src/render/flight-view.ts';
 import { SprintView } from '../src/render/sprint-view.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
 import { SceneryChunks } from '../src/render/scenery-chunks.ts';
+import { ribbon } from '../src/render/road.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { FighterJet } from '../src/render/fighter-jet.ts';
 import { LongboardRider } from '../src/render/longboard.ts';
+import { createPlayerVehicle } from '../src/render/car.ts';
+import { Motorcycle } from '../src/render/motorcycle.ts';
 import { RivalCars } from '../src/render/rivals.ts';
-import { LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
+import { LONGBOARD, getVehicle, vehicleClearance } from '../src/content/vehicles.ts';
 import { flightBank } from '../src/simulation/flight.ts';
 
 // Exercise the production scene/camera update with GPU submission and assets omitted.
@@ -62,6 +66,59 @@ test('road effects are reused on land, released in flight and recreated on retur
   } finally { disposeObject(view.scene); }
 });
 
+test('switching from a car to downhill adds the menu rider on a chunked road', () => {
+  const track = new Track(DOWNHILL_STAGE), view = cameraHarness(track);
+  const sceneryRoot = new THREE.Group(), half = track.roadWidth / 2;
+  const road = ribbon(track, -half, half, .04, new THREE.MeshBasicMaterial());
+  road.name = 'rally-road';
+  sceneryRoot.add(road);
+  const chunks = new SceneryChunks(sceneryRoot);
+  const car = { group: new THREE.Group(), vehicle: getVehicle('falcon') };
+  Object.assign(view, { sceneryRoot, scenery: { chunks }, car, rivals: undefined, skidMarks: undefined });
+  view.scene.add(sceneryRoot, car.group);
+  try {
+    assert.ok(sceneryRoot.getObjectByName('rally-road') instanceof THREE.Group);
+    view.setVehicle(LONGBOARD);
+    view.render(new Race(track, LONGBOARD), idleControls(), 0);
+    assert.ok(view.car instanceof LongboardRider);
+    assert.equal(view.car.group.parent, view.scene);
+    assert.ok(view.car.group.visible);
+    assert.equal(view.skidMarks.pavement, road.geometry.attributes.position);
+  } finally { disposeObject(view.scene); }
+});
+
+test('downhill rendering selects the board marks and releases the scuff texture on mode change', () => {
+  const track = new Track(DOWNHILL_STAGE), race = new Race(track, getVehicle('longboard'));
+  const board = new LongboardRider(), view = cameraHarness(track);
+  Object.assign(view, { car: board, sceneryRoot: new THREE.Group(), dust: undefined, skidMarks: undefined,
+    weather: { rain: false, night: false } });
+  view.syncStageEffects();
+  const mesh = view.scene.getObjectByName('longboard-brake-marks') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  let disposed = false;
+  mesh.material.alphaMap!.addEventListener('dispose', () => { disposed = true; });
+  try {
+    race.phase = 'racing';
+    race.placeOnTrack(100);
+    race.speed = 24;
+    race.longboard.chooseBrake = () => 'cross';
+    const controls = { ...idleControls(), drift: true };
+    for (let i = 0; i < 24; i++) {
+      race.update(1 / 60, controls);
+      view.render(race, controls, 1 / 60);
+    }
+    assert.ok(mesh.visible && mesh.geometry.drawRange.count >= 24);
+    view.skidMarks.reset();
+    assert.equal(mesh.visible, false);
+    Object.assign(view, { car: { group: new THREE.Group() } });
+    view.syncStageEffects();
+    assert.equal(mesh.parent, null);
+    assert.ok(disposed);
+  } finally {
+    disposeObject(board.group);
+    disposeObject(view.scene);
+  }
+});
+
 test('stable viewport and quality reuse the drawing buffer', () => {
   const previousWindow = globalThis.window;
   const quality = settings.quality;
@@ -88,6 +145,138 @@ test('stable viewport and quality reuse the drawing buffer', () => {
   } finally {
     settings.quality = quality;
     globalThis.window = previousWindow;
+  }
+});
+
+test('opposite rail scrapes share one batch, trail a reversing car, freeze on pause and clear on reset', () => {
+  const track = new Track({ ...getStage('pine'), points: [
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -500 }, { x: 0, y: 0, z: -1000 },
+  ] });
+  const race = new Race(track);
+  const view = cameraHarness(track);
+  const draw = () => view.render(race, idleControls(), 1 / 60);
+  try {
+    race.phase = 'racing';
+    race.placeOnTrack(100, track.boundaryEdge - vehicleClearance(race.vehicle) - .005, .15);
+    race.speed = -7;
+    const rival = race.opponents.cars[0];
+    const lane = -track.boundaryEdge + vehicleClearance(rival.vehicle) + .01;
+    Object.assign(rival, { distance: 115, lane, targetLane: lane, speed: 35, planIn: 3 });
+    rival.heading = track.positionInto(rival.position, rival.distance, lane);
+    rival.collisionVelocity.x = -3;
+    race.update(1 / 60, idleControls());
+    assert.equal(race.scrapes.size, 2);
+    draw();
+    const batch = view.scene.getObjectByName('contact-sparks') as THREE.InstancedMesh;
+    assert.ok(batch.visible);
+    const points = Array.from({ length: batch.count }, (_, i) => {
+      const m = new THREE.Matrix4();
+      batch.getMatrixAt(i, m);
+      return new THREE.Vector3().setFromMatrixPosition(m);
+    });
+    assert.ok(points.some(p => p.x > 0 && p.z < race.position.z));
+    assert.ok(points.some(p => p.x < 0 && p.z > rival.position.z));
+    const frozen = batch.instanceMatrix.array.slice();
+    race.pause();
+    draw();
+    assert.deepEqual(batch.instanceMatrix.array, frozen);
+    race.resume();
+    Object.assign(view, { motionPreference: { matches: true } });
+    draw();
+    assert.ok(!batch.visible);
+    Object.assign(view, { motionPreference: { matches: false } });
+    draw();
+    assert.ok(batch.visible);
+    race.reset();
+    draw();
+    assert.ok(!batch.visible);
+  } finally { disposeObject(view.scene); }
+});
+
+test('waist smoke only follows the active player and respects motion preferences', () => {
+  for (const vehicle of [LONGBOARD, getVehicle('apex')]) {
+    const mode = vehicle.mode as 'longboard' | 'motorcycle';
+    const previous = settings.waistSmoke[mode];
+    const choices = settings.waistSmoke[mode] = structuredClone(previous);
+    const track = mode === 'longboard' ? new Track(DOWNHILL_STAGE) : new Track();
+    const race = new Race(track, vehicle), view = cameraHarness(track);
+    const car = createPlayerVehicle(vehicle);
+    assert.ok(car instanceof LongboardRider || car instanceof Motorcycle);
+    let smoke: WaistPlumes | undefined;
+    Object.assign(view, { car, dust: { update(...args: unknown[]) { smoke = args.at(-1) as WaistPlumes | undefined; } } });
+    view.scene.add(car.group);
+    const sample = () => {
+      view.render(race, idleControls(), 1/60);
+      if (smoke) for (const side of ['left', 'right'] as const) {
+        const jet = smoke[side];
+        assert.equal(!!jet, choices[side].enabled);
+        if (jet) {
+          assert.equal('#' + jet.color.getHexString(), choices[side].color);
+          assert.deepEqual(jet.point, car.waistPoint(new THREE.Vector3(), undefined, side === 'left' ? -1 : 1));
+        }
+      }
+      return (smoke?.right ?? smoke?.left)?.point.clone();
+    };
+    try {
+      race.phase = 'racing';
+      choices.left.enabled = choices.right.enabled = false;
+      assert.equal(sample(), undefined);
+      choices.left = { enabled: true, color: '#12ffcc' };
+      assert.ok(sample());
+      choices.right = { enabled: true, color: mode === 'longboard' ? '#ef8602' : '#e41c98' };
+      assert.ok(sample());
+      choices.left.enabled = false;
+      const point = sample()!;
+      assert.deepEqual(point, car.waistPoint(new THREE.Vector3()));
+      assert.ok(point.y - car.group.position.y > .45);
+      race.placeOnTrack(40);
+      assert.ok(sample()!.distanceTo(point) > 20);
+      if (race.downhillTraffic) {
+        race.downhillTraffic.fall = { startedAt: 0, cause: 'rail', side: 1, severity: 1 };
+        assert.equal(sample(), undefined);
+        race.downhillTraffic.fall = undefined;
+        assert.ok(sample());
+      }
+      race.spectating = true;
+      assert.equal(sample(), undefined);
+      race.spectating = false;
+      Object.assign(view, { motionPreference: { matches: true } });
+      assert.equal(sample(), undefined);
+    } finally {
+      settings.waistSmoke[mode] = previous;
+      disposeObject(view.scene);
+    }
+  }
+});
+
+test('a helmet or ribbon selection refreshes the existing vehicle and recovery preserves the lineup', () => {
+  for (const vehicle of [LONGBOARD, getVehicle('apex')]) {
+    const mode = vehicle.mode as 'longboard' | 'motorcycle';
+    const previous = settings.helmets[mode];
+    const view = cameraHarness(mode === 'longboard' ? new Track(DOWNHILL_STAGE) : new Track());
+    const original = createPlayerVehicle(vehicle);
+    Object.assign(view, { car: original, rivals: undefined, skidMarks: undefined });
+    view.scene.add(original.group);
+    try {
+      settings.helmets[mode] = { style: 'pulse', ribbons: true };
+      view.setVehicle(vehicle);
+      assert.notEqual(view.car, original);
+      const first = view.car;
+      view.setVehicle(vehicle);
+      assert.equal(view.car, first);
+      settings.helmets[mode] = { style: 'pulse', ribbons: false };
+      view.setVehicle(vehicle);
+      assert.notEqual(view.car, first);
+      assert.ok(view.car instanceof LongboardRider || view.car instanceof Motorcycle);
+      assert.equal(view.car.helmet.ribbons, false);
+      const rivals = new RivalCars(mode);
+      Object.assign(view, { rivals });
+      view.scene.add(rivals.group);
+      view.reset(true);
+      assert.equal(rivals.group.parent, view.scene);
+      view.reset();
+      assert.equal(rivals.group.parent, null);
+    } finally { settings.helmets[mode] = previous; disposeObject(view.scene); }
   }
 });
 

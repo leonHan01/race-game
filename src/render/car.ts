@@ -12,7 +12,15 @@ import { Motorcycle } from './motorcycle';
 import { ExhaustFlames } from './exhaust-flames';
 import { FighterJet } from './fighter-jet';
 
-export const createPlayerVehicle = (vehicle: VehicleDefinition, flying = false) => flying ? new FighterJet(vehicle) : roadSpec(vehicle) ? new RoadCar(vehicle) : vehicle.suspension ? new Offroader(vehicle) : vehicle.mode === 'longboard' ? new LongboardRider(undefined, vehicle, settings.riderOutfit) : vehicle.mode === 'motorcycle' ? new Motorcycle(vehicle) : new RallyCar(vehicle);
+export function createPlayerVehicle(vehicle: VehicleDefinition, flying = false) {
+  if (flying) return new FighterJet(vehicle);
+  if (roadSpec(vehicle)) return new RoadCar(vehicle);
+  if (vehicle.suspension) return new Offroader(vehicle);
+  if (vehicle.mode === 'longboard') return new LongboardRider(undefined, vehicle, settings.riderOutfit,
+    'player', undefined, settings.riderPantsLength, settings.helmets.longboard, settings.riderTattoos);
+  if (vehicle.mode === 'motorcycle') return new Motorcycle(vehicle, 'player', undefined, undefined, settings.helmets.motorcycle);
+  return new RallyCar(vehicle);
+}
 
 /** A sculpted rally car. Local forward is -Z; origin is the road contact point. */
 export class RallyCar {

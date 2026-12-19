@@ -255,7 +255,7 @@ def tailored(piece, rings, count, dye, detail=None, ends='rubber'):
 def limb_panels():
     thigh, calf, arm, shoulder, waist = [Pattern() for _ in range(5)]
     # Fit the proximal end into the hip cup. Broader quadriceps, narrowed
-    # hamstrings at the bend and an angled elastic band above the kneecap.
+    # hamstrings at the bend and an angled stripe on the outer thigh.
     def thigh_dye(j, i):
         # Continuous stretch fabric from the seat to the knee. Keep the
         # contrasting stripe on the outside of the leg, clear of the hinge.
@@ -328,39 +328,6 @@ def limb_panels():
             obj.rotation_euler.y = pi
 
 
-def pads():
-    # The joint frame bisects the two limb segments. A tapered neoprene
-    # sleeve bridges their ends, with the shell flush on the extensor side.
-    for name, r, h, position in [('knee', 62, 84, (.38,0,.495)), ('elbow', 41, 59, (-.4,0,.98))]:
-        piece = Pattern()
-        profile = [(-1,.57),(-.91,.81),(-.79,.91),(-.57,.97),(-.30,.995),
-                   (0,1),(.28,1),(.53,.99),(.69,.97),(.80,.90),(.91,.75),(1,.52)]
-        tailored(piece, [(y*h, radius*r, radius*r*1.045, 0) for y,radius in profile],
-                 24, 'suit', ends='suit')
-        def point(t, scale, rise):
-            # Wrap the rim around the joint rather than capping it with a flat disk.
-            y = -cos(t)*scale
-            x = sin(t)*scale*(1-.13*y)
-            z = 1.21 + rise - .40*x*x - .26*y*y
-            return (.87*r*x/1000, .91*h*y/1000, -r*z/1000)
-        rings = [(1.08,-.28),(1.06,-.13),(1.02,-.02),(.98,.015),(.92,.02),
-                 (.88,.012),(.83,.016),(.73,.024),(.52,.029),(.25,.032),(.08,.033)]
-        def finish(j, i):
-            if j < 3:
-                return 'rubber'
-            if j == 4 and 10 <= i <= 17:
-                return 'accent'
-            return 'panel' if j < 6 else 'suit'
-        piece.grid([[point(i*pi/14,s,z) for i in range(28)] for s,z in rings], finish, True)
-        center = len(piece.points)
-        piece.points.append((0, 1.243*r/1000, 0))
-        for k in range(28):
-            piece.faces.append((center-28+(k+1)%28, center-28+k, center))
-            piece.finishes.append('suit')
-        obj = piece.object(name, position)
-        obj.rotation_euler.y = pi
-
-
 def glove():
     hand = Pattern()
     # +Y is the back of the hand, fingers run along -Z. The 45 mm palm
@@ -426,7 +393,6 @@ if not bpy.data.filepath:
     boot()
     if player:
         limb_panels()
-        pads()
         glove()
     for screen in bpy.data.screens:
         for area in screen.areas:
@@ -441,9 +407,11 @@ if not bpy.data.filepath:
         bpy.context.preferences.filepaths.save_version = 0
         bpy.ops.wm.save_as_mainfile(filepath=str(source[0].resolve()), compress=True)
 
-parts = {obj['joint']: export(obj) for obj in bpy.context.scene.objects if 'joint' in obj}
+# Older fitting scenes still contain separate knee and elbow protectors.
+parts = {obj['joint']: export(obj) for obj in bpy.context.scene.objects
+         if 'joint' in obj and obj['joint'] not in {'knee', 'elbow'}}
 base = {'shell', 'visor', 'jacket', 'shoe'}
-extra = {'thigh', 'shin', 'forearm', 'upper', 'pelvis', 'knee', 'elbow', 'glove'}
+extra = {'thigh', 'shin', 'forearm', 'upper', 'pelvis', 'glove'}
 assert set(parts) == (base | extra if player else base), 'Use --player for the detailed rider'
 destination.write_text(json.dumps(parts, separators=(',', ':'))+'\n')
 print('Rider kit:', {key: sum(len(p['i'])//3 for p in group) for key, group in parts.items()})

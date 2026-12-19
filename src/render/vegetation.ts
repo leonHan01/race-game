@@ -87,12 +87,43 @@ export function roadsideCanopy(stage: StageDefinition) {
       const tip = THREE.MathUtils.smoothstep(Math.hypot(x, z), .65, 3.75);
       const side = Math.sin(.68 * x - .84 * z + .53 * y);
       positions[i] += tip * (.13 * x * side + .28);
-      positions[i+1] += tip * (.63 * side - .44);
+      positions[i+1] += tip * (.52 * side - .67);
+      // Ease off the upward sweep of the stem at the end of each spray.
+      // Its two outer rows still fan out above and below the attachment.
+      const stem = 1 - Math.abs(uv[2 * i / 3 + 1] * 4 - 1);
+      positions[i+1] -= tip * stem * .72;
       positions[i+2] -= tip * .11 * z * side;
-      const light = .57 + .34 * tip + .08 * side;
+      const light = .52 + .34 * tip + .08 * side;
       colors[i] *= light;
       colors[i+1] *= light;
       colors[i+2] *= light + .09;
+    }
+    // Each exported spray is a strip of three root/tip pairs. Turn alternate
+    // strips into rounded leaf clusters facing outwards along the limb so
+    // the crown also has volume when viewed level with the branches.
+    for (let first = 0; first < positions.length / 3; first += 12) {
+      const end = (first + 3) * 3;
+      const x = positions[end], y = positions[end+1], z = positions[end+2];
+      const radius = Math.hypot(x, z);
+      const width = 1.34 + radius * .28;
+      const lift = .14 + .29 * Math.sin(first);
+      const taper = THREE.MathUtils.smoothstep(y, 4, 9);
+      for (let row = -1; row <= 1; row++) {
+        const along = (row === 0 ? .81 : .52) + (.08 - .26 * taper) * row;
+        for (const side of [-1, 1]) {
+          const vertex = first + (row+1)*2 + (side+1)/2;
+          const lateral = width * side / radius;
+          positions[3*vertex] = along * x - lateral * z;
+          positions[3*vertex+1] = y + lift + width * (.65 * row + .14 + .16 * side);
+          positions[3*vertex+2] = along * z + lateral * x;
+          uv[2*vertex] = (first % 24 ? .5 : 0) + (side+1) * .25;
+          uv[2*vertex+1] = .67 + .165 * (row+1);
+          const light = (.76 + row * .19) * (1 + .13 * Math.cos(first));
+          colors[3*vertex] = light * .89;
+          colors[3*vertex+1] = light;
+          colors[3*vertex+2] = light * .94;
+        }
+      }
     }
   }
   if (!leafy) {

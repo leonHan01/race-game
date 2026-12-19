@@ -1,6 +1,6 @@
 import type { Race } from './simulation/race';
 import { windLoad } from './longboard-wind';
-import { ScrapeVoice } from './longboard-scrape';
+import { ScrapeVoice } from './scrape-audio';
 import type { Camera } from 'three';
 import { settings } from './settings';
 
@@ -78,9 +78,9 @@ export class RallyAudio {
     const active = (race.phase === 'racing' || race.phase === 'countdown') && settings.sound;
     this.master.gain.setTargetAtTime(active ? 0.5 : 0, c.currentTime, 0.1);
     const traffic = race.downhillTraffic;
-    if (active && race.phase === 'racing' && traffic && this.roadNoise &&
-      (traffic.fall || race.opponents.cars.some(car => car.active && car.fall))) {
-      this.scrapes ??= [new ScrapeVoice('board', c, this.roadNoise, this.master), new ScrapeVoice('rider', c, this.roadNoise, this.master)];
+    if (active && race.phase === 'racing' && this.roadNoise &&
+      (race.scrapes.size || traffic?.fall || (traffic && race.opponents.cars.some(car => car.active && car.fall)))) {
+      this.scrapes ??= [new ScrapeVoice('metal', c, this.roadNoise, this.master), new ScrapeVoice('rider', c, this.roadNoise, this.master)];
       for (const voice of this.scrapes) voice.update(race, elapsed, c.currentTime, camera, reduced);
     } else if (this.scrapes) {
       for (const voice of this.scrapes) voice.silence(c.currentTime);

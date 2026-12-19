@@ -2,21 +2,24 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import compact from './generated/rider.json';
 import player from './generated/rider-player.json';
-import { riderKits, type RiderGear } from '../content/rider-kits';
-import { RiderShirt } from './rider-shirt';
+import { riderKits, type PantsLength, type RiderGear } from '../content/rider-kits';
+import { RiderClothing } from './rider-clothing';
+import { calfTattoo, tattooMaterial, tattooUV, type Tattoo } from './rider-tattoos';
+import { mirrorVisor } from './helmet-ribbons';
+import { helmets, type HelmetId } from '../content/helmets';
 import { LIVERIES, type RiderOutfit } from '../settings';
 
 type Pigment = keyof typeof palette;
-type Dye = 'paint' | 'accent' | keyof RiderGear;
+type Dye = 'paint' | 'accent' | 'pants' | 'shell' | 'shellTrim' | keyof RiderGear;
 type DyeRange = { start: number; count: number; pigment: Dye };
-type GearRoles = Partial<Record<Pigment, keyof RiderGear>>;
-const helmetRoles: GearRoles = { paint: 'helmet', accent: 'helmetStripe' };
+type GearRoles = Partial<Record<Pigment, Dye>>;
+const helmetRoles: GearRoles = { paint: 'shell', accent: 'shellTrim' };
 const shoeRoles: GearRoles = { suit: 'shoe', panel: 'helmet', accent: 'shoeStripe' };
 type Ring = readonly [height: number, width: number, depth: number, offset?: number];
 const palette = {
   suit: '#213340', paint: LIVERIES[0].color, accent: LIVERIES[0].accent, rubber: '#101a24',
   trim: '#788e9c', chalk: '#f2f3e9', panel: '#354e60',
-  skin: '#cd8966', shorts: '#213340', stripe: '#207275', binding: '#fff3d8', navy: '#123344', cream: '#fff3d8',
+  skin: '#cd8966', pants: '#213340', stripe: '#207275', binding: '#fff3d8', navy: '#123344', cream: '#fff3d8',
 };
 
 // Blender exports each finish separately so livery changes can use the same
@@ -47,64 +50,92 @@ function equipment(patches: typeof compact.shell, mirror = false): [THREE.Buffer
   });
 }
 
-/** Rounded cross sections give the leather a fitted silhouette, with sewn color panels. */
-function contour(rings: readonly Ring[], segments = 16, from = -Math.PI, arc = Math.PI * 2) {
+/** Share the seam on closed rings so normals stay smooth when the fabric moves. */
+function contour(rings: readonly Ring[], segments = 16, from = -Math.PI, arc = Math.PI * 2, split = false) {
   const positions: number[] = [], indices: number[] = [];
+  const stride = !split && arc === Math.PI * 2 ? segments : segments + 1;
   rings.forEach(([y, x, z, offset = 0]) => {
-    for (let j = 0; j <= segments; j++) {
+    for (let j = 0; j < stride; j++) {
       const angle = from + j / segments * arc;
       positions.push(Math.sin(angle) * x, y, offset - Math.cos(angle) * z);
     }
   });
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < segments; j++) {
-    const a = i * (segments + 1) + j, b = a + segments + 1;
-    indices.push(a, b, a + 1, a + 1, b, b + 1);
+    const a = i * stride + j, next = i * stride + (j + 1) % stride;
+    indices.push(a, a + stride, next, next, a + stride, next + stride);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3)); geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  // Smooth the duplicated seam of a closed ring, leaving partial panels open.
-  if (arc === Math.PI * 2) {
-    const normals = geometry.getAttribute('normal');
-    const normal = new THREE.Vector3(), other = new THREE.Vector3();
-    for (let a = 0; a < normals.count; a += segments + 1) {
-      normal.fromBufferAttribute(normals, a).add(other.fromBufferAttribute(normals, a + segments)).normalize();
-      normals.setXYZ(a, normal.x, normal.y, normal.z);
-      normals.setXYZ(a + segments, normal.x, normal.y, normal.z);
-    }
-  }
   return geometry;
 }
 
 type Pieces = [THREE.BufferGeometry, Pigment][];
 
-// Keep the cuffs and the skin underneath on the same rigid thigh. The hem
-// turns inward so there is no hollow gap when the knee folds towards camera.
-function shorts(loose: boolean, right: boolean, detailed: boolean): Pieces {
+// Keep all cloth patches together at the start of the merged thigh buffer.
+// The last ring turns back into the leg to close the hem in a deep tuck.
+function shorts(hem: number, right: boolean, detailed: boolean): Pieces {
   const fabric = detailed ? 28 : 14;
-  const skin = detailed ? 24 : 12;
-  const hem = loose ? .253 : .224;
   const stripe = right ? -1.78 : 1.36;
+  const flare: Ring[] = [
+    [.075, .094, .103], [.13, .098, .106, -.004], [.18, .103, .109, -.005],
+    [hem - .045, .108, .114, -.005], [hem - .017, .114, .119, -.005],
+  ];
   return [
     [contour([[-.076, .009, .01], [-.056, .055, .063], [-.023, .08, .088],
-      [.022, .087, .097], [.075, .09, .101], [.133, .087, .099, -.004],
-      [hem - .05, .086, .094, -.005], [hem - .017, .09, .095, -.005],
-      [hem, .089, .094, -.005], [hem - .002, .066, .069, -.005]], fabric), 'shorts'],
-    [contour([[.04, .089, .102], [.075, .092, .103], [.133, .089, .101, -.004],
-      [hem - .05, .088, .096, -.005], [hem - .017, .092, .097, -.005]], 5, stripe, .42), 'stripe'],
-    [contour([[hem - .018, .091, .096, -.005], [hem - .012, .091, .096, -.005]], fabric), 'binding'],
-    [contour([[hem - .025, .073, .081, -.005], [hem, .071, .078, -.005],
-      [.282, .065, .069, -.004], [.316, .059, .063], [.361, .054, .057], [.41, .052, .055]], skin), 'skin'],
-    [contour([[.339, .059, .063], [.347, .06, .064], [.38, .057, .061], [.412, .054, .058]], skin), 'rubber'],
+      [.022, .087, .097], ...flare, [hem, .113, .118, -.005], [hem - .004, .05, .054, -.005]], fabric), 'pants'],
+    [contour(flare.map(([y, w, d, z]) => [y, w + .002, d + .002, z]), 5, stripe, .42), 'stripe'],
+    [contour([[hem - .018, .116, .121, -.005], [hem - .01, .116, .121, -.005]], fabric), 'binding'],
   ];
 }
 
-function calf(skin: number): Pieces {
+// Round the fabric over the hinge within the thigh mesh. Both tubes overlap
+// this fold so a deep knee bend never exposes an open end.
+const trouserHem = .354;
+function trousers(right: boolean, detailed: boolean): [Pieces, Pieces] {
+  const segments = detailed ? 24 : 12;
+  const side = right ? -1.78 : 1.36;
+  const stripe = (rows: Ring[]) => contour(rows.map(([y, w, d, z]) => [y, w + .002, d + .002, z]), 5, side, .42);
+  const thigh: Ring[] = [
+    [.066, .095, .105], [.111, .102, .109], [.154, .107, .113, -.003],
+    [.202, .11, .115, -.004], [.244, .109, .113, -.004], [.278, .103, .106],
+    [.301, .095, .099], [.315, .097, .099], [.341, .09, .094], [.37, .084, .088],
+  ];
+  const shin: Ring[] = [
+    [.043, .082, .085], [.066, .086, .091], [.088, .083, .09], [.107, .081, .088], [.14, .088, .096],
+    [.177, .093, .101], [.215, .092, .097], [.25, .09, .094],
+    [.283, .095, .099], [.305, .09, .095], [.33, .098, .103], [trouserHem, .096, .1],
+  ];
+  return [[
+    [contour([[-.076, .009, .01], [-.056, .055, .063], [-.023, .08, .088], [.022, .088, .097],
+      ...thigh, [.394, .081, .084], [.41, .075, .079]], segments), 'pants'],
+    [stripe(thigh), 'stripe'],
+  ], [
+    [contour([[0, .074, .077], [.024, .08, .083], ...shin,
+      [trouserHem - .003, .037, .04], [.395, .037, .04], [.414, .027, .029]], segments), 'pants'],
+    [stripe(shin), 'stripe'],
+    [contour([[.336, .1, .105], [.346, .099, .104]], segments), 'binding'],
+  ]];
+}
+
+function bareThigh(hem: number, skin: number): Pieces {
   return [
-    [contour([[0, .055, .057], [.064, .058, .061, .003], [.099, .061, .066, .008],
+    [contour([[hem - .032, .073, .081, -.005], [hem, .067, .072, -.005],
+      [.316, .059, .063], [.361, .054, .057], [.41, .052, .055]], skin), 'skin'],
+  ];
+}
+
+function tattooed(rings: readonly Ring[], segments: number, id: Tattoo, right: boolean) {
+  const geometry = contour(rings, segments, -Math.PI, 2 * Math.PI, true);
+  tattooUV(geometry, segments, id, right);
+  return geometry;
+}
+
+function calf(skin: number, outfit: RiderOutfit, right: boolean): Pieces {
+  return [
+    [tattooed([[0, .055, .057], [.064, .058, .061, .003], [.099, .061, .066, .008],
       [.132, .062, .068, .012], [.16, .06, .065, .012], [.197, .054, .059, .01],
-      [.236, .048, .052, .007], [.28, .042, .046, .004], [.316, .039, .043]], skin), 'skin'],
-    [contour([[0, .059, .062], [.05, .06, .063, .003], [.071, .061, .065, .004]], skin), 'rubber'],
+      [.236, .048, .052, .007], [.28, .042, .046, .004], [.316, .039, .043]], skin, calfTattoo(outfit, right), right), 'skin'],
     [contour([[.26, .045, .049, .005], [.263, .048, .052, .005], [.276, .047, .051, .005],
       [.314, .042, .045, .003], [.359, .04, .043], [.394, .041, .043], [.418, .028, .03]], skin), 'cream'],
     [contour([[.28, .048, .052, .005], [.293, .046, .05, .005]], skin), 'stripe'],
@@ -112,14 +143,13 @@ function calf(skin: number): Pieces {
   ];
 }
 
-function bareForearm(detailed: boolean): Pieces {
+function bareForearm(detailed: boolean, right: boolean): Pieces {
   const skin = detailed ? 24 : 12;
   const cuff = detailed ? 20 : 10;
   return [
-    [contour([[0, .037, .039], [.044, .043, .045], [.074, .046, .048],
+    [tattooed([[0, .037, .039], [.044, .043, .045], [.074, .046, .048],
       [.103, .044, .046, -.002], [.148, .038, .041, -.004], [.187, .033, .036, -.003],
-      [.224, .029, .033], [.254, .028, .03], [.28, .027, .03]], skin), 'skin'],
-    [contour([[0, .041, .043], [.034, .044, .046], [.05, .047, .048]], cuff), 'rubber'],
+      [.224, .029, .033], [.254, .028, .03], [.28, .027, .03]], skin, right ? 'dagger' : 'tide', right), 'skin'],
     [contour([[.228, .031, .035], [.236, .033, .036], [.272, .032, .034], [.282, .029, .032]], cuff), 'rubber'],
   ];
 }
@@ -133,7 +163,7 @@ export class RiderModel {
   readonly root = new THREE.Group();
   readonly pelvis: THREE.Mesh;
   readonly torso: THREE.Mesh;
-  readonly shirt?: RiderShirt;
+  readonly clothing?: RiderClothing;
   readonly neck: THREE.Mesh;
   readonly helmet = new THREE.Group();
   readonly legs: THREE.Mesh[] = [];
@@ -145,27 +175,41 @@ export class RiderModel {
   private readonly dyes = new Map<THREE.BufferGeometry, DyeRange[]>();
   private liveryIndex = -1;
 
-  constructor(color?: string, outfit: RiderOutfit = 'leathers', detailed = true, shared?: RiderModel) {
+  private readonly helmetFollowsPaint: boolean;
+
+  constructor(color?: string, outfit: RiderOutfit = 'leathers', detailed = true, shared?: RiderModel,
+    pantsLength: PantsLength = 'short', helmet: HelmetId = 'match', private readonly tattoos = true) {
+    // Shared arms carry their own skin material and texture coordinates.
+    if (shared && shared.tattoos !== tattoos) shared = undefined;
     const kit = detailed ? player : compact;
     const kitColors = outfit === 'leathers' ? undefined : riderKits[outfit];
-    const colors = { ...palette, ...kitColors?.gear, paint: color ?? palette.paint };
+    this.helmetFollowsPaint = !kitColors && helmet === 'match';
+    const colors = { ...palette, ...kitColors?.gear, paint: color ?? palette.paint,
+      shell: helmets[helmet].shell || (kitColors?.gear.helmet ?? color ?? palette.paint),
+      shellTrim: helmets[helmet].trim || (kitColors?.gear.helmetStripe ?? palette.accent) };
     if (kitColors) {
-      colors.shorts = kitColors.shorts;
+      colors.pants = kitColors.shorts;
       colors.stripe = kitColors.stripe;
       colors.binding = outfit === 'alpine' ? palette.cream : kitColors.trim;
     }
     this.root.name = 'downhill-athlete';
     this.helmet.name = 'full-face-helmet';
     const suit = shared?.pelvis.material ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, metalness: .06 });
+    const skin = kitColors && tattoos ? shared?.arms[0].material ?? tattooMaterial() : undefined;
     const part = (name: string, pieces: [THREE.BufferGeometry, Pigment][], parent: THREE.Object3D = this.root,
       material = suit, gear?: GearRoles) => {
+      const inked = skin && pieces.some(([patch, pigment]) => pigment === 'skin' && patch.hasAttribute('uv'));
       const ranges: DyeRange[] = [];
       let start = 0;
       // Keep indexed patches so posing and recoloring do not require a vertex per triangle corner.
       const geometries = pieces.map(([geometry, pigment]) => {
-        geometry.deleteAttribute('uv');
+        // Wrist cuffs and socks in the same draw sample white, keeping their vertex colours.
+        if (!inked) geometry.deleteAttribute('uv');
+        else if (pigment !== 'skin') {
+          geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2));
+        }
         // Record the kit role so a shared AI mesh gets its own colors on copy.
-        const dye = (kitColors && gear?.[pigment]) ?? (pigment === 'paint' || pigment === 'accent' ? pigment : undefined);
+        const dye = gear?.[pigment] ?? (pigment === 'paint' || pigment === 'accent' || pigment === 'pants' ? pigment : undefined);
         const color = new THREE.Color(colors[dye ?? pigment]);
         const count = geometry.getAttribute('position').count;
         if (dye) ranges.push({ start, count, pigment: dye });
@@ -176,7 +220,7 @@ export class RiderModel {
         return geometry;
       });
       const geometry = mergeGeometries(geometries)!; geometries.forEach(item => item.dispose());
-      const mesh = new THREE.Mesh(geometry, material); mesh.name = name; parent.add(mesh);
+      const mesh = new THREE.Mesh(geometry, inked ? skin : material); mesh.name = name; parent.add(mesh);
       if (ranges.length) this.dyes.set(geometry, ranges);
       return mesh;
     };
@@ -188,18 +232,41 @@ export class RiderModel {
       [oval(.024, .065, .075, [.139, -.024, .008]), 'suit'],
     ];
     if (kitColors) {
-      for (const patch of hips) if (patch[1] === 'suit') patch[1] = 'shorts';
+      for (const patch of hips) if (patch[1] === 'suit') patch[1] = 'pants';
     }
     this.pelvis = part('rider-pelvis', hips);
     if (outfit === 'leathers') {
       this.torso = part('rider-torso', equipment(kit.jacket));
     } else {
-      this.shirt = new RiderShirt(outfit, !detailed);
-      this.torso = this.shirt.body;
+      this.clothing = new RiderClothing(outfit, !detailed);
+      this.torso = this.clothing.body;
       this.root.add(this.torso);
     }
     // The collar and shoulder anchors use this same pattern scale in RiderRig.
     this.torso.scale.set(.91, 1.12, .96);
+    const addPants = (side: string, right: boolean) => {
+      const segments = detailed ? 24 : 12;
+      const long = pantsLength === 'long';
+      const hem = kitColors!.loose ? .284 : .266;
+      const [upper, lower] = long ? trousers(right, detailed) : [shorts(hem, right, detailed), calf(segments, outfit, right)];
+      const knee: Pieces = long ? [[oval(.083, .082, .086, [0, .41, 0]), 'pants']] : bareThigh(hem, segments);
+      const thigh = part(side + '-thigh', [...upper, ...knee]);
+      const shin = part(side + '-shin', lower);
+      this.legs.push(thigh, shin);
+      const count = (patches: Pieces) => patches.reduce((n, [patch]) => n + patch.getAttribute('position').count, 0);
+      this.clothing!.attachLeg(thigh, count(upper), right, long ? 'thigh' : 'shorts', hem);
+      if (long) this.clothing!.attachLeg(shin, count(lower), right, 'shin', trouserHem);
+    };
+    // Overlap the open limb ends through the full bend. Long trousers
+    // already have a rounded knee sewn into the thigh mesh.
+    const joint = (name: string, x: number, y: number, z: number) => {
+      const surface = new THREE.SphereGeometry(1, detailed ? 24 : 12, detailed ? 16 : 8);
+      return part(name, [[surface.scale(x, y, z), kitColors ? 'skin' : 'suit']]);
+    };
+    const separateKnee = !kitColors || pantsLength === 'short';
+    const knee = (side: string) => !detailed && !kitColors
+      ? joint(side + '-knee', .063, .071, .066)
+      : joint(side + '-knee', .057, .066, .060);
     // Compact riders share rigid equipment, keeping outfit, pose and driver colors independent.
     if (shared && !detailed) {
       const copy = (part: THREE.Mesh, parent = this.root) => {
@@ -223,11 +290,13 @@ export class RiderModel {
       for (const part of shared.helmet.children) if (part instanceof THREE.Mesh) copy(part, this.helmet);
       for (let i = 0; i < 2; i++) {
         const thigh = shared.legs[2*i], shin = shared.legs[2*i+1];
-        if (kitColors) this.legs.push(part(thigh.name, shorts(kitColors.loose, i === 1, false)), part(shin.name, calf(12)));
+        const side = i ? 'right' : 'left';
+        if (kitColors) addPants(side, i === 1);
         else this.legs.push(copy(thigh), copy(shin));
-        this.knees.push(copy(shared.knees[i]));
+        // The first rival may wear the other trouser length.
+        if (separateKnee) this.knees.push(shared.knees[i] ? copy(shared.knees[i]) : knee(side));
         const arm = copy(shared.arms[2*i]);
-        if (this.shirt) arm.add(this.shirt.sleeves[i]);
+        if (this.clothing) arm.add(this.clothing.sleeves[i]);
         this.arms.push(arm, copy(shared.arms[2*i+1]));
         this.elbows.push(copy(shared.elbows[i]));
         this.shoes.push(copy(shared.shoes[i]));
@@ -242,46 +311,34 @@ export class RiderModel {
     this.root.add(this.helmet);
     part('helmet-shell', equipment(kit.shell), this.helmet,
       new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .32, metalness: .14 }), helmetRoles);
-    // A cool horizon reflection keeps the visor readable under flat lighting.
     const lens = pattern(kit.visor[0]);
-    const positions = lens.getAttribute('position');
-    const tint = new THREE.BufferAttribute(new Float32Array(positions.count * 3), 3);
-    const dark = new THREE.Color('#0c2136'), sky = new THREE.Color('#58acbf'), lensColor = new THREE.Color();
-    for (let i = 0; i < positions.count; i++) {
-      const t = THREE.MathUtils.smoothstep(positions.getY(i), -.018, .06);
-      lensColor.lerpColors(dark, sky, t);
-      tint.setXYZ(i, lensColor.r, lensColor.g, lensColor.b);
-    }
-    lens.setAttribute('color', tint);
+    mirrorVisor(lens);
     const visor = new THREE.Mesh(lens, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .48, roughness: .16 }));
     visor.name = 'smoked-wraparound-visor'; this.helmet.add(visor);
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? 'left' : 'right';
-      this.legs.push(part(`${side}-thigh`, kitColors ? shorts(kitColors.loose, i === 1, detailed) : detailed ? equipment(player.thigh, i === 1) : [
-        [contour([[0, .079, .083], [.07, .089, .094], [.20, .082, .084], [.34, .062, .067], [.41, .057, .06]]), 'suit'],
-        [contour([[.045, .091, .096], [.09, .092, .097], [.25, .078, .08], [.33, .067, .072]], 5, i ? -2.0 : 1.1, .9), 'paint'],
-        [contour([[.21, .085, .087], [.235, .081, .083]], 7, i ? -2.28 : .84, 1.44), 'accent'],
-        [oval(.081, .085, .085, [0, .025, 0]), 'suit'],
-      ]));
-      this.legs.push(part(`${side}-shin`, this.shirt ? calf(detailed ? 24 : 12) : detailed ? equipment(player.shin) : [
-        [contour([[0, .061, .064], [.08, .07, .074], [.20, .063, .066], [.32, .045, .049], [.39, .04, .043]]), 'suit'],
-        [contour([[.08, .073, .077], [.22, .063, .066], [.30, .048, .054]], 5, -1.15, 2.3), 'paint'],
-        [contour([[.27, .055, .061], [.292, .052, .057]]), 'accent'],
-        [contour([[.301, .051, .056], [.311, .049, .054]]), 'paint'],
-      ]));
-      this.knees.push(part(`${side}-knee`, detailed ? equipment(player.knee) : [
-        [oval(.068, .069, .069), 'rubber'],
-        [oval(.065, .076, .027, [0, 0, -.056]), 'paint'],
-        [oval(.055, .064, .025, [0, 0, -.063]), 'panel'],
-        [oval(.032, .007, .008, [0, .005, -.087]), 'accent'],
-      ]));
-      if (this.shirt) {
+      if (kitColors) addPants(side, i === 1);
+      else {
+        this.legs.push(part(`${side}-thigh`, detailed ? equipment(player.thigh, i === 1) : [
+          [contour([[0, .079, .083], [.07, .089, .094], [.20, .082, .084], [.34, .062, .067], [.41, .057, .06]]), 'suit'],
+          [contour([[.045, .091, .096], [.09, .092, .097], [.25, .078, .08], [.33, .067, .072]], 5, i ? -2.0 : 1.1, .9), 'paint'],
+          [contour([[.21, .085, .087], [.235, .081, .083]], 7, i ? -2.28 : .84, 1.44), 'accent'],
+          [oval(.081, .085, .085, [0, .025, 0]), 'suit'],
+        ]));
+        this.legs.push(part(`${side}-shin`, detailed ? equipment(player.shin) : [
+          [contour([[0, .061, .064], [.08, .07, .074], [.20, .063, .066], [.32, .045, .049], [.39, .04, .043]]), 'suit'],
+          [contour([[.08, .073, .077], [.22, .063, .066], [.30, .048, .054]], 5, -1.15, 2.3), 'paint'],
+          [contour([[.27, .055, .061], [.292, .052, .057]]), 'accent'],
+          [contour([[.301, .051, .056], [.311, .049, .054]]), 'paint'],
+        ]));
+      }
+      if (separateKnee) this.knees.push(knee(side));
+      if (this.clothing) {
         const arm = part(`${side}-upper-arm`, [
-          [contour([[0, .054, .059], [.14, .055, .057], [.18, .052, .054],
-            [.22, .047, .05], [.26, .041, .044], [.29, .039, .042]], detailed ? 24 : 12), 'skin'],
-          [contour([[.244, .045, .048], [.254, .045, .047], [.29, .042, .045]], detailed ? 20 : 10), 'rubber'],
+          [tattooed([[0, .054, .059], [.14, .055, .057], [.18, .052, .054],
+            [.22, .047, .05], [.26, .041, .044], [.29, .039, .042]], detailed ? 24 : 12, 'band', i === 1), 'skin'],
         ]);
-        arm.add(this.shirt.sleeves[i]);
+        arm.add(this.clothing.sleeves[i]);
         this.arms.push(arm);
       } else this.arms.push(part(`${side}-upper-arm`, detailed ? equipment(player.upper) : [
         [contour([[0, .055, .059], [.055, .065, .068], [.14, .055, .057], [.24, .042, .044], [.29, .039, .042]]), 'paint'],
@@ -292,13 +349,13 @@ export class RiderModel {
         [contour([[.078, .065, .068], [.107, .062, .065]]), 'accent'],
         [contour([[.15, .056, .059], [.24, .044, .046], [.29, .041, .044]], 6, 1.4, 2.9), 'suit'],
       ]));
-      this.arms.push(part(`${side}-forearm`, this.shirt ? bareForearm(detailed) : detailed ? equipment(player.forearm) : [
+      this.arms.push(part(`${side}-forearm`, this.clothing ? bareForearm(detailed, i === 1) : detailed ? equipment(player.forearm) : [
         [contour([[0, .042, .044], [.075, .052, .054], [.16, .043, .045], [.25, .029, .033], [.28, .028, .031]]), 'suit'],
         [contour([[.035, .05, .052], [.085, .054, .057], [.19, .041, .044]], 7, -1.25, 2.5), 'paint'],
         [contour([[.216, .034, .038], [.246, .031, .035]]), 'accent'],
       ]));
-      this.elbows.push(part(`${side}-elbow`, detailed ? equipment(player.elbow) : [[oval(.046, .047, .047), 'rubber'], [oval(.038, .03, .047, [0, -.012, .008]), 'suit']]));
-      this.shoes.push(part(`${side}-foot`, equipment(kit.shoe), this.root, suit, shoeRoles));
+      this.elbows.push(joint(side + '-elbow', .042, .048, .045));
+      this.shoes.push(part(`${side}-foot`, equipment(kit.shoe), this.root, suit, kitColors ? shoeRoles : undefined));
       this.gloves.push(part(`${side}-slide-glove`, detailed ? equipment(player.glove, i === 1) : [
         [oval(.043, .031, .058), 'suit'],
         [oval(.041, .026, .029, [0, -.001, -.046]), 'suit'],
@@ -311,10 +368,15 @@ export class RiderModel {
     }
   }
 
+  setPantsColor(pants: string) {
+    this.recolor({ pants });
+  }
+
   setLivery(index: number) {
     if (this.liveryIndex === index) return;
     this.liveryIndex = index;
-    this.recolor({ paint: LIVERIES[index].color, accent: LIVERIES[index].accent });
+    const { color, accent } = LIVERIES[index];
+    this.recolor({ paint: color, accent, ...(this.helmetFollowsPaint ? { shell: color, shellTrim: accent } : {}) });
   }
 
   private recolor(colors: Partial<Record<Dye, string>>) {

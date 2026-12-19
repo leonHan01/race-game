@@ -1,6 +1,6 @@
 import { DOWNHILL_STAGES, stageDrop } from '../content/stages';
 import { LONGBOARDS } from '../content/vehicles';
-import { riderKits, type RiderGear } from '../content/rider-kits';
+import { riderKits, pantsColors, type RiderGear } from '../content/rider-kits';
 import { bestTime, RIDER_OUTFITS, settings, weatherLabel, type RiderOutfit } from '../settings';
 import type { Race } from '../simulation/race';
 import { stagePreview } from './stage-preview';
@@ -8,8 +8,8 @@ import { vehicleThumbnail } from './vehicle-thumbnail';
 
 function gearPreview(gear: RiderGear) {
   return `<g transform="translate(49 10)">
-    <path fill="${gear.helmet}" d="M1 16C-2 -2 21 -6 24 9L23 15 25 20 15 23 12 19 4 19Z"/>
-    <path fill="${gear.helmetStripe}" d="M1 10 15 14 12 17 1 13ZM8 1Q17 0 21 7L17 8Q14 3 8 1Z"/>
+    <path fill="var(--worn-shell, ${gear.helmet})" d="M1 16C-2 -2 21 -6 24 9L23 15 25 20 15 23 12 19 4 19Z"/>
+    <path fill="var(--worn-trim, ${gear.helmetStripe})" d="M1 10 15 14 12 17 1 13ZM8 1Q17 0 21 7L17 8Q14 3 8 1Z"/>
     <path fill="#112033" d="M12 9 24 8 25 14 20 16 13 13Z"/>
     <path fill="#90cde2" d="M15 10 23 9 22 11 16 11Z"/>
     <path fill="${gear.shoe}" stroke="#fff5" d="M1 42 2 32 9 33 12 30 17 36 24 39 26 43 22 45H2Z"/>
@@ -26,18 +26,34 @@ export function outfitPicker() {
     const sleeve = kit ? 'M16 7 6 11 1 21 11 25 16 17H32L37 25 47 21 42 11 32 7Z' : 'M16 7 6 11 0 33 8 35 15 18H33L40 35 48 33 42 11 32 7Z';
     return `<button data-outfit="${id}" aria-pressed="${settings.riderOutfit === id}">
       <svg viewBox="0 0 ${kit ? 76 : 48} 62" aria-hidden="true">
+        <g class="${kit ? 'tee-preview' : ''}">
         <path fill="${kit?.sleeve ?? '#e7e4dc'}" d="${sleeve}"/>
         <path fill="${kit?.body ?? '#213340'}" d="M18 5Q24 10 30 5L36 9 34 20 36 39H12L14 20 12 9Z"/>
         <path fill="none" stroke="${kit?.trim ?? '#fb8d3d'}" stroke-width="2" d="M18 6Q24 11 30 6M12 38H36"/>
         ${mark ? `<g transform="translate(14 13) scale(.2)">${mark}</g>` :
-          '<text x="24" y="26" font-size="13" font-weight="900" text-anchor="middle" fill="#fff3d8">27</text>'}
-        ${kit ? `<path stroke="#ffffff40" fill="${kit.shorts}" d="M13 42H35L38 57 26 59 24 49 22 59 10 57Z"/>
-        <path fill="none" stroke="${kit.stripe}" stroke-width="2.5" d="M15 43 13 57M33 43 35 57"/>` :
+          id === 'varsity' ? '<text x="24" y="26" font-size="13" font-weight="900" text-anchor="middle" fill="#fff3d8">27</text>' : ''}
+        </g>
+        ${kit ? `<g fill="var(--pants, ${kit.shorts})" stroke="#ffffff40">
+          <g class="short-cut"><path d="M13 42H35L41 59 26 61 24 50 22 61 7 59Z"/>
+            <path fill="none" stroke="${kit.stripe}" stroke-width="2.5" d="M15 43 11 59M33 43 37 59"/></g>
+          <g class="long-cut"><path d="M14 33H34L37 61H26L24 41 22 61H11Z"/>
+            <path fill="none" stroke="${kit.stripe}" stroke-width="2" d="M16 34 14 60M32 34 34 60"/></g>
+        </g>` :
           '<path stroke="#fb8d3d" stroke-width="2" fill="#213340" d="M14 42H34V60H26L24 46 22 60H14Z"/>'}
         ${kit ? gearPreview(kit.gear) : ''}
       </svg><span>${RIDER_OUTFITS[id]}</span></button>`;
   }).join('');
-  return `<div class="outfit-picker" role="group" aria-label="滑手服装">${buttons}</div>`;
+  const colors = Object.entries(pantsColors).map(([id, { name, color }]) =>
+    `<label><input type="radio" name="rider-pants-color" value="${id}" ${settings.riderPantsColor === id ? 'checked' : ''}>
+      ${color ? `<i style="background:${color}"></i>` : ''}${name}</label>`).join('');
+  const color = pantsColors[settings.riderPantsColor].color;
+  return `<div class="outfit-picker" role="group" aria-label="滑手服装" ${color ? `style="--pants:${color}"` : ''}>${buttons}</div>
+    <fieldset class="pants-picker"><legend>裤型、颜色与纹身</legend>
+      <div class="pants-length">
+        <label><input type="radio" name="rider-pants-length" value="short" ${settings.riderPantsLength === 'short' ? 'checked' : ''}>宽松短裤</label>
+        <label><input type="radio" name="rider-pants-length" value="long" ${settings.riderPantsLength === 'long' ? 'checked' : ''}>宽松长裤</label>
+        <label><input type="checkbox" data-toggle="riderTattoos" ${settings.riderTattoos ? 'checked' : ''}>显示纹身</label>
+      </div>${colors}</fieldset>`;
 }
 
 /** Catalogues are built on demand; only the selected course gets a 3D scene. */
@@ -59,7 +75,7 @@ export function longboardCatalog(type: 'stage' | 'garage', race: Race, formatTim
         <span class="catalog-choice">${selected ? '已选择 ✓' : '选择此路线 →'}</span></button>`;
     }).join('')}</div><p class="driver-tip">每条路线设有 5 个顺序计时点。纪录按地图、长板型号、难度和自动蹬地设置分别保存。</p>${back}`;
   return `<span class="eyebrow">DOWNHILL EQUIPMENT / ${LONGBOARDS.length} BOARDS</span><h2>长板与服装</h2>
-    <p class="dialog-intro">${selecting ? '挑选服装和长板。短袖会随风摆动，涂装可搭配头盔、护具与板面。' : '当前比赛已暂停；返回主菜单后可更换长板。'}</p>
+    <p class="dialog-intro">${selecting ? 'T 恤可搭配宽松短裤或长裤。自由选择裤色，衣摆和裤腿会随风摆动。' : '当前比赛已暂停；返回主菜单后可更换长板。'}</p>
     <div class="catalog-grid">${LONGBOARDS.map(vehicle => {
       const selected = vehicle.id === race.vehicleId;
       return `<button class="catalog-card vehicle-card ${selected ? 'selected' : ''}" data-vehicle="${vehicle.id}" ${disabled} aria-pressed="${selected}">

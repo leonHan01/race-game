@@ -55,6 +55,8 @@ interface Body extends CollisionResult {
   fx: number; fz: number; rx: number; rz: number;
 }
 interface Contact { a: Body; b: Body; time: number; nx: number; nz: number; depth: number }
+export type VehicleContact = Pick<Contact, 'a' | 'b' | 'nx' | 'nz'>;
+export type ContactListener = (hit: VehicleContact, elapsed: number, ahead: number) => void;
 type Constrain = (body: CollisionResult) => void;
 
 function separated(offset: number, velocity: number, radius: number, dt: number) {
@@ -77,11 +79,11 @@ export function mayHaveContact(moves: readonly VehicleMovement[], dt: number) {
   return false;
 }
 
-function contact(a: Body, b: Body, duration: number): Contact | null {
+function contact(a: Body, b: Body, duration: number, skin = 0): Contact | null {
   const dx = b.position.x - a.position.x; const dz = b.position.z - a.position.z;
   const vx = b.vx - a.vx; const vz = b.vz - a.vz;
   // Cheap swept broad phase before the four separating-axis tests.
-  const radius = a.radius + b.radius;
+  const radius = a.radius + b.radius + skin;
   if (separated(dx, vx, radius, duration) || separated(dz, vz, radius, duration)) return null;
   let enter = -Infinity; let leave = duration;
   let nx = 0; let nz = 0; let overlap = Infinity; let ox = 0; let oz = 0;
@@ -89,7 +91,7 @@ function contact(a: Body, b: Body, duration: number): Contact | null {
     const body = axis < 2 ? a : b;
     const x = axis % 2 ? body.rx : body.fx, z = axis % 2 ? body.rz : body.fz;
     const span = a.halfLength * Math.abs(a.fx * x + a.fz * z) + a.halfWidth * Math.abs(a.rx * x + a.rz * z)
-      + b.halfLength * Math.abs(b.fx * x + b.fz * z) + b.halfWidth * Math.abs(b.rx * x + b.rz * z);
+      + b.halfLength * Math.abs(b.fx * x + b.fz * z) + b.halfWidth * Math.abs(b.rx * x + b.rz * z) + skin;
     const offset = dx * x + dz * z; const velocity = vx * x + vz * z;
     const depth = span - Math.abs(offset);
     const direction = Math.abs(offset) > EPSILON ? Math.sign(offset) : velocity > 0 ? -1 : 1;
@@ -154,12 +156,33 @@ export function vehicleContactFraction(a: VehicleMovement, b: VehicleMovement) {
   return contact(movingBody(a, 1), movingBody(b, 1), 1)?.time;
 }
 
+// The impulse solver leaves a hairline gap. Keep observing doors sliding
+// alongside one another without applying another impulse or changing damage.
+function observeContacts(bodies: Body[], elapsed: number, duration: number, report: ContactListener) {
+  for (let i = 0; i < bodies.length; i++) {
+    const a = bodies[i];
+    if (a.finishTime !== null) continue;
+    for (let j = i + 1; j < bodies.length; j++) {
+      const b = bodies[j];
+      if (b.finishTime !== null) continue;
+      const hit = contact(a, b, duration, 2 * SEPARATION);
+      if (hit) report(hit, elapsed + hit.time, hit.time);
+    }
+  }
+}
+
+/** Spectators see the scripted AI paths without changing those paths. */
+export function observeVehicleContacts(moves: VehicleMovement[], dt: number, report: ContactListener) {
+  if (mayHaveContact(moves, dt)) observeContacts(moves.map(move => movingBody(move, dt)), 0, dt, report);
+}
+
 /**
  * Continuous, translation-only OBB contacts for the existing arcade handling.
  * Replay proposed movement to each impact, exchange momentum, then use the remaining
  * time. The rendered body yaw stays under steering control. No WebGL or physics clock.
  */
-export function resolveVehicleCollisions(movements: VehicleMovement[], dt: number, constrain?: Constrain, finish?: CollisionFinish): { elapsed: number; bodies: CollisionResult[] } {
+export function resolveVehicleCollisions(movements: VehicleMovement[], dt: number, constrain?: Constrain,
+  finish?: CollisionFinish, report?: ContactListener): { elapsed: number; bodies: CollisionResult[] } {
   const bodies = movements.map(source => movingBody(source, dt)).sort((a, b) => a.id.localeCompare(b.id));
   let elapsed = 0;
   const advance = (time: number) => {
@@ -197,6 +220,7 @@ export function resolveVehicleCollisions(movements: VehicleMovement[], dt: numbe
     }
     if (!hit) { advance(remaining); break; }
     advance(hit.time);
+    report?.(hit, elapsed, 0);
     const { a, b, nx, nz, depth } = hit;
     a.collided = b.collided = true;
     const inverseMass = a.inverseMass + b.inverseMass;
@@ -225,5 +249,6 @@ export function resolveVehicleCollisions(movements: VehicleMovement[], dt: numbe
   for (const body of bodies) {
     if (!body.collided && body.finishTime === null && elapsed === dt) Object.assign(body.position, body.source.after);
   }
+  if (report) observeContacts(bodies, elapsed, 0, report);
   return { elapsed, bodies };
 }

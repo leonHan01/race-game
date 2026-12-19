@@ -6,7 +6,7 @@ import ts from 'typescript';
 import * as THREE from 'three';
 import { DOWNHILL_STAGE } from '../src/content/stages.ts';
 import { LONGBOARD } from '../src/content/vehicles.ts';
-import { riderKits, rivalShirts, type ShirtId } from '../src/content/rider-kits.ts';
+import { pantsColors, riderKits, rivalPants, rivalShirts, type ShirtId } from '../src/content/rider-kits.ts';
 import { raceSelection, eventSelection } from '../src/content/modes.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
@@ -200,11 +200,25 @@ test('rivals draw every available shirt once before repeating, without matching 
   }
 });
 
+test('rival pants mix cuts and use each explicit color before repeating', () => {
+  const colors = Object.keys(pantsColors).filter(c => c !== 'auto');
+  for (const sample of [0, .33, .8, .999]) {
+    const draw = rivalPants(colors.length + 1, () => sample);
+    assert.deepEqual(new Set(draw.slice(0, -1).map(p => p.color)), new Set(colors));
+    const pack = rivalPants(5, () => sample);
+    assert.equal(pack.filter(p => p.length === 'long').length, sample < .5 ? 3 : 2);
+  }
+  assert.notDeepEqual(rivalPants(5, () => 0), rivalPants(5, () => .999));
+});
+
 test('compact rivals wear distinct kits while sharing equipment without sharing poses or livery changes', () => {
   const fleet = new RivalCars('longboard');
   const [first, second] = fleet.group.children;
   const mesh = (parent: THREE.Object3D, name: string) => parent.getObjectByName(name) as THREE.Mesh;
   const outfits = [...fleet.outfits];
+  const pairings = fleet.pants.map(p => ({ ...p! }));
+  assert.equal(new Set(pairings.map(p => p.length)).size, 2);
+  assert.equal(new Set(pairings.map(p => p.color)).size, fleet.group.children.length);
   assert.equal(new Set(outfits).size, fleet.group.children.length);
   assert.ok(outfits.every(id => id !== settings.riderOutfit));
   const race = riding();
@@ -213,8 +227,10 @@ test('compact rivals wear distinct kits while sharing equipment without sharing 
     const kit = riderKits[outfits[i]];
     const dye = (name: string) => '#' + color.fromBufferAttribute(mesh(board, name).geometry.getAttribute('color'), 0).getHexString();
     assert.equal(dye('left-sleeve'), kit.sleeve);
-    assert.equal(dye('right-thigh'), kit.shorts);
-    assert.equal(dye('rider-pelvis'), kit.shorts);
+    const pants = pantsColors[fleet.pants[i]!.color].color;
+    assert.equal(dye('right-thigh'), pants);
+    assert.equal(dye('rider-pelvis'), pants);
+    assert.equal(dye('left-shin'), pairings[i].length === 'long' ? pants : '#cd8966');
     const cloth = mesh(board, 'rider-torso').geometry.attributes.position;
     assert.equal(cloth.usage, THREE.StaticDrawUsage);
   }
@@ -222,6 +238,7 @@ test('compact rivals wear distinct kits while sharing equipment without sharing 
   race.recover();
   fleet.update(race, race.opponents.cars, step);
   assert.deepEqual(fleet.outfits, outfits);
+  assert.deepEqual(fleet.pants, pairings);
   const a = mesh(first, 'helmet-shell'), b = mesh(second, 'helmet-shell');
   assert.notEqual(a, b);
   assert.equal(a.geometry.index, b.geometry.index);
@@ -232,7 +249,8 @@ test('compact rivals wear distinct kits while sharing equipment without sharing 
   const visor = mesh(first, 'smoked-wraparound-visor');
   assert.equal(visor.geometry, mesh(second, visor.name).geometry);
   const driver = rivalDrivers('longboard')[1];
-  const reference = new LongboardRider(driver.color, driver.vehicle, outfits[1], 'compact');
+  const reference = new LongboardRider(driver.color, driver.vehicle, outfits[1], 'compact', undefined, fleet.pants[1]!.length, fleet.helmets[1]);
+  reference.setPantsColor(fleet.pants[1]!.color);
   reference.group.getObjectByName('downhill-athlete')!.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return;
     const shared = mesh(second, node.name);

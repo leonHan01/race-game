@@ -7,7 +7,7 @@ const navy = '#123344', cream = '#fff3d8', orange = '#fa682f';
 
 // UV print on the cloth itself, so it folds with the back panel in a tuck.
 function backPrint(cut: ShirtId, compact: boolean) {
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined' || (!riderKits[cut].art.length && cut !== 'varsity')) return null;
   const canvas = document.createElement('canvas');
   const scale = compact ? .5 : 1;
   canvas.width = 1024 * scale; canvas.height = 512 * scale;
@@ -63,6 +63,8 @@ class Fabric extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial
   private readonly hem: { nx: number; nz: number; lift: number; exposure: number }[];
   constructor(name: string, rings: Ring[], color: string, readonly side: number, cut: ShirtId, compact: boolean) {
     const segments = compact ? (side ? 10 : 24) : (side ? 24 : 56);
+    const map = side ? null : backPrint(cut, compact);
+    const base = map && cut !== 'alpine' ? '#ffffff' : color;
     const xyz: number[] = [], rgb: number[] = [], uv: number[] = [], indices: number[] = [];
     const hem: Fabric['hem'] = [];
     // Sample travelling folds between the pattern seams. Leave narrow
@@ -76,7 +78,7 @@ class Fabric extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial
       sections.push(ring);
     });
     sections.forEach(([y, w, d, trim], row) => {
-      const dye = new THREE.Color(trim ?? color);
+      const dye = new THREE.Color(trim ?? base);
       for (let i = 0; i <= segments; i++) {
         const u = i / segments, a = (u - .5) * Math.PI * 2;
         const nx = Math.sin(a), nz = Math.cos(a);
@@ -103,7 +105,7 @@ class Fabric extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial
     geometry.computeBoundingSphere();
     geometry.boundingSphere!.radius += .14;
     super(geometry, new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: .95, side: THREE.DoubleSide, map: side ? null : backPrint(cut, compact),
+      vertexColors: true, roughness: .95, side: THREE.DoubleSide, map,
     }));
     this.name = name;
     this.stride = segments + 1;
@@ -138,6 +140,7 @@ class Fabric extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial
     const position = this.geometry.getAttribute('position');
     const { x: qx, z: qz } = joint.quaternion;
     const fold = this.side ? 0 : THREE.MathUtils.smoothstep(2 * (qx * qx + qz * qz), .15, .79);
+    const hold = this.side ? 0 : THREE.MathUtils.smoothstep(tuck, .55, .98);
     if (thighs) this.fitHem(thighs);
     for (let i = 0; i < position.count; i++) {
       const x = this.rest[i * 3], y = this.rest[i * 3 + 1], z = this.rest[i * 3 + 2];
@@ -147,18 +150,22 @@ class Fabric extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial
       const a = column * Math.PI * 2 / (this.stride - 1);
       const ripple = Math.sin(phase - 6 * free + 3 * a + this.side)
         + .45 * Math.sin(1.63 * phase - 8 * free - 5 * a);
-      const pressure = free * load;
+      // The palms hold the whole back panel down to the hem. Fade toward
+      // the sides and shoulder blades before applying wind in any axis.
+      const pinned = hold === 0 ? 0 : hold * THREE.MathUtils.smoothstep(z, -.04, .08)
+        * (1 - THREE.MathUtils.smoothstep(y, .125, .275));
+      const pressure = free * load * (1 - pinned);
       const size = this.side ? .018 : .047;
       const billow = pressure * size * (1 + .32 * ripple);
       const flutter = pressure * size * ripple;
-      // In the tuck the palms rest on the lower back. Keep the fabric under them.
-      const pocket = this.side ? 0 : tuck * THREE.MathUtils.smoothstep(z, .025, .12)
+      // Only indent the fabric directly under the gloves.
+      const pocket = pinned === 0 ? 0 : pinned * THREE.MathUtils.smoothstep(z, .025, .12)
         * (1 - THREE.MathUtils.smoothstep(Math.abs(y - .085), .015, .105));
       // Gather the front against the waist as the thighs meet the abdomen.
       const gather = fold * free * THREE.MathUtils.smoothstep(-z, -.04, .11);
       const radius = 1 + flutter * (this.side ? 5 : 2.25) - .15 * pocket - .23 * gather;
       let px = x * radius + flow.x * billow;
-      let pz = z * radius + (flow.z * billow + (this.side ? 0 : .029 * pressure)) * (1 - pocket);
+      let pz = z * radius + flow.z * billow + (this.side ? 0 : .029 * pressure);
       // Move the piping and neighbouring rows together. Don't add the
       // tuck and knee displacements twice on the same patch of cloth.
       const edge = thighs && this.hem[column];
@@ -168,7 +175,7 @@ class Fabric extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial
       const flutterY = (flow.y * billow + flutter * .44) * (edge?.exposure ?? 1) * (1 - THREE.MathUtils.smoothstep(lift, 0, .11));
       const py = y + Math.max(lift, .124 * gather) + flutterY;
       if (edge && thighs && y < .15) {
-        // Drape outwards around the shorts at this height. Approximate
+        // Drape outwards around the thighs at this height. Approximate
         // the rounded thigh section with a parabola in the radial plane.
         const { nx, nz } = edge;
         const sx = px * this.scale.x, sz = pz * this.scale.z;
@@ -191,9 +198,164 @@ class Fabric extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial
   }
 }
 
-export class RiderShirt {
+type LegPanel = 'shorts' | 'thigh' | 'shin';
+
+// Keep the same waist, knee and inner cuff anchors at both detail levels.
+function legFreedom(panel: LegPanel, y: number, radius: number, hem: number) {
+  const smooth = THREE.MathUtils.smoothstep;
+  if (panel === 'thigh') return smooth(y, .065, .205) * (1 - smooth(y, .23, .337));
+  if (panel === 'shin') return smooth(y, .07, .18) * (.56 + .44 * smooth(y, .19, hem)) * smooth(radius, .045, .078);
+  return smooth(y, .065, hem) * smooth(radius, .057, .092);
+}
+
+/** Bake a travelling fold and two wind directions into the compact mesh.
+ * The GPU combines them without rebuilding normals or uploading vertices. */
+class RivalLegFabric {
+  private readonly flow = new THREE.Vector3();
+  private readonly inverse = new THREE.Quaternion();
+  private readonly weights: number[];
+  private readonly delay: number;
+
+  constructor(private readonly leg: THREE.Mesh, count: number, right: boolean, panel: LegPanel, hem: number) {
+    const geometry = leg.geometry;
+    const p = geometry.getAttribute('position');
+    const targets = Array.from({ length: 4 }, () => new THREE.BufferAttribute(new Float32Array(p.count * 3), 3));
+    const [sine, cosine, windX, windZ] = targets;
+    this.delay = (right ? 1.8 : 0) - (panel === 'shin' ? 2.6 : 0);
+    const amplitude = panel === 'shorts' ? 1 : panel === 'shin' ? .78 : .61;
+    for (let i = 0; i < count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i) + (panel === 'shin' ? 0 : .005);
+      const radius = Math.hypot(x, z);
+      const free = amplitude * legFreedom(panel, y, radius, hem);
+      if (!free) continue;
+      const nx = x / radius, nz = z / radius;
+      const phase = 2.1 * nx + .8 * nz - 21 * y;
+      const s = free * Math.sin(phase), c = free * Math.cos(phase);
+      sine.setXYZ(i, .011 * nx * c, .025 * s, .011 * nz * c);
+      cosine.setXYZ(i, -.011 * nx * s, .025 * c, -.011 * nz * s);
+      windX.setX(i, .017 * free);
+      windZ.setZ(i, .017 * free);
+    }
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere!.radius += .06;
+    geometry.morphTargetsRelative = true;
+    geometry.morphAttributes.position = targets;
+    leg.updateMorphTargets();
+    this.weights = leg.morphTargetInfluences!;
+  }
+
+  blow(air: THREE.Vector3, pressure: number, phase: number) {
+    if (!pressure) {
+      this.weights.fill(0);
+      return;
+    }
+    const flow = this.flow.copy(air).applyQuaternion(this.inverse.copy(this.leg.quaternion).invert());
+    const t = phase + this.delay;
+    const gust = pressure * (.82 + .18 * Math.sin(.53 * t));
+    this.weights[0] = pressure * Math.cos(t);
+    this.weights[1] = pressure * Math.sin(t);
+    this.weights[2] = gust * flow.x;
+    this.weights[3] = gust * flow.z;
+  }
+}
+
+/** The cloth shares each leg's draw call. Keep the skin and inner cuffs fixed. */
+class LegFabric {
+  private readonly rest: Float32Array;
+  private readonly freedom: Float32Array;
+  private readonly nx: Float32Array;
+  private readonly nz: Float32Array;
+  private readonly flow = new THREE.Vector3();
+  private readonly inverse = new THREE.Quaternion();
+  private readonly shoeUp = new THREE.Vector3();
+  private moving = false;
+
+  constructor(private readonly leg: THREE.Mesh, count: number, private readonly right: boolean,
+    private readonly panel: LegPanel, hem: number) {
+    const geometry = leg.geometry;
+    const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+    position.setUsage(THREE.DynamicDrawUsage);
+    (geometry.getAttribute('normal') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
+    geometry.computeBoundingSphere();
+    geometry.boundingSphere!.radius += .09;
+    this.rest = new Float32Array(position.array.subarray(0, count * 3));
+    this.freedom = new Float32Array(count);
+    this.nx = new Float32Array(count);
+    this.nz = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i) + (panel === 'shin' ? 0 : .005);
+      const radius = Math.hypot(x, z);
+      this.nx[i] = x / radius;
+      this.nz[i] = z / radius;
+      this.freedom[i] = legFreedom(panel, y, radius, hem);
+    }
+  }
+
+  blow(air: THREE.Vector3, pressure: number, phase: number, shoes: THREE.Mesh[]) {
+    const shin = this.panel === 'shin';
+    if (!pressure && !this.moving && !shin) return;
+    this.moving = pressure > 0;
+    const flow = this.flow.copy(air).applyQuaternion(this.inverse.copy(this.leg.quaternion).invert());
+    if (shin) {
+      const shoe = shoes[this.right ? 1 : 0];
+      this.inverse.multiply(shoe.quaternion);
+      this.shoeUp.set(0, 1, 0).applyQuaternion(this.inverse);
+    }
+    const position = this.leg.geometry.getAttribute('position') as THREE.BufferAttribute;
+    // A slow gust moves the whole opening. Smaller folds travel down each leg
+    // with a different delay, strongest on the side sheltered from the wind.
+    const time = (this.right ? phase * .94 + 1.8 : phase) - (this.panel === 'shin' ? 2.6 : 0);
+    const gust = .7 * Math.sin(.52 * time) + .3 * Math.sin(.83 * time + .6);
+    const cross = .012 * Math.sin(.69 * time + .9) + .006 * Math.sin(1.21 * time);
+    const short = this.panel === 'shorts';
+    const strength = pressure * (short ? 1 : this.panel === 'shin' ? .78 : .61);
+    for (let i = 0; i < this.freedom.length; i++) {
+      const free = this.freedom[i];
+      if (!free) continue;
+      const x = this.rest[3*i], y = this.rest[3*i+1], z = this.rest[3*i+2];
+      const nx = this.nx[i], nz = this.nz[i];
+      const lee = nx * flow.x + nz * flow.z;
+      const across = nx * flow.z - nz * flow.x;
+      const wave = time - y * 21 + 2.4 * across;
+      const ripple = .72 * Math.sin(wave) + .28 * Math.sin(1.73 * wave + 3 * lee + nx);
+      const load = strength * free;
+      const flutter = load * (.83 + .31 * lee) * ripple;
+      const radius = 1 + .12 * flutter + .04 * load * (1 + gust);
+      const trail = load * (.024 + .009 * gust);
+      const sway = load * cross;
+      const lift = (short ? .026 : .02) * flutter + .012 * load * gust + .48 * flow.y * trail;
+      let px = x * radius + flow.x * trail + flow.z * sway;
+      let pz = z * radius + flow.z * trail - flow.x * sway;
+      // Limit the windward compression so the fabric cannot fold through the leg.
+      const clearance = x * nx + z * nz - (shin ? .025 : .029);
+      const push = Math.max(0, clearance - px * nx - pz * nz);
+      px += push * nx;
+      pz += push * nz;
+      let py = y + lift;
+      if (shin && y > .2) {
+        // Let the shoe emerge from the wide opening, but keep the rim above
+        // the sole as the ankle flexes. The rig places it .39 m down the shin.
+        const up = this.shoeUp;
+        const height = px * up.x + (py - .39) * up.y + pz * up.z;
+        const gather = Math.max(0, -.049 - height) * THREE.MathUtils.smoothstep(y, .2, .32);
+        px += gather * up.x;
+        py += gather * up.y;
+        pz += gather * up.z;
+      }
+      position.setXYZ(i, px, py, pz);
+    }
+    position.clearUpdateRanges();
+    position.addUpdateRange(0, this.rest.length);
+    position.needsUpdate = true;
+    this.leg.geometry.computeVertexNormals();
+  }
+}
+
+export class RiderClothing {
   readonly body: Fabric;
   readonly sleeves: Fabric[];
+  private readonly panels: (LegFabric | RivalLegFabric)[] = [];
+  private blowing = false;
   private readonly air = new THREE.Vector3();
   private readonly thighCentres = Array.from({ length: 6 }, () => new THREE.Vector3());
   private readonly torsoInverse = new THREE.Quaternion();
@@ -202,9 +364,10 @@ export class RiderShirt {
 
   constructor(private readonly cut: ShirtId, private readonly compact = false) {
     const { loose, sleeve, trim: piping, body } = riderKits[cut];
+    // Unique shirts keep a tightly grouped pack from fluttering in unison.
+    if (compact) this.phase = Object.keys(riderKits).indexOf(cut) * 2.4;
     const hem = loose ? -.074 : -.047;
     const waist = loose ? .208 : .192;
-    const base = cut === 'alpine' || typeof document === 'undefined' ? body : '#ffffff';
     const collar = cut === 'alpine' || cut === 'varsity' ? navy : piping;
     this.body = new Fabric('rider-torso', [
       [.414, .057, .054, collar], [.402, .078, .068, collar], [.391, .121, .084],
@@ -213,7 +376,7 @@ export class RiderShirt {
       [hem + .019, waist + .008, .143], [hem + .014, waist + .01, .144, piping],
       [hem, waist + .01, .144, piping], [hem - .002, waist + .008, .142, piping],
       [hem + .002, waist + .004, .138, piping],
-    ], base, 0, cut, compact);
+    ], body, 0, cut, compact);
     const cuff = loose ? .182 : .157;
     this.sleeves = [-1, 1].map(side => new Fabric(side < 0 ? 'left-sleeve' : 'right-sleeve', [
       [-.062, .005, .005], [-.049, .045, .048], [-.026, .065, .067], [0, .075, .077],
@@ -223,16 +386,25 @@ export class RiderShirt {
     ], sleeve, side, cut, compact));
   }
 
-  update(speed: number, dt: number, yaw: number, steering: number, tuck: number, reduced: boolean, legs: THREE.Mesh[]) {
-    // Rival fabric follows the joints without running the per-vertex wind simulation.
-    if (this.compact) return;
+  attachLeg(leg: THREE.Mesh, count: number, right: boolean, panel: LegPanel, hem: number) {
+    const Panel = this.compact ? RivalLegFabric : LegFabric;
+    this.panels.push(new Panel(leg, count, right, panel, hem));
+  }
+
+  update(speed: number, dt: number, yaw: number, steering: number, tuck: number, reduced: boolean,
+    legs: THREE.Mesh[], shoes: THREE.Mesh[], windDetail: number) {
+    const enabled = !reduced && speed > 1 && windDetail > 0;
+    if (this.compact && !enabled && !this.blowing) return;
+    this.blowing = enabled;
     const load = windLoad(speed);
     const step = Math.min(.1, Math.max(0, dt));
     if (!reduced) this.phase += step * (5 + 32 * load) * (riderKits[this.cut].loose ? .84 : 1);
     this.cross += (steering * .45 - this.cross) * (1 - Math.exp(-step * 6));
     // Rotate the slipstream back through the deck during a slide or a 180.
     this.air.set(-this.cross, .15, 1).normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, -yaw);
-    const pressure = reduced ? 0 : 1.2 * load;
+    const pressure = reduced ? 0 : 1.2 * load * windDetail;
+    for (const panel of this.panels) panel.blow(this.air, pressure, this.phase * .84, shoes);
+    if (this.compact) return;
     this.torsoInverse.copy(this.body.quaternion).invert();
     for (let i = 0; i < this.thighCentres.length; i++) {
       const thigh = legs[i < 3 ? 0 : 2];

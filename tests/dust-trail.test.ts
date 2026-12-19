@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { landscapeStage } from '../src/content/landscapes.ts';
 import { getStage } from '../src/content/stages.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
-import { DustCell } from '../src/render/dust-atlas.ts';
-import { DustTrail } from '../src/render/dust-trail.ts';
+import { DustCell, SMOKE_FLAG } from '../src/render/dust-atlas.ts';
+import { DustTrail, type WaistPlumes } from '../src/render/dust-trail.ts';
 import { FragmentMotion } from '../src/simulation/fragment-motion.ts';
 import { freeGroundSampler } from '../src/render/free-ground.ts';
 import { creekX } from '../src/simulation/mountain.ts';
@@ -23,8 +23,8 @@ function fixture(surfaceCode = 'GRAVEL') {
   const race = { track: { definition }, vehicle: { suspension: { droop: 0.3 } }, rearWheelSlip: 0 } as Race;
   const pose = { speed: 36, travelHeading: 0, driftAngle: 0, airborne: false } as VehiclePose;
   const left = new THREE.Vector3(-1, 0, 0), right = new THREE.Vector3(1, 0, 0);
-  const step = (dt: number, low = false, weather?: Weather, sampleGround?: ReturnType<typeof freeGroundSampler>) =>
-    dust.update(race, pose, frame, left, right, camera, dt, low, weather, sampleGround);
+  const step = (dt: number, low = false, weather?: Weather, sampleGround?: ReturnType<typeof freeGroundSampler>, waist?: WaistPlumes) =>
+    dust.update(race, pose, frame, left, right, camera, dt, low, weather, sampleGround, undefined, undefined, waist);
   const matrix = new THREE.Matrix4();
   const instance = (i: number) => {
     dust.mesh.getMatrixAt(i, matrix);
@@ -33,6 +33,85 @@ function fixture(surfaceCode = 'GRAVEL') {
   };
   return { dust, mesh: dust.mesh, camera, race, pose, left, right, step, instance };
 }
+
+test('waist smoke keeps the selected color along the rider path, freezes and clears without a new batch', () => {
+  const { step, mesh, instance, dust } = fixture('ASPHALT');
+  const waist = { point: new THREE.Vector3(0, 1.2, 0), color: new THREE.Color(), outward: new THREE.Vector3(1, 0, 0) };
+  const colors = mesh.geometry.getAttribute('color');
+  function trail(low: boolean) {
+    dust.reset();
+    waist.point.z = 0;
+    waist.color.set(low ? '#32d8ff' : '#ff237a');
+    step(1/60, low, undefined, undefined, { right: waist });
+    waist.point.z = -5;
+    step(.08, low, undefined, undefined, { right: waist });
+    assert.ok(instance(0).z > -.1 && instance(mesh.count - 1).z < -4.5);
+    assert.ok(instance(0).size > instance(mesh.count - 1).size);
+    assert.ok(instance(0).x > .08 && instance(mesh.count - 1).x < .03);
+    assert.ok(mesh.count > 6);
+    for (let i = 0; i < mesh.count; i++) {
+      const p = instance(i);
+      assert.ok(p.y >= 1.19 && p.y < 1.35);
+      if (i) assert.ok(Math.abs(p.z - instance(i-1).z) < .6);
+      assert.equal(new THREE.Color().fromBufferAttribute(colors, i).getHex(), waist.color.getHex());
+    }
+    const frozen = mesh.instanceMatrix.array.slice();
+    step(0, low, undefined, undefined, { right: waist });
+    assert.deepEqual(mesh.instanceMatrix.array, frozen);
+    const count = mesh.count;
+    const opacity = instance(0).opacity;
+    for (let i = 0; i < 6; i++) step(.1, low, undefined, undefined, { right: waist });
+    assert.ok(instance(0).opacity < opacity * .5);
+    assert.equal(new THREE.Color().fromBufferAttribute(colors, 0).getHex(), waist.color.getHex());
+    step(1/60, low);
+    assert.equal(mesh.count, 0);
+    return count;
+  }
+  assert.ok(trail(false) > trail(true));
+});
+
+test('two distinct plumes stay dense near the chase camera and can be cleared independently', () => {
+  const { step, mesh, instance, camera } = fixture('ASPHALT');
+  const left = { point: new THREE.Vector3(-.18, 1, 0), outward: new THREE.Vector3(-1, 0, 0), color: new THREE.Color('#ff487d') };
+  const right = { point: new THREE.Vector3(.18, 1, 0), outward: new THREE.Vector3(1, 0, 0), color: new THREE.Color('#32d8ff') };
+  camera.position.set(0, 1, 4.15);
+  // Keep the camera behind the rider long enough to wrap the shared ring.
+  for (let i = 0; i < 120; i++) {
+    left.point.z = right.point.z = -i * .6;
+    camera.position.z = left.point.z + 4.15;
+    step(1/60, false, undefined, undefined, { left, right });
+  }
+  const colors = mesh.geometry.getAttribute('color'), ages = mesh.geometry.getAttribute('dustAge');
+  const read = () => Array.from({ length: mesh.count }, (_, i) => {
+    const puff = instance(i);
+    assert.equal(new THREE.Color().fromBufferAttribute(colors, i).getHex(), (puff.x < 0 ? left : right).color.getHex());
+    assert.ok(Math.abs(puff.x) >= .179 && ages.getX(i) !== 0);
+    return puff;
+  });
+  const both = read();
+  for (const sign of [-1, 1]) {
+    const trail = both.filter(p => p.x * sign > 0);
+    assert.ok(trail.some(p => p.opacity > .7 && p.size >= .33));
+    assert.ok(trail.some(p => p.size > .7 && p.opacity < .5));
+    assert.deepEqual(new Set(trail.map(p => p.cell)),
+      new Set([DustCell.plume, DustCell.curl, DustCell.veil].map(cell => cell | SMOKE_FLAG)));
+  }
+  step(0, false, undefined, undefined, { left });
+  assert.deepEqual(read(), both.filter(p => p.x < 0));
+  step(0);
+  assert.equal(mesh.count, 0);
+});
+
+test('clearing waist smoke leaves tyre puffs intact in the shared particle buffer', () => {
+  const { step, mesh, instance } = fixture('GRAVEL');
+  step(.08, false, undefined, undefined, { right: { point: new THREE.Vector3(0, 1.5, 0),
+    color: new THREE.Color('#ec52ff'), outward: new THREE.Vector3(1, 0, 0) } });
+  const before = mesh.count;
+  assert.ok(instance(before - 1).y > 1.4);
+  step(0);
+  assert.ok(mesh.count > 0 && mesh.count < before);
+  for (let i = 0; i < mesh.count; i++) assert.ok(instance(i).y < 1.4);
+});
 
 test('dry sand stays dense at both quality levels while hardpack, gravel and spray remain lighter', () => {
   const opacity = (surface: string, low = false, rain = false, slip = 0) => {

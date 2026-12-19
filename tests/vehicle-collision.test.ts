@@ -4,6 +4,7 @@ import { getVehicle, LONGBOARDS, VEHICLES, vehicleClearance } from '../src/conte
 import { getStage } from '../src/content/stages.ts';
 import { Track } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
+import { vehicleScrapes } from '../src/simulation/scrapes.ts';
 import { mayHaveContact, resolveVehicleCollisions, vehicleBody, type VehicleMovement } from '../src/simulation/vehicle-collision.ts';
 
 const STEP = 1 / 60;
@@ -117,6 +118,72 @@ function rival(race: Race, index: number, distance: number, lane = 0, speed = 0)
   Object.assign(car.position, race.track.position(distance, lane)); car.vertical.reset(car.position.y);
   return car;
 }
+
+test('a swept sideswipe reports the shared door seam once without changing the collision result', () => {
+  const race = running();
+  const dt = .1;
+  const moves = [movement('player', -falconWidth - .1, 0, 5, -60, dt), movement('a', 0, -1, 0, -40, dt)];
+  const expected = resolveVehicleCollisions(moves, dt);
+  const result = resolveVehicleCollisions(moves, dt, undefined, undefined, vehicleScrapes(race, 2));
+  assert.deepEqual(result, expected);
+  assert.equal(race.scrapes.size, 1);
+  const hit = race.scrapes.get('a:player')!;
+  assert.ok(hit.player);
+  close(hit.lastContact, 2.02);
+  close(hit.x, -falconWidth / 2);
+  close(hit.z, -1.5);
+  close(Math.abs(hit.speed), 60);
+  assert.ok(hit.y > 0 && hit.y < 1);
+});
+
+test('only sliding contact makes sparks, including the tiny separation left by the solver', () => {
+  const race = running();
+  const sample = (a: VehicleMovement, b: VehicleMovement) => {
+    race.scrapes.clear();
+    resolveVehicleCollisions([a, b], STEP, undefined, undefined, vehicleScrapes(race, 0));
+    return race.scrapes.size;
+  };
+  const a = movement('a', 0, 0, 0, -60);
+  assert.equal(sample(a, movement('b', falconWidth + .0001, 0, 0, -30)), 1);
+  assert.equal(sample(a, movement('b', falconWidth + .01, 0, 0, -30)), 0);
+  assert.equal(sample(a, movement('b', falconWidth, 0, 0, -60)), 0);
+  assert.equal(sample(a, movement('b', 0, -5, 0, 40)), 0);
+  assert.equal(sample(movement('a', 0, 0), movement('b', .1, 0)), 0);
+  const high = movement('b', falconWidth, 0, -1, -30);
+  high.before.y = high.after.y = 4;
+  assert.equal(sample(a, high), 0);
+});
+
+test('two AI vehicles can scrape with or without a player in the solver', () => {
+  for (const spectating of [false, true]) {
+    const race = running();
+    race.spectating = spectating;
+    const a = rival(race, 0, 60, 0, 45);
+    const b = rival(race, 1, 60, vehicleBody(a.vehicle).halfWidth + vehicleBody(race.opponents.cars[1].vehicle).halfWidth + .01, 32);
+    b.collisionVelocity.x = -2;
+    race.update(STEP, idleControls());
+    assert.equal(race.scrapes.size, 1);
+    const hit = race.scrapes.get(a.id + ':' + b.id)!;
+    assert.ok(!hit.player && hit.x > a.position.x && hit.x < b.position.x);
+    assert.ok(Math.abs(hit.speed) > 30);
+    b.active = false;
+    for (let i = 0; i < 8; i++) race.update(STEP, idleControls());
+    assert.equal(race.scrapes.size, 0);
+  }
+});
+
+test('a three-wide squeeze keeps one independent scrape on each side of the player', () => {
+  const race = running();
+  const moves = [movement('player', 0, 0, 0, -50),
+    movement('left', -falconWidth - .01, 0, 2, -35),
+    movement('right', falconWidth + .01, 0, -2, -35)];
+  resolveVehicleCollisions(moves, STEP, undefined, undefined, vehicleScrapes(race, 0));
+  assert.equal(race.scrapes.size, 2);
+  assert.ok(race.scrapes.get('left:player')!.x < 0);
+  assert.ok(race.scrapes.get('player:right')!.x > 0);
+  race.reset();
+  assert.equal(race.scrapes.size, 0);
+});
 
 test('the race applies player/rival impact, damage and persistent AI displacement in classic mode', () => {
   const race = running(); race.placeOnTrack(40); race.speed = 80;

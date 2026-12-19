@@ -6,7 +6,10 @@ import { combatHUD } from './air-combat-ui';
 import { getAirframe } from '../content/airframes';
 import { freeDistance, freeHeading } from './free-ui';
 import type { FlightCue } from '../render/flight-view';
+import { isPantsColor, pantsColors } from '../content/rider-kits';
 import { outfitPicker } from './longboard-catalog';
+import { isHelmet } from '../content/helmets';
+import { helmetPicker, refreshHelmetPaint } from './helmet-picker';
 import { configureLongboardUI, updateLongboardHUD, longboardDialog, longboardDriveState } from './longboard-ui';
 import { configureFlightUI, updateFlightHUD, flightDialog } from './flight-ui';
 import { configureCompetitionUI, updateCompetitionHUD, competitionDialog, competitionCourses } from './competition-ui';
@@ -83,7 +86,7 @@ export class UI {
   readonly canvas: HTMLCanvasElement;
   readonly dialog: HTMLDialogElement;
   onAction: (action: string, mode?: RaceMode) => void = () => {};
-  onSetting: (key: ToggleSetting | 'landscape' | 'riderOutfit' | 'quality' | 'difficulty' | 'livery') => void = () => {};
+  onSetting: (key: ToggleSetting | 'landscape' | 'riderOutfit' | 'riderPantsLength' | 'riderPantsColor' | 'helmet' | 'quality' | 'difficulty' | 'livery') => void = () => {};
   onSelect: (kind: 'stage' | 'vehicle', id: string) => void = () => {};
   private routePath = '';
   private mapBounds = { minX: 0, maxZ: 0, width: 1, depth: 1 };
@@ -234,6 +237,7 @@ export class UI {
       const outfit = target?.closest<HTMLElement>('[data-outfit]')?.dataset.outfit;
       if (isRiderOutfit(outfit) && outfit !== settings.riderOutfit) {
         settings.riderOutfit = outfit;
+        refreshHelmetPaint(this.dialog);
         saveSettings();
         this.dialog.querySelectorAll<HTMLElement>('[data-outfit]').forEach(item =>
           item.setAttribute('aria-pressed', String(item.dataset.outfit === outfit)));
@@ -242,6 +246,7 @@ export class UI {
       const swatch = target?.closest<HTMLElement>('[data-livery]');
       if (swatch) {
         settings.livery = Number(swatch.dataset.livery); saveSettings();
+        refreshHelmetPaint(this.dialog);
         document.querySelectorAll<HTMLElement>('[data-livery]').forEach(item => { const selected = Number(item.dataset.livery) === settings.livery; item.setAttribute('aria-pressed', String(selected)); });
         this.set('livery-name', swatch.getAttribute('aria-label') ?? LIVERIES[settings.livery].name); this.onSetting('livery');
       }
@@ -678,7 +683,32 @@ export class UI {
     }
     if (type === 'garage' && race.phase === 'menu') {
       const entry = race.isLongboard ? outfitPicker() : race.isAircraft || race.isMixed ? '' : showroomEntry;
-      this.dialog.querySelector('.catalog-grid')?.insertAdjacentHTML('beforebegin', `<div class="garage-tools">${liveryPicker(race)}${entry}</div>`);
+      const mode = race.vehicleMode;
+      this.dialog.querySelector('.catalog-grid')?.insertAdjacentHTML('beforebegin',
+        `<div class="garage-tools">${liveryPicker(race)}${entry}${helmetPicker(mode)}</div>`);
+      if (mode !== 'car') {
+        refreshHelmetPaint(this.dialog);
+        this.dialog.querySelector('.helmet-picker')?.addEventListener('change', event => {
+          const input = event.target;
+          if (!(input instanceof HTMLInputElement)) return;
+          if (input.name === 'waist-smoke' || input.name === 'waist-smoke-color') {
+            const side = input.dataset.side;
+            if (side !== 'left' && side !== 'right') return;
+            const smoke = settings.waistSmoke[mode][side];
+            if (input.name === 'waist-smoke') smoke.enabled = input.checked;
+            else smoke.color = input.value;
+            saveSettings();
+            return;
+          }
+          const current = settings.helmets[mode];
+          if (input.name === 'helmet-ribbons') settings.helmets[mode] = { ...current, ribbons: input.checked };
+          else if (input.checked && isHelmet(input.value)) settings.helmets[mode] = { ...current, style: input.value };
+          else return;
+          refreshHelmetPaint(this.dialog);
+          saveSettings();
+          this.onSetting('helmet');
+        });
+      }
     }
     this.dialog.dataset.page = type;
     this.dialog.scrollTop = 0;
@@ -699,6 +729,19 @@ export class UI {
         this.dialog.querySelector('#difficulty-description')!.textContent = `${difficultyProfile(settings.difficulty).description} · 下次发车生效`;
       }
       saveSettings(); this.onSetting(select.id === 'quality-setting' ? 'quality' : 'difficulty');
+    }));
+    this.dialog.querySelectorAll<HTMLInputElement>('input[name="rider-pants-length"]').forEach(input => input.addEventListener('change', () => {
+      if (!input.checked) return;
+      settings.riderPantsLength = input.value === 'long' ? 'long' : 'short';
+      saveSettings();
+      this.onSetting('riderPantsLength');
+    }));
+    this.dialog.querySelectorAll<HTMLInputElement>('input[name="rider-pants-color"]').forEach(input => input.addEventListener('change', () => {
+      if (!input.checked || !isPantsColor(input.value)) return;
+      settings.riderPantsColor = input.value;
+      this.dialog.querySelector<HTMLElement>('.outfit-picker')?.style.setProperty('--pants', pantsColors[input.value].color);
+      saveSettings();
+      this.onSetting('riderPantsColor');
     }));
     this.dialog.querySelectorAll<HTMLInputElement>('[data-toggle]').forEach(input => input.addEventListener('change', () => {
       const key = input.dataset.toggle as ToggleSetting;

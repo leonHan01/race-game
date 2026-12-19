@@ -719,7 +719,23 @@ body:not([data-phase='menu']) .topbar .showroom-entry { display: none; }
 .outfit-picker svg { flex: none; width: 66px; height: 54px; }
 .outfit-picker button:hover { border-color: #fff9; }
 .outfit-picker button[aria-pressed="true"] { border-color: var(--gold); background: #e6ba501c; color: var(--gold); }
+.pants-picker { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; width: 100%; margin: 10px 0 0; padding: 0; border: 0; }
+.outfit-picker:has([data-outfit="leathers"][aria-pressed="true"]) + .pants-picker { display: none; }
+.pants-length { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.outfit-picker .long-cut { display: none; }
+.garage-tools:has(.pants-length [value="long"]:checked) .tee-preview { transform: translateX(4.8px) scale(.8); }
+.garage-tools:has(.pants-length [value="long"]:checked) .short-cut { display: none; }
+.garage-tools:has(.pants-length [value="long"]:checked) .long-cut { display: inline; }
+.pants-picker legend { margin-bottom: 8px; padding: 0; font-size: 13px; }
+.pants-picker label { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; font-size: 12px; border: 1px solid #fff3; cursor: pointer; }
+.pants-picker input[type="radio"] { position: absolute; opacity: 0; }
+.pants-picker input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--gold); cursor: pointer; }
+.pants-picker i { width: 17px; height: 17px; border: 1px solid #fff5; }
+.pants-picker label:hover { border-color: #fff9; }
+.pants-picker label:has(:checked) { border-color: var(--gold); background: #e6ba501c; color: var(--gold); }
+.pants-picker label:has(:focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; }
 @media (max-width: 760px) {
+  .pants-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .outfit-picker button { padding: 4px; font-size: 11px; flex-direction: column; gap: 2px; }
   .outfit-picker svg { width: 56px; height: 46px; }
 }
@@ -826,4 +842,27 @@ body[data-race-mode='mountain'] .crawl-panel {
   body[data-race-mode='mountain'] #hud-stage { font-size: 11px; }
   body[data-race-mode='mountain'] #race-time { font-size: 19px; }
   .crawl-panel button { min-height: 25px; }
+}
+
+.helmet-picker { flex: 0 0 100%; margin: 6px 0 12px; }
+.helmet-heading, .helmet-heading label { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.helmet-heading { flex-wrap: wrap; gap: 0 14px; margin-bottom: 7px; }
+.helmet-heading strong { margin-right: auto; }
+.helmet-heading label { min-height: 32px; cursor: pointer; }
+.helmet-heading input { accent-color: var(--gold); width: 17px; height: 17px; }
+.helmet-heading small { color: var(--muted); }
+.waist-smoke-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.waist-smoke-side { display: flex; align-items: center; gap: 6px; }
+.waist-smoke-controls input[type="color"] { width: 38px; height: 26px; padding: 1px 3px; background: #ffffff12; border: 1px solid #fff6; cursor: pointer; }
+.helmet-styles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.helmet-styles label { position: relative; display: grid; justify-items: center; gap: 2px; padding: 4px 0 7px; font-size: 12px; cursor: pointer; border: 1px solid #fff3; }
+.helmet-styles svg { width: 100%; max-width: 90px; }
+.helmet-styles label:hover { border-color: #fff9; }
+.helmet-styles input { position: absolute; opacity: 0; }
+.helmet-styles label:has(:checked) { border-color: var(--gold); background: #e6ba501c; color: var(--gold); }
+.helmet-styles label:has(:focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; }
+.helmet-picker:has([name="helmet-ribbons"]:not(:checked)) .helmet-tails { display: none; }
+@media (max-width: 680px) {
+  .helmet-styles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .helmet-styles svg { max-width: 72px; }
 }

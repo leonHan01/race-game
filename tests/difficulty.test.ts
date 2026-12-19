@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as freeRoam from '../src/content/free-roam.ts';
+import * as helmets from '../src/content/helmets.ts';
+import * as riderKits from '../src/content/rider-kits.ts';
 import * as landscapes from '../src/content/landscapes.ts';
 import * as difficulties from '../src/content/difficulties.ts';
 import * as mixed from '../src/content/mixed.ts';
@@ -24,6 +26,7 @@ function storedSettings(saved: unknown, values = new Map<string, string>()) {
   values.set('dustline-settings', JSON.stringify(saved));
   const imports: Record<string, unknown> = {
     './content/free-roam': freeRoam,
+    './content/helmets': helmets, './content/rider-kits': riderKits,
     './content/landscapes': landscapes, './content/difficulties': difficulties, './content/stages': stages, './content/vehicles': vehicles,
     './content/flight-stages': flightStages,
     './content/aircraft': aircraft,
@@ -36,6 +39,60 @@ function storedSettings(saved: unknown, values = new Map<string, string>()) {
   vm.runInContext(settingsCode, context);
   return { module: context.exports as typeof import('../src/settings.ts'), values };
 }
+
+test('rider tattoos default on and retain an explicit opt-out across saves', () => {
+  const { module, values } = storedSettings({});
+  assert.equal(module.settings.riderTattoos, true);
+  assert.equal(storedSettings({ riderTattoos: 'false' }).module.settings.riderTattoos, true);
+  for (const enabled of [false, true]) {
+    module.settings.riderTattoos = enabled;
+    module.saveSettings();
+    const saved = JSON.parse(values.get('dustline-settings')!);
+    assert.equal(saved.riderTattoos, enabled);
+    assert.equal(storedSettings(saved).module.settings.riderTattoos, enabled);
+  }
+});
+
+test('helmet and streamer preferences save separately and recover from older or invalid saves', () => {
+  const { module, values } = storedSettings({});
+  assert.equal(module.settings.helmets.longboard.style, 'match');
+  assert.equal(module.settings.helmets.motorcycle.ribbons, true);
+  const smoke = module.settings.waistSmoke;
+  assert.equal(smoke.longboard.left.enabled, false);
+  assert.equal(smoke.longboard.right.enabled, false);
+  assert.equal(smoke.longboard.right.color, '#32d8ff');
+  smoke.longboard.right = { enabled: true, color: '#eecc11' };
+  smoke.longboard.left = { enabled: true, color: '#121212' };
+  smoke.motorcycle.left = { enabled: true, color: '#712df6' };
+  module.settings.helmets.longboard = { style: 'fox', ribbons: false };
+  module.settings.helmets.motorcycle = { style: 'trail', ribbons: true };
+  module.saveSettings();
+  const saved = JSON.parse(values.get('dustline-settings')!);
+  const { helmets: restored, waistSmoke } = storedSettings(saved).module.settings;
+  assert.equal(waistSmoke.longboard.right.color, '#eecc11');
+  assert.equal(waistSmoke.longboard.left.color, '#121212');
+  assert.equal(waistSmoke.motorcycle.left.color, '#712df6');
+  assert.equal(waistSmoke.longboard.right.enabled, true);
+  assert.equal(waistSmoke.motorcycle.right.enabled, false);
+  assert.equal(waistSmoke.motorcycle.left.enabled, true);
+  const old = storedSettings({ waistSmoke: { longboard: true, motorcycle: 'false' },
+    waistSmokeColor: { longboard: '#123456', motorcycle: 'unknown' } }).module.settings.waistSmoke;
+  assert.equal(old.longboard.right.color, '#123456');
+  assert.equal(old.longboard.right.enabled, true);
+  assert.equal(old.longboard.left.enabled, false);
+  assert.equal(old.motorcycle.right.enabled, false);
+  assert.equal(old.motorcycle.right.color, '#32d8ff');
+  const broken = storedSettings({ waistSmoke: { motorcycle: { left: { enabled: 'false', color: 'oops' } } } });
+  assert.equal(broken.module.settings.waistSmoke.motorcycle.left.enabled, false);
+  assert.equal(broken.module.settings.waistSmoke.motorcycle.left.color, '#ff487d');
+  assert.equal(restored.longboard.style, 'fox');
+  assert.equal(restored.longboard.ribbons, false);
+  assert.equal(restored.motorcycle.style, 'trail');
+  assert.equal(restored.motorcycle.ribbons, true);
+  const invalid = storedSettings({ helmets: { longboard: { style: 'constructor', ribbons: 'false' } } });
+  assert.equal(invalid.module.settings.helmets.longboard.style, 'match');
+  assert.equal(invalid.module.settings.helmets.longboard.ribbons, true);
+});
 
 test('three difficulty choices load, save and describe the selected level, including old preferences', () => {
   for (const [saved, expected] of [

@@ -1,5 +1,7 @@
 import { offroadStage } from '../src/content/free-roam.ts';
 import { mixedVehicle } from '../src/content/mixed.ts';
+import { isPantsColor } from '../src/content/rider-kits.ts';
+import { defaultHelmet, readHelmet } from '../src/content/helmets.ts';
 import test from 'node:test';
 import { parseLandscape } from '../src/content/landscapes.ts';
 import { parseDifficulty } from '../src/content/difficulties.ts';
@@ -147,11 +149,13 @@ test('downhill selection survives mode changes and does not overwrite the motor 
 test('settings reload both selections and records remain isolated by map and board', () => {
   const values = new Map<string, string>();
   const localStorage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) };
-  values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle', landscape: 'mountains' }));
+  values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle', landscape: 'mountains', riderPantsLength: 'long', riderPantsColor: 'purple' }));
   const source = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
-  const context = vm.createContext({ exports: {}, localStorage, offroadStage, mixedVehicle, getStage, getVehicle, getAircraft, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent, parseLandscape });
+  const context = vm.createContext({ exports: {}, localStorage, offroadStage, mixedVehicle, isPantsColor, defaultHelmet, readHelmet, getStage, getVehicle, getAircraft, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent, parseLandscape });
   vm.runInContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }), context);
   assert.equal(context.exports.settings.landscape, 'mountains');
+  assert.equal(context.exports.settings.riderPantsLength, 'long');
+  assert.equal(context.exports.settings.riderPantsColor, 'purple');
   assert.equal(context.exports.settings.downhillStageId, 'maple-descent'); assert.equal(context.exports.settings.downhillVehicleId, 'needle');
   assert.equal(context.exports.settings.stageId, 'depot'); assert.equal(context.exports.settings.vehicleId, 'trail');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorage });

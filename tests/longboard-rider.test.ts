@@ -596,7 +596,7 @@ test('deep turns keep the knees gathered instead of spreading beyond the stance'
   disposeObject(rider.group);
 });
 
-test('reversing a deep carve keeps knee positions and kneepad rotations continuous', () => {
+test('reversing a deep carve keeps knee positions and joint rotations continuous', () => {
   const rider = new LongboardRider();
   const input = { speed: 25, steering: 1, slide: false, standup: false, brake: false, tuck: false, push: false };
   const names = ['left-knee', 'right-knee', 'left-foot', 'right-foot'];
@@ -800,7 +800,7 @@ test('the low slide keeps the chest above the hips and opens the arms at full ya
       assert.ok(Math.abs(point(rider, 'full-face-helmet').x) < .17, 'head stays over the middle in chase view');
     }
     for (const side of ['left', 'right']) {
-      assert.ok(point(rider, side + '-knee').y > .42, 'kneepads clear the deck');
+      assert.ok(point(rider, side + '-knee').y > .42, 'knees clear the deck');
     }
   }
   disposeObject(rider.group);
@@ -813,7 +813,7 @@ test('both arms clear the knees as the board rotates across travel', () => {
       const yaw = supportSide * 1.18 * i / 60;
       pose(rider, { stanceYaw, supportSide, slide: 1, handsDown: 1 }, yaw, -supportSide);
       const spacing = point(rider, 'left-knee').distanceTo(point(rider, 'right-knee'));
-      assert.ok(spacing > .16, 'kneepads stay apart throughout rotation');
+      assert.ok(spacing > .16, 'knees stay apart throughout rotation');
       for (const arm of ['left', 'right']) {
         const wrist = point(rider, arm + '-slide-glove', new THREE.Vector3(0, .004, .049));
         const elbow = point(rider, arm + '-elbow');
@@ -1077,15 +1077,15 @@ test('repeated render-time livery selection does not recolor or reupload the rid
   disposeObject(rider.group);
 });
 
-test('joint guards follow both sides of each bend without separating from the hinge', () => {
+test('knees and elbows follow both sides of each bend without separating from the hinge', () => {
   const rider = new LongboardRider();
   const origin = new THREE.Vector3(), axis = new THREE.Vector3(0, 1, 0);
   const object = (name: string) => rider.group.getObjectByName(name)!;
   for (const stanceYaw of [0, Math.PI]) for (const carve of [-1, 0, 1]) {
     pose(rider, { stanceYaw, carve }, 0, carve);
     for (const side of ['left', 'right']) {
-      for (const [upper, guard, lower] of [['thigh', 'knee', 'shin'], ['upper-arm', 'elbow', 'forearm']]) {
-        const [a, b, c] = [upper, guard, lower].map(name => object(side + '-' + name));
+      for (const [upper, joint, lower] of [['thigh', 'knee', 'shin'], ['upper-arm', 'elbow', 'forearm']]) {
+        const [a, b, c] = [upper, joint, lower].map(name => object(side + '-' + name));
         const tangent = axis.clone().applyQuaternion(a.quaternion).add(axis.clone().applyQuaternion(c.quaternion)).normalize();
         assert.ok(origin.copy(b.position).distanceTo(c.position) < 1e-6);
         assert.ok(tangent.dot(axis.clone().applyQuaternion(b.quaternion)) > .999);

@@ -1,3 +1,5 @@
+import { isPantsColor, type PantsColor, type PantsLength } from './content/rider-kits';
+import { defaultHelmet, readHelmet, type HelmetChoice } from './content/helmets';
 import { mixedVehicle } from './content/mixed';
 import { offroadStage } from './content/free-roam';
 import { parseLandscape, type LandscapeSetting } from './content/landscapes';
@@ -16,19 +18,35 @@ export const LIVERIES = [
   { name: '竞赛红', color: '#ae4133', accent: '#efebe0' },
 ];
 export const RIDER_OUTFITS = {
-  alpine: '山岚 T 恤＋短裤', varsity: '27 号球衫＋短裤', breaker: '蓝潮 T 恤＋短裤', voltage: '闪电 T 恤＋短裤',
-  bloom: '野花 T 恤＋短裤', checkers: '方格旗 T 恤＋短裤', orbit: '星环 T 恤＋短裤', leathers: '竞速皮衣',
+  alpine: '山岚 T 恤', varsity: '27 号球衫', breaker: '蓝潮 T 恤', voltage: '闪电 T 恤',
+  bloom: '野花 T 恤', checkers: '方格旗 T 恤', orbit: '星环 T 恤',
+  black: '黑色 T 恤', red: '红色 T 恤', yellow: '黄色 T 恤', green: '绿色 T 恤', leathers: '竞速皮衣',
 };
 export type RiderOutfit = keyof typeof RIDER_OUTFITS;
 export const isRiderOutfit = (id: unknown): id is RiderOutfit => typeof id === 'string' && Object.hasOwn(RIDER_OUTFITS, id);
-const toggles = ['sound', 'voice', 'autoThrottle', 'night', 'rain'] as const;
+const toggles = ['sound', 'voice', 'autoThrottle', 'night', 'rain', 'riderTattoos'] as const;
+export const smokeSides = ['left', 'right'] as const;
+export type SmokeSide = typeof smokeSides[number];
+interface SmokeChoice { enabled: boolean; color: string }
+type WaistSettings = Record<SmokeSide, SmokeChoice>;
+
+function readSmoke(saved?: WaistSettings | boolean, oldColor?: string): WaistSettings {
+  // Older saves only had a right nozzle, with its colour stored separately.
+  const pair = typeof saved === 'object' ? saved : undefined;
+  const color = (value: unknown, fallback: string) =>
+    typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+  return {
+    left: { enabled: pair?.left?.enabled === true, color: color(pair?.left?.color, '#ff487d') },
+    right: { enabled: saved === true || pair?.right?.enabled === true, color: color(pair?.right?.color ?? oldColor, '#32d8ff') },
+  };
+}
 export type ToggleSetting = typeof toggles[number];
-export interface Settings extends Record<ToggleSetting, boolean> { mixedStageId: StageId; mixedVehicleId: VehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; riderOutfit: RiderOutfit; livery: number; camera: number; stageId: StageId; vehicleId: VehicleId; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; mountainStageId: StageId; mountainVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
-export const settings: Settings = { mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, autoThrottle: false, difficulty: 'medium', riderOutfit: 'alpine', livery: 0, camera: 0, stageId: 'pine', vehicleId: 'falcon', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
+export interface Settings extends Record<ToggleSetting, boolean> { mixedStageId: StageId; mixedVehicleId: VehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; riderOutfit: RiderOutfit; waistSmoke: Record<'longboard' | 'motorcycle', WaistSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; stageId: StageId; vehicleId: VehicleId; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; mountainStageId: StageId; mountainVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
+export const settings: Settings = { mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, autoThrottle: false, difficulty: 'medium', riderOutfit: 'alpine', riderTattoos: true, waistSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, stageId: 'pine', vehicleId: 'falcon', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
 try {
   const saved: unknown = JSON.parse(localStorage.getItem('dustline-settings') ?? 'null');
   if (saved && typeof saved === 'object') {
-    const s = saved as Partial<Settings>;
+    const s = saved as Partial<Settings> & { waistSmokeColor?: Partial<Record<'longboard' | 'motorcycle', string>> };
     settings.landscape = parseLandscape(s.landscape);
     if (s.quality === 'low' || s.quality === 'standard') settings.quality = s.quality;
     for (const key of toggles) if (typeof s[key] === 'boolean') settings[key] = s[key];
@@ -43,6 +61,14 @@ try {
     if (s.mode === 'mountain') settings.eventId = 'free';
     if (s.mode === 'mountain' || s.mode === 'classic' || s.mode === 'downhill' || s.mode === 'flight') settings.mode = s.mode;
     if (isRiderOutfit(s.riderOutfit)) settings.riderOutfit = s.riderOutfit;
+    settings.helmets.longboard = readHelmet(s.helmets?.longboard);
+    settings.helmets.motorcycle = readHelmet(s.helmets?.motorcycle);
+    for (const mode of ['longboard', 'motorcycle'] as const) {
+      settings.waistSmoke[mode] = readSmoke(s.waistSmoke?.[mode], s.waistSmokeColor?.[mode]);
+    }
+    if (s.riderPantsLength === 'long') settings.riderPantsLength = 'long';
+    const pantsColor = s.riderPantsColor ?? ('riderShorts' in s ? s.riderShorts : undefined);
+    if (isPantsColor(pantsColor)) settings.riderPantsColor = pantsColor;
     if (Number.isInteger(s.livery) && s.livery! >= 0 && s.livery! < LIVERIES.length) settings.livery = s.livery!;
     if (s.camera === 0 || s.camera === 1) settings.camera = s.camera;
     const stage = getStage(s.stageId); const vehicle = getVehicle(s.vehicleId);

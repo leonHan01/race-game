@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import { FighterJet } from './fighter-jet';
 import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, WHEEL_RADIUS, CAR_EXHAUST_PORTS } from './vehicle-model';
 import type { VehicleMode } from '../content/vehicles';
-import { rivalShirts, type ShirtId } from '../content/rider-kits';
+import { rivalPants, rivalShirts, type RivalPants, type ShirtId } from '../content/rider-kits';
+import { drawHelmets, type HelmetChoice } from '../content/helmets';
 import { settings } from '../settings';
 import { rivalDrivers, type RivalPose } from '../simulation/opponents';
 import type { Race } from '../simulation/race';
@@ -19,6 +20,8 @@ import { flightBank } from '../simulation/flight';
 export class RivalCars {
   readonly group = new THREE.Group();
   readonly outfits: readonly ShirtId[];
+  readonly pants: readonly (RivalPants | undefined)[];
+  readonly helmets: readonly (HelmetChoice | undefined)[];
   private readonly models;
   private readonly exhausts = new Map<number, ExhaustFlames>();
   private sharedDriver?: Driver;
@@ -27,8 +30,14 @@ export class RivalCars {
     const wheels = new Map<string, ReturnType<typeof buildWheelGeometry>>();
     let sharedBoard: LongboardRider | undefined;
     const drivers = rivalDrivers(mode, mixedPlayer);
+    const reserved = spectating || mode === 'car' ? undefined : settings.helmets[mode].style;
+    const styles = drawHelmets(flying ? 0 : drivers.filter(d => d.vehicle.mode !== 'car').length, reserved);
+    this.helmets = drivers.map(({ vehicle }) => flying || vehicle.mode === 'car' ? undefined
+      : { style: styles.pop()!, ribbons: settings.helmets[vehicle.mode].ribbons });
     this.outfits = (mixedPlayer || mode === 'longboard') && !flying
       ? rivalShirts(drivers.length, spectating ? undefined : settings.riderOutfit) : [];
+    const pants = rivalPants(flying ? 0 : drivers.filter(d => d.vehicle.mode === 'longboard').length);
+    this.pants = drivers.map(({ vehicle }) => vehicle.mode === 'longboard' ? pants.pop() : undefined);
     this.models = drivers.map((driver, i) => {
       const vehicle = driver.vehicle;
       if (flying || (mixedPlayer && vehicle.id === MIXED_JET)) {
@@ -36,13 +45,15 @@ export class RivalCars {
         return { car: jet.group, jet };
       }
       if (vehicle.mode === 'longboard') {
-        const board = new LongboardRider(driver.color, vehicle, this.outfits[i], 'compact', sharedBoard);
+        const { length, color } = this.pants[i]!;
+        const board = new LongboardRider(driver.color, vehicle, this.outfits[i], 'compact', sharedBoard, length, this.helmets[i]);
+        board.setPantsColor(color);
         sharedBoard ??= board;
         this.group.add(board.group);
         return { car: board.group, board, motion: new LongboardMotion(), resting: false };
       }
       if (vehicle.mode === 'motorcycle') {
-        const bike = new Motorcycle(vehicle, 'rival', driver.color, driver.color);
+        const bike = new Motorcycle(vehicle, 'rival', driver.color, driver.color, this.helmets[i]);
         this.group.add(bike.group);
         return { car: bike.group, bike };
       }
@@ -75,7 +86,7 @@ export class RivalCars {
   }
   private readonly wheel = new THREE.Object3D();
 
-  update(race: Race, poses: RivalPose[], dt: number, reduced = false, frustum?: THREE.Frustum, elapsed = race.elapsed) {
+  update(race: Race, poses: RivalPose[], dt: number, reduced = false, frustum?: THREE.Frustum, elapsed = race.elapsed, eye?: THREE.Vector3) {
     this.group.visible = race.phase !== 'menu';
     if (!this.group.visible) { this.exhausts.forEach(exhaust => exhaust.reset()); this.models.forEach(model => model.jet?.exhaust.reset()); return; }
     this.models.forEach((model, i) => {
@@ -113,7 +124,12 @@ export class RivalCars {
           model.car.rotation.z += pose.ride.roll;
           model.board.setTravel(pose.ride.travel);
         }
-        model.board.update(pose.speed, pose.steering, model.motion.angle, brake, slide, dt, tuck, push, model.motion.pose, reduced);
+        // Fade subpixel cloth motion relative to the actual camera, including spectator views.
+        const low = settings.quality === 'low';
+        const distanceSq = eye ? model.car.position.distanceToSquared(eye) : 0;
+        let windDetail = reduced || resting ? 0 : 1 - THREE.MathUtils.smoothstep(distanceSq, low ? 10 ** 2 : 18 ** 2, low ? 24 ** 2 : 42 ** 2);
+        if (windDetail && frustum && !frustum.intersectsSphere(this.cabin.set(model.car.position, 2))) windDetail = 0;
+        model.board.update(pose.speed, pose.steering, model.motion.angle, brake, slide, dt, tuck, push, model.motion.pose, reduced, windDetail);
         return;
       }
       const groundPitch = race.track.hasJumps ? Math.atan(race.track.grade(race.opponents.cars[i].distance, 1.3)) : 0;
@@ -143,7 +159,7 @@ export class RivalCars {
       if (race.phase === 'countdown' || race.phase === 'finished' || (pose.airborne && !race.isFlying) || race.opponents.cars[i].finishTime !== null) exhaust?.reset();
       else if (race.phase === 'racing') exhaust?.update(pose.boosting, pose.speed, dt, reduced, pose.driftAngle);
       if (model.bike) {
-        model.bike.update(pose.speed, pose.steering, pose.driftAngle, race.opponents.cars[i].braking, pose.drifting, dt);
+        model.bike.update(pose.speed, pose.steering, pose.driftAngle, race.opponents.cars[i].braking, pose.drifting, dt, reduced);
         return;
       }
       const braking = race.opponents.cars[i].braking;

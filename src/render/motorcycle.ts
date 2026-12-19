@@ -10,6 +10,9 @@ import { addRoadBody, roadBike } from './road-bikes';
 import { finalDrive, riderNumber, roadTread } from './motorcycle-details';
 import { steeringSleeves } from './motorcycle-steering';
 import { ExhaustFlames } from './exhaust-flames';
+import { HelmetRibbons, mirrorVisor } from './helmet-ribbons';
+import { ribbonPrint } from './ribbon-print';
+import { defaultHelmet, helmets, type HelmetChoice } from '../content/helmets';
 import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
 
 type Point = [number, number, number];
@@ -142,6 +145,11 @@ function batch(group: THREE.Group, materials: VehicleMaterials) {
     },
     finish() {
       for (const [key, geometries] of parts) {
+        if (key === 'glass') {
+          // Preserve the smoked screen while giving the visor its own mirror tint.
+          for (const part of geometries) if (!part.hasAttribute('color')) tintGeometry(part, materials.glass.color);
+          materials.glass.color.set(0xffffff);
+        }
         const geometry = merge(geometries);
         if (key === 'paint' && materials.paint.vertexColors) shadePaint(geometry, .36, 1.38);
         if (materials[key].vertexColors && !geometry.hasAttribute('color')) tintGeometry(geometry, '#ffffff');
@@ -256,8 +264,11 @@ export class Motorcycle {
   readonly frontAxle = new THREE.Group();
   private readonly materials: VehicleMaterials;
   private readonly steer: ReturnType<typeof steeringSleeves>;
+  private readonly ribbons?: HelmetRibbons;
+  private readonly waist: THREE.Vector3;
 
-  constructor(readonly vehicle: VehicleDefinition, detail: Detail = 'player', color = LIVERIES[0].color, accent = LIVERIES[0].accent) {
+  constructor(readonly vehicle: VehicleDefinition, detail: Detail = 'player', color = LIVERIES[0].color,
+    accent = LIVERIES[0].accent, readonly helmet: HelmetChoice = defaultHelmet) {
     this.materials = createVehicleMaterials(color, accent, detail === 'ghost' ? 'rival' : detail);
     this.group.name = `motorcycle-${vehicle.id}`;
     this.group.scale.set(...vehicle.scale);
@@ -282,7 +293,7 @@ export class Motorcycle {
     const bar = (a: Point, b: Point, radius: number) => {
       const start = new THREE.Vector3(...a); const end = new THREE.Vector3(...b);
       const direction = end.clone().sub(start);
-      const geometry = new THREE.CylinderGeometry(radius, radius, direction.length(), detailed ? (radius < .035 ? 6 : 7) : 5);
+      const geometry = new THREE.CylinderGeometry(radius, radius, direction.length(), detailed && radius >= .035 ? 7 : 5);
       geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize()));
       return geometry.translate(...start.add(end).multiplyScalar(0.5).toArray());
     };
@@ -445,6 +456,7 @@ export class Motorcycle {
     const axis = shoulder.clone().sub(hip);
     const length = axis.length();
     const posture = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+    this.waist = new THREE.Vector3(.213, .115, 0).applyQuaternion(posture).add(hip);
     const suit = (part: 'jacket' | 'jacket-accent') =>
       bikePart(part).scale(1, length, 1).applyQuaternion(posture).translate(...hip.toArray());
     body.add('trim', suit('jacket'));
@@ -453,27 +465,21 @@ export class Motorcycle {
       .applyQuaternion(posture).translate(...hip.toArray()));
     body.add('trim', limb([0, shoulderY - 0.01, shoulderZ - 0.025], [0, shoulderY + 0.115, shoulderZ - 0.07], 0.083, 0.072));
     const head: Point = [0, shoulderY + 0.23, shoulderZ - 0.1];
-    body.add('paint', bikePart('helmet').translate(...head));
-    body.add('accent', bikePart('helmet-accent').translate(...head));
+    const custom = helmet.style !== 'match' && detail !== 'ghost';
+    if (!custom) {
+      body.add('paint', bikePart('helmet').translate(...head));
+      body.add('accent', bikePart('helmet-accent').translate(...head));
+    }
     if (detailed) {
       body.add('trim', bikePart('chin-vent').translate(...head));
       body.add('trim', bikePart('helmet-vent').translate(...head));
-      if (!exposed) body.add('paint', bikePart('spoiler').translate(...head));
     }
     const helmetBand = (start: number, length: number, size: Point) => new THREE.SphereGeometry(1,
       segments, detailed ? 4 : 3, Math.PI * 1.025, Math.PI * 0.95, start, length)
       .scale(...size).translate(...head);
     body.add('trim', helmetBand(1.045, 0.91, [0.201, 0.222, 0.235]));
     const visor = helmetBand(1.103, .745, [.205, .226, .24]);
-    if (detailed) {
-      // Smoke tint at the brow and lower seal, lighter along the eye line.
-      const tint = tintGeometry(visor, '#ffffff').getAttribute('color');
-      const uv = visor.getAttribute('uv');
-      for (let i = 0; i < tint.count; i++) {
-        const band = Math.sin(Math.PI * uv.getY(i)) ** 2;
-        tint.setXYZ(i, .22 + .42 * band, .3 + .65 * band, .42 + .58 * band);
-      }
-    }
+    mirrorVisor(visor);
     body.add('glass', visor);
     if (enduro) body.add('trim', shell([[shoulderZ - 0.41, shoulderY + 0.36, shoulderY + 0.38, 0.12],
       [shoulderZ - 0.16, shoulderY + 0.38, shoulderY + 0.41, 0.18]], segments));
@@ -530,7 +536,32 @@ export class Motorcycle {
       if (!cruiser) body.add('accent', curve(Array.from({ length: 37 }, (_, i): Point => [Math.cos(i / 36 * Math.PI * 10) * 0.065,
         0.66 + i / 36 * 0.29, 0.48 + Math.sin(i / 36 * Math.PI * 10) * 0.065]), 0.015, 36));
     }
+    // Place the helmet's own paint after all livery-dependent vertices.
+    let fixedPaintVertices = 0;
+    if (custom) {
+      const style = helmets[helmet.style];
+      const shell = tintGeometry(bikePart('helmet').translate(...head), style.shell);
+      const stripe = tintGeometry(bikePart('helmet-accent').translate(...head), style.trim);
+      body.add('accent', shell);
+      body.add('accent', stripe);
+      fixedPaintVertices = shell.attributes.position.count + stripe.attributes.position.count;
+    }
+    if (detail !== 'ghost') {
+      this.ribbons = new HelmetRibbons(detailed, head, helmet);
+      this.materials.accent.color.set(0xffffff);
+      this.materials.accent.vertexColors = true;
+      this.materials.accent.side = THREE.DoubleSide;
+      if (helmet.ribbons) {
+        this.materials.accent.map = ribbonPrint();
+        body.add('accent', this.ribbons.geometry);
+      }
+    }
     body.finish();
+    if (this.ribbons) {
+      const batch = this.suspension.getObjectByName('motorcycle-accent') as THREE.Mesh;
+      this.ribbons.bind(batch.geometry, fixedPaintVertices);
+      this.ribbons.setColors(color, accent);
+    }
 
     // Compensate before steering and spin so stretched chassis retain circular wheels.
     const axles = new THREE.Group();
@@ -625,9 +656,16 @@ export class Motorcycle {
     if (detail !== 'ghost') this.group.add(contactShadow(.39, 1.3, 0, (BIKE_AXLES[1] - BIKE_AXLES[0]) / 2, .185));
   }
 
+  waistPoint(target: THREE.Vector3, outward?: THREE.Vector3, side: -1 | 1 = 1) {
+    this.suspension.localToWorld(target.copy(this.waist).setX(side * this.waist.x));
+    outward?.set(side, 0, 0).transformDirection(this.suspension.matrixWorld);
+    return target;
+  }
+
   setLivery(index: number) {
     this.materials.paint.color.set(LIVERIES[index].color);
-    this.materials.accent.color.set(LIVERIES[index].accent);
+    if (this.ribbons) this.ribbons.setColors(LIVERIES[index].color, LIVERIES[index].accent);
+    else this.materials.accent.color.set(LIVERIES[index].accent);
   }
 
   setTravel(travel: readonly number[]) {
@@ -636,7 +674,8 @@ export class Motorcycle {
     this.wheels[1].position.y = BIKE_WHEEL_RADIUS + travel[1] / this.vehicle.scale[1];
   }
 
-  update(speed: number, steering: number, driftAngle: number, brake: boolean, rearBrake: boolean, dt: number) {
+  update(speed: number, steering: number, driftAngle: number, brake: boolean, rearBrake: boolean, dt: number, reduced = false) {
+    this.ribbons?.update(speed, steering, driftAngle, dt, reduced);
     this.wheels.forEach((wheel, index) => {
       if (!rearBrake || index === 0) wheel.rotation.x -= speed * dt / (BIKE_WHEEL_RADIUS * this.vehicle.scale[1]);
     });

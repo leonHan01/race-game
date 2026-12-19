@@ -79,14 +79,13 @@ export class RiderRig {
     mesh.position.copy(from); mesh.quaternion.setFromRotationMatrix(this.matrix);
   }
 
-  /** Aim the protector along the outside of the bend, sharing flexion
-   * between the two segments. Compress the sleeve as the joint closes. */
-  private bendGuard(guard: THREE.Mesh, upper: THREE.Mesh, lower: THREE.Mesh) {
-    guard.position.copy(lower.position);
-    guard.quaternion.slerpQuaternions(upper.quaternion, lower.quaternion, .5);
+  /** Center the rounded joint between the two segments as the limb bends. */
+  private bendJoint(joint: THREE.Mesh, upper: THREE.Mesh, lower: THREE.Mesh) {
+    joint.position.copy(lower.position);
+    joint.quaternion.slerpQuaternions(upper.quaternion, lower.quaternion, .5);
     const halfCos = upper.quaternion.dot(lower.quaternion);
     const compression = 1 - halfCos * halfCos;
-    guard.scale.set(1 + .04 * compression, 1 - .16 * compression, 1 + .025 * compression);
+    joint.scale.set(1 + .02 * compression, 1 - .06 * compression, 1 + .025 * compression);
   }
 
   private fallbackPose = idleLongboardPose();
@@ -95,7 +94,7 @@ export class RiderRig {
 
   /** Shared by the downhill suspension and the skyboard's rotating deck. */
   animate(deck: THREE.Group, speed: number, steering: number, driftAngle: number, brake: boolean, sliding: boolean,
-    dt: number, tucking = false, pushing = false, pose?: LongboardPose, reduced = false) {
+    dt: number, tucking = false, pushing = false, pose?: LongboardPose, reduced = false, windDetail = 1) {
     const damping = dt > 0 ? 1 - Math.exp(-dt * 9) : 1;
     const state = pose ?? this.fallbackPose;
     if (!pose) {
@@ -110,7 +109,7 @@ export class RiderRig {
     deck.rotation.z = this.lean * 0.16;
     if (!reduced && dt > 0) this.glideTime += dt;
     this.update(state, this.lean, driftAngle, speed, reduced ? 0 : this.glideTime, reduced);
-    this.model.shirt?.update(speed, dt, state.stanceYaw + driftAngle, steering, state.tuck, reduced, this.model.legs);
+    this.model.clothing?.update(speed, dt, state.stanceYaw + driftAngle, steering, state.tuck, reduced, this.model.legs, this.model.shoes, windDetail);
     return state;
   }
 
@@ -485,7 +484,7 @@ export class RiderRig {
         kneeFloor += Math.max(0, minHeight - kneeFloor) * rear * THREE.MathUtils.lerp(sweepLoad, 1, .45 * catchLoad);
       }
       this.solve(this.shoulder, this.ankle, this.pole, .41, .39, kneeFloor);
-      // Keep the kneepad aligned with the solved bend plane throughout a turn.
+      // Keep the legs aligned with the solved bend plane throughout a turn.
       this.front.copy(this.bend);
       if (order === 0) { this.frontAnkle.copy(this.end); this.frontKnee.copy(this.joint); }
       // Reposition only an unreachable swing foot; a planted foot is never visually stretched to.
@@ -493,7 +492,8 @@ export class RiderRig {
       model.shoes[i].position.copy(this.foot); model.shoes[i].quaternion.copy(this.footRotation);
       this.segment(model.legs[i * 2], this.shoulder, this.joint, this.front);
       this.segment(model.legs[i * 2 + 1], this.joint, this.end, this.front);
-      this.bendGuard(model.knees[i], model.legs[i * 2], model.legs[i * 2 + 1]);
+      const knee = model.knees[i];
+      if (knee) this.bendJoint(knee, model.legs[i * 2], model.legs[i * 2 + 1]);
     }
 
     for (let i = 0; i < 2; i++) {
@@ -672,7 +672,7 @@ export class RiderRig {
       this.front.copy(this.bend);
       this.segment(model.arms[i * 2], this.shoulder, this.joint, this.front);
       this.segment(model.arms[i * 2 + 1], this.joint, this.end, this.front);
-      this.bendGuard(model.elbows[i], model.arms[i * 2], model.arms[i * 2 + 1]);
+      this.bendJoint(model.elbows[i], model.arms[i * 2], model.arms[i * 2 + 1]);
     }
   }
 }

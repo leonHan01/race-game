@@ -2,13 +2,49 @@ import type { RiderOutfit } from '../settings';
 
 export type ShirtId = Exclude<RiderOutfit, 'leathers'>;
 
-/** Draw without replacement, reserving the player's kit while they're racing. */
-export function rivalShirts(count: number, player?: RiderOutfit, random = Math.random): ShirtId[] {
-  const choices = (Object.keys(riderKits) as ShirtId[]).filter(id => id !== player);
-  const remaining: ShirtId[] = [];
+export const pantsColors = {
+  auto: { name: '随上衣', color: '' },
+  black: { name: '黑色', color: '#202128' },
+  white: { name: '米白', color: '#f1ead6' },
+  red: { name: '红色', color: '#cf303b' },
+  yellow: { name: '黄色', color: '#f3bd2d' },
+  green: { name: '绿色', color: '#238557' },
+  blue: { name: '蓝色', color: '#3166be' },
+  purple: { name: '紫色', color: '#7951ba' },
+  khaki: { name: '卡其', color: '#bb9566' },
+};
+export type PantsLength = 'short' | 'long';
+export type PantsColor = keyof typeof pantsColors;
+export const isPantsColor = (id: unknown): id is PantsColor => typeof id === 'string' && Object.hasOwn(pantsColors, id);
+
+export function drawWithoutReplacement<T>(choices: T[], count: number, random: () => number) {
+  const remaining: T[] = [];
   return Array.from({ length: count }, () => {
     if (!remaining.length) remaining.push(...choices);
     return remaining.splice(Math.floor(random() * remaining.length), 1)[0];
+  });
+}
+
+/** Reserve the player's shirt while they're racing. */
+export function rivalShirts(count: number, player?: RiderOutfit, random = Math.random): ShirtId[] {
+  const choices = (Object.keys(riderKits) as ShirtId[]).filter(id => id !== player);
+  return drawWithoutReplacement(choices, count, random);
+}
+
+export interface RivalPants {
+  readonly length: PantsLength;
+  readonly color: Exclude<PantsColor, 'auto'>;
+}
+
+/** Shuffle both cuts across the grid, with a random extra cut for odd fields. */
+export function rivalPants(count: number, random = Math.random): RivalPants[] {
+  if (!count) return [];
+  const colors = (Object.keys(pantsColors) as PantsColor[]).filter(id => id !== 'auto');
+  let longLeft = Math.floor(count / 2) + (count % 2 && random() < .5 ? 1 : 0);
+  return drawWithoutReplacement(colors, count, random).map((color, i) => {
+    const long = random() < longLeft / (count - i);
+    if (long) longLeft--;
+    return { length: long ? 'long' : 'short', color };
   });
 }
 
@@ -27,6 +63,14 @@ interface Kit {
 }
 
 const navy = '#123344', ivory = '#fff3d8', citrus = '#e0ff51', aqua = '#43e1d7';
+
+function plainTee(body: string, trim: string, shorts: string): Kit {
+  return {
+    body, sleeve: body, trim, shorts, stripe: body, loose: true, art: [],
+    gear: { helmet: body, helmetStripe: trim, shoe: ivory, shoeStripe: body },
+  };
+}
+
 export const riderKits: Record<ShirtId, Kit> = {
   alpine: {
     body: ivory, sleeve: '#207275', trim: '#fa682f', shorts: '#213340', stripe: '#207275', loose: false,
@@ -81,4 +125,8 @@ export const riderKits: Record<ShirtId, Kit> = {
       ['#ffda72', 'M23 40Q-20 73 55 42Q112 16 72 23L67 19Q121 8 65 41Q-30 86 22 34ZM15 7L18 15 26 18 18 21 15 29 12 21 4 18 12 15ZM84 50L87 58 95 61 87 64 84 72 81 64 73 61 81 58Z'],
     ],
   },
+  black: plainTee('#191b21', '#545963', pantsColors.khaki.color),
+  red: plainTee('#e32232', '#a51828', pantsColors.black.color),
+  yellow: plainTee('#ffda25', '#e69f14', pantsColors.blue.color),
+  green: plainTee('#12af59', '#0a7648', pantsColors.white.color),
 };

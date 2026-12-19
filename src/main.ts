@@ -229,8 +229,8 @@ ui.onAction = (action, mode) => {
 };
 ui.onSetting = key => {
   dirty = true;
-  if (key === 'riderOutfit') {
-    if (race.isLongboard && race.phase === 'menu') view?.setVehicle(race.vehicle);
+  if (key === 'riderOutfit' || key === 'riderPantsLength' || key === 'riderTattoos' || key === 'helmet') {
+    if (race.phase === 'menu' && (race.isLongboard || race.vehicleMode === 'motorcycle')) view?.setVehicle(race.vehicle);
     return;
   }
   if (key === 'landscape') {
@@ -404,7 +404,7 @@ function frame(now: number) {
       ui.error('请重新加载页面，或检查车辆模型文件是否完整。', '车辆模型加载失败');
     }
     ui.update(race, view?.freeCamera.active ? view.freeCamera.height(track, view.camera.position) : null, view?.flightCue, sideView);
-    if (!race.spectating || race.downhillTraffic) audio.update(race, timeline.pose.elapsed, view?.camera, view?.reducedMotion);
+    if (!race.spectating || !race.isFlying) audio.update(race, timeline.pose.elapsed, view?.camera, view?.reducedMotion);
     lastPaint = now; dirty = false;
   }
 }

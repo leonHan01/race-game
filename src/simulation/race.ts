@@ -16,7 +16,8 @@ import { LongboardMotion, sampleRailBalance, type RailBrush } from './longboard-
 import { DownhillTraffic, FALL_SECONDS, railFallSpeed } from './downhill-traffic';
 import { GRAVITY, VerticalMotion } from './vertical-motion';
 import { moveWithinTrack } from './track-collision';
-import { mayHaveContact, resolveVehicleCollisions, type CollisionResult, type VehicleMovement } from './vehicle-collision';
+import { updateScrapes, vehicleScrapes, type Scrape } from './scrapes';
+import { mayHaveContact, observeVehicleContacts, resolveVehicleCollisions, type CollisionResult, type VehicleMovement } from './vehicle-collision';
 import { RaceGhost } from './ghost';
 import { NITRO_CAPACITY, NITRO_DRAIN_PER_SECOND, NITRO_CHARGE_PER_SECOND, NITRO_ACCELERATION, NITRO_SPEED_BONUS_KMH } from './nitro';
 import { FlightMotion, flightGates, flightGateCrossing, flightTurnRate, flightBank, FLIGHT_RECHARGE, FLIGHT_CLEARANCE, FLIGHT_SPEED_MULTIPLIER, FLIGHT_NITRO_SPEED_BONUS_KMH } from './flight';
@@ -51,6 +52,7 @@ interface TrafficMove extends VehicleMovement {
 export class Race {
   // Scratch data belongs to one race and is never part of a replay or snapshot.
   readonly #traffic: TrafficMove[] = [];
+  readonly #spectatorTraffic: TrafficMove[] = [];
   readonly #previousPosition = { x: 0, y: 0, z: 0 };
   #gateDistance = NaN;
   #gate?: TrackFrame;
@@ -85,6 +87,7 @@ export class Race {
   lateralVelocity = 0;
   railImpact = 0;
   railBrush?: RailBrush;
+  readonly scrapes = new Map<string, Scrape>();
   integrity = 100;
   splits: Split[] = [];
   peakSpeed = 0;
@@ -260,6 +263,7 @@ export class Race {
     if (!this.isFlying) this.position.y = this.track.surfaceHeight(this.position.x, this.position.z);
     this.heading = heading; this.travelHeading = heading; this.lateralVelocity = this.railImpact = 0;
     this.railBrush = undefined;
+    this.scrapes.clear();
     this.longboardPose.railSway = this.longboardPose.railBrace = 0;
     this.vertical.reset(this.position.y, this.isFree && !this.isFlying ? terrainPitch(this.position.x, this.position.z, heading)
       : this.track.hasJumps ? Math.atan(this.track.grade(distance) * Math.cos(heading - roadHeading)) : 0);
@@ -347,12 +351,16 @@ export class Race {
   /** Fixed-step arcade rally handling. All state is independent of WebGL. */
   update(dt: number, controls: Controls) {
     if (dt <= 0) return;
-    if (this.phase !== 'racing' || this.spectating || this.isFree || this.challenge.id === 'race') { this.updateDriving(dt, controls); return; }
-    const before = { distance: this.distance, integrity: this.integrity, airborne: this.airborne,
-      position: { ...this.position }, gates: this.splits.length };
-    const elapsed = this.elapsed;
-    this.updateDriving(this.challenge.limitStep(dt, elapsed), controls);
-    this.challenge.update(this, this.elapsed - elapsed, before, controls);
+    if (this.phase !== 'racing' || this.spectating || this.isFree || this.challenge.id === 'race') {
+      this.updateDriving(dt, controls);
+    } else {
+      const before = { distance: this.distance, integrity: this.integrity, airborne: this.airborne,
+        position: { ...this.position }, gates: this.splits.length };
+      const elapsed = this.elapsed;
+      this.updateDriving(this.challenge.limitStep(dt, elapsed), controls);
+      this.challenge.update(this, this.elapsed - elapsed, before, controls);
+    }
+    if (this.phase === 'racing' && !this.isFree && !this.isFlying) updateScrapes(this);
   }
 
   private updateDriving(dt: number, controls: Controls) {
@@ -378,7 +386,7 @@ export class Race {
       traffic.update(this.track, distance, this.elapsed, this.opponents.cars);
     }
     if (this.spectating) {
-      this.opponents.update(dt, this, this.elapsed);
+      this.advanceRivalsOnly(dt);
       this.elapsed += dt;
       if (this.opponents.cars.every(car => car.finishTime !== null)
         && this.ghost.replays.every(run => this.elapsed >= run.duration)) this.phase = 'finished';
@@ -386,7 +394,7 @@ export class Race {
     }
     if (traffic?.fall) {
       // Keep the board at the contact point, outside the pack's collision solver.
-      this.opponents.update(dt, this, this.elapsed);
+      this.advanceRivalsOnly(dt);
       this.elapsed += dt;
       if (this.elapsed - traffic.fall.startedAt >= FALL_SECONDS) {
         if (traffic.fall.cause === 'rail') {
@@ -754,15 +762,18 @@ export class Race {
     if (this.eventId === 'race') this.ghost.record(this, controls.brake);
   }
 
-  private resolveTraffic(before: TrackPoint, dt: number, startTime: number, correctedStart: boolean, approachSpeed: number, railFraction?: number) {
-    const moves = this.#traffic;
-    const player = moves[0] ??= { id: 'player', vehicle: this.vehicle, heading: 0, before, after: this.position,
-      endsRace: true, distance: 0, speed: 0 };
-    player.before = correctedStart ? this.position : before;
-    player.after = this.position;
-    player.heading = this.heading + this.driftAngle;
-    player.canFinish = !correctedStart && this.splits.length === SECTORS - 1;
-    let count = 1;
+  private advanceRivalsOnly(dt: number) {
+    if (this.isFlying || (this.isLongboard && !this.isMixed)) {
+      this.opponents.update(dt, this, this.elapsed);
+      return;
+    }
+    this.moveRivals(this.#spectatorTraffic, dt, this.elapsed, false);
+    observeVehicleContacts(this.#spectatorTraffic, dt, vehicleScrapes(this, this.elapsed));
+  }
+
+  private moveRivals(moves: TrafficMove[], dt: number, startTime: number, withPlayer: boolean) {
+    const first = withPlayer ? 1 : 0;
+    let count = first;
     for (const car of this.opponents.cars) {
       if (!car.active || car.finishTime !== null || car.fall) continue;
       // AI route coordinates are authoritative, including explicit test/grid placement.
@@ -773,21 +784,33 @@ export class Race {
       if (car.airborne) move.before.y = car.position.y;
     }
     moves.length = count;
-    this.opponents.update(dt, this, startTime, true);
-    let nearFinish = player.canFinish;
-    for (let i = 1; i < count; i++) {
+    this.opponents.update(dt, this, startTime, withPlayer);
+    let nearFinish = false;
+    for (let i = first; i < count; i++) {
       const move = moves[i], car = move.car!;
       move.id = car.id; move.vehicle = car.vehicle; move.after = car.position;
       move.heading = car.heading + car.driftAngle;
       move.canFinish = car.distance >= this.track.length - 10;
       if (move.canFinish) nearFinish = true;
     }
+    return nearFinish;
+  }
+
+  private resolveTraffic(before: TrackPoint, dt: number, startTime: number, correctedStart: boolean, approachSpeed: number, railFraction?: number) {
+    const moves = this.#traffic;
+    const player = moves[0] ??= { id: 'player', vehicle: this.vehicle, heading: 0, before, after: this.position,
+      endsRace: true, distance: 0, speed: 0 };
+    player.before = correctedStart ? this.position : before;
+    player.after = this.position;
+    player.heading = this.heading + this.driftAngle;
+    player.canFinish = !correctedStart && this.splits.length === SECTORS - 1;
+    const nearFinish = this.moveRivals(moves, dt, startTime, true) || player.canFinish;
     // Finish crossings can shorten the tick even when no bodies meet.
     if (nearFinish || mayHaveContact(moves, dt)) dt = this.solveTraffic(moves, dt, startTime, nearFinish);
     this.elapsed = startTime + dt;
     const traffic = this.downhillTraffic;
     if (traffic) {
-      for (let i = 1; i < count; i++) {
+      for (let i = 1; i < moves.length; i++) {
         const move = moves[i];
         this.opponents.checkDownhillContact(traffic, move.car!, move, startTime, this.elapsed);
       }
@@ -832,7 +855,7 @@ export class Race {
     // The solver owns its working positions and only reads these endpoints.
     const result = resolveVehicleCollisions(moves, dt, constrain, nearFinish ? {
       frame: this.checkpointFrame(this.track.length), halfWidth: this.track.roadWidth / 2 + 1.4,
-    } : undefined);
+    } : undefined, this.isLongboard && !this.isMixed ? undefined : vehicleScrapes(this, startTime));
     for (const body of result.bodies) {
       if (!body.collided && result.elapsed >= dt && body.finishTime === null) continue;
       if (body.id === 'player') {

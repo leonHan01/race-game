@@ -93,7 +93,7 @@ export class GhostVehicle {
     this.place(race, pose);
     this.jet?.setSpeed(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt,
       pose.boosting, false, pose.longboardPose, reduced);
-    if (this.rider) this.rider.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, false, false, pose.longboardPose);
+    if (this.rider) this.rider.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, false, false, pose.longboardPose, reduced);
     else if (this.roadCar) this.roadCar.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
     else if (this.bike) this.bike.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
     else this.wheels.forEach((wheel, i) => {

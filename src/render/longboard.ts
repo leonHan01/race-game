@@ -1,16 +1,21 @@
 import * as THREE from 'three';
 import { LONGBOARD, type VehicleDefinition } from '../content/vehicles';
+import { riderKits, pantsColors, type PantsColor, type PantsLength } from '../content/rider-kits';
 import { boardOutline } from '../content/board-outline';
 import { LIVERIES, settings, type RiderOutfit } from '../settings';
 import type { LongboardPose } from '../simulation/longboard-motion';
 import type { RiderFall } from '../simulation/downhill-traffic';
 import type { Track } from '../simulation/track';
 import { fallMotion } from '../longboard-fall';
-import { BoardSparks } from './board-sparks';
+import { BoardSparks } from './scrape-sparks';
 import { RiderModel } from './longboard-rider-model';
 import { RiderRig } from './longboard-rider-pose';
 import { contactShadow } from './ground-shadow';
 import { ExhaustFlames } from './exhaust-flames';
+import { HelmetRibbons } from './helmet-ribbons';
+import { ribbonPrint } from './ribbon-print';
+import { defaultHelmet, type HelmetChoice } from '../content/helmets';
+import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
 
 const DECK_BOTTOM = .13;
 const DECK_THICKNESS = .022;
@@ -27,6 +32,7 @@ export class LongboardRider {
   private readonly trucks: THREE.Mesh[] = [];
   private rider: RiderModel;
   private rig: RiderRig;
+  private readonly ribbons?: HelmetRibbons;
   private accent = new THREE.MeshStandardMaterial({ color: LIVERIES[0].accent, roughness: 0.5 });
   private roadShadow?: ReturnType<typeof contactShadow>;
   private fallShadow?: ReturnType<typeof contactShadow>;
@@ -36,28 +42,44 @@ export class LongboardRider {
   private wheelPhase = 0;
   readonly fallCenter = new THREE.Vector3();
   constructor(color?: string, readonly vehicle: VehicleDefinition = LONGBOARD, readonly outfit: RiderOutfit = 'leathers',
-    readonly detail: 'player' | 'compact' = 'player', shared?: LongboardRider) {
+    readonly detail: 'player' | 'compact' = 'player', shared?: LongboardRider, readonly pantsLength: PantsLength = 'short',
+    readonly helmet: HelmetChoice = defaultHelmet, readonly tattoos = true) {
     this.group.name = 'longboard-rider'; this.group.rotation.order = 'YXZ';
     const board = vehicle.board ?? LONGBOARD.board!;
     const template = detail === 'compact' && shared?.detail === 'compact'
       && (shared.outfit === 'leathers') === (outfit === 'leathers') ? shared.rider : undefined;
-    this.rider = new RiderModel(color, outfit, detail === 'player', template);
+    this.rider = new RiderModel(color, outfit, detail === 'player', template, pantsLength, helmet.style, tattoos);
+    if (helmet.ribbons) {
+      this.ribbons = new HelmetRibbons(detail === 'player', undefined, helmet);
+      const gear = outfit === 'leathers' ? undefined : riderKits[outfit].gear;
+      this.ribbons.setColors(gear?.helmet ?? color ?? LIVERIES[0].color, gear?.helmetStripe ?? LIVERIES[0].accent);
+      // Keep the moving cloth outside the rigid helmet meshes copied by AI templates.
+      const mount = new THREE.Group();
+      const streamers = new THREE.Mesh(this.ribbons.geometry, new THREE.MeshStandardMaterial({
+        map: ribbonPrint(), vertexColors: true, roughness: .55, metalness: .06, side: THREE.DoubleSide,
+      }));
+      streamers.name = 'helmet-ribbons';
+      mount.add(streamers);
+      this.rider.helmet.add(mount);
+    }
     this.rig = new RiderRig(this.rider, board);
     this.board.name = 'rolling-longboard';
     this.group.add(this.board);
     this.board.add(this.suspension); this.suspension.add(this.rider.root);
     const dark = new THREE.MeshStandardMaterial({ color: '#202b34', roughness: 0.88 });
     const metal = new THREE.MeshStandardMaterial({ color: '#9ba7ad', metalness: 0.65, roughness: 0.4 });
-    const wood = new THREE.MeshStandardMaterial({ color: board.deckColor, roughness: board.shape === 'race' ? 0.42 : 0.8 });
+    const wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: board.shape === 'race' ? 0.42 : 0.8 });
     const shape = new THREE.Shape();
     boardOutline(board).forEach(([x, z], i) => { if (i === 0) shape.moveTo(x, -z); else shape.lineTo(x, -z); });
     shape.closePath();
     const deckGeometry = new THREE.ExtrudeGeometry(shape, { depth: DECK_THICKNESS, bevelEnabled: false, curveSegments: 5 });
     deckGeometry.rotateX(-Math.PI / 2);
-    const deck = new THREE.Mesh(deckGeometry, wood); deck.position.y = DECK_BOTTOM; deck.name = `${board.shape}-deck`;
-    const grip = new THREE.Mesh(new THREE.ShapeGeometry(shape, 5), dark);
-    grip.rotation.x = -Math.PI / 2; grip.position.y = 0.154; grip.scale.setScalar(0.94);
-    this.suspension.add(deck, grip);
+    const grip = new THREE.ShapeGeometry(shape, 5).rotateX(-Math.PI / 2).scale(.94, 1, .94).translate(0, .154 - DECK_BOTTOM, 0);
+    const deck = new THREE.Mesh(mergeVehicleGeometry([
+      tintGeometry(deckGeometry, board.deckColor), tintGeometry(grip, dark.color),
+    ], 'solid'), wood);
+    deck.position.y = DECK_BOTTOM; deck.name = `${board.shape}-deck`;
+    this.suspension.add(deck);
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(board.width * 0.2, 0.006, board.length * 0.65), this.accent);
     stripe.position.y = 0.158; this.suspension.add(stripe);
     const wheelGeometry = new THREE.CylinderGeometry(board.wheelRadius, board.wheelRadius, 0.065, 10); wheelGeometry.rotateZ(Math.PI / 2);
@@ -73,8 +95,29 @@ export class LongboardRider {
     this.update(0, 0, 0, false, false, 0);
   }
 
+  private pantsColor: PantsColor = 'auto';
+
+  setPantsColor(id: PantsColor) {
+    if (this.outfit === 'leathers' || this.pantsColor === id) return;
+    this.pantsColor = id;
+    this.rider.setPantsColor(pantsColors[id].color || riderKits[this.outfit].shorts);
+  }
+
   setLivery(index: number) {
+    if (this.outfit === 'leathers') this.ribbons?.setColors(LIVERIES[index].color, LIVERIES[index].accent);
     this.accent.color.set(LIVERIES[index].accent); this.rider.setLivery(index);
+  }
+
+  waistPoint(target: THREE.Vector3, outward?: THREE.Vector3, side: -1 | 1 = 1) {
+    const torso = this.rider.torso;
+    torso.localToWorld(target.set(side * .18, .085, 0));
+    outward?.set(side, 0, 0).transformDirection(torso.matrixWorld);
+    return target;
+  }
+
+  brakeContact(target: THREE.Vector3, stanceYaw: number) {
+    const shoe = this.rider.shoes[Math.cos(stanceYaw) < 0 ? 0 : 1];
+    return shoe.localToWorld(target.set(0, -.054, .015));
   }
 
   /** Keep the race position at impact and animate both bodies relative to it. */
@@ -235,8 +278,9 @@ export class LongboardRider {
     }
   }
 
-  update(speed: number, steering: number, driftAngle: number, brake: boolean, sliding: boolean, dt: number, tucking = false, pushing = false, pose?: LongboardPose, reduced = false) {
-    const state = this.rig.animate(this.suspension, speed, steering, driftAngle, brake, sliding, dt, tucking, pushing, pose, reduced);
+  update(speed: number, steering: number, driftAngle: number, brake: boolean, sliding: boolean, dt: number, tucking = false, pushing = false, pose?: LongboardPose, reduced = false, windDetail = 1) {
+    const state = this.rig.animate(this.suspension, speed, steering, driftAngle, brake, sliding, dt, tucking, pushing, pose, reduced, windDetail);
+    this.ribbons?.update(speed, steering, state.stanceYaw + driftAngle + this.rider.helmet.rotation.y, dt, reduced);
     if (this.fallShadow?.visible) {
       this.suspension.rotation.z = 0;
       return;

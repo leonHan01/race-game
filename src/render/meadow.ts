@@ -16,12 +16,12 @@ export function grassBlades(seed: number) {
   const random = mapRandom(seed);
   const xyz: number[] = [], rgb: number[] = [], normals: number[] = [], indices: number[] = [];
   const normal = new THREE.Vector3();
-  for (let blade = 0; blade < 32; blade++) {
+  for (let blade = 0; blade < 52; blade++) {
     const angle = blade * 2.4, r = .54 * Math.sqrt(random());
     const x = r * Math.sin(angle), z = r * Math.cos(angle);
     const lean = angle + 2.5 * (random() - .5), sx = Math.sin(lean), sz = Math.cos(lean);
     const height = (.16 + .33 * random()) * (1.18 - r);
-    const width = .009 + random() * .014, curve = height * (.19 + .72 * random());
+    const width = .005 + random() * .008, curve = height * (.19 + .72 * random());
     const straw = random() ** 4, light = .68 + .56 * random();
     const start = xyz.length / 3;
     for (const t of [0, .42, .76, 1]) {
@@ -72,7 +72,8 @@ export function meadow(root: THREE.Object3D, stage: StageDefinition, sample: Gro
   const material = new THREE.MeshLambertMaterial({ name: 'foliage', vertexColors: true, side: THREE.DoubleSide });
   material.userData.blades = true;
   const shape = grassBlades(7045);
-  const span = 12, side = 5, limit = arid ? 35 : 232;
+  const span = 12, side = 5, divisions = arid ? 6 : 16;
+  const limit = divisions ** 2;
   const cells = Array.from({ length: side * side }, () => {
     const mesh = new THREE.InstancedMesh(shape, material, limit);
     mesh.count = 0;
@@ -97,18 +98,20 @@ export function meadow(root: THREE.Object3D, stage: StageDefinition, sample: Gro
       mesh.position.set(i * span, 0, j * span);
       const random = mapRandom(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 38923);
       let count = 0;
-      for (let k = 0; k < (low ? Math.ceil(limit / 4) : limit); k++) {
-        const u = (k % 16 + random()) * span / 16;
-        const v = (Math.floor(k / 16) + random()) * span / Math.ceil(limit / 16);
-        // Spread the low-detail prefix across the entire plot too.
-        const wx = mesh.position.x + u, wz = mesh.position.z + (v + k * 5) % span;
+      // Visit every sub-plot once before filling the other three quadrants.
+      // The sparse setting retains a well distributed subset of the same tufts.
+      for (let k = 0; k < (low ? limit / 4 : limit); k++) {
+        const plot = k % (limit / 4), quadrant = Math.floor(k / (limit / 4));
+        const u = (2 * (plot % (divisions / 2)) + (quadrant & 1) + random()) * span / divisions;
+        const v = (2 * Math.floor(plot / (divisions / 2)) + (quadrant >> 1) + random()) * span / divisions;
+        const wx = mesh.position.x + u, wz = mesh.position.z + v;
         const growth = growthAt(wx,wz);
         if (random() > .42 + .69 * growth) continue;
         const y = sample(wx, wz, slope);
         if (!Number.isFinite(y) || slope.lengthSq() > .78) continue;
         const size = .63 + .72 * random();
         const height = (arid ? .56 : wet ? 1.35 : .89) * (.49 + .84 * growth) * (.62 + .68 * random());
-        m.position.set(u, y, wz - mesh.position.z);
+        m.position.set(u, y, v);
         m.rotation.y = random() * 2 * Math.PI;
         m.scale.set(size, height, size);
         m.updateMatrix();
