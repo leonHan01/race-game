@@ -21,7 +21,7 @@ const set = (selector: string, value: string) => {
   const element = document.querySelector<HTMLElement>(selector);
   if (element && element.textContent !== value) element.textContent = value;
 };
-export const competitionCourses = (race: Race) => race.track.definition.freeRoam ? [race.track.definition] : (race.isFlying ? FLIGHT_STAGES : !race.isMixed && race.isLongboard ? DOWNHILL_STAGES : STAGES)
+export const competitionCourses = (race: Race) => race.isMTB || race.track.definition.freeRoam ? [race.track.definition] : (race.isFlying ? FLIGHT_STAGES : !race.isMixed && race.isLongboard ? DOWNHILL_STAGES : STAGES)
   .filter(stage => eventStageAllowed(race.eventId, stage));
 export function configureCompetitionUI(race: Race) {
   const active = race.eventId !== 'race'; const definition = EVENTS[race.eventId];
@@ -31,6 +31,30 @@ export function configureCompetitionUI(race: Race) {
   set('#selected-event', race.isFree ? name : `${discipline} · ${definition.name}`);
   set('.stage-stats > span:first-child > span', race.isFree ? '地图范围' : '赛段距离');
   set('.stage-stats > span:last-child > span', race.isFree ? '探索方式' : '地图难度');
+  if (race.isMTB) {
+    set('#selected-event', '山地自行车 · 六人速降');
+    set('#mode-description', race.track.definition.description);
+    set('.hero h2', '从杉岭之巅，骑到谷底。');
+    set('#start-label', '开始下山');
+    set('#start-button small', 'DOWNHILL MTB');
+    set('#stage-action-label', '查看林道');
+    set('#vehicle-selection-label', '山地车与装备');
+    set('#car-spec', `${race.vehicle.type} · ${race.vehicle.weight} KG`);
+    set('#countdown > span', 'DOWNHILL MTB');
+    set('#countdown > p', '与 5 名 AI 骑手同时出发 · 率先通过谷底终点');
+    set('#driving-hint', 'W 踩踏　S 刹车　A / D 压弯　空格 后刹　Shift 收身');
+    set('.gear > small', 'MTB');
+    set('.condition > span', '车况');
+    set('#nitro-button .nitro-heading strong', '收身滑行 · SHIFT');
+    document.querySelector('#nitro-button')?.setAttribute('aria-label', '按住收身减小风阻');
+    document.querySelector('#world')?.setAttribute('aria-label', '杉岭林道 3D 山地自行车速降');
+    for (const [key, label] of [['ArrowUp', '踩踏'], ['ArrowDown', '刹车'], ['Space', '后刹']]) {
+      const selector = `.touch-controls [data-control="${key}"]`;
+      set(selector, label);
+      document.querySelector(selector)?.setAttribute('aria-label', label);
+    }
+    return;
+  }
   if (!active) return;
   if (race.isFree) {
     set('#mode-description', race.track.definition.description);
@@ -50,7 +74,7 @@ export function configureCompetitionUI(race: Race) {
     set('#vehicle-selection-label', '选择参赛载具');
     set('#car-spec', `${race.vehicle.type} · ${race.isLongboard ? '动力辅助 · ' : ''}${MIXED_SPEED} KM/H`);
     if (race.isMixedJet) set('#driving-hint', 'W / S 加减速 · A / D 转向 · 空格 / Q 升降 · 双击空格翻滚 · Shift 加速');
-    if (race.isLongboard) set('#driving-hint', 'W 持续加速 · S 脚刹 · A / D 压弯 · 空格 刹滑 · Q 换脚 · Shift 收身 · G 氮气');
+    if (race.isLongboard) set('#driving-hint', 'W 持续加速 · S 脚刹 · A / D 压弯 · 空格 刹滑 · Q 换脚 · Shift 收身喷氮 · G 仅喷氮');
     set('#countdown > span', 'MIXED GRID');
     document.querySelector('#world')?.setAttribute('aria-label', `${race.track.definition.name} 3D 混合竞速场景`);
   }
@@ -117,13 +141,15 @@ function eventMenu(race: Race) {
   const standard = race.eventId === 'race';
   return `<span class="eyebrow">CHOOSE YOUR MODE</span><h2>选择玩法</h2>
     <div class="event-heading"><h3>标准竞速</h3>
-      ${standard ? `<button class="watch-race" data-action="spectate" ${disabled}>空中观赛 ↗</button>` : ''}
+      ${standard ? `<button class="watch-race" data-action="spectate-ai" ${disabled}>观看 AI 比赛 ▶</button>
+        <button class="watch-race" data-action="spectate" ${disabled}>空中观赛 · 含回放 ↗</button>` : ''}
     </div>
     <div class="event-catalog racing">
       ${preset('classic', 'race', '经典竞速', '汽车与摩托车同场竞速')}
       ${preset('downhill', 'race', '长板速降', '六人下坡，压弯抢线')}
       ${preset('flight', 'race', '飞行模式', '低空穿越门环')}
       ${option('event-mixed', EVENTS.mixed.name, '摩托、滑板、汽车与飞机同场', race.eventId === 'mixed')}
+      ${preset('mtb', 'race', '山地自行车', '杉岭林道 · 六人速降 · 2.4 公里 / 落差 360 米')}
     </div>
     <h3>自由探索</h3>
     <div class="event-catalog">
@@ -147,6 +173,13 @@ export function competitionDialog(type: string, race: Race, formatTime: (n: numb
   const disabled = race.phase === 'menu' ? '' : 'disabled';
   const back = '<button class="secondary-button dialog-primary" data-action="close">返回</button>';
   if (type === 'events') return eventMenu(race);
+  if (type === 'pause' && race.spectating) {
+    return `<span class="eyebrow">${race.track.definition.name} · ${formatTime(race.elapsed)}</span><h2>观赛已暂停</h2>
+      <p class="dialog-intro">按 C 切换跟拍选手，按 F 切换自由镜头。滚轮调整距离，按回车恢复视角。</p>
+      <div class="pause-actions"><button class="primary-button" data-action="resume">继续观赛</button>
+      <button class="secondary-button" data-action="restart">重新观赛</button>
+      <button class="text-button" data-action="home">退出观赛</button></div>`;
+  }
   if (race.isFree) return freeDialog(type, race);
   if (race.eventId === 'race') return null;
   if (type === 'pause' && race.challenge.combat) {
@@ -160,10 +193,10 @@ export function competitionDialog(type: string, race: Race, formatTime: (n: numb
   }
   if (type === 'controls') return `<span class="eyebrow">${EVENTS[race.eventId].name}</span><h2>本场挑战规则</h2><p class="dialog-intro">${rules(race)}</p><div class="controls-list">${[
     ...(race.isFlyingRider ? flyingRiderControls : [['W / S', race.isLongboard ? race.isMixed ? '持续加速 / 脚刹' : '蹬地 / 脚刹' : '加速 / 减速'], ['A / D', '左转 / 右转'],
-    ['SPACE', race.isAircraft ? '上升' : race.isLongboard ? '随机手刹或横刹' : '手刹漂移'], ['SHIFT', race.isLongboard ? '收身滑行' : '加速'],
+    ['SPACE', race.isAircraft ? '上升' : race.isLongboard ? '随机手刹或横刹' : '手刹漂移'], ['SHIFT', race.isLongboard ? '收身并喷射氮气' : '加速'],
     ...(race.vehicleMode === 'car' && !race.isAircraft ? [['Q / E', '按住从左侧 / 右侧看车，松开恢复']] : []),
-    ...(race.isAircraft ? [['Q', '下降'], ['双击空格', '翻滚闪避']] : race.isLongboard ? [['G', '按住氮气加速 · 刹滑补充'], ['Q', '切换站姿'], ['X', '站立刹滑']] : [])]),
-    ...(race.challenge.combat ? [['J', '按住连射'], ['K', '锁定后发射导弹']] : [['R', '救援 · +5 秒罚时']]), ['ESC / P', '暂停 / 继续'], ['C', '切换镜头'],
+    ...(race.isAircraft ? [['Q', '下降'], ['双击空格', '翻滚闪避']] : race.isLongboard ? [['G', '只喷射氮气'], ['Q', '切换站姿'], ['X', '站立刹滑']] : [])]),
+    ...(race.challenge.combat ? [['J', '按住连射'], ['K', '锁定后发射导弹']] : [['R', '救援 · +5 秒罚时']]), ['ESC / P', '暂停 / 继续'], ['C', race.isLongboard ? '跟随 / 近距 / 贴身 / 低位' : '切换镜头'],
   ].map(([key, value]) => `<div><kbd>${key}</kbd><strong>${value}</strong></div>`).join('')}</div><p class="driver-tip">挑战成绩按玩法、地图、车辆、难度、油门和追逐角色分别保存。标准竞速保留原有计时与影子回放。</p>${back}`;
   if (type === 'stage' && race.challenge.combat) return `<span class="eyebrow">AIR COMBAT</span><h2>云岭群岛</h2><p class="dialog-intro">开放空域，无需穿门。贴近地面时自动抬升。可在机库选择任意飞行器。</p><button class="secondary-button" data-stage="${race.stageId}" ${disabled} aria-pressed="true">云岭群岛 · 当前空域</button>${back}`;
   if (type === 'stage') return `<span class="eyebrow">${EVENTS[race.eventId].name} / COURSES</span><h2>选择挑战地图</h2><p class="dialog-intro">${EVENTS[race.eventId].brief} 此处仅列出适用地图。</p><div class="catalog-grid">${competitionCourses(race).map(stage => {
@@ -174,7 +207,7 @@ export function competitionDialog(type: string, race: Race, formatTime: (n: numb
     <p class="dialog-intro">${rules(race)}</p><div class="catalog-grid">${MIXED_GRID.map(vehicle => {
       const selected = vehicle.id === race.vehicleId;
       const jet = vehicle.id === MIXED_JET;
-      const hint = jet ? '空格上升 · Q 下降 · 双击空格翻滚' : vehicle.mode === 'longboard' ? '按住 W 加速 · Shift 收身 · G 氮气'
+      const hint = jet ? '空格上升 · Q 下降 · 双击空格翻滚' : vehicle.mode === 'longboard' ? '按住 W 加速 · Shift 收身喷氮 · G 仅喷氮'
         : vehicle.mode === 'motorcycle' ? '空格后刹 · Shift 氮气' : '空格手刹漂移 · Shift 氮气';
       return `<button class="catalog-card vehicle-card ${selected ? 'selected' : ''}" data-vehicle="${vehicle.id}" aria-pressed="${selected}" ${disabled}>
         <span class="catalog-top">${mixedClass(vehicle)}<b>${vehicle.topSpeed} KM/H</b></span>

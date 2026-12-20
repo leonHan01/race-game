@@ -76,28 +76,28 @@ test('gravity rolls downhill without throttle, opposes uphill travel, and tuck r
   flat.update(step, { ...idleControls(), throttle: true }); assert.ok(flat.speed > 0, 'pushing can start on flat ground');
 });
 
-test('downhill nitro works without tucking and recharges on slides but not stance switches', () => {
+test('unlimited downhill nitro works without tucking and yields to slides and stance switches', () => {
   const race = riding();
   const boost = { ...idleControls(), nitro: true };
   race.speed = 22;
   race.update(step, boost);
   assert.ok(race.boosting && !race.tucking && race.speed > 22.5);
-  assert.ok(Math.abs(race.nitro - (100 - 25 * step)) < 1e-8);
-  race.nitro = 0.1;
-  race.update(step, boost);
-  assert.equal(race.nitro, 0);
-  race.update(step, boost);
+  assert.equal(race.nitro, 100);
+  race.update(step, idleControls());
   assert.equal(race.boosting, false);
-  race.nitro = 20;
+  race.nitro = 0;
+  race.update(step, boost);
+  assert.ok(race.boosting);
+  assert.equal(race.nitro, 100);
   assert.ok(race.switchLongboardStance());
   for (let i = 0; i < 30; i++) race.update(step, boost);
   assert.ok(race.longboard.switching && !race.boosting);
   for (let i = 0; i < 30; i++) race.update(step, idleControls());
-  assert.equal(race.nitro, 20);
+  assert.equal(race.nitro, 100);
   for (const slide of [{ drift: true }, { standupSlide: true }]) {
-    const before = race.nitro;
     for (let i = 0; i < 24; i++) race.update(step, { ...boost, ...slide });
-    assert.ok(!race.boosting && race.nitro > before);
+    assert.ok(!race.boosting && !race.nitroCharging);
+    assert.equal(race.nitro, 100);
   }
   race.update(step, boost);
   assert.ok(race.boosting);
@@ -120,11 +120,11 @@ test('brakes override push, automatic push, tuck and nitro', () => {
   race.update(step, idleControls()); assert.ok(Math.abs(race.driftAngle) < angle);
 });
 
-test('downhill keeps manual heading and offroad penalties, including recovery and lifecycle resets', () => {
-  const race = riding(); race.placeOnTrack(400, 8); race.speed = 20;
+test('downhill keeps manual heading on the shoulder, including recovery and lifecycle resets', () => {
+  const race = riding(); race.placeOnTrack(400, race.track.roadWidth / 2 + .3); race.speed = 20;
   const heading = race.heading;
   race.update(step, { ...idleControls(), tuck: true });
-  assert.ok(Math.abs(race.heading - heading) < 1e-12); assert.ok(race.integrity < 100); assert.ok(race.speed < 20);
+  assert.ok(Math.abs(race.heading - heading) < 1e-12); assert.equal(race.integrity, 100); assert.ok(race.speed > 20);
   const timeline = new RaceTimeline(race); const time = race.elapsed;
   race.pause(); timeline.advance(0.1, { ...idleControls(), throttle: true });
   assert.equal(race.elapsed, time); assert.equal(race.tucking, false);

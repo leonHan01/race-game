@@ -10,14 +10,16 @@ import { isPantsColor, pantsColors } from '../content/rider-kits';
 import { outfitPicker } from './longboard-catalog';
 import { isHelmet } from '../content/helmets';
 import { helmetPicker, refreshHelmetPaint } from './helmet-picker';
-import { configureLongboardUI, updateLongboardHUD, longboardDialog, longboardDriveState } from './longboard-ui';
+import { mountainBikeDialog } from './mountain-bike-ui';
+import { comicAction, comicLettering, configureLongboardUI, downhillStylePicker, updateLongboardHUD, longboardDialog, longboardDriveState } from './longboard-ui';
 import { configureFlightUI, updateFlightHUD, flightDialog } from './flight-ui';
 import { configureCompetitionUI, updateCompetitionHUD, competitionDialog, competitionCourses } from './competition-ui';
 import { spectatorFocus, spectatorStandings } from '../simulation/spectator';
+import type { RecordingState } from '../recording';
 import type { Race } from '../simulation/race';
 import { clamp, Track, type TrackPoint } from '../simulation/track';
 import { bestEventRecord } from '../event-records';
-import { bestTime, isRiderOutfit, LIVERIES, saveSettings, settings, weatherLabel, type ToggleSetting } from '../settings';
+import { bestTime, isDownhillStyle, isLongboardCamera, isRiderOutfit, LIVERIES, longboardCameras, riderMode, saveSettings, settings, weatherLabel, type ToggleSetting } from '../settings';
 import { DIFFICULTIES, difficultyProfile, parseDifficulty, type Difficulty } from '../content/difficulties';
 import { STAGES, stageDrop } from '../content/stages';
 import { ENDURANCE_STAGES } from '../content/endurance-stages';
@@ -74,8 +76,12 @@ export function liveryPicker(race: Race) {
     <span id="livery-name">${paints[settings.livery].name}</span></div>`;
 }
 
-export function difficultySetting(difficulty: Difficulty) {
-  return `<div class="setting-row"><div><strong>游戏难度</strong><small id="difficulty-description">${difficultyProfile(difficulty).description} · 下次发车生效</small></div><select id="difficulty-setting" aria-label="游戏难度" aria-describedby="difficulty-description">${DIFFICULTIES.map(profile => `<option value="${profile.id}" ${difficulty === profile.id ? 'selected' : ''}>${profile.name}</option>`).join('')}</select></div>`;
+function difficultyDescription(difficulty: Difficulty, mtb: boolean) {
+  if (mtb) return { easy: '抓地更稳，对手入弯更慢', medium: '均衡抓地，对手会借道超车', hard: '抓地减弱，对手跟车更紧、过弯更快' }[difficulty];
+  return difficultyProfile(difficulty).description;
+}
+export function difficultySetting(difficulty: Difficulty, mtb = false) {
+  return `<div class="setting-row"><div><strong>游戏难度</strong><small id="difficulty-description">${difficultyDescription(difficulty, mtb)} · 下次发车生效</small></div><select id="difficulty-setting" aria-label="游戏难度" aria-describedby="difficulty-description">${DIFFICULTIES.map(profile => `<option value="${profile.id}" ${difficulty === profile.id ? 'selected' : ''}>${profile.name}</option>`).join('')}</select></div>`;
 }
 
 function setAttributeIfChanged(element: Element, name: string, value: string) {
@@ -86,7 +92,7 @@ export class UI {
   readonly canvas: HTMLCanvasElement;
   readonly dialog: HTMLDialogElement;
   onAction: (action: string, mode?: RaceMode) => void = () => {};
-  onSetting: (key: ToggleSetting | 'landscape' | 'riderOutfit' | 'riderPantsLength' | 'riderPantsColor' | 'helmet' | 'quality' | 'difficulty' | 'livery') => void = () => {};
+  onSetting: (key: ToggleSetting | 'longboardCamera' | 'landscape' | 'downhillStyle' | 'riderOutfit' | 'riderPantsLength' | 'riderPantsColor' | 'helmet' | 'quality' | 'difficulty' | 'livery') => void = () => {};
   onSelect: (kind: 'stage' | 'vehicle', id: string) => void = () => {};
   private routePath = '';
   private mapBounds = { minX: 0, maxZ: 0, width: 1, depth: 1 };
@@ -119,7 +125,9 @@ export class UI {
       <div id="menu-shade" class="menu-shade" aria-hidden="true"></div>
       <header class="topbar">
         <button id="home-button" class="brand" data-action="home" aria-label="尘途拉力，返回主菜单" disabled><span class="brand-mark"><i></i><i></i></span><span>DUSTLINE<small>尘途 · 拉力竞速</small></span></button>
-        <div class="top-actions"><span id="stage-tag" class="stage-tag"><i></i> OFFLINE RALLY</span>${showroomEntry}<button class="icon-button" id="menu-guide" data-action="controls" aria-label="操作指南" title="操作指南">?</button><button class="icon-button" id="sound-toggle" data-action="sound" aria-label="关闭声音">${icon('sound')}</button><button class="icon-button" data-action="settings" aria-label="游戏设置">${icon('settings')}</button><button class="icon-button hidden" id="pause-button" data-action="pause" aria-label="暂停比赛">${icon('pause')}</button></div>
+        <div class="top-actions"><span id="stage-tag" class="stage-tag"><i></i> OFFLINE RALLY</span>${showroomEntry}<button class="icon-button" id="menu-guide" data-action="controls" aria-label="操作指南" title="操作指南">?</button>
+          <button class="icon-button" id="record-toggle" data-action="record" aria-label="开始录屏" aria-keyshortcuts="V" aria-pressed="false" title="开始录屏 (V)"><i aria-hidden="true"></i><span id="record-label">录屏</span></button>
+          <button class="icon-button" id="sound-toggle" data-action="sound" aria-label="关闭声音">${icon('sound')}</button><button class="icon-button" data-action="settings" aria-label="游戏设置">${icon('settings')}</button><button class="icon-button hidden" id="pause-button" data-action="pause" aria-label="暂停比赛">${icon('pause')}</button></div>
       </header>
       <main id="menu" class="menu">
         <section class="hero">
@@ -127,9 +135,13 @@ export class UI {
           <h1>DUST &amp;<br><span>GLORY.</span></h1>
           <h2>越过尘土，驶向山野。</h2>
           <p id="mode-description" class="hero-copy"></p>
+          ${downhillStylePicker()}
           <div class="start-row">
             <button id="start-button" class="primary-button" data-action="start"><span><span id="start-label">开始赛段</span><small>START YOUR ENGINE</small></span>${icon('arrow')}</button>
-            <button class="choose-event" data-action="events" aria-haspopup="dialog">选择玩法 <span aria-hidden="true">↗</span></button>
+            <div class="menu-options">
+              <button class="choose-event" data-action="events" aria-haspopup="dialog">选择玩法 <span aria-hidden="true">↗</span></button>
+              <button class="choose-event" data-action="spectate-ai">观看 AI 比赛 <span aria-hidden="true">▶</span></button>
+            </div>
           </div>
         </section>
         <section class="stage-strip" aria-label="当前地图与载具">
@@ -154,8 +166,8 @@ export class UI {
         </section>
         <footer class="menu-footer"><span>BUILT FOR THE UNTAMED.</span><span>EST. 2026 <i> / </i> DUSTLINE RALLY CLUB</span></footer>
       </main>
-      <section id="spectator-panel" class="spectator-panel hidden" aria-label="空中观赛">
-        <span class="eyebrow">空中观赛 · AI × 历史前 5</span><strong id="spectator-focus"></strong>
+      <details id="spectator-panel" class="spectator-panel hidden" open>
+        <summary><span class="eyebrow" id="spectator-title"></span><strong id="spectator-focus"></strong></summary>
         <p id="spectator-status"></p><ol id="spectator-order"></ol>
         <div><button id="free-camera-toggle" class="secondary-button" data-action="free-camera" aria-pressed="false">自由镜头 · F</button><button id="spectator-camera" class="secondary-button" data-action="camera">切换跟拍 · C</button><button class="secondary-button" data-action="restart">重新观赛</button><button class="text-button" data-action="home">退出观赛</button></div>
         <div id="free-camera-controls" class="free-camera-controls hidden" aria-label="自由镜头控制">
@@ -167,8 +179,11 @@ export class UI {
             <button data-camera-key="KeyE" aria-label="升高镜头">升高 E</button><button data-camera-key="KeyQ" aria-label="降低镜头">降低 Q</button>
           </div>
         </div>
-      </section>
+      </details>
       <section id="hud" class="hud hidden" aria-label="比赛仪表">
+        <div id="comic-impact" aria-hidden="true">
+          ${comicLettering()}
+        </div>
         <div class="stage-clock"><span id="hud-stage" class="eyebrow"></span><div id="race-time">00:00.00</div><p>个人最佳 <strong id="best-time">—:——.——</strong></p><div class="ghost-info"><span id="ghost-status">本场轨迹记录中</span><span id="ghost-legend" class="ghost-legend" aria-label="历史前五名影子颜色"></span></div></div>
         <aside class="crawl-panel" aria-label="攀爬控制">
           <button data-action="climb-trail"><span id="climb-label">攀爬场地</span><kbd>G</kbd></button>
@@ -203,7 +218,7 @@ export class UI {
           <div class="flight-actions" aria-label="飞行高度控制"><button data-control="Ascend" aria-label="按住上升，快捷键空格">↑ 上升 · SPACE</button><button data-control="Descend" aria-label="按住下降，快捷键 Q">↓ 下降 · Q</button><button data-action="skyboard-roll" aria-label="翻滚一周，快捷键 F">翻滚 · F</button></div>
           <div class="longboard-actions" aria-label="长板技巧">
             <div class="longboard-action-row">
-              <button id="tuck-button" data-control="Tuck" aria-label="按住收身降低风阻，快捷键 Shift" aria-pressed="false"><kbd>Shift</kbd> 收身</button>
+              <button id="tuck-button" data-control="Tuck" aria-label="按住收身降低风阻，使用 Shift 时同时喷射氮气" aria-pressed="false"><kbd>Shift</kbd> 收身</button>
               <button id="standup-button" data-control="Standup" aria-label="按住站立式刹滑，快捷键 X" aria-pressed="false"><kbd>X</kbd> 站立刹滑</button>
               <button id="switch-button" data-action="switch-stance" aria-label="180 度滑转切换站姿，快捷键 Q" title="按 Q 切换站姿，11 km/h 以上可用"><kbd>Q</kbd> 180°<span> Switch</span></button>
             </div>
@@ -215,7 +230,13 @@ export class UI {
       </section>
       <div id="countdown" class="countdown hidden" role="status"><span>READY TO GET DIRTY?</span><strong id="countdown-number">3</strong><p>六车同场 · 倒计时结束一起发车。</p></div>
       <div id="toast" class="toast hidden" role="status"></div>
-      <dialog id="dialog"><button class="dialog-close icon-button" data-action="close" aria-label="关闭弹窗">${icon('close')}</button><div id="dialog-content"></div></dialog>
+      <dialog id="dialog"><button class="dialog-close icon-button" data-action="close" aria-label="关闭弹窗">${icon('close')}</button><div id="dialog-content"></div>
+        <div class="record-tools">
+          <span id="record-status" role="status"></span>
+          <button id="record-stop" class="secondary-button hidden" data-action="record">停止并保存</button>
+          <a id="record-download" class="hidden" download>下载最近录屏</a>
+        </div>
+      </dialog>
       <div id="loading" class="loading"><span class="brand-mark"><i></i><i></i></span><strong>准备进入山野</strong><span>正在铺设砂石赛道…</span><div class="loading-bar"></div></div>
       <div id="error" class="error-screen hidden" role="alert"><span class="eyebrow">ENGINE INTERRUPTED</span><h2 id="error-title">图形引擎暂不可用</h2><p id="error-message"></p><button class="primary-button" data-action="reload">重新加载 ${icon('reset')}</button></div>
     `;
@@ -234,6 +255,15 @@ export class UI {
       const vehicle = target?.closest<HTMLButtonElement>('[data-vehicle]');
       if (stage && !stage.disabled) this.onSelect('stage', stage.dataset.stage!);
       if (vehicle && !vehicle.disabled && !(vehicle.dataset.vehicleMode && vehicle.getAttribute('aria-pressed') === 'true')) this.onSelect('vehicle', vehicle.dataset.vehicle!);
+      const style = target?.closest<HTMLButtonElement>('[data-style-choice]')?.dataset.styleChoice;
+      if (isDownhillStyle(style) && style !== settings.downhillStyle) {
+        settings.downhillStyle = style;
+        document.body.dataset.downhillStyle = style;
+        document.querySelectorAll<HTMLButtonElement>('[data-style-choice]').forEach(item =>
+          item.setAttribute('aria-pressed', String(item.dataset.styleChoice === style)));
+        saveSettings();
+        this.onSetting('downhillStyle');
+      }
       const outfit = target?.closest<HTMLElement>('[data-outfit]')?.dataset.outfit;
       if (isRiderOutfit(outfit) && outfit !== settings.riderOutfit) {
         settings.riderOutfit = outfit;
@@ -359,7 +389,7 @@ export class UI {
 
   updateStageSummary() {
     const stage = this.track.definition;
-    const drop = stage.downhill ? ` · 落差 ${stageDrop(stage)} M` : '';
+    const drop = stage.downhill || stage.bikeTrail ? ` · 落差 ${stageDrop(stage)} M` : '';
     const landscape = landscapeFor(stage, settings.landscape);
     this.set('stage-summary', `${stage.english}${drop}${landscape ? ' · ' + landscapeNames[landscape] : ''} · ${weatherLabel(stage)}`);
   }
@@ -382,6 +412,8 @@ export class UI {
     const brakeHint = this.get('driving-hint').querySelector('[data-brake-hint]');
     if (brakeHint) brakeHint.textContent = vehicle.mode === 'motorcycle' ? '后刹蓄能' : '漂移蓄能';
     document.body.dataset.raceMode = race.isMixedJet ? 'flight' : race.isLongboard ? 'downhill' : race.mode;
+    if (race.mode === 'downhill') document.body.dataset.downhillStyle = settings.downhillStyle;
+    else delete document.body.dataset.downhillStyle;
     document.body.dataset.skyboard = String(race.isFlyingRider);
     this.set('start-label', '开始赛段');
     this.set('mode-description', '与 5 位车手同场出发，争夺领先。宽阔赛道，留下你的超车路线。');
@@ -467,6 +499,39 @@ export class UI {
     this.get('sound-toggle').setAttribute('aria-label', settings.sound ? '关闭声音' : '开启声音');
     this.get('sound-toggle').setAttribute('aria-pressed', String(settings.sound));
   }
+  updateRecording(state: RecordingState, seconds: number, message?: string) {
+    const button = this.get('record-toggle') as HTMLButtonElement;
+    const active = state !== 'idle';
+    const time = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
+    const label = state === 'saving' ? '保存中' : state === 'requesting' ? '等待授权' : active ? time : '录屏';
+    const action = state === 'requesting' ? '取消录屏' : active ? '停止并保存录屏' : '开始录屏';
+    button.disabled = state === 'saving';
+    button.dataset.state = state;
+    button.setAttribute('aria-pressed', String(active));
+    button.setAttribute('aria-label', action);
+    button.title = action + ' (V)';
+    this.set('record-label', label);
+    this.get('record-stop').classList.toggle('hidden', !active || button.disabled);
+    this.set('record-stop', action);
+    this.set('record-status', message ?? (state === 'paused' ? `录屏已暂停 · ${time}` : active ? label : ''));
+    if (message && !this.dialog.open) this.toast(message);
+  }
+  downloadRecording(blob: Blob, filename: string) {
+    const link = this.get('record-download') as HTMLAnchorElement;
+    const url = URL.createObjectURL(blob);
+    this.clearRecording();
+    link.href = url;
+    link.download = filename;
+    link.classList.remove('hidden');
+    link.click();
+  }
+  clearRecording() {
+    const link = this.get('record-download') as HTMLAnchorElement;
+    if (link.href) URL.revokeObjectURL(link.href);
+    link.removeAttribute('href');
+    link.classList.add('hidden');
+    this.set('record-status', '');
+  }
   toast(message: string) {
     clearTimeout(this.toastTimer); this.set('toast', message); this.get('toast').classList.remove('hidden');
     this.toastTimer = setTimeout(() => this.get('toast').classList.add('hidden'), 3000);
@@ -480,9 +545,18 @@ export class UI {
     this.set('free-camera-toggle', freeCamera ? '返回跟拍 · F' : '自由镜头 · F');
     if (freeCamera) this.set('free-camera-height', `离地高度 ${Math.round(freeCameraHeight!)} m`);
     if (race.spectating) {
+      const aiOnly = race.spectatorMode === 'ai';
+      this.set('spectator-title', aiOnly ? `AI 比赛 · ${race.track.definition.name}` : '空中观赛 · AI × 历史前 5');
       this.set('spectator-camera', race.cameraOrbit && !freeCamera ? '复原视角 · 回车' : '切换跟拍 · C');
-      this.set('spectator-focus', freeCamera ? '自由镜头 · 自主移动' : `${race.spectatorTarget < 0 ? '自动跟随 · ' : '正在跟拍 · '}${spectatorFocus(race).name}`);
-      this.set('spectator-status', `${formatTime(race.elapsed)} · ${race.phase === 'finished' ? '全部完赛' : race.phase === 'paused' ? '已暂停' : race.phase === 'countdown' ? `发车倒计时 ${Math.ceil(race.countdown)}` : race.ghost.loading ? '正在载入历史轨迹' : race.ghost.loadError ? '历史存档读取失败，请重新观赛重试' : race.ghost.replays.length ? `${race.ghost.replays.length} 辆历史赛车同场回放` : '本浏览器暂无此地图的完整回放，完赛后可记录；仅有成绩数字无法回放'} · 当前地图最快 5 次完整回放 · 不限车辆、难度和油门设置`);
+      const focusLabel = race.spectatorTarget >= 0 ? '正在跟拍' : aiOnly && race.phase === 'finished' ? '冠军' : '自动跟随';
+      this.set('spectator-focus', freeCamera ? '自由镜头 · 自主移动' : `${focusLabel} · ${spectatorFocus(race).name}`);
+      const status = race.phase === 'finished' ? '全部完赛' : race.phase === 'paused' ? '已暂停'
+        : race.phase === 'countdown' ? `发车倒计时 ${Math.ceil(race.countdown)}`
+        : aiOnly ? `${race.opponents.cars.length} 位 AI 竞速中`
+        : race.ghost.loading ? '正在载入历史轨迹' : race.ghost.loadError ? '历史存档读取失败，请重新观赛重试'
+        : race.ghost.replays.length ? `${race.ghost.replays.length} 辆历史赛车同场回放` : '暂无完整回放，完成比赛后可记录';
+      const detail = aiOnly ? `${difficultyProfile(race.difficulty).name}难度` : '当前地图最快 5 次完整回放 · 不限车辆、难度和油门设置';
+      this.set('spectator-status', `${formatTime(race.elapsed)} · ${status} · ${detail}`);
       if (race.elapsed >= this.nextLeaderboardUpdate || race.phase !== this.phase || this.spectatorReplayCount !== race.ghost.replays.length) {
         this.spectatorReplayCount = race.ghost.replays.length;
         const board = spectatorStandings(race).map((entry, i) => `<li><b>${i + 1}</b><i style="background:${entry.color}"></i><span>${entry.name}</span><strong>${entry.finishTime === null ? `${Math.floor(entry.distance / race.track.length * 100)}%` : formatTime(entry.finishTime)}</strong></li>`).join('');
@@ -491,6 +565,9 @@ export class UI {
       }
     }
     setAttributeIfChanged(this.get('sprint-overlay'), 'data-active', String(race.phase === 'racing' && race.boosting && !race.isLongboard && (!race.airborne || race.isFlying)));
+    if (race.mode === 'downhill' && settings.downhillStyle !== 'original') {
+      setAttributeIfChanged(this.get('comic-impact'), 'data-action-cue', comicAction(race));
+    }
     if (this.phase !== race.phase) {
       this.phase = race.phase;
       if (!race.spectating) this.nextLeaderboardUpdate = 0;
@@ -519,9 +596,12 @@ export class UI {
       this.set('hud-stage', race.isMountain ? `${freeHeading(race.heading)} · ${Math.round(race.position.y)} M` : freeHeading(race.heading));
     } else {
       this.set('race-time', formatTime(race.totalTime));
-      this.set('ghost-status', race.ghost.loading ? '正在载入历史影子' : race.ghost.replays.length
+      this.set('ghost-status', settings.showGhosts && race.ghost.loading ? '正在载入历史影子' : race.ghost.replays.length
         ? `本地图历史影子 ${race.ghost.replays.length}/${MAX_GHOSTS} · 不限车型` : '本场轨迹记录中');
       this.updateGhostLegend(race.ghost.replays, race.elapsed);
+      if (race.isMTB) {
+        this.set('hud-stage', `${this.track.definition.name} · 距谷底 ${Math.max(0, Math.ceil(this.track.length - race.distance))} M`);
+      }
       if (race.elapsed >= this.nextLeaderboardUpdate) {
         const standings = race.standings;
         this.set('race-rank', String(standings.findIndex(row => row.player) + 1));
@@ -538,14 +618,16 @@ export class UI {
     }
     this.set('speed', Math.round(Math.abs(race.speed) * 3.6).toString().padStart(3, '0'));
     const gear = race.gear;
-    if (!race.isAircraft && !race.isLongboard) this.set('gear', gear === -1 ? 'R' : race.lowRange ? 'L' : gear === 0 ? 'N' : race.vehicle.electric ? 'D' : String(gear));
+    if (race.isMTB) this.set('gear', 'DH');
+    else if (!race.isAircraft && !race.isLongboard) this.set('gear', gear === -1 ? 'R' : race.lowRange ? 'L' : gear === 0 ? 'N' : race.vehicle.electric ? 'D' : String(gear));
     const nitroButton = this.get('nitro-button') as HTMLButtonElement;
     nitroButton.toggleAttribute('disabled', race.phase !== 'racing' || race.lowRange);
-    setAttributeIfChanged(nitroButton, 'data-state', race.boosting ? 'boosting' : race.nitroCharging ? 'charging' : race.nitro >= 100 ? 'full' : race.nitro > 0 ? 'ready' : 'empty');
-    setAttributeIfChanged(nitroButton, 'aria-pressed', String(race.boosting || (race.isFlyingRider && race.tucking)));
-    this.set('nitro-amount', `${Math.ceil(race.nitro)}%`);
-    this.get('nitro-fill').style.transform = `scaleX(${race.nitro / 100})`;
-    if (!race.isAircraft && !race.isLongboard) this.set('nitro-status', race.phase !== 'racing' ? '开始后可用'
+    setAttributeIfChanged(nitroButton, 'data-state', race.isMTB ? (race.tucking ? 'boosting' : 'ready') : race.boosting ? 'boosting' : race.nitroCharging ? 'charging' : race.nitro >= 100 ? 'full' : race.nitro > 0 ? 'ready' : 'empty');
+    setAttributeIfChanged(nitroButton, 'aria-pressed', String(race.boosting || ((race.isFlyingRider || race.isMTB) && race.tucking)));
+    this.set('nitro-amount', race.isMTB ? `↓ ${Math.round(race.descent)} M` : race.isLongboard ? '∞' : `${Math.ceil(race.nitro)}%`);
+    this.get('nitro-fill').style.transform = `scaleX(${race.isMTB ? clamp(race.descent / stageDrop(this.track.definition), 0, 1) : race.nitro / 100})`;
+    if (race.isMTB) this.set('nitro-status', race.tucking ? '已收身 · 松开恢复' : '按住减小风阻');
+    else if (!race.isAircraft && !race.isLongboard) this.set('nitro-status', race.phase !== 'racing' ? '开始后可用'
       : race.lowRange ? '退出低速挡后可加速'
       : race.airborne ? '腾空中 · 落地后加速'
       : race.speed < 0 ? '倒车中 · 前进后可加速'
@@ -562,6 +644,7 @@ export class UI {
       : race.speed < -0.5 ? '倒车中 · W / ↑ 切回前进'
       : race.wrongWay ? '逆向行驶 · 调头或 R 救援'
       : Math.abs(race.lane) > this.track.roadWidth / 2 - roadMargin(race.vehicle) ? '驶离赛道 · R 救援'
+      : race.isMTB ? race.footbraking ? '双轮制动' : race.handbrake ? '后轮制动' : race.pushing ? '踩踏加速' : race.tucking ? '收身速降' : '重力滑行'
       : race.isMarsh && race.suspension!.burial > .45 ? this.offroadStatus(race)
       : race.boosting ? '氮气加速中'
       : race.handbrake ? `${race.vehicleMode === 'motorcycle' ? '后刹' : '手刹'} ${race.handbrakeHeldTime.toFixed(1)}s${sliding ? ` · ${Math.round(Math.abs(race.driftAngle) * 180 / Math.PI)}°` : ' · 制动'}`
@@ -574,15 +657,18 @@ export class UI {
     this.set('camera-label', sideView ? (sideView < 0 ? '左侧视角' : '右侧视角')
       : race.cameraOrbit ? '自由环视' : race.isMountain ? race.mountainCameraLabel
       : race.isAircraft ? (settings.camera === 1 ? '低位飞行' : '低空跟随')
-      : settings.camera === 0 ? (race.isFree || race.isLongboard ? '跟随视角' : '赛道追尾') : '低位视角');
+      : race.isLongboard ? longboardCameras[settings.longboardCamera]
+      : settings.camera === 0 ? (race.isFree ? '跟随视角' : '赛道追尾') : '低位视角');
     this.get('driving-hint').classList.toggle('hidden', race.elapsed > 12 || race.phase === 'paused');
-    const rpm = race.isLongboard ? race.speed * 3.6 / race.vehicle.topSpeed * this.rpmBars.length : gear === 0 ? 0 : 4 + race.engineRevs * 14;
+    const rpm = race.isLongboard || race.isMTB ? race.speed * 3.6 / race.vehicle.topSpeed * this.rpmBars.length : gear === 0 ? 0 : 4 + race.engineRevs * 14;
     const lit = clamp(Math.ceil(rpm), 0, this.rpmBars.length);
     for (let i = Math.min(this.litBars, lit); i < Math.max(this.litBars, lit); i++) {
       this.rpmBars[i].classList.toggle('lit', i < lit);
     }
     this.litBars = lit;
-    if (!race.isFlying && !race.isFree) {
+    if (race.mode === 'downhill' && !settings.downhillPaceNotes) {
+      this.get('pace-note').classList.add('hidden');
+    } else if (!race.isFlying && !race.isFree) {
       const note = race.nextNote; const remaining = note ? note.distance - race.distance : Infinity;
       const jump = race.nextJump; const jumpRemaining = jump ? jump.distance - race.distance : Infinity;
       const showJump = Boolean(jump && jumpRemaining < 155 && jumpRemaining < remaining);
@@ -621,18 +707,27 @@ export class UI {
 
   openDialog(type: 'settings' | 'stage' | 'garage' | 'controls' | 'pause' | 'results' | 'events', race: Race, newRecord = false) {
     let content = '';
-    const downhillContent = competitionDialog(type, race, formatTime, newRecord) ?? flightDialog(type, race, formatTime) ?? longboardDialog(type, race, formatTime);
-    if (downhillContent) content = downhillContent;
+    const modeContent = mountainBikeDialog(type, race, formatTime) ?? competitionDialog(type, race, formatTime, newRecord) ?? flightDialog(type, race, formatTime) ?? longboardDialog(type, race, formatTime);
+    if (modeContent) content = modeContent;
     else if (type === 'settings') {
       content = `<span class="eyebrow">MAKE IT YOURS</span><h2>驾驶偏好</h2><p class="dialog-intro">找到属于你的驾驶节奏。</p>
-        <div class="setting-row"><div><strong>画面质量</strong><small>轻量模式降低像素密度，减少植被和雨丝</small></div>
-          <select id="quality-setting" aria-label="画面质量"><option value="standard" ${settings.quality === 'standard' ? 'selected' : ''}>标准</option><option value="low" ${settings.quality === 'low' ? 'selected' : ''}>轻量</option></select></div>
+        ${race.mode === 'downhill' ? downhillStylePicker() : ''}
+        ${race.isLongboard && !race.spectating ? `<div class="setting-row"><div><strong>长板视角</strong><small>按 C 切换，滚轮向上拉近，回车复原</small></div>
+          <select id="longboard-camera-setting" aria-label="长板视角">${Object.entries(longboardCameras).map(([id, name]) =>
+            `<option value="${id}" ${id === settings.longboardCamera ? 'selected' : ''}>${name}</option>`).join('')}</select></div>` : ''}
+        <div class="setting-row"><div><strong>画面质量</strong><small>高画质增强清晰度，地面赛道开启实时阴影</small></div>
+          <select id="quality-setting" aria-label="画面质量"><option value="standard" ${settings.quality === 'standard' ? 'selected' : ''}>高画质</option><option value="low" ${settings.quality === 'low' ? 'selected' : ''}>轻量</option></select></div>
+        ${race.eventId === 'race' && !race.spectating ? this.toggle('showGhosts', '显示历史最佳影子', `同路线最快的 ${MAX_GHOSTS} 条轨迹，关闭后仍会记录本场成绩和轨迹`) : ''}
+        ${this.toggle('recordHUD', '录制仪表界面', '按 V 录屏时选择游戏标签页，包含地图和速度表。关闭时只录 3D 场景。')}
+        ${race.isLongboard ? this.toggle('speedFire', '高速火焰', '达到 120 km/h 时，整块长板冒出小火苗') : ''}
         ${this.toggle('night', '夜晚模式', '户外切换为月光照明，室内保持原样')}
         ${this.toggle('rain', '下雨模式', '户外降雨，可与夜晚叠加 · 不影响抓地力')}
-        ${difficultySetting(settings.difficulty)}
-        ${this.toggle('autoThrottle', race.isLongboard ? '自动蹬地' : '自动油门', race.isLongboard ? '低速自动蹬地 · 脚刹和横板优先 · 下次发车生效' : '只需专注转向和刹车 · 下次发车生效')}
-        ${this.toggle('sound', race.isLongboard ? '风声与滑行音效' : '引擎与路面音效', race.isLongboard ? '感受山风与轮面摩擦' : '感受转速变化与砂石摩擦')}
-        ${this.toggle('voice', '领航员语音', '中文路书播报，语音可用性取决于浏览器')}
+        ${difficultySetting(settings.difficulty, race.isMTB)}
+        ${this.toggle('autoThrottle', race.isMTB ? '自动踩踏' : race.isLongboard ? '自动蹬地' : '自动油门', race.isLongboard ? '低速自动蹬地 · 脚刹和横板优先 · 下次发车生效' : '只需专注转向和刹车 · 下次发车生效')}
+        ${this.toggle('sound', race.isMTB ? '山风与轮胎音效' : race.isLongboard ? '风声与滑行音效' : race.isAircraft ? '风噪与飞行音效' : '风噪与驾驶音效',
+          race.isLongboard || race.isMTB ? '感受山风与轮面摩擦' : race.isAircraft ? '空速越高，风噪越明显' : '车速越快，风噪越明显')}
+        ${race.mode === 'downhill' ? this.toggle('downhillPaceNotes', '路书提示', '显示弯道方向、难度和坡顶距离') : ''}
+        ${this.toggle(race.mode === 'downhill' ? 'downhillVoice' : 'voice', '领航员语音', '中文路书播报，语音可用性取决于浏览器')}
         <button class="primary-button dialog-primary" data-action="close">保存并返回 ${icon('arrow')}</button>`;
     } else if (type === 'controls') {
       content = `<span class="eyebrow">DRIVER BRIEFING</span><h2>每一道弯，都有章法。</h2><p class="dialog-intro">松开油门入弯，找准路线，再全力出弯。</p><div class="controls-list"><div><span><kbd>W</kbd> / <kbd>↑</kbd></span><strong>踩下油门</strong></div><div><span><kbd>S</kbd> / <kbd>↓</kbd></span><strong>刹车减速 · 停稳后继续按住倒车</strong></div><div><span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span><strong>控制车头方向 · 无自动转弯</strong></div><div><kbd>SPACE</kbd><strong>${race.vehicleMode === 'motorcycle' ? '按住后轮制动 · 转向滑胎蓄能' : '按住持续手刹 · 松开释放'}</strong></div><div><kbd>SHIFT</kbd><strong>按住氮气加速 · 漂移积攒氮气</strong></div><div><kbd>C</kbd><strong>赛道追尾 / 低位视角</strong></div>${race.vehicleMode === 'car' ? '<div><span><kbd>Q</kbd> / <kbd>E</kbd></span><strong>按住从左侧 / 右侧看车，松开恢复</strong></div>' : ''}<div><kbd>R</kbd><strong>救援回赛道 · 罚时 5 秒</strong></div><div><kbd>ESC</kbd><strong>暂停 / 继续</strong></div></div><p class="driver-tip">按住 S / ↓ 先刹车，停稳后继续按住即可倒车，倒车最高 30 km/h；按 W / ↑ 先停稳再前进。空格可在两个方向上制动至停车，自动油门也支持按住 S / ↓ 倒车。<br>摩托车模式使用 A / D 转向压弯，空格控制后轮制动；滑胎角度小于汽车，松开后刹恢复抓地。骑手随车身倾斜，镜头保持平稳。两种车辆模式都支持全部赛道及经典竞速，切换在主菜单进行。<br>与 5 辆 AI 对手同场竞速，名次按冲线顺序确定。AI 会提前减速入弯、平顺加减速并渐进换道；简单、中等、困难会调整对手速度、跟车距离与超车节奏。困难 AI 会走外线切弯心、漂移蓄氮，并在出弯回正后氮气冲刺；遇到前车、急弯、腾空或受击会收油避让。<br>你的车辆不会自动跟随赛道转弯。按 A / D 渐进转向，松开后转向力度平滑归零。镜头沿前方道路取景，车头可以独立偏转。<br>空格按住越久，甩尾幅度越大；入漂后松开方向仍会侧滑，松开空格才回正。一直拉手刹会减速直至停车。<br>转向漂移会积攒氮气，侧滑越明显蓄能越快；停车或直线拉手刹不会蓄能。松开手刹后，按住 Shift 或右下角氮气按钮加速，松开停止消耗；满槽可持续约 4 秒。刹车和手刹优先。氮气期间极速提高 70 km/h（车辆完好时最高 320 km/h），松开后平滑回落；排气口会喷焰，视野拉宽并出现边缘速度线。<br>新增起伏飞跃赛道：低速贴地过坡，加速迎坡自然腾空，无需跳跃键。起跳前摆正车头，腾空时保留惯性，落地后恢复转向和制动。黄色 JUMP 路牌与坡顶路书提前提示，仪表显示腾空时间和离地高度。<br>路书中的数字表示弯道速度等级：<b>2–3 为急弯，4–5 为快弯</b>。路肩会损伤车辆并降低极速，入弯前提前刹车。触屏设备使用屏幕底部按钮。</p><button class="primary-button dialog-primary" data-action="close">准备好了 ${icon('arrow')}</button>`;
@@ -663,11 +758,12 @@ export class UI {
       content = `<span class="eyebrow">TAKE A BREATHER</span><h2>山野，等你回来。</h2><p class="dialog-intro">比赛已暂停。${Math.floor(race.progress * 100)}% 赛段完成 · ${formatTime(race.totalTime)}</p><div class="pause-actions"><button class="primary-button" data-action="resume">${race.spectating ? '继续观赛' : '继续驾驶'} ${icon('arrow')}</button><button class="secondary-button" data-action="restart">重新发车 ${icon('reset')}</button><button class="secondary-button" data-action="controls">驾驶指南</button><button class="text-button" data-action="home">返回主菜单</button></div>`;
     } else {
       const medal = { gold: '金牌', silver: '银牌', bronze: '铜牌' }[race.medal];
-      content = `<span class="eyebrow">STAGE COMPLETE / ${newRecord ? 'NEW PERSONAL BEST' : race.track.definition.english}</span><div class="result-medal">${icon('flag')}<span>${medal}完赛</span></div><h2>${race.rank === 1 ? '拿下这一站！' : `第 ${race.rank} 名冲线。`}</h2><p class="dialog-intro">${RACE_MODES[race.mode]} · ${race.track.definition.name} · ${race.vehicle.name}</p><div class="finish-rank">P${race.rank}<small> / 6 · 冲线名次</small></div><div class="result-time">${formatTime(race.totalTime)}</div><p class="result-note">${newRecord ? '新的个人最佳。下一次，再快一点。' : `个人最佳 ${formatTime(bestTime(race))} · 下一个弯，继续突破。`}</p><div class="result-stats"><div><span>最高时速</span><strong>${Math.round(race.peakSpeed)} <small>KM/H</small></strong></div><div><span>${race.isFlying ? '机体状态' : race.isLongboard ? '滑手状态' : '车辆状态'}</span><strong>${Math.round(race.integrity)}<small>%</small></strong></div><div><span>${race.isFlying ? '累计罚时' : '救援罚时'}</span><strong>+${race.penalty}<small>S</small></strong></div></div><div class="finish-order">${race.standings.map((row, i) => `<div class="${row.player ? 'is-player' : ''}"><b>${i + 1}</b><i style="background:${row.color}"></i><span>${row.name}<small>${row.vehicle}</small></span><strong>${row.finishTime !== null ? formatTime(row.finishTime) : `${Math.floor(row.distance / race.track.length * 100)}% · 未完赛`}</strong></div>`).join('')}</div><p class="driver-tip">名次按冲线顺序确定；未完赛车辆显示你冲线时的进度。${race.isFlying ? `漏门 ${race.missedFlightGates} 次，漏门与救援罚时均计入总用时和个人成绩。` : '救援罚时计入个人计时成绩。'}</p><div class="split-list">${race.splits.map((split, i) => `<div><span>${race.isFlying ? `空门 ${i + 1}${split.missed ? ' · 漏门' : ' · 通过'}` : `SECTOR 0${i + 1}`}</span><strong>${formatTime(split.time)}</strong><span class="${split.delta <= 0 ? 'ahead' : 'behind'}">${split.delta > 0 ? '+' : '−'}${Math.abs(split.delta).toFixed(2)}s</span></div>`).join('')}</div><div class="result-actions"><button class="primary-button" data-action="restart">再次挑战 ${icon('arrow')}</button><button class="secondary-button" data-action="home">返回主菜单</button></div>`;
+      content = `<span class="eyebrow">STAGE COMPLETE / ${newRecord ? 'NEW PERSONAL BEST' : race.track.definition.english}</span><div class="result-medal">${icon('flag')}<span>${medal}完赛</span></div><h2>${race.isMTB ? `第 ${race.rank} 名抵达谷底` : race.rank === 1 ? '拿下这一站！' : `第 ${race.rank} 名冲线。`}</h2><p class="dialog-intro">${RACE_MODES[race.mode]} · ${race.track.definition.name} · ${race.vehicle.name}</p><div class="finish-rank">P${race.rank}<small> / 6 · 冲线名次</small></div><div class="result-time">${formatTime(race.totalTime)}</div><p class="result-note">${newRecord ? '新的个人最佳。下一次，再快一点。' : `个人最佳 ${formatTime(bestTime(race))} · 下一个弯，继续突破。`}</p><div class="result-stats"><div><span>最高时速</span><strong>${Math.round(race.peakSpeed)} <small>KM/H</small></strong></div><div><span>${race.isFlying ? '机体状态' : race.isLongboard ? '滑手状态' : race.isMTB ? '山地车状态' : '车辆状态'}</span><strong>${Math.round(race.integrity)}<small>%</small></strong></div><div><span>${race.isFlying ? '累计罚时' : '救援罚时'}</span><strong>+${race.penalty}<small>S</small></strong></div></div><div class="finish-order">${race.standings.map((row, i) => `<div class="${row.player ? 'is-player' : ''}"><b>${i + 1}</b><i style="background:${row.color}"></i><span>${row.name}<small>${row.vehicle}</small></span><strong>${row.finishTime !== null ? formatTime(row.finishTime) : `${Math.floor(row.distance / race.track.length * 100)}% · 未完赛`}</strong></div>`).join('')}</div><p class="driver-tip">名次按冲线顺序确定；未完赛选手显示你冲线时的进度。${race.isFlying ? `漏门 ${race.missedFlightGates} 次，漏门与救援罚时均计入总用时和个人成绩。` : '救援罚时计入个人计时成绩。'}</p><div class="split-list">${race.splits.map((split, i) => `<div><span>${race.isFlying ? `空门 ${i + 1}${split.missed ? ' · 漏门' : ' · 通过'}` : `SECTOR 0${i + 1}`}</span><strong>${formatTime(split.time)}</strong><span class="${split.delta <= 0 ? 'ahead' : 'behind'}">${split.delta > 0 ? '+' : '−'}${Math.abs(split.delta).toFixed(2)}s</span></div>`).join('')}</div><div class="result-actions"><button class="primary-button" data-action="restart">再次挑战 ${icon('arrow')}</button><button class="secondary-button" data-action="home">返回主菜单</button></div>`;
     }
     this.get('dialog-content').innerHTML = content;
     if (type === 'controls') {
       this.dialog.querySelector('.controls-list')?.insertAdjacentHTML('beforeend',
+        '<div><kbd>V</kbd><strong>开始录屏 / 停止并下载 · 设置中可开启仪表录制</strong></div>' +
         '<div><kbd>中键拖动</kbd><strong>左右环视、上下调整俯仰，松开保留角度</strong></div>' +
         '<div><kbd>滚轮</kbd><strong>向上拉近、向下拉远，按回车恢复原来的角度和距离</strong></div>');
     }
@@ -682,20 +778,21 @@ export class UI {
         </div>`);
     }
     if (type === 'garage' && race.phase === 'menu') {
-      const entry = race.isLongboard ? outfitPicker() : race.isAircraft || race.isMixed ? '' : showroomEntry;
-      const mode = race.vehicleMode;
+      const mode = riderMode(race.vehicleMode);
+      const entry = race.isAircraft || race.isMixed || race.isLongboard ? '' : showroomEntry;
+      const wardrobe = race.isLongboard || race.isMTB ? outfitPicker(race.isMTB ? '骑手服装' : '滑手服装') : '';
       this.dialog.querySelector('.catalog-grid')?.insertAdjacentHTML('beforebegin',
-        `<div class="garage-tools">${liveryPicker(race)}${entry}${helmetPicker(mode)}</div>`);
+        `<div class="garage-tools">${liveryPicker(race)}${entry}${wardrobe}${helmetPicker(mode)}</div>`);
       if (mode !== 'car') {
         refreshHelmetPaint(this.dialog);
         this.dialog.querySelector('.helmet-picker')?.addEventListener('change', event => {
           const input = event.target;
           if (!(input instanceof HTMLInputElement)) return;
-          if (input.name === 'waist-smoke' || input.name === 'waist-smoke-color') {
+          if (input.name === 'helmet-smoke' || input.name === 'helmet-smoke-color') {
             const side = input.dataset.side;
             if (side !== 'left' && side !== 'right') return;
-            const smoke = settings.waistSmoke[mode][side];
-            if (input.name === 'waist-smoke') smoke.enabled = input.checked;
+            const smoke = settings.helmetSmoke[mode][side];
+            if (input.name === 'helmet-smoke') smoke.enabled = input.checked;
             else smoke.color = input.value;
             saveSettings();
             return;
@@ -719,6 +816,10 @@ export class UI {
       this.dialog.querySelector<HTMLButtonElement>(`[data-stage-filter="${this.stageFilter}"]`)?.focus();
     }));
     this.dialog.querySelectorAll('select').forEach(select => select.addEventListener('change', () => {
+      if (select.id === 'longboard-camera-setting' && isLongboardCamera(select.value)) {
+        settings.longboardCamera = select.value;
+        saveSettings(); this.onSetting('longboardCamera'); return;
+      }
       if (select.id === 'landscape-setting') {
         settings.landscape = parseLandscape(select.value);
         saveSettings(); this.onSetting('landscape'); return;
@@ -726,7 +827,7 @@ export class UI {
       if (select.id === 'quality-setting') settings.quality = select.value === 'low' ? 'low' : 'standard';
       if (select.id === 'difficulty-setting') {
         settings.difficulty = parseDifficulty(select.value);
-        this.dialog.querySelector('#difficulty-description')!.textContent = `${difficultyProfile(settings.difficulty).description} · 下次发车生效`;
+        this.dialog.querySelector('#difficulty-description')!.textContent = `${difficultyDescription(settings.difficulty, race.isMTB)} · 下次发车生效`;
       }
       saveSettings(); this.onSetting(select.id === 'quality-setting' ? 'quality' : 'difficulty');
     }));

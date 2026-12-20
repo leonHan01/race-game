@@ -107,6 +107,7 @@ test('flight sound rises continuously through car gear boundaries and distinguis
   const param = () => ({ value: 0, setTargetAtTime(value: number) { this.value = value; } });
   const engine = { frequency: param() }, noiseGain = { gain: param() };
   Object.assign(audio, { context: { currentTime: 0 }, master: { gain: param() }, engine, overtone: { frequency: param() },
+    wind: { gain: { gain: param() }, filter: { frequency: param() }, pan: { pan: param() } },
     engineGain: { gain: param() }, noiseGain, noiseFilter: { frequency: param() }, lastCountdown: 0,
     beep(frequency: number) { notes.push(frequency); } });
   const sound = settings.sound;

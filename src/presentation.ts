@@ -134,6 +134,7 @@ export class RaceTimeline {
         this.smoothHeight = this.race.position.y + (delta + spring * STEP) * HEIGHT_DECAY;
         this.heightVelocity = (this.heightVelocity - 8 * spring * STEP) * HEIGHT_DECAY;
         this.current.cameraHeight = Math.max(this.smoothHeight, this.race.position.y - 0.15);
+        if (this.race.isMTB) this.current.cameraHeight = Math.min(this.current.cameraHeight, this.race.position.y + .5);
         if (this.race.stageId === 'open-range') this.current.cameraHeight = Math.min(this.current.cameraHeight, this.race.position.y + 0.9);
       } else this.current.cameraHeight = this.race.position.y;
       this.accumulator = Math.max(0, this.accumulator - STEP);

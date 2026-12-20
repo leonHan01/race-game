@@ -40,6 +40,20 @@ function storedSettings(saved: unknown, values = new Map<string, string>()) {
   return { module: context.exports as typeof import('../src/settings.ts'), values };
 }
 
+test('downhill style defaults to original, persists, and shares times between styles', () => {
+  const { module, values } = storedSettings({ mode: 'downhill' });
+  assert.equal(module.settings.downhillStyle, 'original');
+  assert.equal(storedSettings({ downhillStyle: 'other' }).module.settings.downhillStyle, 'original');
+  const key = module.recordKey(module.settings);
+  for (const style of ['comic', 'manga', 'original'] as const) {
+    module.settings.downhillStyle = style;
+    module.saveSettings();
+    const reloaded = storedSettings(JSON.parse(values.get('dustline-settings')!)).module.settings;
+    assert.equal(reloaded.downhillStyle, style);
+    assert.equal(module.recordKey(reloaded), key);
+  }
+});
+
 test('rider tattoos default on and retain an explicit opt-out across saves', () => {
   const { module, values } = storedSettings({});
   assert.equal(module.settings.riderTattoos, true);
@@ -57,7 +71,7 @@ test('helmet and streamer preferences save separately and recover from older or 
   const { module, values } = storedSettings({});
   assert.equal(module.settings.helmets.longboard.style, 'match');
   assert.equal(module.settings.helmets.motorcycle.ribbons, true);
-  const smoke = module.settings.waistSmoke;
+  const smoke = module.settings.helmetSmoke;
   assert.equal(smoke.longboard.left.enabled, false);
   assert.equal(smoke.longboard.right.enabled, false);
   assert.equal(smoke.longboard.right.color, '#32d8ff');
@@ -68,23 +82,25 @@ test('helmet and streamer preferences save separately and recover from older or 
   module.settings.helmets.motorcycle = { style: 'trail', ribbons: true };
   module.saveSettings();
   const saved = JSON.parse(values.get('dustline-settings')!);
-  const { helmets: restored, waistSmoke } = storedSettings(saved).module.settings;
-  assert.equal(waistSmoke.longboard.right.color, '#eecc11');
-  assert.equal(waistSmoke.longboard.left.color, '#121212');
-  assert.equal(waistSmoke.motorcycle.left.color, '#712df6');
-  assert.equal(waistSmoke.longboard.right.enabled, true);
-  assert.equal(waistSmoke.motorcycle.right.enabled, false);
-  assert.equal(waistSmoke.motorcycle.left.enabled, true);
+  const { helmets: restored, helmetSmoke } = storedSettings(saved).module.settings;
+  assert.equal(helmetSmoke.longboard.right.color, '#eecc11');
+  assert.equal(helmetSmoke.longboard.left.color, '#121212');
+  assert.equal(helmetSmoke.motorcycle.left.color, '#712df6');
+  assert.equal(helmetSmoke.longboard.right.enabled, true);
+  assert.equal(helmetSmoke.motorcycle.right.enabled, false);
+  assert.equal(helmetSmoke.motorcycle.left.enabled, true);
+  const migrated = storedSettings({ waistSmoke: helmetSmoke }).module.settings.helmetSmoke;
+  assert.deepEqual(JSON.parse(JSON.stringify(migrated)), saved.helmetSmoke);
   const old = storedSettings({ waistSmoke: { longboard: true, motorcycle: 'false' },
-    waistSmokeColor: { longboard: '#123456', motorcycle: 'unknown' } }).module.settings.waistSmoke;
+    waistSmokeColor: { longboard: '#123456', motorcycle: 'unknown' } }).module.settings.helmetSmoke;
   assert.equal(old.longboard.right.color, '#123456');
   assert.equal(old.longboard.right.enabled, true);
   assert.equal(old.longboard.left.enabled, false);
   assert.equal(old.motorcycle.right.enabled, false);
   assert.equal(old.motorcycle.right.color, '#32d8ff');
   const broken = storedSettings({ waistSmoke: { motorcycle: { left: { enabled: 'false', color: 'oops' } } } });
-  assert.equal(broken.module.settings.waistSmoke.motorcycle.left.enabled, false);
-  assert.equal(broken.module.settings.waistSmoke.motorcycle.left.color, '#ff487d');
+  assert.equal(broken.module.settings.helmetSmoke.motorcycle.left.enabled, false);
+  assert.equal(broken.module.settings.helmetSmoke.motorcycle.left.color, '#ff487d');
   assert.equal(restored.longboard.style, 'fox');
   assert.equal(restored.longboard.ribbons, false);
   assert.equal(restored.motorcycle.style, 'trail');

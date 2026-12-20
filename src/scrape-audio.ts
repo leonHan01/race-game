@@ -2,10 +2,90 @@ import type { Camera } from 'three';
 import type { Race } from './simulation/race';
 import type { RiderFall } from './simulation/downhill-traffic';
 import type { TrackPoint } from './simulation/track';
-import { scrapeStrength } from './simulation/scrapes';
+import { railSlideStrength, scrapeStrength } from './simulation/scrapes';
 import { fallMotion } from './longboard-fall';
 
 type Listener = Pick<Camera, 'position' | 'matrixWorld'>;
+
+/** Rough tread noise under a narrower, wavering urethane squeal. */
+export class WheelSlideVoice {
+  private readonly grit: BiquadFilterNode;
+  private readonly squeal: BiquadFilterNode;
+  private readonly gain: GainNode;
+  private playing = false;
+
+  constructor(context: AudioContext, noise: AudioNode, master: GainNode) {
+    this.grit = context.createBiquadFilter();
+    this.squeal = context.createBiquadFilter();
+    this.grit.type = this.squeal.type = 'bandpass';
+    this.grit.Q.value = 1.2;
+    this.squeal.Q.value = 7;
+    this.gain = context.createGain();
+    this.gain.gain.value = 0;
+    noise.connect(this.grit).connect(this.gain);
+    noise.connect(this.squeal).connect(this.gain);
+    this.gain.connect(master);
+  }
+
+  update(strength: number, elapsed: number, now: number) {
+    const chatter = .065 * Math.sin(77 * elapsed) + .04 * Math.sin(113 * elapsed);
+    this.grit.frequency.setTargetAtTime(390 + 460 * strength, now, .025);
+    this.squeal.frequency.setTargetAtTime((1370 + 1140 * strength) * (1 + chatter), now, .015);
+    this.gain.gain.setTargetAtTime(1.32 * Math.sqrt(strength) * (1 + chatter), now, .018);
+    this.playing = true;
+  }
+
+  silence(now: number) {
+    if (this.playing) this.gain.gain.setTargetAtTime(0, now, .04);
+    this.playing = false;
+  }
+}
+
+/** A bed of friction punctuated by short, irregular pops. One loop serves both hands. */
+export class GloveScrapeVoice {
+  private readonly source: AudioBufferSourceNode;
+  private readonly gain: GainNode;
+  private readonly pan: StereoPannerNode;
+  private playing = false;
+
+  constructor(context: AudioContext, master: GainNode) {
+    const rate = context.sampleRate;
+    const buffer = context.createBuffer(1, rate, rate);
+    const samples = buffer.getChannelData(0);
+    const decay = Math.exp(-1 / (.0025 * rate));
+    let pop = 0;
+    for (let i = 0; i < samples.length; i++) {
+      pop = Math.random() < 54 / rate ? .38 + .44 * Math.random() : pop * decay;
+      samples[i] = (Math.random() * 2 - 1) * (.18 + pop);
+    }
+    this.source = context.createBufferSource();
+    this.source.buffer = buffer;
+    this.source.loop = true;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 3700;
+    filter.Q.value = 1.1;
+    this.pan = context.createStereoPanner();
+    this.gain = context.createGain();
+    this.gain.gain.value = 0;
+    this.source.connect(filter).connect(this.pan).connect(this.gain).connect(master);
+    this.source.start();
+  }
+
+  update(left: number, right: number, now: number) {
+    const load = Math.max(left, right);
+    if (!load) return this.silence(now);
+    this.source.playbackRate.setTargetAtTime(.72 + .63 * load, now, .04);
+    this.pan.pan.setTargetAtTime(.58 * (right - left) / load, now, .025);
+    this.gain.gain.setTargetAtTime(1.25 * load, now, .009);
+    this.playing = true;
+  }
+
+  silence(now: number) {
+    if (this.playing) this.gain.gain.setTargetAtTime(0, now, .014);
+    this.playing = false;
+  }
+}
 
 /** Mix metal scrapes and sliding riders into two voices, independent of pack size. */
 export class ScrapeVoice {
@@ -46,7 +126,9 @@ export class ScrapeVoice {
     };
     if (metal) {
       for (const hit of race.scrapes.values()) {
-        mix(hit, Math.sqrt(scrapeStrength(hit, elapsed)), hit.player);
+        const friction = hit.player && hit.railImpact !== undefined
+          ? railSlideStrength(hit, elapsed) : Math.sqrt(scrapeStrength(hit, elapsed));
+        mix(hit, friction, hit.player);
       }
     }
     const add = (fall: RiderFall, distance: number, lane: number, player: boolean) => {

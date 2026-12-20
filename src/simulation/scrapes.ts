@@ -7,6 +7,8 @@ export interface Scrape extends TrackPoint {
   player: boolean;
   /** Only rail contacts have a fixed lane. */
   lane?: number;
+  /** Normal impact speed of a longboard, independent of travel along the rail. */
+  railImpact?: number;
   heading: number;
   pitch: number;
   speed: number;
@@ -16,31 +18,48 @@ export interface Scrape extends TrackPoint {
 // Keep a short tail at the last contact point so a single physics tick is
 // still visible at 30 fps, even when an AI driver steers away immediately.
 const TAIL = .1;
+const tailTime = (hit: Scrape) => TAIL + .16 * Math.min(1, (hit.railImpact ?? 0) / 30);
 
 function newScrape(player: boolean): Scrape {
   return { player, x: 0, y: 0, z: 0, heading: 0, pitch: 0, speed: 0, lastContact: 0 };
 }
 
 export function scrapeStrength(scrape: Scrape, elapsed: number) {
-  const fade = 1 - Math.max(0, elapsed - scrape.lastContact) / TAIL;
-  return Math.min(1, Math.abs(scrape.speed) / 100) * Math.max(0, fade);
+  const fade = 1 - Math.max(0, elapsed - scrape.lastContact) / tailTime(scrape);
+  const strength = Math.max(Math.abs(scrape.speed) / 100, (scrape.railImpact ?? 0) / 34);
+  return Math.min(1, strength) * Math.max(0, fade);
 }
 
-function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distance' | 'lane' | 'speed' | 'airborne'>,
+/** Only travel along the steel sustains the rasp after the initial clang. */
+export function railSlideStrength(hit: Scrape, elapsed: number) {
+  const speed = Math.abs(hit.speed);
+  if (speed < .5) return 0;
+  const fade = Math.max(0, 1 - Math.max(0, elapsed - hit.lastContact) / TAIL);
+  return Math.sqrt(Math.min(1, speed / 100)) * fade;
+}
+
+function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distance' | 'lane' | 'speed' | 'airborne' | 'railImpact'>,
   enabled: boolean, travelHeading?: number) {
   const { scrapes, track, elapsed } = race;
   const { distance, lane, vehicle } = body;
-  if (!enabled || body.airborne || Math.abs(body.speed) < .5) {
+  const board = vehicle.mode === 'longboard';
+  const impact = board ? body.railImpact : 0;
+  if (!enabled || body.airborne || (Math.abs(body.speed) < .5 && impact < .5)) {
     scrapes.delete(id);
     return;
   }
   const previous = scrapes.get(id);
-  if (Math.abs(lane) < track.boundaryEdge - vehicleClearance(vehicle) - .001) return;
+  // Once sliding, tolerate tiny changes in the sampled edge on a bend.
+  // A rider approaching the rail must still make actual contact first.
+  const sliding = board && previous?.lane !== undefined && previous.lane * lane > 0;
+  if (Math.abs(lane) < track.boundaryEdge - vehicleClearance(vehicle) - (sliding ? .045 : .001)) return;
   // AI speed is already measured along the course. A player can reverse
   // or point straight into the wall with almost no motion along it.
   const speed = travelHeading === undefined ? body.speed : body.speed * Math.cos(travelHeading - track.headingAt(distance));
-  if (Math.abs(speed) < .5) { scrapes.delete(id); return; }
+  if (Math.abs(speed) < .5 && impact < .5) { scrapes.delete(id); return; }
   const hit = previous ?? newScrape(id === 'player');
+  // Carry a short impulse through the next ticks even if a shove has already stopped.
+  if (board) hit.railImpact = Math.max(impact, (hit.railImpact ?? 0) * Math.exp(-12 * (elapsed - hit.lastContact)));
   hit.lane = Math.sign(lane) * track.boundaryEdge;
   hit.heading = track.positionInto(hit, distance, hit.lane);
   hit.y += vehicle.mode === 'car' ? .71 : .51;
@@ -97,7 +116,7 @@ export function vehicleScrapes(race: Race, start: number): ContactListener {
 /** Sample after pack collisions and falls, including spectator-only ticks. */
 export function updateScrapes(race: Race) {
   for (const [id, hit] of race.scrapes) {
-    if (race.elapsed - hit.lastContact >= TAIL) race.scrapes.delete(id);
+    if (race.elapsed - hit.lastContact >= tailTime(hit)) race.scrapes.delete(id);
   }
   sampleRail(race, 'player', race, !race.spectating && !race.isAircraft && !race.downhillTraffic?.fall, race.travelHeading);
   for (const car of race.opponents.cars) {

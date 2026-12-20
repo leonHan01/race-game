@@ -2,24 +2,25 @@ import { boardOutline, type Deck } from '../content/board-outline';
 import { motionCurve } from '../content/longboard-curves';
 import * as THREE from 'three';
 import { idleLongboardPose, longboardCarve, updateLowSlide, updateStance, type LongboardPose } from '../simulation/longboard-motion';
-import { RiderModel } from './longboard-rider-model';
+import type { RiderModel } from './longboard-rider-model';
+import { RiderPose } from './rider-pose';
+import type { FinishGesture } from './longboard-celebration';
 
 const v = () => new THREE.Vector3();
 const clamp = THREE.MathUtils.clamp;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
-/** Fixed bone lengths and bend poles keep elbows/knees articulated throughout transitions. */
-export class RiderRig {
+/** Board stance, foot placement and hand contacts for downhill and flight. */
+export class RiderRig extends RiderPose {
+  celebration?: FinishGesture;
   fallExtension = 0;
+  fallTuck = 0;
   fallBrace = 0;
   private hip = v(); private shoulder = v(); private ankle = v(); private wrist = v();
-  private joint = v(); private end = v(); private pole = v(); private front = v();
-  private axis = v(); private bend = v(); private x = v(); private y = v(); private z = v();
+  private pole = v(); private front = v();
   private target = v(); private foot = v(); private hand = v();
-  private lift = v(); private hinge = v();
   private frontAnkle = v(); private frontKnee = v();
   private armGuide = v();
-  private matrix = new THREE.Matrix4();
   private pelvisRotation = new THREE.Quaternion();
   private footRotation = new THREE.Quaternion();
   private targetRotation = new THREE.Quaternion();
@@ -31,7 +32,8 @@ export class RiderRig {
   private readonly tailWidth: number;
   private gripRotation = new THREE.Quaternion();
 
-  constructor(readonly model: RiderModel, private readonly board: Deck, private readonly wideSurface = false) {
+  constructor(model: RiderModel, private readonly board: Deck, private readonly wideSurface = false) {
+    super(model);
     // Sample both ends. A pintail's leading rail changes width after a 180.
     const outline = boardOutline(board);
     const railAt = (z: number) => {
@@ -44,48 +46,6 @@ export class RiderRig {
     this.midWidth = railAt(0);
     this.noseWidth = railAt(-this.gripZ);
     this.tailWidth = railAt(this.gripZ);
-  }
-
-  private solve(root: THREE.Vector3, target: THREE.Vector3, pole: THREE.Vector3, upper: number, lower: number, jointFloor = -Infinity) {
-    this.axis.subVectors(target, root);
-    const distance = clamp(this.axis.length(), Math.abs(upper - lower) + .001, upper + lower - .001);
-    this.axis.normalize();
-    this.end.copy(root).addScaledVector(this.axis, distance);
-    const along = (upper * upper - lower * lower + distance * distance) / (2 * distance);
-    const height = Math.sqrt(Math.max(0, upper * upper - along * along));
-    this.bend.subVectors(pole, root).addScaledVector(this.axis, -this.bend.dot(this.axis)).normalize();
-    this.joint.copy(root).addScaledVector(this.axis, along).addScaledVector(this.bend, height);
-    if (this.joint.y < jointFloor) {
-      // Rotate the bend around its bone axis instead of lifting the foot or stretching a leg.
-      this.lift.set(0, 1, 0).addScaledVector(this.axis, -this.axis.y);
-      const verticalReach = this.lift.length();
-      if (verticalReach > 1e-6 && height > 1e-6) {
-        this.lift.divideScalar(verticalReach);
-        const amount = clamp((jointFloor - root.y - this.axis.y * along) / (height * verticalReach), -1, 1);
-        this.hinge.copy(this.bend).addScaledVector(this.lift, -this.bend.dot(this.lift));
-        if (this.hinge.lengthSq() < 1e-8) this.hinge.crossVectors(this.axis, this.lift);
-        this.hinge.normalize();
-        this.bend.copy(this.lift).multiplyScalar(amount).addScaledVector(this.hinge, Math.sqrt(1 - amount * amount));
-        this.joint.copy(root).addScaledVector(this.axis, along).addScaledVector(this.bend, height);
-      }
-    }
-  }
-
-  private segment(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3, front: THREE.Vector3) {
-    this.y.subVectors(to, from).normalize();
-    this.z.copy(front).negate().addScaledVector(this.y, front.dot(this.y)).normalize();
-    this.x.crossVectors(this.y, this.z).normalize(); this.z.crossVectors(this.x, this.y);
-    this.matrix.makeBasis(this.x, this.y, this.z);
-    mesh.position.copy(from); mesh.quaternion.setFromRotationMatrix(this.matrix);
-  }
-
-  /** Center the rounded joint between the two segments as the limb bends. */
-  private bendJoint(joint: THREE.Mesh, upper: THREE.Mesh, lower: THREE.Mesh) {
-    joint.position.copy(lower.position);
-    joint.quaternion.slerpQuaternions(upper.quaternion, lower.quaternion, .5);
-    const halfCos = upper.quaternion.dot(lower.quaternion);
-    const compression = 1 - halfCos * halfCos;
-    joint.scale.set(1 + .02 * compression, 1 - .06 * compression, 1 + .025 * compression);
   }
 
   private fallbackPose = idleLongboardPose();
@@ -106,10 +66,10 @@ export class RiderRig {
     }
     const leanTarget = -steering * Math.cos(state.stanceYaw) * Math.min(1, speed / 7) * (0.28 - state.handsDown * 0.22);
     this.lean = pose ? leanTarget : this.lean + (leanTarget - this.lean) * damping;
-    deck.rotation.z = this.lean * 0.16;
+    deck.rotation.z = this.lean * 0.16 + (this.celebration?.bank ?? 0);
     if (!reduced && dt > 0) this.glideTime += dt;
     this.update(state, this.lean, driftAngle, speed, reduced ? 0 : this.glideTime, reduced);
-    this.model.clothing?.update(speed, dt, state.stanceYaw + driftAngle, steering, state.tuck, reduced, this.model.legs, this.model.shoes, windDetail);
+    this.model.updateWind(speed, steering, state.stanceYaw + driftAngle, dt, state.tuck, reduced, windDetail);
     return state;
   }
 
@@ -195,17 +155,22 @@ export class RiderRig {
     const rail = THREE.MathUtils.lerp(leadingRail, this.midWidth, midGrip);
     // 01:40.43: load the rear leg without hanging the hips over the tail.
     const seat = corner * toeEdge;
-    const cruise = THREE.MathUtils.smoothstep(speed, 6, 42) * (1 - Math.max(low, pose.slide, tuck, oneFoot, switchWeight));
+    const finish = this.celebration?.time ?? 0;
+    const trick = this.celebration?.trick;
+    const riseUp = THREE.MathUtils.smoothstep(finish, .12, .84) * (1 - switchWeight);
+    const pump = !reduced && trick === 'victory'
+      ? THREE.MathUtils.smoothstep(finish, 1.38, 1.68) - THREE.MathUtils.smoothstep(finish, 1.68, 1.98) : 0;
+    const cruise = THREE.MathUtils.smoothstep(speed, 6, 42) * (1 - Math.max(low, pose.slide, tuck, oneFoot, switchWeight, riseUp));
     // 11:32–11:37. Knees absorb the load first. The shoulder line and loose
     // gloves follow a little later, without steering or moving either shoe.
-    const glide = available ** 2 * (1 - THREE.MathUtils.smoothstep(load, 0, .47))
+    const glide = available ** 2 * (1 - riseUp) * (1 - THREE.MathUtils.smoothstep(load, 0, .47))
       * THREE.MathUtils.smoothstep(glideTime, 0, .65);
     const phase = glideTime * 2.05 + .44 * Math.sin(glideTime * 1.19);
     const sway = glide * (.74 * Math.sin(phase) + .26 * Math.sin(glideTime * 3.57));
     const flex = glide * (.62 * Math.sin(phase * 1.56) + .38 * Math.sin(phase - .8));
     const shoulders = glide * Math.sin(phase - .33);
     const swing = glide * Math.sin(phase - .65);
-    const roll = lean * .16;
+    const roll = lean * .16 + (this.celebration?.bank ?? 0);
     const ridingYaw = -Math.PI / 2 + (.79 + .17 * cruise - .36 * switchWeight) * forward + turning * .2;
     const yaw = THREE.MathUtils.lerp(ridingYaw + switchLead,
       -Math.PI / 2 + forward * (Math.PI / 2 - .16), oneFoot) + push * pushSwing * .10 * forward;
@@ -231,7 +196,7 @@ export class RiderRig {
     // underneath the hips. A steering-only carve keeps its separate low bank.
     this.hip.lerp(this.target.set(carveSide * forward * (.077 + .029 * midGrip + .012 * seat + .022 * corner * midGrip),
       .54 - .038 * midGrip - .026 * seat, -(.202 - .082 * midGrip - .074 * corner * midGrip) * supportForward), carve);
-    this.hip.z += .298 * supportForward * seat;
+    this.hip.z += .308 * supportForward * seat;
     // Shift across before sitting back so the loaded shin can stay upright.
     const transfer = seat * (1 - seat);
     this.hip.y += .043 * seat;
@@ -281,6 +246,7 @@ export class RiderRig {
     this.hip.x += .016 * sway;
     this.hip.y -= .017 * flex;
     this.hip.z += .015 * sway * forward;
+    this.hip.y -= .036 * pump;
 
     // Absorb the bump through both knees before the shoulders counter-roll.
     // Work in travel space so Switch reverses the deck, not the impulse.
@@ -323,10 +289,10 @@ export class RiderRig {
     const bankYaw = -Math.PI / 2 + 1.27 * THREE.MathUtils.lerp(forward, supportForward, .54) + side * .11;
     // Turn the chest across the deck for the mid-rail grip, keeping the
     // inside shoulder low. On toeside, fold toward the front truck.
-    // Leave space under the chest for the leading knee in the seated slide.
-    this.targetRotation.setFromEuler(this.euler.set(-1.23 + (.01 + .11 * corner) * midGrip + .412 * seat,
-      -Math.PI / 2 + (1.51 - .54 * midGrip + .20 * seat) * supportForward - carveSide * .05,
-      -carveSide * (.55 + .05 * midGrip + .185 * seat), 'YXZ'));
+    // Bank the ribcage toward the planted palm and turn the chest clear of the leading knee.
+    this.targetRotation.setFromEuler(this.euler.set(-1.23 + (.01 + .11 * corner) * midGrip + .465 * seat,
+      -Math.PI / 2 + (1.51 - .54 * midGrip + .375 * seat) * supportForward - carveSide * .05,
+      -carveSide * (.55 + .05 * midGrip + .36 * seat), 'YXZ'));
     model.torso.quaternion.slerp(this.targetRotation, THREE.MathUtils.lerp(carve, incline, .32));
     // Rotate in board space so the inside shoulder leads on either stance.
     this.targetRotation.setFromAxisAngle(this.z.set(0, 0, 1),
@@ -351,22 +317,18 @@ export class RiderRig {
       this.targetRotation.setFromEuler(this.euler.set(.02, -Math.PI / 2 + 1.45 * forward, .08, 'YXZ'));
       model.torso.quaternion.slerp(this.targetRotation, this.fallBrace);
     }
+    if (this.fallTuck) model.torso.rotateX(-.46 * this.fallTuck);
+    if (riseUp) {
+      this.targetRotation.setFromEuler(this.euler.set(.035 - .12 * pump, -Math.PI / 2 + 1.25 * forward, -.09 * pump, 'YXZ'));
+      model.torso.quaternion.slerp(this.targetRotation, riseUp);
+    }
     // Fold at the hips as the deck comes back under both feet.
     if (catchLoad > 0) model.torso.rotateX(-.085 * catchLoad);
     // The top of the hip garment follows the spine while the leg roots stay
     // on the load-bearing pelvis. Prevent a rigid ledge in a deep forward fold.
     model.pelvis.quaternion.slerp(model.torso.quaternion, .12 * cruise + .25 * tuck + .28 * carve);
-    model.helmet.position.set(0, .405, 0).multiply(model.torso.scale).applyQuaternion(model.torso.quaternion).add(this.hip);
-    model.helmet.position.y += .118;
-    model.helmet.position.x -= Math.sin(lookYaw) * .025;
-    model.helmet.position.z -= Math.cos(lookYaw) * .025;
-    model.helmet.rotation.set(-.055 * tuck - .065 * cruise - .06 * drive * pushStroke, lookYaw, lean * .12 + side * low * .08, 'YXZ');
-    // Bridge collar and helmet with a continuous undersuit, even in a deep tuck.
-    this.shoulder.set(0, .386, 0).multiply(model.torso.scale).applyQuaternion(model.torso.quaternion).add(this.hip);
-    this.target.set(0, -.085, .008).applyQuaternion(model.helmet.quaternion).add(model.helmet.position);
-    this.front.set(-Math.sin(lookYaw), 0, -Math.cos(lookYaw));
-    this.segment(model.neck, this.shoulder, this.target, this.front);
-    model.neck.scale.y = this.shoulder.distanceTo(this.target) / .12;
+    this.placeHead(-.055 * tuck - .065 * cruise - .06 * drive * pushStroke + .12 * riseUp - .16 * pump,
+      lookYaw, lean * .12 + side * low * .08);
 
     const leadingLeg = forward >= 0 ? 0 : 1;
     const tuckSetup = smooth(clamp(tuck / .75, 0, 1));
@@ -426,6 +388,10 @@ export class RiderRig {
       // Once clear of the deck the knees draw up asymmetrically.
       this.foot.y += this.fallExtension * (.16 + .14 * trailing);
       this.foot.x += this.fallExtension * sign * .14;
+      if (this.fallTuck) {
+        this.foot.y += (.32 - .10 * trailing) * this.fallTuck;
+        this.foot.z -= forward * .26 * trailing * this.fallTuck;
+      }
       if (this.fallBrace) {
         this.foot.x += sign * .17 * this.fallBrace;
         this.foot.y -= .13 * this.fallBrace;
@@ -452,7 +418,7 @@ export class RiderRig {
       this.front.z += supportForward * carve * midGrip * (rear * .062 - .212);
       this.front.z += (1 - rear) * supportForward * (.30 * heelside + .29 * toeside);
       // Fold the leading knee toward the nose, between the two arms.
-      this.front.y -= seat * .445 * (1 - rear);
+      this.front.y -= seat * .405 * (1 - rear);
       this.front.z -= supportForward * (.10 * seat + .48 * kneeLead) * (1 - rear);
       this.pole.copy(this.shoulder).add(this.front);
       // Fold the trailing knee toward the front calf as the heel lifts.
@@ -483,17 +449,11 @@ export class RiderRig {
         const minHeight = this.ankle.y + .39 * Math.sin(THREE.MathUtils.degToRad(62) - heelLift);
         kneeFloor += Math.max(0, minHeight - kneeFloor) * rear * THREE.MathUtils.lerp(sweepLoad, 1, .45 * catchLoad);
       }
-      this.solve(this.shoulder, this.ankle, this.pole, .41, .39, kneeFloor);
-      // Keep the legs aligned with the solved bend plane throughout a turn.
-      this.front.copy(this.bend);
+      this.placeLeg(i, this.shoulder, this.ankle, this.pole, kneeFloor);
       if (order === 0) { this.frontAnkle.copy(this.end); this.frontKnee.copy(this.joint); }
       // Reposition only an unreachable swing foot; a planted foot is never visually stretched to.
       this.foot.add(this.end).sub(this.ankle);
       model.shoes[i].position.copy(this.foot); model.shoes[i].quaternion.copy(this.footRotation);
-      this.segment(model.legs[i * 2], this.shoulder, this.joint, this.front);
-      this.segment(model.legs[i * 2 + 1], this.joint, this.end, this.front);
-      const knee = model.knees[i];
-      if (knee) this.bendJoint(knee, model.legs[i * 2], model.legs[i * 2 + 1]);
     }
 
     for (let i = 0; i < 2; i++) {
@@ -516,9 +476,13 @@ export class RiderRig {
       this.shoulder.applyQuaternion(model.torso.quaternion).add(this.hip);
       // Hang from the shoulder in gravity space, with a small counter-swing.
       const lead = -sign * forward;
-      this.hand.set(sign * (.065 + .096 * cruise), 0, -.052 - (.125 + .15 * cruise) * lead)
+      // The rear thigh sits under the trailing shoulder. Keep the glove
+      // ahead of it as the arms swing, then let the tuck and slide take over.
+      const relaxed = available * (1 - cruise);
+      this.hand.set(sign * (.065 + .125 * available), 0,
+        -.052 - (.125 + .15 * cruise) * lead - .04 * relaxed * (1 - lead))
         .applyQuaternion(model.torso.quaternion).add(this.shoulder);
-      this.hand.y = this.shoulder.y - .543 + .025 * lead + (.14 - .06 * lead) * cruise;
+      this.hand.y = this.shoulder.y - .543 + .025 * lead + (.14 - .06 * lead) * cruise + .03 * relaxed;
       this.hand.x += sign * .031 * swing;
       this.hand.y += .014 * swing * lead;
       this.hand.z += sign * .047 * swing;
@@ -584,11 +548,11 @@ export class RiderRig {
       this.hand.x += plantSide * .32 * arc;
       this.hand.z -= stance * (1 - midGrip) * .29 * arc;
       this.hand.y += .11 * arc;
-      // Reach diagonally past the knee instead of planting beside the wheels.
-      const plantX = plantSide * Math.max(.32, Math.abs(this.shoulder.x + plantSide * (.095 + .225 * seat)));
+      // Keep the seated palm outside the wheels but closer to the shoulder.
+      const plantX = plantSide * Math.max(.32, Math.abs(this.shoulder.x + plantSide * (.095 + .13 * seat)));
       // Set the bottom of the 45 mm palm puck on the road under braking.
       const plantY = this.wideSurface ? .222 : (.054 - .009 * corner - plantX * Math.sin(roll)) / Math.cos(roll);
-      const plantZ = this.shoulder.z + (.065 + .055 * corner * (1 - midGrip) - .364 * seat) * forward;
+      const plantZ = this.shoulder.z + (.065 + .055 * corner * (1 - midGrip) - .302 * seat) * forward;
       this.hand.lerp(this.target.set(plantX, plantY + .16 * handRelease, plantZ), contact);
       if (inside) this.hand.x += plantSide * .195 * slideLoad * (1 - contact)
         * THREE.MathUtils.smoothstep(pose.carve * stance, .08, .30);
@@ -597,6 +561,10 @@ export class RiderRig {
       if (this.fallExtension) {
         this.target.set(sign * .51, .12 + sign * .2, -.12).applyQuaternion(model.torso.quaternion).add(this.shoulder);
         this.hand.lerp(this.target, this.fallExtension);
+      }
+      if (this.fallTuck) {
+        this.target.set(sign * .08, -.27, -.38).applyQuaternion(model.torso.quaternion).add(this.shoulder);
+        this.hand.lerp(this.target, this.fallTuck);
       }
       if (this.fallBrace) {
         // Reach ahead of the helmet and spread the elbows to break the fall.
@@ -616,6 +584,24 @@ export class RiderRig {
         glove.quaternion.slerp(this.gripRotation, grip);
       }
       this.wrist.set(0, .004, .049).applyQuaternion(glove.quaternion).add(this.hand);
+      // Open the arms along a shoulder arc, keeping both wrists on their
+      // two-bone chains as the rider strikes the trick's finishing pose.
+      const cheer = THREE.MathUtils.smoothstep(finish, .28, .72) * (1 - switchWeight);
+      if (cheer) {
+        const lift = THREE.MathUtils.smoothstep(finish, .48, i ? 1.18 : 1.29);
+        let raised = i ? 1.11 : .98;
+        let reach = .54 - (i ? .225 * pump : 0);
+        if (trick === 'carve') raised = .1 + sign * .16;
+        if (trick === 'switch') raised = i ? 1.32 : -.4;
+        if (trick === 'slide') {
+          raised = .91;
+          reach -= .22 * THREE.MathUtils.smoothstep(finish, .85, 1.32);
+        }
+        const angle = THREE.MathUtils.lerp(-.98, raised, lift);
+        this.target.set(sign * Math.cos(angle) * reach, Math.sin(angle) * reach, -.075)
+          .applyQuaternion(model.torso.quaternion).add(this.shoulder);
+        this.wrist.lerp(this.target, cheer);
+      }
       // Shoulder-relative directions keep the elbow plane continuous as the hand moves past it.
       this.armGuide.set(sign * .28, -.15, 1).applyQuaternion(model.torso.quaternion);
       this.target.set(sign * .1, -1, -.15).applyQuaternion(model.torso.quaternion);
@@ -635,26 +621,33 @@ export class RiderRig {
       if (catchArm) this.armGuide.lerp(this.target.set(-turning, -.6, forward), catchArm * (.36 + .29 * lead));
       // Guide the elbow clear of the knee as the fingers close on the rail.
       this.armGuide.lerp(this.target.set(plantSide * (.65 - 1.5 * midGrip), .12, (.94 * midGrip - .53) * stance), grip);
-      this.armGuide.lerp(this.target.set(plantSide * .15, .1, (.6 - .725 * seat) * forward), contact);
+      // Trail the planted elbow behind the arm instead of bowing out to the side.
+      this.armGuide.lerp(this.target.set(plantSide * .15, .1, .6 * forward), contact);
+      if (cheer) this.armGuide.lerp(this.target.set(sign * .65, -.9, .55).applyQuaternion(model.torso.quaternion), cheer);
       this.pole.copy(this.shoulder).add(this.armGuide);
-      // Reach from both shoulder blades so the inside elbow stays soft
-      // as the opposite hand closes around the rail.
-      if (contact > 0) this.shoulder.lerp(this.wrist, .19 * seat * contact);
-      if (grip > 0) this.shoulder.lerp(this.wrist, (.025 + .070 * midGrip + .122 * seat) * grip);
+      // Only glide the shoulder when the palm would otherwise lock the elbow.
+      // A 55.8 cm reach leaves about 24 degrees of flexion in the 57 cm arm.
+      if (contact > 0 && seat > 0) {
+        const span = this.shoulder.distanceTo(this.wrist);
+        if (span > .558) this.shoulder.lerp(this.wrist, Math.min(1 - .558 / span, .07 * seat) * contact);
+      }
+      if (grip > 0) this.shoulder.lerp(this.wrist, (.025 + .070 * midGrip + .14 * seat) * grip);
       // An unconstrained reach used to jam the elbow straight halfway
       // through a turn. Ease into extension, fading out at hard contacts.
       const span = this.axis.subVectors(this.wrist, this.shoulder).length();
       if (span > .52 && carve > 0) {
         const soft = .52 + .041 * (1 - Math.exp(-((span - .52) / .041)));
-        const limit = THREE.MathUtils.lerp(soft, Math.min(span, .569), THREE.MathUtils.smoothstep(reaching, .94, 1));
+        const reachLimit = .569 - .009 * seat * contact;
+        const limit = THREE.MathUtils.lerp(soft, Math.min(span, reachLimit), THREE.MathUtils.smoothstep(reaching, .94, 1));
         this.wrist.addScaledVector(this.axis, THREE.MathUtils.smoothstep(carve, 0, .20) * (limit / span - 1));
       }
-      this.solve(this.shoulder, this.wrist, this.pole, .29, .28);
+      this.placeArm(i, this.shoulder, this.wrist, this.pole);
       this.targetRotation.copy(glove.quaternion);
       this.z.subVectors(this.joint, this.end).normalize();
       // Hanging palms face the thighs; raised balancing hands turn gradually toward the road.
       this.y.set(sign, 0, 0).applyQuaternion(model.torso.quaternion);
       this.y.lerp(this.target.set(0, 1, 0), Math.max(spread, armOpen * .8));
+      if (cheer) this.y.lerp(this.target.set(0, 0, 1).applyQuaternion(model.torso.quaternion), cheer);
       this.x.crossVectors(this.y, this.z);
       if (this.x.lengthSq() < 1e-8) this.x.crossVectors(this.axis, this.bend);
       this.x.normalize(); this.y.crossVectors(this.z, this.x);
@@ -669,10 +662,6 @@ export class RiderRig {
       glove.quaternion.slerp(this.targetRotation, wristFold);
       this.hand.set(0, .004, .049).applyQuaternion(glove.quaternion);
       glove.position.copy(this.end).sub(this.hand);
-      this.front.copy(this.bend);
-      this.segment(model.arms[i * 2], this.shoulder, this.joint, this.front);
-      this.segment(model.arms[i * 2 + 1], this.joint, this.end, this.front);
-      this.bendJoint(model.elbows[i], model.arms[i * 2], model.arms[i * 2 + 1]);
     }
   }
 }

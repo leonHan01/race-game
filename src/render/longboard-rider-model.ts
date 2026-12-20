@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import compact from './generated/rider.json';
 import player from './generated/rider-player.json';
-import { riderKits, type PantsLength, type RiderGear } from '../content/rider-kits';
+import { riderKits, pantsColors, type PantsColor, type PantsLength, type RiderGear } from '../content/rider-kits';
 import { RiderClothing } from './rider-clothing';
 import { calfTattoo, tattooMaterial, tattooUV, type Tattoo } from './rider-tattoos';
-import { mirrorVisor } from './helmet-ribbons';
-import { helmets, type HelmetId } from '../content/helmets';
+import { HelmetRibbons, mirrorVisor } from './helmet-ribbons';
+import { ribbonPrint } from './ribbon-print';
+import { helmets, type HelmetChoice } from '../content/helmets';
 import { LIVERIES, type RiderOutfit } from '../settings';
 
 type Pigment = keyof typeof palette;
@@ -176,13 +177,16 @@ export class RiderModel {
   private liveryIndex = -1;
 
   private readonly helmetFollowsPaint: boolean;
+  private readonly ribbons?: HelmetRibbons;
+  private pantsColor: PantsColor = 'auto';
 
-  constructor(color?: string, outfit: RiderOutfit = 'leathers', detailed = true, shared?: RiderModel,
-    pantsLength: PantsLength = 'short', helmet: HelmetId = 'match', private readonly tattoos = true) {
+  constructor(color?: string, private readonly outfit: RiderOutfit = 'leathers', private readonly detailed = true, shared?: RiderModel,
+    pantsLength: PantsLength = 'short', choice?: HelmetChoice, private readonly tattoos = true) {
     // Shared arms carry their own skin material and texture coordinates.
     if (shared && shared.tattoos !== tattoos) shared = undefined;
     const kit = detailed ? player : compact;
     const kitColors = outfit === 'leathers' ? undefined : riderKits[outfit];
+    const helmet = choice?.style ?? 'match';
     this.helmetFollowsPaint = !kitColors && helmet === 'match';
     const colors = { ...palette, ...kitColors?.gear, paint: color ?? palette.paint,
       shell: helmets[helmet].shell || (kitColors?.gear.helmet ?? color ?? palette.paint),
@@ -194,6 +198,18 @@ export class RiderModel {
     }
     this.root.name = 'downhill-athlete';
     this.helmet.name = 'full-face-helmet';
+    if (choice?.ribbons) {
+      this.ribbons = new HelmetRibbons(detailed, undefined, choice);
+      this.ribbons.setColors(colors.shell, colors.shellTrim);
+      // Keep the moving cloth outside the rigid helmet meshes copied by AI templates.
+      const mount = new THREE.Group();
+      const streamers = new THREE.Mesh(this.ribbons.geometry, new THREE.MeshStandardMaterial({
+        map: ribbonPrint(), vertexColors: true, roughness: .55, metalness: .06, side: THREE.DoubleSide,
+      }));
+      streamers.name = 'helmet-ribbons';
+      mount.add(streamers);
+      this.helmet.add(mount);
+    }
     const suit = shared?.pelvis.material ?? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, metalness: .06 });
     const skin = kitColors && tattoos ? shared?.arms[0].material ?? tattooMaterial() : undefined;
     const part = (name: string, pieces: [THREE.BufferGeometry, Pigment][], parent: THREE.Object3D = this.root,
@@ -368,14 +384,30 @@ export class RiderModel {
     }
   }
 
-  setPantsColor(pants: string) {
-    this.recolor({ pants });
+  updateWind(speed: number, steering: number, yaw: number, dt: number, tuck: number, reduced: boolean, detail = 1) {
+    this.clothing?.update(speed, dt, yaw, steering, tuck, reduced, this.legs, this.shoes, detail);
+    this.ribbons?.update(speed, steering, yaw + this.helmet.rotation.y, dt, reduced);
+  }
+
+  helmetSmokePoint(target: THREE.Vector3, outward?: THREE.Vector3, side: -1 | 1 = 1) {
+    // Just outside the chin bar, below the visor. The head turns independently of the torso.
+    const helmet = this.helmet;
+    helmet.localToWorld(target.set(side * .07, -.086, this.detailed ? -.112 : -.132));
+    outward?.set(side, 0, 0).transformDirection(helmet.matrixWorld);
+    return target;
+  }
+
+  setPantsColor(id: PantsColor) {
+    if (this.outfit === 'leathers' || this.pantsColor === id) return;
+    this.pantsColor = id;
+    this.recolor({ pants: pantsColors[id].color || riderKits[this.outfit].shorts });
   }
 
   setLivery(index: number) {
     if (this.liveryIndex === index) return;
     this.liveryIndex = index;
     const { color, accent } = LIVERIES[index];
+    if (this.outfit === 'leathers') this.ribbons?.setColors(color, accent);
     this.recolor({ paint: color, accent, ...(this.helmetFollowsPaint ? { shell: color, shellTrim: accent } : {}) });
   }
 

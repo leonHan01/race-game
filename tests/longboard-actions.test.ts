@@ -8,7 +8,7 @@ import { DOWNHILL_STAGE } from '../src/content/stages.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { LongboardRider } from '../src/render/longboard.ts';
 import { disposeObject } from '../src/render/dispose.ts';
-import { LongboardMotion } from '../src/simulation/longboard-motion.ts';
+import { finishTricks, LongboardMotion, pickFinishTrick } from '../src/simulation/longboard-motion.ts';
 
 const step = 1 / 60;
 function raceAt(speed = 22) { const race = new Race(new Track(DOWNHILL_STAGE), LONGBOARD); race.phase = 'racing'; race.speed = speed; race.longboard.chooseBrake = () => 'cross'; return race; }
@@ -23,6 +23,33 @@ function animate(rider: LongboardRider, race: Race, dt = step) {
   rider.group.updateMatrixWorld(true);
 }
 const point = (rider: LongboardRider, name: string) => rider.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+
+test('each longboard finish draws one trick and retries exclude the last one', () => {
+  for (const previous of [undefined, ...finishTricks]) {
+    const pool = finishTricks.filter(trick => trick !== previous);
+    assert.deepEqual(pool.map((_, i) => pickFinishTrick(previous, () => (i + .5) / pool.length)), pool);
+  }
+  const race = raceAt();
+  let previous;
+  for (let i = 0; i < 5; i++) {
+    race.start();
+    assert.equal(race.finishTrick, undefined);
+    race.phase = 'racing';
+    race.placeOnTrack(race.track.length - .1);
+    race.speed = 30;
+    race.splits = [1, 2, 3, 4].map(total => ({ time: 1, total, delta: 0 }));
+    race.elapsed = 5;
+    race.update(step, idleControls());
+    const selected = race.finishTrick;
+    assert.ok(selected && finishTricks.includes(selected));
+    assert.notEqual(selected, previous);
+    for (let frame = 0; frame < 160; frame++) {
+      race.update(step, idleControls());
+      assert.equal(race.finishTrick, selected);
+    }
+    previous = selected;
+  }
+});
 
 test('ordinary turns build a speed-sensitive carve pose without engaging slide braking', () => {
   const input = { speed: 25, steering: 1, slide: false, standup: false, brake: false, tuck: false, push: false };

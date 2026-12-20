@@ -111,13 +111,35 @@ function trailSurface(granite: boolean, marsh: boolean) {
   `;
 }
 
+function foliageWind(shader: THREE.WebGLProgramParametersWithUniforms, blades: boolean, grass: boolean, crown: boolean) {
+  shader.vertexShader = 'uniform float clockTime; uniform bool lightweight;\n' + shader.vertexShader.replace(
+    '#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+      ${blades ? `
+      vec2 grassRoot = (modelMatrix * instanceMatrix[3]).xz;
+      float visibility = 1. - smoothstep(14., 23., distance(cameraPosition.xz, grassRoot));
+      transformed.xz *= visibility;
+      transformed.y = min(0., position.y) + max(0., position.y) * visibility;
+      transformed.y -= .06 * (1. - visibility);` : ''}
+      if (!lightweight) {
+        vec2 anchor = (modelMatrix * instanceMatrix[3]).xz;
+        float gust = clockTime * 1.6 + dot(anchor, vec2(85., 46.)) * (6.283185307 / 4096.);
+        float tip = smoothstep(0., ${blades ? '.34' : grass ? '1.15' : crown ? '10.' : '1.8'}, position.y);
+        float flutter = sin(2. * gust + .69 * clockTime + dot(position, vec3(.94, 2.17, .72)));
+        float bend = (.78 * sin(gust) + .22 * flutter) * tip * ${blades ? '.065 * visibility' : grass ? '.085' : '.15'};
+        vec2 wind = vec2(instanceMatrix[0].x, instanceMatrix[2].x);
+        transformed.xz += bend * wind / max(length(wind), .001);
+      }
+    #endif`);
+}
+
 const skyFragment = `
   varying vec3 direction;
   uniform vec3 top, bottom, sunlight, sunDirection, haze;
   uniform float cover, clockTime, phase, valleyMist, rangeHeight, clearPass, rangeParallax, horizonFade;
-  uniform bool aurora, lightweight, night, rain, dust;
+  uniform bool aurora, lightweight, night, rain, dust, warmSky;
   uniform sampler2D weather, panorama, valley;
-  uniform bool hasPanorama, hasValley;
+  uniform bool hasPanorama, hasValley, manga;
   // Wrap only the horizontal derivative at the cylindrical seam. Compute
   // gradients before clipping to avoid mip seams along the top of a band.
   vec4 sampleBand(sampler2D bandMap, vec2 uv) {
@@ -129,7 +151,8 @@ const skyFragment = `
   void main() {
     vec3 d = normalize(direction);
     float h = max(d.y, 0.);
-    float sun = max(dot(d, sunDirection), 0.);
+    float sun = clamp(dot(d, sunDirection), 0., 1.);
+    float sunset = warmSky ? 1. : 0.;
     // Keep the warm band low, especially when most of the view is above red rock.
     float gradient = smoothstep(0., (dust ? .69 : .84) - .24 * clearPass, sqrt(h));
     vec3 sky = mix(bottom, top, gradient);
@@ -138,8 +161,19 @@ const skyFragment = `
     }
     vec2 uv = d.xz * 0.19 / (h + 0.16) + vec2(phase + clockTime * 0.002, phase);
     float density = texture2D(weather, uv).r;
+    float lightPath = 0.;
     if (!lightweight) {
-      density += (texture2D(weather, uv * 3.7 - clockTime * 0.0014).r - 0.5) * 0.29;
+      vec2 wisps = uv * 3.7 - clockTime * .0014;
+      density += (texture2D(weather, wisps).r - .5) * .29;
+      density += (texture2D(weather, wisps * 3.13 + density * .11).r - .5) * .105;
+      // Integrate the bank between this patch of vapour and the sun.
+      // The short steps pick up silver edges, the long ones shade the bases.
+      vec2 toLight = sunDirection.xz * (.19 / (.16 + sunDirection.y)) - d.xz * (.19 / (h + .16));
+      for (int i = 1; i <= 5; i++) {
+        float t = float(i) * .2;
+        float column = texture2D(weather, uv + toLight * (.18 * t * t)).r;
+        lightPath += .2 * smoothstep(.44, .67, column + cover - .13 * t);
+      }
     }
     float cloud = smoothstep(.46, .64, density + cover) * smoothstep(.045, .21, h);
     float rim = 0.;
@@ -165,15 +199,43 @@ const skyFragment = `
         vec3 seed = fract(floor(grid).xyx * vec3(.1031, .1030, .0973));
         seed += dot(seed, seed.yzx + 33.33);
         float star = fract((seed.x + seed.y) * seed.z);
-        sky += sunlight * smoothstep(.944, 1., star) * (1. - smoothstep(0., .12, length(fract(grid) - .5)));
+        vec2 offset = fract(seed.xy * 13.1) * .58 + .21;
+        vec3 tint = mix(vec3(.52,.74,1.), vec3(1.,.82,.6), fract(seed.z * 17.));
+        float point = length(fract(grid) - offset);
+        sky += tint * smoothstep(.944, 1., star) * (1. - smoothstep(0., .12, point));
+        // Project the moon onto its own tangent plane. Darker basalt patches
+        // and a cool limb keep the disc legible after tone mapping.
+        vec3 east = normalize(cross(vec3(0.,1.,0.), sunDirection));
+        vec2 face = vec2(dot(d, east), dot(d, cross(sunDirection, east))) * 30.;
+        float radius = length(face);
+        float maria = texture2D(weather, face * .14 + .43).r;
+        float moon = (1. - smoothstep(.96, 1., radius)) * step(.99, sun);
+        float depth = sqrt(max(0., 1. - radius * radius));
+        sky += moon * mix(sunlight, vec3(1.,.98,.9), .76) * (.52 + 1.82 * depth)
+             * (.48 + .7 * smoothstep(.36, .63, maria));
+      } else {
+        sky += sunlight * 2.5 * smoothstep(.9994, .99955, sun);
       }
-      sky += sunlight * (0.09 * pow(sun, 32.) + 0.19 * pow(sun, 490.) + 2.5 * smoothstep(.9994, .99955, sun));
+      sky += sunlight * (.09 * pow(sun, 32.) + .19 * pow(sun, 490.));
       vapor = shade + sunlight * (0.012 + 0.08 * pow(sun, 15.));
     } else {
       vapor += sunlight * rim * (.28 + .72 * pow(sun, 6.));
       sky += sunlight * (.24 * pow(sun, 8.) + .74 * pow(sun, 185.) + 4. * smoothstep(.99969, .99985, sun));
     }
-    sky = mix(sky, vapor, cloud * 0.91);
+    if (!lightweight && !night && !aurora) {
+      if (rain) {
+        vapor *= 1.19 - .42 * lightPath + .26 * rim;
+      } else {
+        vec3 shadowTint = mix(vec3(.49,.65,.87), vec3(.66,.46,.64), sunset);
+        vapor *= mix(vec3(1.13), shadowTint, lightPath);
+        float lining = (1. - lightPath) * (.32 + .68 * rim) * pow(sun, 10.);
+        vapor += sunlight * lining * (1.6 + .9 * sunset);
+        // Warm low haze and cool upper layers stay distinct at dusk.
+        sky += vec3(.54,.17,.07) * sunset * pow(sun, 3.) * (1. - smoothstep(.09,.48,h));
+        sky += sunlight * pow(sun, 1050.) * 1.35;
+      }
+    }
+    sky = mix(sky, vapor, cloud * (lightweight ? .91 : .98));
     if (dust) {
       float drift = texture2D(weather, d.xz * .37 + vec2(h * .22, clockTime * .003)).r;
       float bank = 1. - smoothstep(.035, .24, h + .19 * (.5 - drift));
@@ -206,6 +268,9 @@ const skyFragment = `
         slopes += sunlight * (.035 * pow(sun, 13.) + .075 * pow(sun, 90.));
       }
       float mist = (rain ? .58 : .018) + .05 * cloud;
+      // Both painted bands share the sky depth. Bleach the peaks more
+      // than the nearer tree line before compositing the two silhouettes.
+      if (manga) mist = mix(mist, 1., night ? .12 : .24);
       float bank = 1. - smoothstep(.012, .19, h + .045 * (density - .5));
       slopes = mix(slopes, haze, min(.94, mist + valleyMist * bank * .42));
       sky = mix(sky, slopes, range.a * smoothstep(.0, horizonFade * .73, altitude));
@@ -222,6 +287,7 @@ const skyFragment = `
       else foothills += sunlight * .052 * pow(sun, 10.);
       float veil = smoothstep(.02, .88, v + .18 * (density - .5));
       float mist = (rain ? .47 : .014) + valleyMist * (.06 + .24 * veil) * (1. - .66 * clearPass);
+      if (manga) mist = mix(mist, 1., .055);
       sky = mix(sky, mix(foothills, haze, mist), valleyView.a * smoothstep(0., .21, v));
     }
     gl_FragColor = vec4(sky, 1.);
@@ -264,11 +330,11 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       uniforms: {
         top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() }, haze: { value: new THREE.Color() },
         sunlight: { value: new THREE.Color() }, sunDirection: { value: new THREE.Vector3() },
-        panorama: { value: null }, hasPanorama: { value: false }, rangeHeight: { value: 1 },
+        panorama: { value: null }, hasPanorama: { value: false }, rangeHeight: { value: 1 }, manga: { value: false },
         rangeParallax: { value: 0 }, horizonFade: { value: .045 },
         valley: { value: null }, hasValley: { value: false }, clearPass: { value: 0 },
         valleyMist: { value: 0 }, cover: { value: 0 }, phase: { value: 0 }, clockTime: { value: 0 }, weather: { value: weather },
-        dust: { value: false }, aurora: { value: false }, lightweight: { value: false }, night: { value: false }, rain: { value: false },
+        warmSky: { value: false }, dust: { value: false }, aurora: { value: false }, lightweight: { value: false }, night: { value: false }, rain: { value: false },
       },
       vertexShader: `varying vec3 direction;
         void main() { direction = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
@@ -344,6 +410,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       : stage.downhill && range === 'mountains' ? .68 : range === 'wasteland' ? .85 : stage.downhill ? .9 : 1;
     u.night.value = night;
     u.rain.value = rain;
+    u.warmSky.value = warm && !night && !rain;
     u.clearPass.value = !stage.downhill || night || rain || overcast ? 0 : warm || range === 'wasteland' ? .32 : 1;
     u.dust.value = dust && !rain && !night;
     u.valleyMist.value = granite ? .46 : !stage.downhill ? 0 : rain ? .79
@@ -358,15 +425,17 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     u.top.value.set(theme.sky).lerp(new THREE.Color(aurora ? '#142345' : warm ? '#535988' : '#357bb7'), aurora ? 0.94 : landscape ? .12 : overcast ? 0.08 : 0.46);
     if (u.clearPass.value) u.top.value.lerp(new THREE.Color('#155ba7'), .46 * u.clearPass.value);
     u.bottom.value.set(theme.horizon);
-    if (warm && !dust) u.bottom.value.lerp(new THREE.Color('#ffac72'), 0.58);
+    if (warm && !dust) u.bottom.value.lerp(new THREE.Color('#ffae79'), .74);
+    if (!warm && !overcast && !aurora) u.top.value.lerp(new THREE.Color('#1d68ad'), .28);
     if (aurora) u.bottom.value.set('#817eac');
     const fog = night ? (rain ? '#354761' : '#253659') : rain ? '#879baa'
       : stage.downhill && landscape === 'prairie' ? '#afc9d2' : theme.fog;
     u.haze.value.set(fog);
     sun.position.set(-220, dust ? 163 : warm ? 105 : aurora ? 150 : 330, -450);
     sun.color.set(dust ? '#ffae65' : aurora ? '#bdd5ff' : warm ? '#ffbc83' : overcast ? '#e4efff' : '#ffe5bc');
-    sun.intensity = aurora ? 1.45 : overcast ? 2.15 : 3.5;
-    ambient.color.set(aurora ? '#a4beee' : warm ? '#ffe6dc' : '#edf6ff');
+    sun.intensity = aurora ? 1.45 : overcast ? 2.15 : warm ? 4.45 : 4.05;
+    if (!aurora && !overcast) ambient.intensity = warm ? 2.04 : 2.18;
+    ambient.color.set(aurora ? '#a4beee' : warm ? '#e7e1fa' : '#dcecff');
     ambient.groundColor.set(theme.ground).multiplyScalar(0.65);
     if (night || rain) {
       u.cover.value = rain ? 0.39 : -0.14;
@@ -385,6 +454,29 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     this.ridges.geometry.dispose();
     this.ridges.geometry = horizonGeometry(stage, seed, u.sunDirection.value, u.haze.value, { night, rain });
     return { sky: '#' + u.top.value.getHexString(), horizon: '#' + u.bottom.value.getHexString(), fog };
+  }
+
+  // The depth pass needs the same gust and cutout as the visible sprays.
+  // Sampling alpha explicitly avoids casting a solid rectangular card.
+  crownDepth(material: THREE.Material) {
+    const spruce = !!material.userData.conifers;
+    const { clockTime, lightweight } = this.material.uniforms;
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+    depth.customProgramCacheKey = () => spruce ? 'spruce-depth' : 'broadleaf-depth';
+    depth.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, { clockTime, lightweight,
+        crownAtlas: spruce ? this.conifers : this.leaves,
+        crownReady: spruce ? this.needlesReady : this.leavesReady });
+      foliageWind(shader, false, false, true);
+      shader.vertexShader = 'varying vec2 crownUV;\n' + shader.vertexShader.replace(
+        '#include <uv_vertex>', '#include <uv_vertex>\ncrownUV = uv;');
+      shader.fragmentShader = 'uniform sampler2D crownAtlas; uniform bool crownReady; varying vec2 crownUV;\n'
+        + shader.fragmentShader.replace('#include <map_fragment>', `
+          if (!crownReady || texture2D(crownAtlas, crownUV).a < ${spruce ? '.34' : '.35'}) discard;
+          ${spruce ? '' : `vec2 twig = fract(crownUV * 2.);
+          if (crownUV.y < .5 && abs(twig.y - .5) < .021 && twig.x > .64) discard;`}`);
+    };
+    return depth;
   }
 
   /** Bind a complete stage before retiring textures no longer in use. */
@@ -700,25 +792,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             '#include <color_fragment>', `#include <color_fragment>
               diffuseColor.rgb *= vec3(crownLight, crownLight, mix(.86, crownLight, .65));`);
         }
-        shader.vertexShader = 'uniform float clockTime; uniform bool lightweight;\n' + shader.vertexShader.replace(
-          '#include <begin_vertex>', `#include <begin_vertex>
-          #ifdef USE_INSTANCING
-            ${blades ? `
-            vec2 grassRoot = (modelMatrix * instanceMatrix[3]).xz;
-            float visibility = 1. - smoothstep(14., 23., distance(cameraPosition.xz, grassRoot));
-            transformed.xz *= visibility;
-            transformed.y = min(0., position.y) + max(0., position.y) * visibility;
-            transformed.y -= .06 * (1. - visibility);` : ''}
-            if (!lightweight) {
-              vec2 anchor = (modelMatrix * instanceMatrix[3]).xz;
-              float gust = clockTime * 1.6 + dot(anchor, vec2(85., 46.)) * (6.283185307 / 4096.);
-              float tip = smoothstep(0., ${blades ? '.34' : grass ? '1.15' : spruce || leafy ? '10.' : '1.8'}, position.y);
-              float flutter = sin(2. * gust + .69 * clockTime + dot(position, vec3(.94, 2.17, .72)));
-              float bend = (.78 * sin(gust) + .22 * flutter) * tip * ${blades ? '.065 * visibility' : grass ? '.085' : '.15'};
-              vec2 wind = vec2(instanceMatrix[0].x, instanceMatrix[2].x);
-              transformed.xz += bend * wind / max(length(wind), .001);
-            }
-          #endif`);
+        foliageWind(shader, blades, grass, spruce || leafy);
       };
       return;
     }

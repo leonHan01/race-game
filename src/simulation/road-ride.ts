@@ -49,10 +49,10 @@ export class RoadRide implements RidePose {
   constructor(track: Track, vehicle: VehicleDefinition) {
     this.free = !!track.definition.freeRoam;
     this.#profile = roadProfile(track);
-    const spec = roadSpec(vehicle), board = vehicle.board, bike = vehicle.mode === 'motorcycle';
+    const spec = roadSpec(vehicle), board = vehicle.board, bike = vehicle.mode === 'motorcycle' || vehicle.mode === 'bicycle';
     const wideTravel = ['truck', 'raid', 'suv'].includes(vehicle.body) || vehicle.id === 'trail';
     const axles = bike ? BIKE_AXLES : AXLES;
-    const base = spec?.halfBase ?? (board && board.wheelbase / 2);
+    const base = vehicle.mode === 'bicycle' ? .62 : spec?.halfBase ?? (board && board.wheelbase / 2);
     const left = spec?.halfTrack ?? (board ? board.width * .45 : halfTrack(vehicle) * vehicle.scale[0]);
     const front = base ?? -axles[0] * vehicle.scale[2], rear = base ?? axles[1] * vehicle.scale[2];
     this.x = bike ? [0, 0] : [-left, left, -left, left];

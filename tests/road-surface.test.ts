@@ -39,6 +39,12 @@ test('road detail wraps at the finish line and does not change surface geometry'
       assert.equal(wear.count, uv.count);
       assert.ok(wear.array.every(Number.isFinite));
       const { fragmentShader, uniforms } = shaderFor(material);
+      const wetRoad = !stage.venue && stage.surfaceCode !== 'SNOW';
+      assert.equal(fragmentShader.includes('float pool ='), wetRoad);
+      if (wetRoad) {
+        assert.ok(Math.abs(uniforms.dropGrid.value.y * track.length - uniforms.dropCount.value) < 1e-6);
+        assert.match(fragmentShader, /roughness < .4/);
+      }
       assert.match(fragmentShader, /dFdx\(surfaceHeight\)/);
       assert.match(fragmentShader, /roughnessFactor \* surfaceFinish/);
       assert.equal(fragmentShader.match(/texture2D\(map,/g)?.length, 2);
@@ -63,6 +69,26 @@ test('road detail wraps at the finish line and does not change surface geometry'
         }
       }
     } finally { disposeObject(road); }
+  }
+});
+
+test('downhill manga smooths pavement before painting bends and leaves shoulders unmasked', () => {
+  const track = new Track(DOWNHILL_STAGES[0]), tile = surfaceTile();
+  const road = new THREE.MeshStandardMaterial(), shoulder = new THREE.MeshStandardMaterial();
+  try {
+    const mangaRoad = road.userData.mangaRoad = { value: false };
+    bindRoadSurface(track, road, tile, 'road');
+    bindRoadSurface(track, shoulder, tile, 'shoulder');
+    const { fragmentShader, uniforms } = shaderFor(road);
+    assert.equal(uniforms.mangaRoad, mangaRoad);
+    const smooth = fragmentShader.indexOf('surfaceHeight *= .16');
+    const bars = fragmentShader.indexOf('white = max(white, bar');
+    const rain = fragmentShader.indexOf('float pool =');
+    assert.ok(smooth > 0 && smooth < bars && bars < rain);
+    assert.match(fragmentShader, /if \(mangaRoad\) gl_FragColor\.a = \.75/);
+    assert.doesNotMatch(shaderFor(shoulder).fragmentShader, /mangaRoad/);
+  } finally {
+    road.dispose(); shoulder.dispose(); tile.map.dispose();
   }
 });
 

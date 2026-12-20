@@ -1,4 +1,5 @@
 import type { Race } from './race';
+import type { LongboardAppearance } from '../settings';
 import type { Track, TrackPoint } from './track';
 import { longboardPoseKeys, type LongboardPose } from './longboard-motion';
 import { MAX_GHOSTS } from '../content/ghosts';
@@ -14,12 +15,14 @@ export interface GhostFrame {
   airborne: boolean; braking: boolean; handbrake: boolean; cut: boolean;
   /** Version 1 trajectories predate boost recording. */
   boosting?: boolean;
+  pedalling?: boolean; tucked?: boolean;
   /** Optional for older recordings; unwrapped so full rolls survive interpolation. */
   flightRoll?: number;
   longboardPose?: LongboardPose;
 }
 export interface GhostRun {
   version: 1 | 2; id?: string; track: string; vehicleId: string;
+  rider?: LongboardAppearance;
   totalTime: number; duration: number; frames: GhostFrame[];
 }
 
@@ -35,6 +38,7 @@ function capture(race: Race, braking: boolean, cut: boolean): GhostFrame {
     speed: race.speed, steering: race.steerVisual, driftAngle: race.driftAngle,
     pitch: race.pitch, airHeight: race.airHeight, distance: race.distance,
     airborne: race.airborne, braking, handbrake: race.handbrake, cut, boosting: race.boosting,
+    ...(race.isMTB ? { pedalling: race.pushing, tucked: race.tucking } : {}),
     ...(race.isFlying ? { flightRoll: race.flightRoll } : {}),
     ...(race.isBoard ? { longboardPose: { ...race.longboardPose } } : {}) };
 }
@@ -124,6 +128,7 @@ export class RaceGhost {
     pose.airborne = a.airborne || (alpha > 0 && b.airborne);
     pose.braking = a.braking; pose.handbrake = a.handbrake; pose.cut = a.cut;
     pose.boosting = a.boosting ?? false;
+    if (a.pedalling !== undefined) { pose.pedalling = a.pedalling; pose.tucked = a.tucked; }
     pose.flightRoll = (a.flightRoll ?? 0) + ((b.flightRoll ?? 0) - (a.flightRoll ?? 0)) * alpha;
     if (pose.longboardPose && a.longboardPose && b.longboardPose) {
       for (const key of longboardPoseKeys) {
@@ -150,6 +155,8 @@ export function validGhostRun(value: unknown): value is GhostRun {
       || typeof frame.airborne !== 'boolean' || typeof frame.braking !== 'boolean'
       || typeof frame.handbrake !== 'boolean' || typeof frame.cut !== 'boolean'
       || ((run.version === 2 || frame.boosting !== undefined) && typeof frame.boosting !== 'boolean')
+      || (frame.pedalling !== undefined && typeof frame.pedalling !== 'boolean')
+      || (frame.tucked !== undefined && typeof frame.tucked !== 'boolean')
       || (frame.flightRoll !== undefined && !Number.isFinite(frame.flightRoll))
       || frame.time < previousTime || frame.time < 0 || frame.time > run.duration!) return false;
     for (const key of scalarKeys) if (!Number.isFinite(frame[key])) return false;

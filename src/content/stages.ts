@@ -8,7 +8,7 @@ import { COASTER_CIRCUITS } from './coaster-circuits';
 import { FESTIVAL_STAGES } from './festival-stages';
 import { FLIGHT_STAGES } from './flight-stages';
 
-export type StageId = 'pine' | 'valley' | 'canyon' | 'alpine' | 'hangar' | 'dome' | 'depot' | 'ridge-descent' | 'meadow' | 'quarry' | 'skyline'
+export type StageId = 'fir-trail' | 'pine' | 'valley' | 'canyon' | 'alpine' | 'hangar' | 'dome' | 'depot' | 'ridge-descent' | 'meadow' | 'quarry' | 'skyline'
   | 'bamboo-descent' | 'sunset-descent' | 'maple-descent' | 'canyon-descent' | 'mist-descent'
   | 'jade-serpent' | 'dune-switchbacks' | 'frost-serpent' | 'amber-ridge' | 'basalt-run' | 'highland-crest'
   | 'forest-ring' | 'mesa-ring' | 'cedar-descent' | 'terrace-descent'
@@ -37,9 +37,30 @@ export interface StageDefinition {
   flight?: { gates: number; radius: number; floor: number; ceiling: number; accent: string; landscape?: 'river' | 'canyon' | 'wetland' };
   closed?: boolean;
   downhill?: boolean;
+  bikeTrail?: boolean;
   jumps?: readonly JumpCrest[];
 }
 const points = (values: number[][]) => values.map(([x, y, z]) => ({ x, y, z }));
+export const MTB_STAGE: StageDefinition = {
+  id: 'fir-trail', bikeTrail: true, number: 'MTB01', name: '杉岭林道', english: 'FIR RIDGE', level: '进阶',
+  description: '和 5 名 AI 骑手从山脊同时出发。沿橙色赛道带穿过松林，抢占弯道内线，越过三处土坡，争先冲过谷底终点。',
+  roadWidth: 5.6, grip: 1.04, goldSpeed: 16, surface: '林间土路', surfaceCode: 'LOOSE DIRT', weather: '15°C 晴',
+  scenery: { trees: 'conifer' },
+  theme: { sky: '#6593ab', horizon: '#ffebce', fog: '#becfc1', road: '#be8c60', shoulder: '#93774e',
+    ground: '#708153', rock: '#76796d', trees: '#365849', density: .62 },
+  points: mountainRoad([
+    [0,0],[0,-95],[12,-175],[65,-246],[155,-281],[196,-339],[174,-402],
+    [79,-451],[-30,-465],[-112,-503],[-136,-565],[-88,-614],[24,-633],[142,-661],
+    [180,-720],[142,-783],[37,-827],[-58,-887],[-95,-961],[-61,-1020],[40,-1061],
+    [139,-1112],[154,-1175],[99,-1230],[0,-1275],[-61,-1335],[-66,-1415],[-66,-1525]
+  ], 360, 2400),
+  jumps: [
+    { distance: 135, height: 1.55, approach: 10, landing: 13 },
+    { distance: 635, height: 1.4, approach: 11, landing: 14 },
+    { distance: 1790, height: 1.65, approach: 12, landing: 15 },
+  ],
+};
+
 export const STAGES: readonly StageDefinition[] = [
   {
     id: 'valley', number: '01', name: '绿谷短途', english: 'GREEN VALLEY', level: '入门',
@@ -223,6 +244,6 @@ export const DOWNHILL_STAGES: readonly StageDefinition[] = [
   ...ENDURANCE_DOWNHILL_STAGES,
 ];
 export const stageDrop = (stage: StageDefinition) => Math.round(stage.points[0].y - stage.points[stage.points.length - 1].y);
-export const getStage = (id: unknown): StageDefinition => id === 'open-range' || id === 'open-sky'
+export const getStage = (id: unknown): StageDefinition => id === MTB_STAGE.id ? MTB_STAGE : id === 'open-range' || id === 'open-sky'
   ? freeStage(id === 'open-sky')
   : OFFROAD_STAGES.find(stage => stage.id === id) ?? FLIGHT_STAGES.find(stage => stage.id === id) ?? DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? STAGES[1];

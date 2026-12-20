@@ -1,4 +1,5 @@
 import { GRAVITY } from '../simulation/vertical-motion';
+import { crossSlideStrength } from '../simulation/longboard-motion';
 import { trailWear } from '../simulation/trail-wear';
 import { marshMud } from '../simulation/mud-flats';
 import { creekDepth } from '../simulation/free-roam';
@@ -7,7 +8,9 @@ import { landscapeFor } from '../content/landscapes';
 import type { VehiclePose } from '../presentation';
 import { smokeSides, type SmokeSide, type Weather } from '../settings';
 import type { Race } from '../simulation/race';
-import type { TrackFrame } from '../simulation/track';
+import type { Track, TrackFrame, TrackPoint } from '../simulation/track';
+import type { RiderFall } from '../simulation/downhill-traffic';
+import { fallGround, fallMotion, riderFlightTime } from '../longboard-fall';
 import type { freeGroundSampler } from './free-ground';
 import { bindDustAtlas, dustAtlas, DustCell, SMOKE_FLAG } from './dust-atlas';
 import { FRAGMENT_COUNT, TyreFragments, type ImpactEffect } from './tyre-fragments';
@@ -43,7 +46,7 @@ function particle() {
   return {
     origin: new THREE.Vector3(), velocity: new THREE.Vector3(), tint: new THREE.Color(),
     birth: -Infinity, cell: 0, life: 1, size: 0, spread: 0, opacity: 0, angle: 0, spin: 0,
-    wind: 0, aspect: 1, impact: 0, dry: false, panel: false, waist: undefined as SmokeSide | undefined,
+    wind: 0, aspect: 1, impact: 0, dry: false, panel: false, smokeSource: undefined as SmokeSide | 'wheel' | undefined,
     slide: 0, rollRadius: 0, rollX: 0, rollZ: 0,
   };
 }
@@ -85,12 +88,12 @@ function wheel(phase: number) {
   return { previous: new THREE.Vector3(), connected: false, fraction: phase, fragments: 0, phase, sequence: 0 };
 }
 
-export interface WaistSmoke {
+export interface HelmetSmoke {
   point: THREE.Vector3;
   color: THREE.Color;
   outward: THREE.Vector3;
 }
-export type WaistPlumes = Partial<Record<SmokeSide, WaistSmoke>>;
+export type HelmetPlumes = Partial<Record<SmokeSide, HelmetSmoke>>;
 
 function plumeSource() {
   return { previous: new THREE.Vector3(), connected: false, fraction: 0, sequence: 0 };
@@ -114,6 +117,8 @@ export class DustTrail {
     }
   }
   private readonly wheels = [wheel(0.5), wheel(0)];
+  // Keep the dragging shoe separate so its trail never bridges to a wheel.
+  private readonly boardSources = Array.from({ length: 5 }, plumeSource);
   private readonly plumeSources = { left: plumeSource(), right: plumeSource() };
   private readonly particles = Array.from({ length: CAPACITY }, particle);
   private readonly cells = new THREE.InstancedBufferAttribute(new Uint8Array(CAPACITY), 1).setUsage(THREE.DynamicDrawUsage);
@@ -162,6 +167,7 @@ export class DustTrail {
     this.prepared = false;
     for (const tyre of this.tyres) tyre.reset();
     this.time = this.tailUntil = 0;
+    for (const source of this.boardSources) source.connected = false;
     for (const side of smokeSides) this.plumeSources[side].connected = false;
     this.cursor = this.oldest = this.chips = this.impacts = this.rivals = this.mesh.count = 0;
     // Stagger opponents so the starting grid does not emit in lockstep.
@@ -239,7 +245,8 @@ export class DustTrail {
 
   update(race: Race, pose: VehiclePose, frame: TrackFrame, left: THREE.Vector3, right: THREE.Vector3,
     camera: THREE.Camera, dt: number, low: boolean, weather?: Weather, sampleGround?: ReturnType<typeof freeGroundSampler>,
-    sun?: THREE.Vector3, renderOrigin?: THREE.Vector3, waist?: WaistPlumes) {
+    sun?: THREE.Vector3, renderOrigin?: THREE.Vector3, helmetSmoke?: HelmetPlumes, reduced = false,
+    brakeContacts?: readonly THREE.Vector3[]) {
     if (this.weather?.rain !== weather?.rain || this.weather?.night !== weather?.night) {
       this.reset(true);
       this.weather = weather;
@@ -257,7 +264,7 @@ export class DustTrail {
     const speed = Math.abs(pose.speed);
     const slip = race.rearWheelSlip;
     const pace = Math.min(1, speed / 36);
-    const scale = race.isLongboard ? 0.42 : race.vehicleMode === 'motorcycle' ? 0.75 : 1;
+    const scale = race.isLongboard || race.isMTB ? 0.42 : race.vehicleMode === 'motorcycle' ? 0.75 : 1;
     const lateral = Math.sin(pose.driftAngle) * pose.speed * .28;
     const drift = smoothstep(speed, 4, 16) * Math.max(smoothstep(Math.abs(pose.driftAngle), .04, .53),
       race.drifting ? .7 * slip : 0);
@@ -267,7 +274,7 @@ export class DustTrail {
       const w = this.wheels[i];
       const lane = (point.x - frame.x) * frame.rx + (point.z - frame.z) * frame.rz;
       const shoulder = !stage.freeRoam && !stage.venue && Math.abs(lane) > stage.roadWidth / 2;
-      const load = race.ride?.load[race.vehicleMode === 'motorcycle' ? 1 : i + 2] ?? 1;
+      const load = race.ride?.load[race.vehicleMode === 'motorcycle' || race.isMTB ? 1 : i + 2] ?? 1;
       const lifted = load <= .01 || (pose.suspension && pose.suspension.travel[i + 2] <= -race.vehicle.suspension!.droop);
       const mud = race.isMarsh ? marshMud(point.x + offsetX, point.z + offsetZ)
         : race.isMountain ? trailWear(point.x + offsetX, point.z + offsetZ, true) : 0;
@@ -367,7 +374,7 @@ export class DustTrail {
       while (w.fraction >= 1) {
         w.fraction--;
         const p = this.particles[this.cursor++ % PLUMES];
-        p.waist = undefined;
+        p.smokeSource = undefined;
         const n = w.sequence++;
         p.dry = soil && !wet;
         p.slide = slide;
@@ -465,23 +472,99 @@ export class DustTrail {
     if (!low && !weather?.rain && !paved && stage.surfaceCode !== 'SNOW' && pose.rivals?.length) {
       this.trafficDust(race, pose, camera, dt, duneRoad, weather?.night ?? false);
     }
+    if (dt > 0 && race.isLongboard) {
+      const shoe = brakeContacts?.length === 1;
+      const cross = brakeContacts?.length === 4 && race.longboard.crossBraking;
+      const highSpeed = smoothstep(speed, 100 / 3.6, 120 / 3.6);
+      const slip = shoe ? 1 : crossSlideStrength(pose.speed, pose.driftAngle);
+      const strength = slip * (cross ? 1 : highSpeed);
+      for (let i = 0; i < this.boardSources.length; i++) {
+        const source = this.boardSources[i];
+        const shoeSource = i === 4;
+        if (!brakeContacts || reduced || !strength || shoeSource !== shoe) {
+          source.connected = false;
+          continue;
+        }
+        const point = brakeContacts[shoe ? 0 : i];
+        // Fan away from the travel centreline even when Switch swaps the trucks.
+        const across = (point.x - pose.position.x) * cos - (point.z - pose.position.z) * sin;
+        this.emitSmoke(source, point, across < 0 ? -1 : 1, dt, low, sin, cos, strength, undefined, cross ? highSpeed : 1);
+      }
+    }
     for (const side of smokeSides) {
-      const jet = waist?.[side];
-      if (jet && dt > 0) this.emitWaistSmoke(side, jet, dt, low, sin, cos);
+      const jet = helmetSmoke?.[side];
+      if (jet && dt > 0) this.emitSmoke(this.plumeSources[side], jet.point, side === 'left' ? -1 : 1, dt, low, sin, cos, 1, jet);
       else if (!jet && this.plumeSources[side].connected) {
         this.plumeSources[side].connected = false;
-        for (const p of this.particles) if (p.waist === side) p.birth = -Infinity;
+        for (const p of this.particles) if (p.smokeSource === side) p.birth = -Infinity;
       }
     }
     this.fragments.draw(this.time, camera, low);
     this.bodyMud.update(dt, low, this.prepared ? this.panelSpray : undefined);
-    if (this.cursor || this.rivals || this.chips || this.impacts) this.draw(camera, sun);
+    let mist = 0;
+    if (race.downhillTraffic && race.phase !== 'menu' && !reduced) {
+      const fall = race.downhillTraffic.fall;
+      if (!race.spectating && fall?.cause === 'car') {
+        mist = this.drawBloodMist(0, fall, pose.elapsed, pose, race.track, camera, low);
+      }
+      for (const rival of race.opponents.cars) {
+        if (!rival.active || rival.fall?.cause !== 'car' || camera.position.distanceToSquared(rival.position) > 80 ** 2) continue;
+        mist = this.drawBloodMist(mist, rival.fall, pose.elapsed, rival, race.track, camera, true);
+      }
+    }
+    if (mist || this.mesh.visible || this.cursor || this.rivals || this.chips || this.impacts) this.draw(camera, sun, mist);
+  }
+
+  // Sample both bursts directly from the race clock so a skipped frame cannot
+  // miss touchdown, and the mist stays at the impact site as the rider slides.
+  private drawBloodMist(count: number, fall: RiderFall, elapsed: number, rider: { position: TrackPoint; distance: number },
+    track: Track, camera: THREE.Camera, low: boolean) {
+    const time = elapsed - fall.startedAt;
+    const flight = riderFlightTime(fall);
+    const landing = time >= flight;
+    const age = landing ? time - flight : time;
+    const life = landing ? .52 : .88;
+    if (age < 0 || age >= life) return count;
+    const frame = track.sample(rider.distance);
+    const origin = this.delta.copy(rider.position);
+    if (landing) {
+      const { reach, side } = fallMotion(fall, fall.startedAt + flight, 'rider', false);
+      const along = reach / Math.hypot(1, track.grade(rider.distance));
+      origin.x += frame.tx * along + frame.rx * side;
+      origin.z += frame.tz * along + frame.rz * side;
+      fallGround(track, origin, 1.3);
+    }
+    origin.y += landing ? .23 : 1.1;
+    const strength = (.65 + .35 * fall.severity) * (landing ? .72 : 1);
+    const total = low ? 9 : 18;
+    for (let i = 0; i < total && count < CAPACITY; i++) {
+      const spray = i % 3 === 2;
+      const seed = (i * .618034 + .21) % 1;
+      const t = age / (life * (.7 + .3 * seed));
+      if (t >= 1) continue;
+      const angle = i * 2.39996;
+      const drift = age / (1 + age * (spray ? .7 : 3.2));
+      const across = fall.side * Math.cos(angle) * (.12 + strength * drift * (spray ? 6 : 4.8));
+      const along = strength * drift * (1.6 + 4 * seed + 2 * Math.sin(angle));
+      const rise = spray ? age * (2 + 3 * seed - .5 * GRAVITY * age) : drift * (.6 + 4.5 * seed);
+      this.position.set(origin.x + frame.rx * across + frame.tx * along, origin.y + strength * rise,
+        origin.z + frame.rz * across + frame.tz * along);
+      const size = strength * (.55 + .38 * seed + (spray ? 1.35 : 1.9) * t);
+      this.scale.set(size, size * (landing ? .68 : 1), 1);
+      this.rotation.setFromAxisAngle(this.spinAxis, angle + age * (seed - .5) * 6).premultiply(camera.quaternion);
+      this.mesh.setMatrixAt(count, this.matrix.compose(this.position, this.rotation, this.scale));
+      this.cells.setX(count, spray ? DustCell.spatter : layers[i % layers.length] | SMOKE_FLAG);
+      this.ages.setX(count, spray ? 0 : (i % 2 ? -1 : 1) * (.01 + .99 * t));
+      const opacity = (spray ? .98 : low ? .68 : .48) * (1 - smoothstep(t, .12, 1));
+      this.colors.setXYZW(count++, .29 + .59 * seed, .002, .012 + .01 * seed, opacity);
+    }
+    return count;
   }
 
   // Use the existing cloud atlas and instance buffer. Interpolate in world space
   // so a turn changes new smoke without dragging the old trail around the rider.
-  private emitWaistSmoke(side: SmokeSide, { point, color, outward }: WaistSmoke, dt: number, low: boolean, sin: number, cos: number) {
-    const source = this.plumeSources[side];
+  private emitSmoke(source: ReturnType<typeof plumeSource>, point: THREE.Vector3, sign: number,
+    dt: number, low: boolean, sin: number, cos: number, strength: number, jet?: HelmetSmoke, soot = 0) {
     let distance = point.distanceTo(source.previous);
     if (!source.connected || distance > 2 + 120 * dt) {
       source.previous.copy(point);
@@ -491,33 +574,49 @@ export class DustTrail {
       source.connected = true;
     }
     // Keep a continuous core between frames, with lighter wisps peeling away.
-    const amount = Math.min(40, (dt * 18 + distance * 4.5) * (low ? .62 : 1));
+    const amount = jet ? Math.min(40, (dt * 18 + distance * 4.5) * (low ? .62 : 1))
+      : Math.min(12, (dt * 16 + distance * 1.9) * (.45 + .55 * strength) * (low ? .48 : 1));
     source.fraction += amount;
     while (source.fraction >= 1) {
       source.fraction--;
       const lag = source.fraction / amount;
       const p = this.particles[this.cursor++ % PLUMES];
-      p.waist = side;
+      p.smokeSource = jet ? (sign < 0 ? 'left' : 'right') : 'wheel';
       p.dry = false;
       p.impact = p.slide = p.rollRadius = 0;
       p.origin.lerpVectors(point, source.previous, lag);
       p.birth = this.time - lag * dt;
-      p.life = Math.min(1.1, 17 * dt / (distance + dt));
-      const sign = side === 'left' ? -1 : 1;
+      p.life = jet ? Math.min(1.1, 17 * dt / (distance + dt)) : Math.min(1.12, 14 * dt / (distance + dt));
       const phase = 13 * p.birth + sign * .9;
       const curl = Math.sin(phase);
       const n = source.sequence++;
       const wisp = n % 4 === 3;
       p.cell = wisp ? DustCell.veil : n % 2 ? DustCell.curl : DustCell.plume;
-      p.tint.copy(color);
-      const across = .55 * curl;
-      p.velocity.set(1.7*sin + across*cos, (wisp ? .9 : .42) + .25*Math.cos(phase), 1.7*cos - across*sin)
-        .addScaledVector(outward, wisp ? 2.9 : 2.05);
-      p.wind = .26;
       p.angle = phase * .37 + n * 2.4;
       p.spin = sign * (wisp ? -2.8 : 1.9 + curl);
-      p.size = low ? .41 : .34;
-      p.spread = (wisp ? 2.1 : 1.58) + .22*curl;
+      p.wind = .26;
+      if (!jet) {
+        // Dense at the contact patch, widening low and outwards clear of the rider.
+        const spread = sign * (1.7 + strength * (wisp ? 4.2 : 2.6) + .7 * curl);
+        p.origin.y += .045;
+        // Tint at birth so braking through the threshold leaves a dark wake
+        // behind the fresh white smoke. Keep the existing particle budget.
+        const charcoal = wisp ? .026 : .006 + .003 * curl;
+        p.tint.setScalar((1 - soot) ** 2 + soot * charcoal);
+        p.velocity.set(sin + spread*cos, (wisp ? 1.25 : .45) + .38*soot, cos - spread*sin);
+        p.size = (low ? .37 : .28) + .22*soot;
+        p.spread = (.78 + 1.66 * strength + .56*soot) * (wisp ? 1.2 : 1);
+        p.aspect = wisp ? .85 : .68;
+        p.opacity = strength * (low ? 1 : .83 + .17*soot) * (wisp ? .68 + .16*soot : 1);
+        continue;
+      }
+      p.tint.copy(jet.color);
+      const across = .55 * curl;
+      p.velocity.set(1.7*sin + across*cos, (wisp ? .9 : .42) + .25*Math.cos(phase), 1.7*cos - across*sin)
+        .addScaledVector(jet.outward, wisp ? 2.9 : 2.05);
+      // Keep the two mouth vents distinct before the smoke expands into the wake.
+      p.size = low ? .14 : .12;
+      p.spread = (wisp ? 2.32 : 1.8) + .22*curl;
       p.aspect = wisp ? .68 : .92;
       p.opacity = (low ? .86 : .73) * (wisp ? .55 : 1);
     }
@@ -607,11 +706,11 @@ export class DustTrail {
       this.traffic[i] = (phase + dt * Math.min(5, car.speed*.19)) % 2;
       if (Math.floor(phase) === Math.floor(this.traffic[i])) continue;
       const side = phase < 1 ? -1 : 1;
-      const vehicle = rival.vehicle, bike = vehicle.mode === 'motorcycle';
+      const vehicle = rival.vehicle, bike = vehicle.mode === 'motorcycle' || vehicle.mode === 'bicycle';
       if (rival.ride && rival.ride.load[bike ? 1 : side < 0 ? 2 : 3] <= .01) continue;
       const yaw = car.heading + car.driftAngle, c = Math.cos(yaw), s = Math.sin(yaw);
       const arm = bike ? 0 : halfTrack(vehicle) * vehicle.scale[0] * side;
-      const reach = (bike ? BIKE_AXLES : AXLES)[1] * vehicle.scale[2];
+      const reach = vehicle.mode === 'bicycle' ? .62 : (bike ? BIKE_AXLES : AXLES)[1] * vehicle.scale[2];
       const p = this.particles[PLUMES + CHIPS + this.rivals++ % TRAFFIC];
       p.origin.set(car.position.x + arm*c + reach*s, car.position.y + .23, car.position.z - arm*s + reach*c);
       p.velocity.set(1.6*side*c + 2*s, 1.4 + Math.random(), 2*c - 1.6*side*s);
@@ -623,7 +722,7 @@ export class DustTrail {
       p.spin = side;
       p.cell = side < 0 ? DustCell.plume : DustCell.curl;
       p.wind = race.track.definition.venue ? 0 : .52;
-      p.size = bike ? .82 : 1.45;
+      p.size = vehicle.mode === 'bicycle' ? .48 : bike ? .82 : 1.45;
       p.spread = car.drifting ? 3.9 : 2.65;
       p.aspect = .7;
       p.opacity = (sand ? .46 : .32) * Math.min(1, car.speed/22);
@@ -633,14 +732,13 @@ export class DustTrail {
     }
   }
 
-  private draw(camera: THREE.Camera, sun?: THREE.Vector3) {
+  private draw(camera: THREE.Camera, sun: THREE.Vector3 | undefined, count: number) {
     this.direction.set(0, 0, -1).applyQuaternion(camera.quaternion);
     this.cameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     this.cameraUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
     const projection = camera.projectionMatrix.elements;
     const position = this.position;
     const backlight = sun && !this.weather?.night ? Math.max(0, this.direction.dot(this.light.copy(sun).normalize())) ** 4 : 0;
-    let count = 0;
     let alive = false;
     // Draw traffic first, then the oldest dust, then nearby fragments.
     // Ring order keeps fresh, dark material visible through the pale veil.
@@ -665,6 +763,7 @@ export class DustTrail {
       alive = true;
       const contact = n >= impactStart;
       if (contact) liveImpacts = true;
+      if (count >= CAPACITY) continue;
       const t = age / p.life;
       if (p.panel) {
         position.copy(p.origin).addScaledVector(p.velocity, age);
@@ -707,12 +806,12 @@ export class DustTrail {
       }
       const depth = this.delta.subVectors(position, camera.position).dot(this.direction);
       if (depth <= (contact ? .55 : 1)) continue;
-      const fade = p.impact ? smoothstep(age, p.impact*.75, p.life) : smoothstep(t, p.waist ? .17 : .06 + .23*p.slide, 1);
+      const fade = p.impact ? smoothstep(age, p.impact*.75, p.life) : smoothstep(t, p.smokeSource ? .17 : .06 + .23*p.slide, 1);
       const growth = t + .94*p.slide*t*(1-t);
       const size = p.size + p.spread * growth * (2 - growth);
       // Small contact bursts can pass closer to the chase camera than the wake.
       const near = contact ? .55 : 1 + p.slide * Math.max(1, size*.52 - 1);
-      const opacity = p.opacity * smoothstep(depth, near, contact ? 2.2 : p.waist ? 2.85 : near + 3.5) * (1 - fade);
+      const opacity = p.opacity * smoothstep(depth, near, contact ? 2.2 : p.smokeSource ? 2.85 : near + 3.5) * (1 - fade);
       if (opacity < 0.005) continue;
       // Conservative projected bounds for a rotated billboard. Skip the
       // instance upload when a long-lived cloud is entirely off screen.
@@ -726,9 +825,9 @@ export class DustTrail {
       this.rotation.setFromAxisAngle(this.spinAxis, angle).premultiply(camera.quaternion);
       this.scale.set(size, size * p.aspect, 1);
       this.mesh.setMatrixAt(count, this.matrix.compose(position, this.rotation, this.scale));
-      this.cells.setX(count, p.waist ? p.cell | SMOKE_FLAG : p.cell);
-      this.ages.setX(count, p.dry || p.waist ? Math.sign(p.spin) * (.01 + .99*t) : 0);
-      const light = p.impact || p.waist ? 1 : 1 + .38*t + backlight*(.12 + .42*t);
+      this.cells.setX(count, p.smokeSource ? p.cell | SMOKE_FLAG : p.cell);
+      this.ages.setX(count, p.dry || p.smokeSource ? Math.sign(p.spin) * (.01 + .99*t) : 0);
+      const light = p.impact || p.smokeSource ? 1 : 1 + .38*t + backlight*(.12 + .42*t);
       const warmth = p.dry ? 1 + t * .16 : 1;
       this.colors.setXYZW(count++, p.tint.r * light, p.tint.g * light * warmth, p.tint.b * light, opacity);
     }

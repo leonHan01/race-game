@@ -84,18 +84,15 @@ test('a swept movement cannot cut through a hairpin to another road segment', ()
   assert.ok(position.x < 10 && collision.road.distance < 30, 'must stay on the original side of the hairpin');
 });
 
-test('sharp bends preserve heading except when a fallen board restarts toward the road', () => {
+test('sharp bends preserve heading except when a board strikes an uphill car', () => {
   for (const stage of [...STAGES, ...DOWNHILL_STAGES]) {
     const track = new Track(stage); const race = new Race(track, getVehicle(stage.downhill ? 'longboard' : 'nomad'));
     const bend = [...track.notes].sort((a, b) => Math.abs(track.curvature(b.distance)) - Math.abs(track.curvature(a.distance)))[0];
     race.phase = 'racing'; race.placeOnTrack(bend.distance - 15); race.speed = 45;
     let heading = race.heading;
     for (let i = 0; i < 180; i++) {
-      const fall = race.downhillTraffic?.fall;
       race.update(STEP, throttle); assertContained(race);
-      if (fall && !race.downhillTraffic?.fall) {
-        heading = track.headingAt(race.distance) - (fall.cause === 'rail' ? fall.side * .2 : 0);
-      }
+      if (race.downhillTraffic?.fall) heading = track.headingAt(race.distance);
       assert.ok(Math.abs(angleDifference(race.heading, heading)) < 1e-8);
     }
   }

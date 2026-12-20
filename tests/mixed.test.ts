@@ -41,8 +41,20 @@ for (const vehicle of MIXED_GRID) test('mixed grid completes all checkpoints wit
   assert.equal(race.standings.length, 6);
   assert.equal(race.rank, 1 + cars.filter(c => c.finishTime !== null && c.finishTime < race.elapsed).length);
   assert.equal(race.challenge.outcome, race.rank === 1 ? 'won' : 'complete');
+  assert.equal(race.celebrating, race.isLongboard);
+  assert.equal(race.finishCoastRemaining > 0, race.isLongboard);
   const results = competitionDialog('results', race, String)!;
   for (const entry of grid) assert.ok(results.includes(entry.name));
+});
+
+test('only the longboard has unlimited nitro in mixed races', () => {
+  for (const vehicle of MIXED_GRID) {
+    const race = new Race(straight, vehicle, 'mixed');
+    race.phase = 'racing';
+    race.update(1 / 60, { ...throttle, nitro: true });
+    assert.ok(race.boosting, vehicle.id);
+    assert.equal(race.nitro === 100, vehicle.mode === 'longboard', vehicle.id);
+  }
 });
 
 test('AI ground and air entrants can all finish ahead of a stationary player', () => {

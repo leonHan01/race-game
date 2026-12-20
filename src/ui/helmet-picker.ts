@@ -1,7 +1,7 @@
 import { helmetIds, helmets, type HelmetId } from '../content/helmets';
 import { riderKits } from '../content/rider-kits';
 import type { VehicleMode } from '../content/vehicles';
-import { LIVERIES, settings, smokeSides } from '../settings';
+import { LIVERIES, riderMode, settings, smokeSides } from '../settings';
 
 function matchingPaint(mode: VehicleMode) {
   const gear = mode === 'longboard' && settings.riderOutfit !== 'leathers' ? riderKits[settings.riderOutfit].gear : undefined;
@@ -51,19 +51,21 @@ function preview(id: HelmetId) {
   </svg>`;
 }
 
-export function helmetPicker(mode: VehicleMode) {
+export function helmetPicker(vehicle: VehicleMode) {
+  const mode = riderMode(vehicle);
   if (mode === 'car') return '';
   const choice = settings.helmets[mode], match = matchingPaint(mode);
   return `<section class="helmet-picker" data-rider="${mode}" aria-label="选择头盔" style="--auto-shell:${match.shell};--auto-trim:${match.trim}">
     <div class="helmet-heading"><strong>头盔与特效</strong>
       <label><input type="checkbox" name="helmet-ribbons" ${choice.ribbons ? 'checked' : ''}>显示飘带 <small>含同类 AI</small></label>
-      <div class="waist-smoke-controls" role="group" aria-label="腰部彩烟，仅自己">
+      <div class="helmet-smoke-controls" role="group" aria-label="头盔口部彩烟，仅自己">
+        <span>头盔口部彩烟</span>
         ${smokeSides.map(side => {
-          const { enabled, color } = settings.waistSmoke[mode][side];
-          const label = side === 'left' ? '左腰' : '右腰';
-          return `<div class="waist-smoke-side">
-            <label><input type="checkbox" name="waist-smoke" data-side="${side}" ${enabled ? 'checked' : ''}>${label}彩烟</label>
-            <input type="color" name="waist-smoke-color" data-side="${side}" value="${color}" aria-label="${label}彩烟颜色">
+          const { enabled, color } = settings.helmetSmoke[mode][side];
+          const label = side === 'left' ? '左侧' : '右侧';
+          return `<div class="helmet-smoke-side">
+            <label><input type="checkbox" name="helmet-smoke" data-side="${side}" ${enabled ? 'checked' : ''}>${label}</label>
+            <input type="color" name="helmet-smoke-color" data-side="${side}" value="${color}" aria-label="${label}彩烟颜色">
           </div>`;
         }).join('')}
         <small>仅自己</small>

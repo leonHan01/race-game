@@ -10,15 +10,11 @@ export const ONCOMING_VEHICLE = getVehicle('swift');
 const FIRST_CAR = 150;
 const APPROACH = 250;
 export const FALL_SECONDS = 2.3;
-// Require both a substantial normal speed and a steep approach. A fast
-// rider skimming the rail should still have time to steer back onto the road.
-const RAIL_FALL_SINE = Math.sin(20 * Math.PI / 180);
-export function railFallSpeed(speed: number) {
-  return Math.max(7.5, Math.abs(speed) * RAIL_FALL_SINE);
-}
+// Scale the balance reaction up to a full brace at a steep impact.
+const FULL_BRACE_SINE = Math.sin(20 * Math.PI / 180);
 
 export interface RiderFall {
-  cause: 'car' | 'rail';
+  cause: 'car';
   startedAt: number;
   side: number;
   severity: number;
@@ -48,50 +44,44 @@ export class DownhillTraffic {
   fall?: RiderFall;
   private next = FIRST_CAR;
 
-  /** Freeze race progress at first contact while the rider and board tumble. */
+  /** Rail hits keep the board rolling. Only a car strike detaches the rider. */
   strike(track: Track, rider: Pick<Race, 'distance' | 'lane' | 'speed' | 'position' | 'heading' | 'vertical' | 'ride' | 'railImpact' | 'railBrush'>,
-    move: VehicleMovement, from: number, to: number, approachSpeed: number, railFraction?: number): RiderFall | undefined {
-    const limit = track.boundaryEdge - vehicleClearance(move.vehicle);
-    // Measure before the rail constraint clips the outward velocity. Final
-    // position alone can't distinguish a shallow scrape from a hard shove.
-    const { before, after } = move;
-    const atRail = Math.abs(rider.lane) >= limit - .001;
-    const threshold = railFallSpeed(approachSpeed);
-    const hardHit = atRail && rider.railImpact >= threshold;
-    const end = railFraction !== undefined && hardHit ? from + (to - from) * railFraction : to;
-    const contact = this.car?.contact(track, move, rider.distance, from, end);
-    const rail = contact === undefined;
-    if (rail && !hardHit) {
-      // Keep one impulse through sustained rubbing and brief gaps between
-      // rail segments. Re-arm only after the rider has had time to settle.
+    move: VehicleMovement, from: number, to: number, approachSpeed: number): RiderFall | undefined {
+    const hit = this.car?.contact(track, move, rider.distance, from, to);
+    if (hit === undefined) {
+      const atRail = Math.abs(rider.lane) >= track.boundaryEdge - vehicleClearance(move.vehicle) - .001;
+      // One kick per contact, independent of the longer balance animation.
+      // Bridge small gaps between rail segments without resetting the clock.
       const brush = rider.railBrush;
-      if (brush && (from - brush.lastContact < .18 || from - brush.start < RAIL_RECOVERY)) {
-        if (atRail) brush.lastContact = to;
+      if (brush && atRail && from - brush.lastContact < .18 && brush.impulse * rider.lane > 0) {
+        brush.lastContact = to;
+        // A glancing first tick may precede the peak of a shove.
+        if (from - brush.start < .05) brush.impactSpeed = Math.max(brush.impactSpeed, rider.railImpact);
       } else if (atRail && rider.railImpact > .2) {
-        const strength = (.32 + .68 * rider.railImpact / threshold) * clamp(approachSpeed / 6, 0, 1);
-        rider.railBrush = { start: from, lastContact: to, impulse: Math.sign(rider.lane) * strength };
-      } else if (brush) rider.railBrush = undefined;
+        const fullBrace = Math.max(7.5, Math.abs(approachSpeed) * FULL_BRACE_SINE);
+        const strength = (.32 + .68 * Math.min(1, rider.railImpact / fullBrace)) * clamp(approachSpeed / 6, 0, 1);
+        rider.railBrush = { start: from, lastContact: to, impulse: Math.sign(rider.lane) * strength, impactSpeed: rider.railImpact };
+      } else if (brush && from - brush.start >= RAIL_RECOVERY && from - brush.lastContact >= .18) rider.railBrush = undefined;
       return;
     }
     rider.railBrush = undefined;
-    const hit = contact ?? 1;
+    const { before, after } = move;
     const p = rider.position;
     p.x = before.x + (after.x - before.x) * hit;
     p.z = before.z + (after.z - before.z) * hit;
-    if (rail && Math.abs(rider.lane) > limit) track.positionInto(p, rider.distance, Math.sign(rider.lane) * limit);
     const road = track.project(p.x, p.z, rider.distance);
     // Use speed before the barrier and pack solver absorbed the impact.
     // Even a stationary rider can be launched by the uphill car.
-    const closing = rail ? 0 : this.car!.speed;
+    const closing = this.car!.speed;
     const maximum = (move.vehicle.topSpeed + NITRO_SPEED_BONUS_KMH) / 3.6;
     const severity = clamp((Math.max(approachSpeed, rider.speed) + closing) / (maximum + closing), 0, 1);
     rider.distance = road.distance; rider.lane = road.lane;
-    if (!rail) rider.heading = road.heading;
+    rider.heading = road.heading;
     rider.speed = 0;
     p.y = track.surfaceHeight(p.x, p.z, road);
     rider.vertical.reset(p.y);
     rider.ride?.reset();
-    return { cause: rail ? 'rail' : 'car', startedAt: from + (end - from) * hit, side: road.lane > 0 ? -1 : 1, severity };
+    return { cause: 'car', startedAt: from + (to - from) * hit, side: road.lane > 0 ? -1 : 1, severity };
   }
 
   reset() {

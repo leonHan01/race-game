@@ -5,7 +5,7 @@ import { defaultHelmet, readHelmet } from '../src/content/helmets.ts';
 import test from 'node:test';
 import { parseLandscape } from '../src/content/landscapes.ts';
 import { parseDifficulty } from '../src/content/difficulties.ts';
-import { parseEvent } from '../src/content/events.ts';
+import { eventStageAllowed, parseEvent } from '../src/content/events.ts';
 import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ import { settings, saveRecord, bestTime } from '../src/settings.ts';
 import { createPlayerVehicle } from '../src/render/car.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { longboardCatalog } from '../src/ui/longboard-catalog.ts';
-import { longboardDialog } from '../src/ui/longboard-ui.ts';
+import { downhillStylePicker, longboardDialog } from '../src/ui/longboard-ui.ts';
 import { vehicleThumbnail } from '../src/ui/vehicle-thumbnail.ts';
 
 test('all downhill courses descend continuously and every board can cross their five gates', () => {
@@ -79,13 +79,17 @@ test('every board can reach 297 km/h while tucked and needs nitro to exceed it',
     }
     assert.equal(race.speed * 3.6, 297, vehicle.id);
     assert.equal(race.boosting, false, 'tucking cannot bypass the downhill limit');
-    for (let tick = 0; tick < 60; tick++) race.update(1 / 60, { ...idleControls(), tuck: true, nitro: true });
+    // Hold beyond the four-second capacity of a conventional tank.
+    for (let tick = 0; tick < 360; tick++) {
+      race.update(1 / 60, { ...idleControls(), tuck: true, nitro: true });
+      assert.ok(race.boosting, vehicle.id);
+      assert.equal(race.nitro, 100);
+    }
     assert.ok(race.tucking && race.boosting);
     assert.ok(Math.abs(race.speed * 3.6 - 367) < 1e-8);
-    const charge = race.nitro;
     race.update(1 / 60, { ...idleControls(), tuck: true });
     assert.ok(!race.boosting && race.speed * 3.6 > 365 && race.speed * 3.6 < 367);
-    assert.equal(race.nitro, charge);
+    assert.equal(race.nitro, 100);
   }
 });
 
@@ -149,13 +153,38 @@ test('downhill selection survives mode changes and does not overwrite the motor 
 test('settings reload both selections and records remain isolated by map and board', () => {
   const values = new Map<string, string>();
   const localStorage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) };
-  values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle', landscape: 'mountains', riderPantsLength: 'long', riderPantsColor: 'purple' }));
+  values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle', landscape: 'mountains', riderPantsLength: 'long', riderPantsColor: 'purple', speedFire: false, showGhosts: false }));
   const source = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
-  const context = vm.createContext({ exports: {}, localStorage, offroadStage, mixedVehicle, isPantsColor, defaultHelmet, readHelmet, getStage, getVehicle, getAircraft, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent, parseLandscape });
-  vm.runInContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }), context);
+  const script = new vm.Script(ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }));
+  const load = () => {
+    const context = vm.createContext({ exports: {}, localStorage, offroadStage, mixedVehicle, isPantsColor, defaultHelmet, readHelmet, getStage, getVehicle, getAircraft, DOWNHILL_STAGE, FLIGHT_STAGES, LONGBOARD, parseDifficulty, parseEvent, parseLandscape, eventStageAllowed });
+    script.runInContext(context);
+    return context;
+  };
+  const context = load();
   assert.equal(context.exports.settings.landscape, 'mountains');
   assert.equal(context.exports.settings.riderPantsLength, 'long');
   assert.equal(context.exports.settings.riderPantsColor, 'purple');
+  assert.equal(context.exports.settings.speedFire, false);
+  assert.equal(context.exports.settings.showGhosts, false);
+  assert.equal(context.exports.settings.longboardCamera, 'follow');
+  context.exports.settings.longboardCamera = 'close';
+  assert.equal(context.exports.settings.voice, true);
+  assert.equal(context.exports.settings.downhillPaceNotes, false);
+  assert.equal(context.exports.settings.downhillVoice, false);
+  context.exports.settings.downhillPaceNotes = true;
+  context.exports.saveSettings();
+  const saved = load().exports;
+  assert.equal(saved.settings.downhillPaceNotes, true);
+  assert.equal(saved.settings.downhillVoice, false);
+  saved.settings.downhillVoice = true;
+  saved.settings.voice = false;
+  saved.saveSettings();
+  const reloaded = load().exports.settings;
+  assert.equal(reloaded.longboardCamera, 'close');
+  assert.equal(reloaded.camera, 0);
+  assert.equal(reloaded.downhillVoice, true);
+  assert.equal(reloaded.voice, false);
   assert.equal(context.exports.settings.downhillStageId, 'maple-descent'); assert.equal(context.exports.settings.downhillVehicleId, 'needle');
   assert.equal(context.exports.settings.stageId, 'depot'); assert.equal(context.exports.settings.vehicleId, 'trail');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorage });
@@ -169,6 +198,20 @@ test('settings reload both selections and records remain isolated by map and boa
   } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
 });
 
+test('downhill style picker marks only the saved style as selected', () => {
+  const previous = settings.downhillStyle;
+  try {
+    for (const style of ['original', 'comic', 'manga'] as const) {
+      settings.downhillStyle = style;
+      const html = downhillStylePicker();
+      assert.equal(html.match(/data-style-choice=/g)?.length, 3);
+      assert.match(html, /黑白日漫/);
+      assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
+      assert.ok(html.includes(`data-style-choice="${style}" aria-pressed="true"`));
+    }
+  } finally { settings.downhillStyle = previous; }
+});
+
 test('downhill menus list selectable models and routes, then disable selection during a race', () => {
   const race = new Race(new Track(getStage('mist-descent')), getVehicle('carbon'));
   const formatTime = (time: number | null) => time === null ? '—' : time.toFixed(2);
@@ -177,7 +220,10 @@ test('downhill menus list selectable models and routes, then disable selection d
   for (const vehicle of LONGBOARDS) assert.ok(garage.includes(`data-vehicle="${vehicle.id}"`));
   assert.match(stages, /落差 480 M/); assert.match(stages, /海拔剖面/); assert.match(garage, /上限 297 KM\/H/);
   assert.doesNotMatch(stages + garage, / disabled/);
-  assert.match(longboardDialog('controls', race, formatTime)!, /速度上限 297 km\/h/);
+  const controls = longboardDialog('controls', race, formatTime)!;
+  assert.match(controls, /速度上限 297 km\/h/);
+  assert.match(controls, /无限氮气/);
+  assert.doesNotMatch(controls, /刹滑补充|满槽/);
   race.start(); race.pause();
   for (const [type, count] of [['stage', DOWNHILL_STAGES.length], ['garage', LONGBOARDS.length]] as const) {
     const content = longboardCatalog(type, race, formatTime);

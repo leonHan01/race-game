@@ -8,10 +8,11 @@ import { getVehicle, LONGBOARD, VEHICLES } from '../src/content/vehicles.ts';
 import { getAircraft } from '../src/content/aircraft.ts';
 import { MAX_GHOST_FRAMES, validGhost, rankGhosts } from '../src/simulation/ghost.ts';
 import { RaceTimeline } from '../src/presentation.ts';
-import { GhostFleet, GhostVehicle } from '../src/render/ghost.ts';
+import { GhostFleet, GhostVehicle, legacyRiderLooks } from '../src/render/ghost.ts';
+import { LongboardRider } from '../src/render/longboard.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { GhostRecords, IndexedGhostStorage, type GhostStorage } from '../src/ghost-records.ts';
-import { bestTime, recordKey } from '../src/settings.ts';
+import { bestTime, longboardAppearance, recordKey, settings } from '../src/settings.ts';
 import type { GhostRun } from '../src/simulation/ghost.ts';
 import { GHOST_COLORS, MAX_GHOSTS } from '../src/content/ghosts.ts';
 import { ghostLegend } from '../src/ui/ui.ts';
@@ -182,9 +183,9 @@ test('endurance recordings stay bounded while preserving the start, finish and r
   assert.ok(run.frames.some(frame => frame.boosting), 'downsampling retains short boost events');
 });
 
-test('car, bike and board ghosts use translucent isolated materials and follow recorded poses', () => {
+test('car and bike ghosts use translucent isolated materials and follow recorded poses', () => {
   const bikes = VEHICLES.filter(vehicle => vehicle.mode === 'motorcycle');
-  for (const vehicle of [getVehicle('falcon'), ...bikes, LONGBOARD]) {
+  for (const vehicle of [getVehicle('falcon'), ...bikes]) {
     const race = new Race(shortTrack(), vehicle); const run = finishRun(race);
     assert.equal(run.vehicleId, vehicle.id);
     race.start(); race.phase = 'racing'; race.ghost.setReplays([run]);
@@ -214,6 +215,69 @@ test('car, bike and board ghosts use translucent isolated materials and follow r
   }
 });
 
+test('legacy longboard riders draw different shirts, pants and helmets and keep them through a recovery', t => {
+  const looks = legacyRiderLooks(MAX_GHOSTS, () => .1);
+  assert.notDeepEqual(looks, legacyRiderLooks(MAX_GHOSTS, () => .9));
+  assert.equal(new Set(looks.map(l => l.outfit)).size, MAX_GHOSTS);
+  assert.equal(new Set(looks.map(l => l.pantsColor)).size, MAX_GHOSTS);
+  assert.equal(new Set(looks.map(l => l.helmet.style)).size, MAX_GHOSTS);
+  assert.ok(looks.every(l => l.outfit !== settings.riderOutfit && l.helmet.style !== settings.helmets.longboard.style));
+  const race = new Race(shortTrack(), LONGBOARD), run = finishRun(race);
+  const fleet = new GhostFleet();
+  t.after(() => disposeObject(fleet.group));
+  race.start(); race.phase = 'racing'; race.ghost.setReplays([run]);
+  fleet.update(race, 1, race.position);
+  const model = fleet.group.children[0];
+  assert.ok(model.getObjectByName('left-sleeve'));
+  fleet.reset(true);
+  race.ghost.setReplays([structuredClone(run)]);
+  fleet.update(race, 1.5, race.position);
+  assert.equal(fleet.group.children[0], model);
+  assert.equal(run.rider, undefined);
+  race.ghost.setReplays([{ ...run, rider: { ...longboardAppearance(), outfit: 'leathers' } }]);
+  fleet.update(race, 1.5, race.position);
+  assert.notEqual(fleet.group.children[0], model);
+  assert.equal(fleet.group.children[0].getObjectByName('left-sleeve'), undefined);
+});
+
+test('longboard replays retain player equipment and lighting, fade on overlap and show the rank colour', t => {
+  const race = new Race(shortTrack(), LONGBOARD), run = finishRun(race);
+  const look = { ...longboardAppearance(), outfit: 'varsity' as const, pantsColor: 'purple' as const };
+  const player = LongboardRider.player(LONGBOARD, look);
+  const view = new GhostVehicle(LONGBOARD, 1, false, look);
+  t.after(() => { disposeObject(view.group); disposeObject(player.group); });
+  race.start(); race.phase = 'racing'; race.ghost.setReplays([run, { ...run, id: 'second' }]);
+  view.update(race, 1.5, race.position);
+  assert.equal(view.group.visible, true);
+  assert.equal(view.group.position.z, -45);
+  const marker = view.group.getObjectByName('ghost-rank') as THREE.Mesh;
+  assert.ok(marker.material instanceof THREE.MeshBasicMaterial && marker.material.color.equals(new THREE.Color(GHOST_COLORS[1])));
+  for (const name of ['helmet-shell', 'left-slide-glove', 'rider-torso', 'left-thigh']) {
+    const mesh = view.group.getObjectByName(name) as THREE.Mesh;
+    const original = player.group.getObjectByName(name) as THREE.Mesh;
+    assert.ok(mesh.material instanceof THREE.MeshStandardMaterial && mesh.material.vertexColors);
+    assert.ok(mesh.geometry.hasAttribute('normal'));
+    assert.deepEqual(mesh.geometry.getAttribute('color').array, original.geometry.getAttribute('color').array);
+    assert.notEqual(mesh.material, original.material);
+    assert.equal(mesh.material.opacity, 1);
+  }
+  const torso = view.group.getObjectByName('rider-torso') as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  view.update(race, 1.5, { x: 1, y: 0, z: -45 });
+  assert.ok(torso.material.alphaHash && torso.material.opacity > 0 && torso.material.opacity < 1);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4());
+  view.update(race, 1.5, race.position, false, frustum);
+  assert.equal(view.group.visible, false);
+  const position = race.ghost.sample(1.5, 1)!.position;
+  view.update(race, 1.5, position);
+  assert.equal(view.group.visible, false);
+  race.spectating = true;
+  view.update(race, 1.5, position);
+  assert.ok(view.group.visible && torso.material.opacity === 1);
+  race.spectating = false;
+  view.update(race, 5, race.position);
+  assert.equal(view.group.visible, false);
+});
+
 function localScores(t: TestContext) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage'); const scores = new Map<string, string>();
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
@@ -233,6 +297,20 @@ class MemoryGhostStorage implements GhostStorage {
     this.values.set(key, structuredClone(retained)); return retained;
   }
 }
+
+test('new longboard records keep finish-time clothing after the player changes outfits', async t => {
+  localScores(t);
+  const storage = new MemoryGhostStorage(), records = new GhostRecords(storage);
+  const race = new Race(shortTrack(), LONGBOARD);
+  const appearance = longboardAppearance();
+  t.after(() => { settings.riderOutfit = appearance.outfit; });
+  finishRun(race);
+  records.save(race);
+  settings.riderOutfit = 'leathers';
+  await new Promise(resolve => setImmediate(resolve));
+  const [saved] = await new GhostRecords(storage).load(race);
+  assert.deepEqual(saved.rider, appearance);
+});
 
 test('all finishes compete for the five fastest total times, including penalties and non-PBs', async t => {
   localScores(t); const records = new GhostRecords(new MemoryGhostStorage()); const race = new Race(shortTrack());

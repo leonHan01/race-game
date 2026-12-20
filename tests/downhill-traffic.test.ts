@@ -173,23 +173,22 @@ test('harder player and AI impacts keep gaining height and distance through boos
   const { disposeObject } = await import('../src/render/dispose.ts');
   const board = new LongboardRider();
   try {
-    for (const ai of [false, true]) for (const cause of ['rail', 'car'] as const) {
+    for (const ai of [false, true]) {
       let height = 0, reach = 0, spin = 0, boardReach = 0;
       const deck = board.group.getObjectByName('rolling-longboard')!;
-      for (const speed of [cause === 'rail' ? 12 : 8, 30, 60, 81, 100]) {
+      for (const speed of [8, 30, 60, 81, 100]) {
         const race = straight();
-        const lane = cause === 'car' ? 2 : race.track.boundaryEdge - vehicleClearance(LONGBOARD) - .02;
-        if (cause === 'car') race.downhillTraffic!.car = new OncomingCar(102, 0, lane, 18);
+        const lane = 2;
+        race.downhillTraffic!.car = new OncomingCar(102, 0, lane, 18);
         if (ai) {
-          const rival = placeRival(race, 0, 100, lane, speed);
-          if (cause === 'rail') rival.collisionVelocity.x = speed * .7;
+          placeRival(race, 0, 100, lane, speed);
         } else {
-          race.placeOnTrack(100, lane, cause === 'rail' ? -Math.PI / 4 : 0);
+          race.placeOnTrack(100, lane);
           race.speed = speed;
         }
         race.update(step, idleControls());
         const fall = ai ? race.opponents.cars[0].fall : race.downhillTraffic!.fall;
-        assert.ok(fall && fall.cause === cause);
+        assert.ok(fall && fall.cause === 'car');
         board.setFall(fall, fall.startedAt + .65, 0, false);
         assert.ok(board.fallCenter.y > height);
         height = board.fallCenter.y;
@@ -289,6 +288,28 @@ test('spectating keeps the uphill car active for riders behind the leader', () =
   assert.equal(race.distance, 0);
 });
 
+test('riding the shoulder matches the centre until the board hits either rail', () => {
+  for (const side of [-1, 1]) {
+    const centre = straight(), shoulder = straight();
+    const edge = shoulder.track.boundaryEdge - vehicleClearance(LONGBOARD);
+    centre.placeOnTrack(100);
+    shoulder.placeOnTrack(100, side * (edge - .01));
+    centre.speed = shoulder.speed = 30;
+    for (let i = 0; i < 60; i++) {
+      centre.update(step, idleControls());
+      shoulder.update(step, idleControls());
+      assert.equal(shoulder.railImpact, 0);
+      assert.equal(shoulder.speed, centre.speed);
+      assert.equal(shoulder.integrity, 100);
+    }
+    assert.match(longboardDriveState(shoulder)!, /重力滑行/);
+    shoulder.heading = shoulder.travelHeading = -side * .3;
+    shoulder.update(step, idleControls());
+    assert.ok(shoulder.railImpact > 0);
+    assert.ok(shoulder.speed < centre.speed && shoulder.integrity < 100);
+  }
+});
+
 test('a shallow scrape slides along either rail and leaves room to steer away at speed', () => {
   for (const sign of [-1, 1]) {
     const race = straight();
@@ -346,7 +367,7 @@ test('a rail brush loads once, catches with the arms, and settles during continu
   }
 });
 
-test('a hard impact interrupts the balance reaction immediately', () => {
+test('a harder rail hit mid-brace keeps the rider on the board', () => {
   const race = straight();
   race.placeOnTrack(100, race.track.boundaryEdge - vehicleClearance(LONGBOARD) - .01, -.16);
   race.speed = 35;
@@ -354,19 +375,23 @@ test('a hard impact interrupts the balance reaction immediately', () => {
   assert.ok(race.longboardPose.railSway > 0);
   race.heading = race.travelHeading = -Math.PI / 3;
   race.update(step, idleControls());
-  assert.equal(race.downhillTraffic!.fall?.cause, 'rail');
-  assert.equal(race.longboardPose.railSway, 0);
-  assert.equal(race.longboardPose.railBrace, 0);
+  assert.equal(race.downhillTraffic!.fall, undefined);
+  assert.ok(race.longboardPose.railSway > 0 && race.longboardPose.railBrace > 0);
+  assert.ok(race.scrapes.get('player')!.railImpact! > 20);
 });
 
-test('at the same speed the approach angle separates a scrape from a heavy rail hit', () => {
-  for (const degrees of [18, 22]) {
+test('steeper rail hits increase speed loss without triggering a fall', () => {
+  let previous = 45;
+  for (const degrees of [18, 22, 60, 90]) {
     const race = straight();
     const edge = race.track.boundaryEdge - vehicleClearance(LONGBOARD);
     race.placeOnTrack(100, edge - .02, -degrees * Math.PI / 180);
     race.speed = 45;
     race.update(step, idleControls());
-    assert.equal(race.downhillTraffic!.fall?.cause, degrees === 18 ? undefined : 'rail');
+    assert.equal(race.downhillTraffic!.fall, undefined);
+    assert.ok(race.speed > 0 && race.speed < previous);
+    assert.ok(race.scrapes.has('player') && Math.abs(race.railBrush!.impulse) <= 1);
+    previous = race.speed;
   }
 });
 
@@ -384,29 +409,24 @@ test('slow steep contacts and gentle AI shoves do not launch riders', () => {
   assert.ok(rival.distance > 60 && rival.lane >= -edge);
 });
 
-test('a hard strike on either rail throws the player inward at first contact, then resumes at the same spot', () => {
+test('a hard strike slides along either rail and the player stays in control', () => {
   for (const sign of [-1, 1]) {
     const race = straight();
     const edge = race.track.boundaryEdge - vehicleClearance(race.vehicle);
     race.placeOnTrack(100, sign * (edge - .15), -sign * Math.PI / 4);
     race.speed = 48;
     race.update(.1, idleControls());
-    const fall = race.downhillTraffic!.fall;
-    assert.equal(fall?.cause, 'rail');
-    assert.equal(fall!.side, -sign);
-    assert.match(longboardDriveState(race)!, /护栏/);
-    assert.ok(Math.abs(race.distance - 100.15) < .002);
+    assert.equal(race.downhillTraffic!.fall, undefined);
+    assert.ok(race.distance > 103 && race.speed > 0);
     assert.ok(Math.abs(race.lane - sign * edge) < .002);
-    const origin = { ...race.position };
-    while (race.downhillTraffic!.fall && race.elapsed < 3) race.update(step, idleControls());
-    assert.deepEqual(race.position, origin);
+    assert.ok(race.scrapes.has('player') && !race.airborne);
     assert.equal(race.penalty, 0);
-    for (let i = 0; i < 24; i++) race.update(step, { ...idleControls(), throttle: true });
+    for (let i = 0; i < 120; i++) race.update(step, { ...idleControls(), throttle: true, steering: -sign });
     assert.ok(!race.downhillTraffic!.fall && race.speed > 0 && Math.abs(race.lane) < edge - .05);
   }
 });
 
-test('the shoulder is drivable, but a rival pushed against the rail falls and resumes inward', () => {
+test('a rival pushed against the rail keeps rolling during play and spectating', () => {
   for (const spectating of [false, true]) {
     const race = straight();
     race.spectating = spectating;
@@ -418,33 +438,22 @@ test('the shoulder is drivable, but a rival pushed against the rail falls and re
     rival.collisionVelocity.x = 8;
     race.update(step, idleControls());
     assert.equal(race.downhillTraffic!.fall, undefined);
-    assert.equal(rival.fall?.cause, 'rail');
-    const origin = { ...rival.position };
-    while (rival.fall && race.elapsed < 3) race.update(step, idleControls());
-    assert.deepEqual(rival.position, origin);
+    assert.equal(rival.fall, undefined);
+    assert.ok(race.scrapes.has(rival.id) && rival.distance > 100 && !rival.airborne);
+    rival.targetLane = 0;
     for (let i = 0; i < 40; i++) race.update(step, idleControls());
     assert.ok(!rival.fall && rival.speed > 0 && rival.lane < edge - .05);
   }
 });
 
-test('a recovered rider survives a rear tap but can still be knocked into the rail sideways', () => {
+test('a sideways pack collision can pin a board to a rail without throwing either rider', () => {
   const race = straight();
-  race.placeOnTrack(68, race.track.roadWidth / 2 + .1);
-  race.speed = 14;
   const edge = race.track.boundaryEdge - vehicleClearance(LONGBOARD);
   const rival = placeRival(race, 0, 100, edge - .03, 18);
-  rival.collisionVelocity.x = 8;
-  race.update(step, idleControls());
-  const first = rival.fall!;
-  assert.equal(first.cause, 'rail');
-  while (rival.fall && race.elapsed < 3) race.update(step, idleControls());
-  assert.equal(rival.fall, undefined);
-  for (let i = 0; i < 40; i++) race.update(step, idleControls());
-  assert.equal(rival.fall, undefined);
-  assert.ok(rival.speed > 4, 'the rear tap transfers forward momentum');
   race.placeOnTrack(rival.distance, edge - 1.08, -Math.PI / 2);
   race.speed = 20;
   race.update(step, idleControls());
-  assert.equal(rival.fall?.cause, 'rail');
-  assert.ok(rival.fall!.startedAt > first.startedAt + FALL_SECONDS);
+  assert.equal(rival.fall, undefined);
+  assert.equal(race.downhillTraffic!.fall, undefined);
+  assert.ok(rival.lane <= edge + .001 && race.scrapes.has(rival.id));
 });

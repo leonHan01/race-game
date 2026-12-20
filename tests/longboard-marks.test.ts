@@ -52,6 +52,8 @@ for (const mode of ['cross', 'hand', 'standup'] as const) {
       race.longboard.chooseBrake = () => mode === 'hand' ? 'hand' : 'cross';
       for (let i = 0; i < 60; i++) frame({ ...idleControls(), drift: mode !== 'standup', standupSlide: mode === 'standup' });
       const count = geometry.drawRange.count;
+      assert.equal(race.longboard.crossBraking, mode === 'cross');
+      assert.equal(marks.slidingWheels?.length, 4);
       assert.ok(count > 24 && marks.mesh.visible && marks.mesh.material.alphaMap);
       const base = count / 6 * 4 - 16;
       for (let i = 0; i < 4; i++) {
@@ -60,12 +62,14 @@ for (const mode of ['cross', 'hand', 'standup'] as const) {
         point.y -= race.vehicle.board!.wheelRadius;
         wheel.parent!.localToWorld(point);
         const mark = centre(end);
+        assert.ok(marks.slidingWheels![i].distanceTo(point) < .04);
         assert.ok(Math.hypot(mark.x - point.x, mark.z - point.z) < .001);
         assert.ok(Math.abs(mark.y - race.track.surfaceHeight(point.x, point.z) - .095) < .001);
         assert.ok(geometry.attributes.markFade.getY(end) * marks.mesh.material.opacity > .68);
         assert.ok(centre(end - 2).distanceTo(centre(end - 16)) < .0001);
       }
       frame();
+      assert.equal(marks.slidingWheels, undefined);
       assert.equal(geometry.drawRange.count, count);
       race.elapsed += 13;
       frame();
@@ -76,23 +80,27 @@ for (const mode of ['cross', 'hand', 'standup'] as const) {
 
 test('footbraking starts on sole contact in either stance and never bridges to a slide', () => {
   for (const reverse of [false, true]) {
-    const { race, rider, frame, geometry, centre, dispose } = fixture();
+    const { race, rider, marks, frame, geometry, centre, dispose } = fixture();
     try {
       if (reverse) {
         race.longboard.requestSwitch(race.speed, 0);
         for (let i = 0; i < 65; i++) frame();
       }
       for (let i = 0; i < 10; i++) frame({ ...idleControls(), brake: true });
+      assert.equal(marks.brakeContacts, undefined);
       assert.equal(geometry.drawRange.count, 0);
       for (let i = 0; i < 42; i++) frame({ ...idleControls(), brake: true });
       const count = geometry.drawRange.count;
       assert.ok(count > 0);
       const shoe = rider.group.getObjectByName(reverse ? 'left-foot' : 'right-foot')!;
+      assert.equal(marks.brakeContacts?.length, 1);
+      assert.equal(marks.slidingWheels, undefined);
       const sole = shoe.localToWorld(new THREE.Vector3(0, -.054, .015));
       const end = centre(count / 6 * 4 - 2);
       assert.ok(Math.hypot(end.x - sole.x, end.z - sole.z) < .001);
       race.longboard.chooseBrake = () => 'cross';
       for (let i = 0; i < 25; i++) frame({ ...idleControls(), drift: true });
+      assert.equal(marks.brakeContacts?.length, 4);
       assert.ok(geometry.drawRange.count > count);
       assert.ok(centre(count / 6 * 4).distanceTo(end) > 1);
     } finally { dispose(); }
@@ -115,6 +123,7 @@ test('ordinary carving, switching, spectating and airborne slides leave no marks
         pose.elapsed += .1;
         rider.group.position.z -= 1;
         marks.updateBoard(rider, race, pose);
+        assert.equal(marks.brakeContacts, undefined);
       }
     }
     assert.equal(geometry.drawRange.count, 0);

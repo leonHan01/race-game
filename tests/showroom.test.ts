@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OFFROAD_VEHICLES, VEHICLES, getVehicle, roadAssetPath, roadSpec } from '../src/content/vehicles.ts';
+import { MTB, OFFROAD_VEHICLES, VEHICLES, getVehicle, roadAssetPath, roadSpec } from '../src/content/vehicles.ts';
 import { showroomModels, showroomPage } from '../src/ui/showroom-ui.ts';
 import { VehicleShowroom, frameShowroom } from '../src/render/showroom.ts';
 import { Driver } from '../src/render/driver.ts';
@@ -14,7 +14,7 @@ test('the showroom lists every road vehicle exactly once without race selection 
   const html = showroomPage();
   const ids = [...html.matchAll(/<button data-model="([^"]+)"[^>]*><img /g)].map(match => match[1]);
   assert.deepEqual(ids, showroomModels.map(model => model.id));
-  assert.deepEqual(ids.slice().sort(), [...VEHICLES, ...OFFROAD_VEHICLES].map(v => v.id).sort());
+  assert.deepEqual(ids.slice().sort(), [...VEHICLES, ...OFFROAD_VEHICLES, MTB].map(v => v.id).sort());
   assert.doesNotMatch(html, /data-vehicle=|data-action="start"/);
 });
 

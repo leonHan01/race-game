@@ -3,7 +3,6 @@ import { showroomModels } from '../ui/showroom-ui';
 import { createPlayerVehicle } from './car';
 import { disposeObject } from './dispose';
 import { Offroader } from './offroader';
-import { RoadCar } from './road-car';
 import { createVehicleEnvironment } from './vehicle-environment';
 import { returnProgress } from './camera-return';
 
@@ -145,10 +144,11 @@ export class VehicleShowroom {
     if (this.closeUp) this.pitch = vehicle.body === 'roadster' ? .5 : .15;
     this.root.querySelector('[data-index]')!.textContent = `${String(index + 1).padStart(2, '0')} / ${showroomModels.length}`;
     this.root.querySelector('.showroom-specs')!.textContent =
-      `${vehicle.type} · ${vehicle.drive} · ${vehicle.power} HP · ${vehicle.topSpeed} KM/H`;
+      vehicle.mode === 'bicycle' ? `${vehicle.type} · ${vehicle.weight} KG · 重力驱动`
+        : `${vehicle.type} · ${vehicle.drive} · ${vehicle.power} HP · ${vehicle.topSpeed} KM/H`;
     const car = this.model = createPlayerVehicle(vehicle);
     this.scene.add(car.group);
-    this.loading = car instanceof RoadCar || car instanceof Offroader;
+    this.loading = 'loadError' in car;
     this.status.textContent = this.loading ? '正在载入车辆…' : '';
     car.group.visible = !this.loading;
     if (!this.loading) this.prepare();
@@ -296,7 +296,7 @@ export class VehicleShowroom {
 
   paint(renderer: THREE.WebGLRenderer, now: number, resized: boolean) {
     const car = this.model!;
-    if (this.loading && (car instanceof RoadCar || car instanceof Offroader) && car.needsPaint) {
+    if (this.loading && ('loadError' in car) && car.needsPaint) {
       this.loading = false;
       if (car.loadError) this.status.textContent = '模型载入失败，请切换车辆后重试';
       else this.prepare();

@@ -43,6 +43,10 @@ export class Input {
     }, { capture: true });
     window.addEventListener('keydown', event => {
       if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea')) return;
+      if (event.code === 'KeyV') {
+        if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) this.onCommand(event.code);
+        return;
+      }
       const focusedCommand = event.target instanceof HTMLElement
         ? event.target.closest('[data-action="switch-stance"]') ? 'KeyQ' : null : null;
       if (focusedCommand && event.code === 'Enter') {
@@ -185,7 +189,7 @@ export class Input {
       brake: this.held('KeyS') || this.held('ArrowDown'),
       steering: Number(this.held('KeyD') || this.held('ArrowRight')) - Number(this.held('KeyA') || this.held('ArrowLeft')),
       drift: this.held('Space'),
-      nitro: (this.downhill ? this.held('KeyG') : shift) || this.held('Nitro'),
+      nitro: shift || (this.downhill && this.held('KeyG')) || this.held('Nitro'),
     };
     if (this.downhill && (shift || this.held('Tuck'))) controls.tuck = true;
     if (this.held('KeyX') || this.held('Standup')) controls.standupSlide = true;

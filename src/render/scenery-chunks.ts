@@ -35,6 +35,8 @@ export class SceneryChunks {
   private readonly lastView = new THREE.Matrix4();
   private readonly lastProjection = new THREE.Matrix4();
   private lastFogFar = NaN;
+  private readonly lastShadow = new THREE.Frustum();
+  private hadShadow = false;
   private readonly eye = new THREE.Vector3();
   // Only sources retained by quality controls need their instance remapping.
   private readonly instances = new WeakMap<THREE.InstancedMesh, InstanceChunk[]>();
@@ -210,10 +212,14 @@ export class SceneryChunks {
     }
   }
 
-  update(camera: THREE.Camera, fogFar: number) {
+  update(camera: THREE.Camera, fogFar: number, shadow?: THREE.Frustum) {
     camera.updateWorldMatrix(true, false);
-    if (fogFar === this.lastFogFar && this.lastView.equals(camera.matrixWorldInverse)
+    const sameShadow = !!shadow === this.hadShadow &&
+      (!shadow || shadow.planes.every((plane, i) => plane.equals(this.lastShadow.planes[i])));
+    if (sameShadow && fogFar === this.lastFogFar && this.lastView.equals(camera.matrixWorldInverse)
       && this.lastProjection.equals(camera.projectionMatrix)) return this.frustum;
+    this.hadShadow = !!shadow;
+    if (shadow) this.lastShadow.copy(shadow);
     this.lastFogFar = fogFar;
     this.lastView.copy(camera.matrixWorldInverse);
     this.lastProjection.copy(camera.projectionMatrix);
@@ -221,13 +227,24 @@ export class SceneryChunks {
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const { mesh, sphere, range, fogScale, bounds } of this.entries) {
+      if ((mesh instanceof THREE.InstancedMesh && mesh.count === 0)
+        || (bounds && range !== Infinity && bounds.distanceToPoint(this.eye) > range)) {
+        mesh.visible = false;
+        continue;
+      }
+      // Off-camera trees can still shade the road. Three will frustum-cull
+      // these independently during the colour and shadow passes.
+      if (shadow && mesh.castShadow
+        && (bounds ? shadow.intersectsBox(bounds) : shadow.intersectsSphere(sphere))) {
+        mesh.visible = true;
+        continue;
+      }
       const horizon = fogFar * fogScale;
       const p = sphere.center;
       // Fog is based on view depth, not radial distance: wide views must retain
       // side scenery, and free cameras must cull relative to their own position.
       const depth = -(view[2] * p.x + view[6] * p.y + view[10] * p.z + view[14]);
-      if (depth - sphere.radius > horizon || depth + sphere.radius < 0 ||
-        (mesh instanceof THREE.InstancedMesh && mesh.count === 0)) {
+      if (depth - sphere.radius > horizon || depth + sphere.radius < 0) {
         mesh.visible = false;
         continue;
       }
@@ -237,8 +254,7 @@ export class SceneryChunks {
       const closest = -(view[2] * (view[2] > 0 ? bounds.max.x : bounds.min.x)
         + view[6] * (view[6] > 0 ? bounds.max.y : bounds.min.y)
         + view[10] * (view[10] > 0 ? bounds.max.z : bounds.min.z) + view[14]);
-      mesh.visible = closest <= horizon && (range === Infinity || bounds.distanceToPoint(this.eye) <= range)
-        && this.frustum.intersectsBox(bounds);
+      mesh.visible = closest <= horizon && this.frustum.intersectsBox(bounds);
     }
     return this.frustum;
   }

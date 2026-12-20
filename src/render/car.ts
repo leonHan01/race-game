@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { LIVERIES, settings } from '../settings';
 import { getVehicle, roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials, wheelLayout, playerWheelYaw, WHEEL_RADIUS, CAR_EXHAUST_PORTS, REAR_PLATE } from './vehicle-model';
+import { MountainBike } from './mountain-bike';
 import { Motorcycle } from './motorcycle';
 import { ExhaustFlames } from './exhaust-flames';
 import { FighterJet } from './fighter-jet';
@@ -16,8 +17,8 @@ export function createPlayerVehicle(vehicle: VehicleDefinition, flying = false) 
   if (flying) return new FighterJet(vehicle);
   if (roadSpec(vehicle)) return new RoadCar(vehicle);
   if (vehicle.suspension) return new Offroader(vehicle);
-  if (vehicle.mode === 'longboard') return new LongboardRider(undefined, vehicle, settings.riderOutfit,
-    'player', undefined, settings.riderPantsLength, settings.helmets.longboard, settings.riderTattoos);
+  if (vehicle.mode === 'bicycle') return new MountainBike(vehicle);
+  if (vehicle.mode === 'longboard') return LongboardRider.player(vehicle);
   if (vehicle.mode === 'motorcycle') return new Motorcycle(vehicle, 'player', undefined, undefined, settings.helmets.motorcycle);
   return new RallyCar(vehicle);
 }

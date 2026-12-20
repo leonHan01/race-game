@@ -64,6 +64,7 @@ function signTexture(text: string, subtext: string, background = '#e5b644') {
 export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscapeStage(track.definition, 'auto')): WorldScenery {
   const landscape = stage.scenery?.landscape;
   const downhill = stage.downhill;
+  const trail = stage.bikeTrail;
   const meadow = downhill && (landscape === 'prairie' || landscape === 'fields');
   // Only extend the ground and its low-cost silhouettes. Roads, props and
   // near trees keep the normal scene fog and visibility budget.
@@ -83,7 +84,8 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   buildTrackBarriers(scene, track);
 
   // A single heightfield avoids overlapping terrain ribbons covering winding roads.
-  const guide = Array.from({ length: Math.ceil((track.length + 320) / 18) + 1 }, (_, i) => track.sample(i * 18 - 160));
+  const spacing = trail ? 4 : 18;
+  const guide = Array.from({ length: Math.ceil((track.length + 320) / spacing) + 1 }, (_, i) => track.sample(i * spacing - 160));
   const guideIndex = new SegmentIndex(guide);
   const groundHit: SegmentHit = { index: 0, fraction: 0, distanceSquared: Infinity };
   const groundSample = { height: 0, distance: 0, side: 0 };
@@ -99,7 +101,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
       groundSample.side = side;
       groundSample.height = hillsideHeight(x, z, elevation, distance, side, terrainMargin);
     } else {
-      if (track.hasJumps) elevation = track.elevation((hit.index + hit.fraction) * 18 - 160);
+      if (track.hasJumps) elevation = track.elevation((hit.index + hit.fraction) * spacing - 160);
       groundSample.height = elevation + terrainHeight(x, z, distance);
     }
     return groundSample;
@@ -331,7 +333,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
     const p = placement;
     track.positionInto(p, random() * track.length, lane);
     const ground = groundAt(p.x, p.z);
-    const size = downhill && (ground.distance < edge + 5 || sites?.reserved(p.x, p.z)) ? 0 : 0.35 + random() ** 2 * 3;
+    const size = (trail && ground.distance < edge + 5) || (downhill && (ground.distance < edge + 5 || sites?.reserved(p.x, p.z))) ? 0 : 0.35 + random() ** 2 * 3;
     const y = sampleTerrain(p.x, p.z, slope);
     if (!Number.isFinite(y)) { rocks.setMatrixAt(i, transform.matrix.makeScale(0, 0, 0)); continue; }
     // Keep the weathered crown facing up and the broad axis near the slope.
@@ -401,7 +403,8 @@ function buildRallySurface(scene: THREE.Object3D, track: Track, stage: Track['de
 function buildCourseFurniture(scene: THREE.Object3D, track: Track) {
   const width = track.roadWidth; const edge = track.shoulderEdge; const transform = new THREE.Object3D();
   // Mountain roads have reflectors attached to the steel posts.
-  if (!track.definition.downhill) {
+  const trail = track.definition.bikeTrail;
+  if (!track.definition.downhill && !trail) {
     const markerCount = Math.floor(track.length / 18) * 2;
     const marker = mergeVehicleGeometry([
       tintGeometry(new THREE.BoxGeometry(.1, .9, .13), '#e4dfcd'),
@@ -419,7 +422,7 @@ function buildCourseFurniture(scene: THREE.Object3D, track: Track) {
 
   const crests = track.definition.jumps ?? [];
   if (crests.length) {
-    const signs = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.5, 1.1), new THREE.MeshBasicMaterial({
+    const signs = new THREE.InstancedMesh(new THREE.PlaneGeometry(trail ? 1.25 : 2.5, trail ? .62 : 1.1), new THREE.MeshBasicMaterial({
       map: signTexture('JUMP', 'CREST AHEAD', '#dcba68'), side: THREE.DoubleSide,
     }), crests.length * 2);
     const supports = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 1.8, 0.12), new THREE.MeshStandardMaterial({ color: '#655d45', roughness: 1 }), crests.length * 2);
@@ -448,6 +451,27 @@ function buildCourseFurniture(scene: THREE.Object3D, track: Track) {
     const banner = new THREE.Mesh(new THREE.BoxGeometry(width + 2.1, 1.45, 0.23), new THREE.MeshStandardMaterial({ map: signTexture(text, subtext, track.definition.coaster?.accent), roughness: 1 }));
     banner.position.y = 4.9; group.add(banner); scene.add(group);
     return group;
+  }
+  if (trail) {
+    // Mark the actual timing planes. Leave the centre of each split open.
+    for (let i = 0; i <= SECTORS; i++) {
+      const d = i * track.length / SECTORS;
+      if (!i || i === SECTORS) arch(d, i ? 'FINISH' : 'START', 'FIR RIDGE / DOWNHILL MTB');
+      else {
+        const panel = new THREE.PlaneGeometry(1.25, .6);
+        const material = new THREE.MeshBasicMaterial({ map: signTexture('0' + i, 'SPLIT', '#ff9356'), side: THREE.DoubleSide });
+        for (const side of [-1, 1]) {
+          const board = new THREE.Mesh(panel, material);
+          const p = track.position(d, side * edge);
+          board.position.set(p.x, p.y + 1.28, p.z);
+          board.rotation.y = track.headingAt(d);
+          scene.add(board);
+        }
+      }
+      scene.add(ribbon(track, -width / 2, width / 2, .075,
+        new THREE.MeshBasicMaterial({ color: i === SECTORS ? '#ffe790' : '#fff3d6' }), .2, d - .14, d + .14));
+    }
+    return;
   }
   if (track.closed) arch(0, 'START / FINISH', track.definition.english).name = 'start-finish-arch';
   else {

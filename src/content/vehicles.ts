@@ -6,8 +6,8 @@ import electric from './electric.json';
 import offroad from './offroad.json';
 
 export type OffroadSpec = typeof offroad.ibex & { crawler?: boolean; axles?: number; sideExhaust?: typeof offroad.g63.sideExhaust };
-export type VehicleMode = 'car' | 'motorcycle' | 'longboard';
-export type VehicleId = keyof typeof legends | keyof typeof racers | keyof typeof audi | keyof typeof sports | keyof typeof electric | keyof typeof offroad | 'falcon' | 'swift' | 'comet' | 'nomad' | 'thunder' | 'vortex' | 'summit'
+export type VehicleMode = 'bicycle' | 'car' | 'motorcycle' | 'longboard';
+export type VehicleId = 'mtb' | keyof typeof legends | keyof typeof racers | keyof typeof audi | keyof typeof sports | keyof typeof electric | keyof typeof offroad | 'falcon' | 'swift' | 'comet' | 'nomad' | 'thunder' | 'vortex' | 'summit'
   | 'neon' | 'coast' | 'dune' | 'solar' | 'relay' | 'pulse'
   | 'manta' | 'kestrel' | 'specter' | 'lancer' | 'tomcat' | 'j20' | 'su35' | 'rafale' | 'f35a' | 'skyboard' | 'carpet' | 'cloud' | 'sword'
   | 'apex' | 'trail' | 'ember' | 'iron' | 'north'
@@ -19,7 +19,7 @@ export interface BoardDefinition {
 }
 export interface VehicleDefinition {
   id: VehicleId; mode: VehicleMode; name: string; type: string; drive: 'FWD' | 'AWD' | 'RWD' | 'GRAVITY';
-  body: 'sedan' | 'hatch' | 'coupe' | 'truck' | 'muscle' | 'supercar' | 'suv' | 'retro' | 'wagon' | 'raid'
+  body: 'bicycle' | 'sedan' | 'hatch' | 'coupe' | 'truck' | 'muscle' | 'supercar' | 'suv' | 'retro' | 'wagon' | 'raid'
     | 'roadster' | 'van' | 'prototype' | 'motorcycle' | 'longboard';
   description: string; power: number; weight: number; topSpeed: number;
   acceleration: number; braking: number; steering: number; grip: number; drift: number; durability: number; offroadDrag: number;
@@ -331,10 +331,17 @@ export const LONGBOARDS: readonly VehicleDefinition[] = [
     grip: 1.52, drift: 0.94, durability: 1.15, offroadDrag: 1.9, scale: [1.15, 1, 1.08],
     board: { shape: 'cutaway', length: 1.4, width: 0.46, wheelbase: 1.02, wheelRadius: 0.06, deckColor: '#c49458', wheelColor: '#729c83' } },
 ];
-export const getVehicle = (id: unknown): VehicleDefinition => OFFROAD_VEHICLES.find(v => v.id === id) ?? LONGBOARDS.find(vehicle => vehicle.id === id) ?? VEHICLES.find(vehicle => vehicle.id === id) ?? VEHICLES[1];
+export const MTB: VehicleDefinition = {
+  id: 'mtb', mode: 'bicycle', body: 'bicycle', name: 'RIDGE DH 29', type: '全避震山地车', drive: 'GRAVITY',
+  description: '29 英寸越野轮胎、双肩前叉与弹簧后胆。低速踩踏出弯，高速收身滑行，入弯前用双轮制动。',
+  weight: 16.8, power: 0, topSpeed: 90, acceleration: 3.5, braking: 8.6, steering: 1.32,
+  grip: 1.35, drift: .52, durability: 1, offroadDrag: .85, scale: [1,1,1],
+};
+export const getVehicle = (id: unknown): VehicleDefinition => id === MTB.id ? MTB : OFFROAD_VEHICLES.find(v => v.id === id) ?? LONGBOARDS.find(vehicle => vehicle.id === id) ?? VEHICLES.find(vehicle => vehicle.id === id) ?? VEHICLES[1];
 
 /** Conservative footprint for course barriers and venue walls at any heading. */
 export function vehicleClearance(vehicle: VehicleDefinition) {
+  if (vehicle.mode === 'bicycle') return Math.hypot(.4, 1);
   const spec = roadSpec(vehicle);
   if (spec) return Math.hypot(spec.bodyWidth / 2 + .18, Math.max(spec.nose, spec.tail));
   return Math.hypot(

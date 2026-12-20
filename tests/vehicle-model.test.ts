@@ -551,9 +551,11 @@ test('vehicle swaps own their materials and reflection sources can be released i
   assert.equal(disposed, 1); assert.equal(replacementDisposed, false);
   const outdoor = createVehicleEnvironment('#8bafc4', '#e1e3d9', '#536348');
   const indoor = createVehicleEnvironment('#273040', '#818690', '#3c4147', true);
-  assert.equal(outdoor.image.data.length, 256 * 128 * 4);
+  assert.equal(outdoor.image.data.length, 1024 * 512 * 4);
   assert.notDeepEqual(outdoor.image.data, indoor.image.data);
   assert.equal(outdoor.mapping, THREE.EquirectangularReflectionMapping);
-  assert.equal(outdoor.colorSpace, THREE.SRGBColorSpace);
+  assert.equal(outdoor.colorSpace, THREE.LinearSRGBColorSpace);
+  assert.equal(outdoor.type, THREE.HalfFloatType);
+  assert.ok(indoor.image.data.some(v => THREE.DataUtils.fromHalfFloat(v) > 1));
   outdoor.dispose(); indoor.dispose(); Object.values(second).forEach(material => material.dispose());
 });

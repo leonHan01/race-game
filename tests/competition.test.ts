@@ -296,6 +296,7 @@ test('the menu groups racing and exploration presets and offers one action per p
     assert.ok(menu.includes(`data-action="event-${eventId}" data-mode="${mode}" aria-pressed="true"`));
     assert.equal(menu.match(/aria-pressed="true"/g)?.length, 1);
     assert.equal(menu.includes('data-action="spectate"'), eventId === 'race');
+    assert.equal(menu.includes('data-action="spectate-ai"'), eventId === 'race');
     assert.doesNotMatch(menu, / disabled|undefined|NaN/);
   }
   for (const id of EVENT_IDS.filter(id => id !== 'race' && id !== 'free')) {
@@ -304,7 +305,7 @@ test('the menu groups racing and exploration presets and offers one action per p
       const action = id === 'pursuit' ? `pursuit-${role}` : `event-${id}`;
       assert.match(menu, new RegExp(`data-action="${action}" +aria-pressed="true"`));
       assert.equal(menu.match(/aria-pressed="true"/g)?.length, 1);
-      assert.doesNotMatch(menu, /data-action="spectate"/);
+      assert.doesNotMatch(menu, /data-action="spectate(-ai)?"/);
     }
   }
 });

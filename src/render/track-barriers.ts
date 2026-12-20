@@ -5,6 +5,7 @@ import type { Track } from '../simulation/track';
 
 /** Continuous outdoor guardrails share the simulation's inner collision face. */
 export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
+  if (track.definition.bikeTrail) return buildTrailTape(scene, track);
   const start = track.closed ? 0 : -130;
   const end = track.length + (track.closed ? 0 : 100);
   const count = Math.ceil((end - start) / 4);
@@ -75,4 +76,46 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
     transform.updateMatrix(); posts.setMatrixAt(i * 2 + side, transform.matrix);
   }
   scene.add(posts);
+}
+
+/** Flexible course tape on timber stakes. The tape follows the collision
+ * boundary, with shorter spans over the three earthen rollers. */
+function buildTrailTape(scene: THREE.Object3D, track: Track) {
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  const orange = new THREE.Color('#ff692c'), ivory = new THREE.Color('#fff6cb');
+  const stations: number[] = [];
+  for (let d = -12; d <= track.length + 46; d += track.definition.jumps?.some(j => Math.abs(j.distance - d) < 22) ? 3 : 6) {
+    stations.push(d);
+  }
+  const stakes = new THREE.InstancedMesh(new THREE.BoxGeometry(.062, 1.14, .065),
+    new THREE.MeshLambertMaterial({ color: '#704529' }), stations.length * 2);
+  const matrix = new THREE.Matrix4();
+  let count = 0;
+  for (const side of [-1, 1]) {
+    const lane = side * track.boundaryEdge;
+    for (const [i, d] of stations.entries()) {
+      const p = track.position(d, lane);
+      stakes.setMatrixAt(count++, matrix.makeTranslation(p.x, p.y + .41, p.z));
+      if (!i) continue;
+      const prev = track.position(stations[i - 1], lane);
+      const base = positions.length / 3;
+      for (let j = 0; j <= 8; j++) {
+        const t = j / 8;
+        const x = prev.x + t * (p.x - prev.x), z = prev.z + t * (p.z - prev.z);
+        const y = prev.y + t * (p.y - prev.y) + .75 - .38 * t * (1 - t);
+        positions.push(x, y, z, x, y + .107, z);
+        const tint = j === 1 || j === 7 ? ivory : orange;
+        colors.push(tint.r, tint.g, tint.b, tint.r, tint.g, tint.b);
+        const k = base + j * 2;
+        if (j) indices.push(k - 2, k - 1, k, k, k - 1, k + 1);
+      }
+    }
+  }
+  const tape = new THREE.BufferGeometry();
+  tape.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  tape.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  tape.setIndex(indices);
+  const ribbon = new THREE.Mesh(tape, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  ribbon.name = 'mtb-course-tape';
+  scene.add(stakes, ribbon);
 }

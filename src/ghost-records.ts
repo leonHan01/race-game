@@ -1,4 +1,4 @@
-import { bestTime, RECORD_PREFIX, recordKey, saveRecord, stageRecordPrefix } from './settings';
+import { bestTime, longboardAppearance, RECORD_PREFIX, recordKey, saveRecord, stageRecordPrefix } from './settings';
 import { getVehicle } from './content/vehicles';
 import { getAircraft } from './content/aircraft';
 import type { Race } from './simulation/race';
@@ -161,6 +161,7 @@ export class GhostRecords {
     if (newRecord) saveRecord(race.totalTime, race);
     const run = race.ghost.finish(race);
     if (validGhost(run, race, race.totalTime)) {
+      if (race.isLongboard || race.isMTB) run.rider = longboardAppearance();
       const category = snapshot(race); const key = recordKey(category);
       this.session.set(key, rankGhosts([...history(this.session.get(key), category), run]));
       this.writes = this.writes.then(async () => {

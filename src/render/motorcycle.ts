@@ -265,7 +265,7 @@ export class Motorcycle {
   private readonly materials: VehicleMaterials;
   private readonly steer: ReturnType<typeof steeringSleeves>;
   private readonly ribbons?: HelmetRibbons;
-  private readonly waist: THREE.Vector3;
+  private readonly chinVent: THREE.Vector3;
 
   constructor(readonly vehicle: VehicleDefinition, detail: Detail = 'player', color = LIVERIES[0].color,
     accent = LIVERIES[0].accent, readonly helmet: HelmetChoice = defaultHelmet) {
@@ -456,7 +456,6 @@ export class Motorcycle {
     const axis = shoulder.clone().sub(hip);
     const length = axis.length();
     const posture = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
-    this.waist = new THREE.Vector3(.213, .115, 0).applyQuaternion(posture).add(hip);
     const suit = (part: 'jacket' | 'jacket-accent') =>
       bikePart(part).scale(1, length, 1).applyQuaternion(posture).translate(...hip.toArray());
     body.add('trim', suit('jacket'));
@@ -465,6 +464,8 @@ export class Motorcycle {
       .applyQuaternion(posture).translate(...hip.toArray()));
     body.add('trim', limb([0, shoulderY - 0.01, shoulderZ - 0.025], [0, shoulderY + 0.115, shoulderZ - 0.07], 0.083, 0.072));
     const head: Point = [0, shoulderY + 0.23, shoulderZ - 0.1];
+    // The helmet is baked into the leaning chassis batch in suspension space.
+    this.chinVent = new THREE.Vector3(...head).add(new THREE.Vector3(.113, -.129, -.194));
     const custom = helmet.style !== 'match' && detail !== 'ghost';
     if (!custom) {
       body.add('paint', bikePart('helmet').translate(...head));
@@ -656,8 +657,8 @@ export class Motorcycle {
     if (detail !== 'ghost') this.group.add(contactShadow(.39, 1.3, 0, (BIKE_AXLES[1] - BIKE_AXLES[0]) / 2, .185));
   }
 
-  waistPoint(target: THREE.Vector3, outward?: THREE.Vector3, side: -1 | 1 = 1) {
-    this.suspension.localToWorld(target.copy(this.waist).setX(side * this.waist.x));
+  helmetSmokePoint(target: THREE.Vector3, outward?: THREE.Vector3, side: -1 | 1 = 1) {
+    this.suspension.localToWorld(target.copy(this.chinVent).setX(side * this.chinVent.x));
     outward?.set(side, 0, 0).transformDirection(this.suspension.matrixWorld);
     return target;
   }

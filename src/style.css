@@ -49,8 +49,28 @@ kbd { display: inline-flex; align-items: center; justify-content: center; border
 .hero h1 span { color: var(--gold); }
 .hero h2 { font-size: 20px; font-weight: 500; letter-spacing: 3px; margin: 0 0 12px; }
 .hero-copy { font-size: 13px; line-height: 1.8; letter-spacing: .6px; color: #cdd4c6; margin: 0 0 26px; }
+.downhill-style { display: none; }
+body[data-downhill-style] .downhill-style {
+  display: grid; grid-template-columns: auto .8fr 1fr 1fr; align-items: center; gap: 5px; font-size: 12px; margin-bottom: 16px;
+}
+body[data-downhill-style] .hero-copy { margin-bottom: 14px; }
+.downhill-style > span { margin-right: 3px; letter-spacing: 1px; }
+.downhill-style button { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 42px; padding: 5px 4px; background: #141e20db; border: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+.downhill-style button[aria-pressed='true'] { color: var(--gold); border-color: currentColor; box-shadow: inset 0 -2px currentColor; }
+.downhill-style svg { width: 32px; height: 21px; background: linear-gradient(#70afc4, #f9d498 70%); }
+.downhill-style [data-style-choice='comic'] svg { background: radial-gradient(#a52236 1px, transparent 1.3px) 0 0 / 4px 4px, #ff5a42; }
+.downhill-style [data-style-choice='manga'] svg { background: radial-gradient(#111 .8px, transparent 1px) 0 0 / 3px 3px, white; }
+@media (max-width: 450px) {
+  body[data-downhill-style] .downhill-style { grid-template-columns: .8fr 1fr 1fr; }
+  .downhill-style > span { display: none; }
+  .downhill-style button { gap: 4px; padding-inline: 2px; }
+  .downhill-style svg { width: 26px; height: 17px; }
+}
+@media (max-width: 340px) { .downhill-style svg { display: none; } }
 .start-row { display: flex; gap: 12px; }
 .start-row .primary-button { flex: 1; gap: 8px; text-align: left; }
+.menu-options { display: grid; grid-auto-rows: minmax(40px, 1fr); gap: 6px; }
+body:not([data-event='race']) .menu-options [data-action='spectate-ai'] { display: none; }
 .choose-event { display: flex; gap: 14px; align-items: center; justify-content: center; padding: 0 18px; background: #1e2a20b3; border: 1px solid #c7cfaf66; font-size: 14px; white-space: nowrap; }
 .choose-event span, .choice-label { color: var(--gold); }
 .choose-event:hover, .stage-strip button:hover { background: #e8b94b14; }
@@ -381,7 +401,8 @@ body[data-race-mode='flight'] .pace-note { min-width: 200px; }
 
 /* Challenges share one objective cluster; the full rulebook stays in the dialog. */
 dialog[data-page='events'] h3 { margin: 20px 0 10px; font-size: 14px; letter-spacing: 1px; }
-.event-heading { display: flex; justify-content: space-between; align-items: baseline; }
+.event-heading { display: flex; flex-wrap: wrap; column-gap: 16px; align-items: baseline; }
+.event-heading h3 + .watch-race { margin-left: auto; }
 .watch-race { color: var(--gold); font-size: 13px; padding: 10px 0; }
 .watch-race:hover { text-decoration: underline; }
 .event-catalog { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -418,6 +439,115 @@ body[data-event='air-obstacles'] .race-order, body[data-event='pursuit'] .race-o
 body[data-race-mode='flight'] .pace-distance { font-size: 12px; }
 
 .longboard-actions { display: none; margin-top: 8px; padding-top: 8px; border-top: 1px solid #a8d8d244; }
+#comic-impact, #comic-impact span, #comic-impact svg { display: none; }
+#comic-impact b { font-weight: inherit; }
+@keyframes ink-hit {
+  0% { opacity: 0; transform: translate(-14%, 12%) scale(.62); }
+  13% { opacity: 1; transform: scale(1.13); }
+  25%, 68% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: translate(8%, -8%) scale(1.04); }
+}
+body:is([data-downhill-style='comic'], [data-downhill-style='manga']) {
+  --print-ink: #14172c;
+  --print-red: #f04432;
+  --print-paper: #fff8e4;
+  --screen-tone: radial-gradient(#11152c55 1px, transparent 1.3px) 0 0 / 5px 5px;
+  --gold: #ffda42;
+  --nitro: #63efff;
+  --nitro-panel: #14172cee;
+  .scene-vignette {
+    box-shadow: inset 0 0 0 4px var(--print-ink), inset 0 0 0 7px var(--print-paper), inset 0 0 0 9px var(--print-ink);
+    background: linear-gradient(#14172c80, transparent 25%, transparent 75%, #14172c70);
+  }
+  .hero h1 { transform: rotate(-4deg); transform-origin: 25% 65%; }
+  .hero h1 span { color: var(--gold); }
+  .hero h1::before {
+    content: ''; position: absolute; z-index: -1; inset: 0 0 0 -10px;
+    background: var(--screen-tone), var(--print-red);
+    clip-path: polygon(0 35%, 58% 28%, 82% 8%, 74% 30%, 99% 23%, 69% 52%, 90% 59%, 63% 64%, 75% 81%, 16% 76%, 0 85%, 9% 60%);
+  }
+  .hero .eyebrow { display: inline-flex; padding: 4px 12px; background: var(--print-red); color: white; transform: skew(-9deg); font-weight: 800; box-shadow: 3px 3px var(--print-ink); }
+  .hero h1, #speed, #countdown-number {
+    color: var(--print-paper); -webkit-text-stroke: .075em var(--print-ink); paint-order: stroke fill;
+    text-shadow: .04em .04em var(--print-ink), .075em .075em var(--print-red);
+  }
+  .countdown { isolation: isolate; }
+  .countdown::before {
+    content: ''; position: absolute; z-index: -1; width: min(82vw, 425px); aspect-ratio: 1.32;
+    background: var(--screen-tone), var(--gold);
+    clip-path: polygon(0 42%, 23% 39%, 10% 11%, 37% 27%, 35% 2%, 51% 19%, 64% 0, 62% 25%, 94% 8%, 75% 36%, 100% 41%, 76% 53%, 96% 76%, 63% 69%, 69% 98%, 51% 79%, 39% 100%, 37% 73%, 4% 92%, 23% 62%);
+  }
+  .countdown :is(span, p) { padding: 5px 11px; background: var(--print-ink); color: var(--print-paper); transform: rotate(-3deg); }
+  #speed { font-weight: 800; }
+  #race-time, #race-rank { text-shadow: 2px 2px var(--print-ink), 3px 3px var(--print-red); }
+  .race-order, .race-map { background: #14172ce6; outline: 2px solid var(--print-ink); box-shadow: 3px 3px var(--print-paper); }
+  .menu-shade { background: linear-gradient(90deg, #13172bec, #14172c99 31%, transparent 70%), linear-gradient(0deg, #12162bf5, transparent 36%); }
+  .pace-note, #start-button { outline: 2px solid var(--print-ink); box-shadow: 4px 4px var(--print-ink); }
+  .pace-note { background: var(--print-ink); border-color: var(--nitro); }
+  .pace-note :is(.pace-symbol, strong) { color: var(--nitro); }
+  .pace-note.tight-turn { border-color: var(--gold); box-shadow: 4px 4px #ed4639; }
+  .tight-turn :is(.pace-symbol, strong) { color: var(--gold); }
+  .rpm-bars i.lit { background: var(--gold); }
+  .rpm-bars i.lit:nth-child(n+15) { background: #ff6044; }
+  @media (prefers-reduced-motion: no-preference) and (min-height: 480px) {
+    #comic-impact {
+      display: block; position: absolute; left: 12%; top: 47%; transform: rotate(-13deg) skew(-10deg);
+      font: 900 clamp(30px, 5vw, 73px)/1 "PingFang SC", "Microsoft YaHei", sans-serif;
+      letter-spacing: -.06em; color: var(--print-paper);
+    }
+    #comic-impact .impact-boost { --burst: var(--nitro); }
+    #comic-impact .impact-slide { --burst: var(--print-red); }
+    #comic-impact .impact-switch { --burst: var(--gold); }
+    #comic-impact[data-action-cue='boost'] .impact-boost,
+    #comic-impact[data-action-cue='slide'] .impact-slide,
+    #comic-impact[data-action-cue='switch'] .impact-switch {
+      display: block; animation: ink-hit .64s ease-out both; isolation: isolate;
+      -webkit-text-stroke: .11em var(--print-ink); paint-order: stroke fill;
+      text-shadow: .07em .07em var(--print-ink), .1em .1em var(--burst);
+    }
+    #comic-impact span::before {
+      content: ''; z-index: -1; position: absolute; inset: -.43em -.52em -.45em -.83em;
+      background: var(--screen-tone), var(--burst);
+      clip-path: polygon(0 17%, 39% 30%, 24% 0, 58% 23%, 72% 1%, 74% 28%, 100% 14%, 83% 50%, 93% 54%, 77% 66%, 88% 99%, 54% 76%, 27% 100%, 35% 69%, 0 74%, 29% 52%, 8% 39%, 30% 39%);
+    }
+  }
+}
+body[data-downhill-style='manga'] {
+  --print-ink: #090909;
+  --print-paper: #fff;
+  --print-red: #383838;
+  --screen-tone: radial-gradient(#000 1px, transparent 1.25px) 0 0 / 4px 4px;
+  --paper: #fff;
+  --ink: #111;
+  --gold: #fff;
+  --nitro: #fff;
+  --nitro-panel: #101010f2;
+  --line: #ffffff70;
+  color: var(--paper);
+  .scene-vignette { background: linear-gradient(#0004, transparent 18%, transparent 85%, #0003); }
+  .menu-shade { background: linear-gradient(90deg, #090909f5, #111a 32%, transparent 64%), linear-gradient(0deg, #000e, transparent 34%); }
+  .hero h1::before { background: var(--screen-tone), #e5e5e5; }
+  .hero .eyebrow { background: #fff; color: #090909; }
+  .hero .tiny-line { background: currentColor; }
+  .downhill-style button { color: #fff; background: #111; }
+  .downhill-style button[aria-pressed='true'] { color: #000; background: #fff; outline: 1px solid white; }
+  /* Retain colour samples in the style and equipment pickers. */
+  .topbar, .hero-copy, .start-row, .stage-strip, .menu-footer,
+  .hud > :not(#comic-impact), .toast, .spectator-panel { filter: grayscale(1); }
+  .countdown { text-shadow: none; }
+  #comic-impact { left: 6%; top: 43%; }
+  #comic-impact b, #comic-impact span::before { display: none; }
+  #comic-impact svg { display: block; width: min(19vw, 28vh, 240px); height: auto; }
+  #comic-impact .impact-slide svg { transform: rotate(21deg); }
+  #comic-impact .impact-switch svg { transform: rotate(-9deg) scale(.86); }
+  .race-order, .race-map { background: #090909e8; }
+  .pace-note.tight-turn {
+    color: #000; background: white; border-color: black;
+    box-shadow: 4px 4px #000; border-left: 7px double #000;
+  }
+  .pace-note.tight-turn :is(.pace-symbol, strong, span) { color: #000; border-color: currentColor; }
+  .rpm-bars i.lit:nth-child(n+15) { background: repeating-linear-gradient(90deg, #000 0 2px, white 2px 5px); }
+}
 body[data-race-mode='downhill'] .longboard-actions, body[data-skyboard='true'] .longboard-actions { display: block; }
 body:not([data-skyboard='true']) [data-action='skyboard-roll'] { display: none; }
 body[data-skyboard='true'] .flight-actions { gap: 4px; }
@@ -523,7 +653,9 @@ body[data-race-mode='downhill'] .driving-hint { font-size: 10px; }
 
 /* A lightweight broadcast panel leaves the aerial view unobstructed. */
 .spectator-panel { position: fixed; z-index: 12; left: 24px; top: 100px; width: min(320px, calc(100vw - 48px)); padding: 18px; color: #f4eee3; background: rgba(19, 26, 27, .9); border: 1px solid #ffffff26; border-radius: 12px; }
-.spectator-panel > strong { display: block; margin-top: 8px; font-size: 21px; }
+.spectator-panel summary { cursor: pointer; color: var(--gold); }
+.spectator-panel summary .eyebrow { display: inline; }
+.spectator-panel summary strong { display: block; margin-top: 8px; font-size: 21px; color: var(--paper); }
 .spectator-panel p { color: #c5c9c2; font-size: 12px; line-height: 1.6; }
 .spectator-panel ol { list-style: none; padding: 0; margin: 12px 0; }
 .spectator-panel li { display: flex; align-items: center; gap: 9px; padding: 5px 0; font-size: 13px; }
@@ -546,6 +678,13 @@ body[data-spectating="true"] #hud, body[data-spectating="true"] #countdown { dis
 .camera-move-buttons button { background: #ffffff12; border: 1px solid #ffffff26; touch-action: none; }
 .camera-move-buttons button.pressed, #free-camera-toggle[aria-pressed="true"] { background: #f1d17530; color: #f1d175; }
 @media (max-height: 650px) { .spectator-panel { max-height: calc(100dvh - 90px); } }
+@media (max-width: 720px) {
+  .spectator-panel { left: 12px; width: min(42vw, 280px); padding: 10px; }
+  .spectator-panel summary strong { font-size: 15px; }
+}
+@media (max-width: 560px) {
+  .spectator-panel { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); width: calc(100vw - 24px); max-height: 38dvh; }
+}
 
 /* The path cue follows the world projection without moving the rest of the HUD. */
 #flight-cue, #flight-result { display: none; }
@@ -851,9 +990,9 @@ body[data-race-mode='mountain'] .crawl-panel {
 .helmet-heading label { min-height: 32px; cursor: pointer; }
 .helmet-heading input { accent-color: var(--gold); width: 17px; height: 17px; }
 .helmet-heading small { color: var(--muted); }
-.waist-smoke-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-.waist-smoke-side { display: flex; align-items: center; gap: 6px; }
-.waist-smoke-controls input[type="color"] { width: 38px; height: 26px; padding: 1px 3px; background: #ffffff12; border: 1px solid #fff6; cursor: pointer; }
+.helmet-smoke-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.helmet-smoke-side { display: flex; align-items: center; gap: 6px; }
+.helmet-smoke-controls input[type="color"] { width: 38px; height: 26px; padding: 1px 3px; background: #ffffff12; border: 1px solid #fff6; cursor: pointer; }
 .helmet-styles { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
 .helmet-styles label { position: relative; display: grid; justify-items: center; gap: 2px; padding: 4px 0 7px; font-size: 12px; cursor: pointer; border: 1px solid #fff3; }
 .helmet-styles svg { width: 100%; max-width: 90px; }
@@ -865,4 +1004,42 @@ body[data-race-mode='mountain'] .crawl-panel {
 @media (max-width: 680px) {
   .helmet-styles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .helmet-styles svg { max-width: 72px; }
+}
+
+/* Keep recording controls in the existing top bar, outside the captured 3D canvas. */
+#record-toggle { --rec: #ff7867; display: flex; justify-content: center; gap: 8px; width: auto; min-width: 38px; padding-inline: 12px; background: #19211985; }
+#record-toggle i { width: 12px; height: 12px; border-radius: 50%; background: var(--rec); box-shadow: 0 0 0 2px #192119, 0 0 0 3px currentColor; }
+#record-label { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#record-toggle[aria-pressed=true] { background: #271c1bf2; border-color: var(--rec); }
+#record-toggle[aria-pressed=true] i { border-radius: 1px; box-shadow: none; }
+#record-toggle:is([data-state=paused], [data-state=requesting], :disabled) { --rec: var(--gold); }
+.record-tools { display: none; }
+dialog:is([data-page=pause], [data-page=settings], [data-page=results]) .record-tools:has(#record-status:not(:empty), a:not(.hidden)) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 11px;
+}
+#record-status { color: var(--muted); margin-right: auto; }
+#record-stop { padding: 10px 12px; }
+#record-download { color: var(--gold); padding-block: 8px; text-underline-offset: 3px; }
+@media (max-width: 600px) {
+  #record-toggle { min-width: 33px; padding-inline: 9px; }
+  #record-toggle[aria-pressed=false] #record-label { display: none; }
+}
+@media (max-width: 455px) {
+  .topbar .brand > span:last-child { display: none; }
+  .top-actions { gap: 6px; }
+}
+@media (max-width: 340px) {
+  #record-label { display: none; }
+}
+@media (max-height: 500px) and (max-width: 700px) {
+  .stage-progress { top: 58px; }
+}
+
+body[data-race-mode='mtb'] .nitro-heading { flex-wrap: wrap; }
+body[data-race-mode='mtb'] .nitro-button { --nitro: #a6e7bc; }
+.mtb-garage { align-items: center; }
+.mtb-garage .catalog-card { color: var(--muted); font-size: 13px; }
+.mtb-garage .catalog-card strong { color: var(--gold); }
+@media (min-width: 721px) {
+  .event-catalog.racing [data-mode='mtb'] { grid-column: 1 / -1; grid-row: 3; }
 }

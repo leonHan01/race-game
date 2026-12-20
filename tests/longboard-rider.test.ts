@@ -553,6 +553,37 @@ test('the pushing foot finishes its ground stroke before lifting and the arms co
   disposeObject(rider.group);
 });
 
+test('gloves and forearms clear the shorts throughout a relaxed glide in either stance', () => {
+  const rider = new LongboardRider(undefined, LONGBOARDS[0], 'alpine');
+  const vertex = new THREE.Vector3(), nearest = new THREE.Vector3();
+  try {
+    for (const stanceYaw of [0, Math.PI]) for (const speed of [5, 20, 35]) {
+      const state = { ...idleLongboardPose(), stanceYaw };
+      for (let frame = 0; frame <= 40; frame++) {
+        rider.update(speed, 0, 0, false, false, frame ? .1 : 0, false, false, state, frame === 0);
+        rider.group.updateMatrixWorld(true);
+        for (const side of ['left', 'right']) {
+          const thigh = rider.group.getObjectByName(side + '-thigh') as THREE.Mesh;
+          const vertices = thigh.geometry.getAttribute('position');
+          // Relaxed fingers follow the forearm. Check the wind-deformed cloth
+          // against a 55 mm radius from the elbow through the glove.
+          const arm = new THREE.Line3(
+            thigh.worldToLocal(point(rider, side + '-elbow')),
+            thigh.worldToLocal(point(rider, side + '-slide-glove', new THREE.Vector3(0, 0, -.054))),
+          );
+          let clearance = Infinity;
+          for (let i = 0; i < vertices.count; i++) {
+            vertex.fromBufferAttribute(vertices, i);
+            arm.closestPointToPoint(vertex, true, nearest);
+            clearance = Math.min(clearance, vertex.distanceToSquared(nearest));
+          }
+          assert.ok(clearance > .055 ** 2, `${side} arm clips shorts at ${stanceYaw}/${speed}/${frame}`);
+        }
+      }
+    }
+  } finally { disposeObject(rider.group); }
+});
+
 test('cruising relaxes the elbows and folds the torso progressively with speed', () => {
   const rider = new LongboardRider();
   for (const stanceYaw of [0, Math.PI]) {
@@ -1138,12 +1169,21 @@ test('the 01:40 hand slide loads the rear leg without sitting out over the tail'
     assert.ok(point(rider, front + '-knee').distanceTo(upper) > .16, 'front knee clears the chest');
     assert.ok(deck(point(rider, front + '-knee')).z * stance < -.14, 'fold the leading knee toward the nose');
     const support = point(rider, rear + '-slide-glove');
-    assert.ok(support.x * stance > .55, 'place the supporting hand wide of the wheels');
+    assert.ok(support.x * stance > .43 && support.x * stance < .50, 'keep the palm near the rider and clear of the wheels');
+    const socket = point(rider, 'rider-torso', new THREE.Vector3(.19 * stance, .317, 0));
+    assert.ok(socket.distanceTo(point(rider, rear + '-upper-arm')) < .065, 'keep the shoulder inside the sleeve');
     for (const side of [rear, front]) {
       const elbow = point(rider, side + '-elbow');
       const shoulder = point(rider, side + '-upper-arm');
       const wrist = point(rider, side + '-slide-glove', new THREE.Vector3(0, .004, .049));
+      if (side === rear) {
+        const projected = new THREE.Line3(shoulder.clone().setZ(0), wrist.clone().setZ(0));
+        const joint = elbow.clone().setZ(0);
+        assert.ok(projected.closestPointToPoint(joint, true, new THREE.Vector3()).distanceTo(joint) < .025,
+          'the supporting elbow trails behind the arm without flaring in the chase view');
+      }
       const angle = THREE.MathUtils.radToDeg(shoulder.sub(elbow).angleTo(wrist.sub(elbow)));
+      if (side === rear) assert.ok(angle > 150, 'the planted arm stays nearly straight under load');
       assert.ok(angle > 120 && angle < 165, 'keep both elbows soft while holding the rail');
     }
     for (const z of [-.1, .1]) {
@@ -1169,6 +1209,13 @@ test('the loaded shin follows the foot smoothly into and out of the hand brake',
       pose(rider, motion.pose, motion.angle, turn);
       const leadingKnee = point(rider, (stance > 0 ? 'left' : 'right') + '-knee');
       const elbow = point(rider, rear + '-elbow');
+      const socket = point(rider, 'rider-torso', new THREE.Vector3(.19 * stance, .317, 0));
+      assert.ok(socket.distanceTo(point(rider, rear + '-upper-arm')) < .07, 'the shoulder stays attached through the reach');
+      if (tick >= 36 && tick < 48) {
+        const puck = point(rider, rear + '-slide-glove', new THREE.Vector3(0, -.045, -.012));
+        assert.ok(Math.abs(puck.y) < .002 && puck.x * stance > .43 && puck.x * stance < .51,
+          'Space alone and braking in a turn both plant the palm beside the rider');
+      }
       for (const joint of ['upper-arm', 'slide-glove']) {
         const segment = new THREE.Line3(elbow, point(rider, rear + '-' + joint));
         const nearest = segment.closestPointToPoint(leadingKnee, true, new THREE.Vector3());

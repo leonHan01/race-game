@@ -12,8 +12,8 @@ function footprint(vehicle: VehicleDefinition) {
   const spec = roadSpec(vehicle);
   const bike = vehicle.mode === 'motorcycle'; const board = vehicle.mode === 'longboard';
   const bounds = {
-    halfWidth: spec ? spec.bodyWidth / 2 + .18 : (board ? Math.max(0.32, (vehicle.board?.width ?? 0.4) / 2) : bike ? 0.58 : 1.25) * vehicle.scale[0],
-    halfLength: spec ? Math.max(spec.nose, spec.tail) : (board ? (vehicle.board?.length ?? 1.4) / 2 : bike ? 1.55 : 2.35) * vehicle.scale[2],
+    halfWidth: vehicle.mode === 'bicycle' ? .4 : spec ? spec.bodyWidth / 2 + .18 : (board ? Math.max(0.32, (vehicle.board?.width ?? 0.4) / 2) : bike ? 0.58 : 1.25) * vehicle.scale[0],
+    halfLength: vehicle.mode === 'bicycle' ? 1 : spec ? Math.max(spec.nose, spec.tail) : (board ? (vehicle.board?.length ?? 1.4) / 2 : bike ? 1.55 : 2.35) * vehicle.scale[2],
     height: spec?.height ?? (board ? 1.4 : bike ? 1.8 : 1.65) * vehicle.scale[1],
     // Equipment-only weights exclude the rider in the bike/board catalog.
     mass: vehicle.weight + (vehicle.mode === 'car' ? 0 : 75),

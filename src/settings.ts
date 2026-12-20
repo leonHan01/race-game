@@ -6,7 +6,7 @@ import { parseLandscape, type LandscapeSetting } from './content/landscapes';
 import type { Difficulty } from './simulation/race';
 import { parseDifficulty } from './content/difficulties';
 import { getStage, DOWNHILL_STAGE, type StageDefinition, type StageId } from './content/stages';
-import { getVehicle, LONGBOARD, type VehicleId } from './content/vehicles';
+import { getVehicle, LONGBOARD, type VehicleId, type VehicleMode } from './content/vehicles';
 import { getAircraft } from './content/aircraft';
 import type { RaceMode } from './content/modes';
 import { FLIGHT_STAGES } from './content/flight-stages';
@@ -24,13 +24,13 @@ export const RIDER_OUTFITS = {
 };
 export type RiderOutfit = keyof typeof RIDER_OUTFITS;
 export const isRiderOutfit = (id: unknown): id is RiderOutfit => typeof id === 'string' && Object.hasOwn(RIDER_OUTFITS, id);
-const toggles = ['sound', 'voice', 'autoThrottle', 'night', 'rain', 'riderTattoos'] as const;
+const toggles = ['sound', 'voice', 'downhillPaceNotes', 'downhillVoice', 'autoThrottle', 'night', 'rain', 'riderTattoos', 'speedFire', 'showGhosts', 'recordHUD'] as const;
 export const smokeSides = ['left', 'right'] as const;
 export type SmokeSide = typeof smokeSides[number];
 interface SmokeChoice { enabled: boolean; color: string }
-type WaistSettings = Record<SmokeSide, SmokeChoice>;
+type SmokeSettings = Record<SmokeSide, SmokeChoice>;
 
-function readSmoke(saved?: WaistSettings | boolean, oldColor?: string): WaistSettings {
+function readSmoke(saved?: SmokeSettings | boolean, oldColor?: string): SmokeSettings {
   // Older saves only had a right nozzle, with its colour stored separately.
   const pair = typeof saved === 'object' ? saved : undefined;
   const color = (value: unknown, fallback: string) =>
@@ -40,13 +40,28 @@ function readSmoke(saved?: WaistSettings | boolean, oldColor?: string): WaistSet
     right: { enabled: saved === true || pair?.right?.enabled === true, color: color(pair?.right?.color ?? oldColor, '#32d8ff') },
   };
 }
+export type DownhillStyle = 'original' | 'comic' | 'manga';
+export const longboardCameras = { follow: '跟随视角', near: '近距跟随', close: '贴身跟随', low: '低位视角' } as const;
+export type LongboardCamera = keyof typeof longboardCameras;
+export const isLongboardCamera = (id: unknown): id is LongboardCamera => typeof id === 'string' && Object.hasOwn(longboardCameras, id);
+export function nextLongboardCamera(current: LongboardCamera) {
+  const views = Object.keys(longboardCameras) as LongboardCamera[];
+  return views[(views.indexOf(current) + 1) % views.length];
+}
+
+export function isDownhillStyle(value: unknown): value is DownhillStyle {
+  return value === 'original' || value === 'comic' || value === 'manga';
+}
 export type ToggleSetting = typeof toggles[number];
-export interface Settings extends Record<ToggleSetting, boolean> { mixedStageId: StageId; mixedVehicleId: VehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; riderOutfit: RiderOutfit; waistSmoke: Record<'longboard' | 'motorcycle', WaistSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; stageId: StageId; vehicleId: VehicleId; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; mountainStageId: StageId; mountainVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
-export const settings: Settings = { mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, autoThrottle: false, difficulty: 'medium', riderOutfit: 'alpine', riderTattoos: true, waistSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, stageId: 'pine', vehicleId: 'falcon', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
+export interface Settings extends Record<ToggleSetting, boolean> { mixedStageId: StageId; mixedVehicleId: VehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; riderOutfit: RiderOutfit; helmetSmoke: Record<'longboard' | 'motorcycle', SmokeSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; longboardCamera: LongboardCamera; stageId: StageId; vehicleId: VehicleId; downhillStyle: DownhillStyle; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; mountainStageId: StageId; mountainVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
+export const settings: Settings = { mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, downhillPaceNotes: false, downhillVoice: false, autoThrottle: false, difficulty: 'medium', riderOutfit: 'alpine', riderTattoos: true, speedFire: true, showGhosts: true, recordHUD: false, helmetSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, longboardCamera: 'follow', stageId: 'pine', vehicleId: 'falcon', downhillStyle: 'original', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
 try {
   const saved: unknown = JSON.parse(localStorage.getItem('dustline-settings') ?? 'null');
   if (saved && typeof saved === 'object') {
-    const s = saved as Partial<Settings> & { waistSmokeColor?: Partial<Record<'longboard' | 'motorcycle', string>> };
+    const s = saved as Partial<Settings> & {
+      waistSmoke?: Partial<Record<'longboard' | 'motorcycle', SmokeSettings | boolean>>;
+      waistSmokeColor?: Partial<Record<'longboard' | 'motorcycle', string>>;
+    };
     settings.landscape = parseLandscape(s.landscape);
     if (s.quality === 'low' || s.quality === 'standard') settings.quality = s.quality;
     for (const key of toggles) if (typeof s[key] === 'boolean') settings[key] = s[key];
@@ -59,22 +74,25 @@ try {
     const mountainVehicle = getVehicle(s.mountainVehicleId);
     if (mountainVehicle.suspension) settings.mountainVehicleId = mountainVehicle.id;
     if (s.mode === 'mountain') settings.eventId = 'free';
-    if (s.mode === 'mountain' || s.mode === 'classic' || s.mode === 'downhill' || s.mode === 'flight') settings.mode = s.mode;
+    if (s.mode === 'mtb') settings.eventId = 'race';
+    if (s.mode === 'mtb' || s.mode === 'mountain' || s.mode === 'classic' || s.mode === 'downhill' || s.mode === 'flight') settings.mode = s.mode;
     if (isRiderOutfit(s.riderOutfit)) settings.riderOutfit = s.riderOutfit;
     settings.helmets.longboard = readHelmet(s.helmets?.longboard);
     settings.helmets.motorcycle = readHelmet(s.helmets?.motorcycle);
     for (const mode of ['longboard', 'motorcycle'] as const) {
-      settings.waistSmoke[mode] = readSmoke(s.waistSmoke?.[mode], s.waistSmokeColor?.[mode]);
+      settings.helmetSmoke[mode] = readSmoke(s.helmetSmoke?.[mode] ?? s.waistSmoke?.[mode], s.waistSmokeColor?.[mode]);
     }
     if (s.riderPantsLength === 'long') settings.riderPantsLength = 'long';
     const pantsColor = s.riderPantsColor ?? ('riderShorts' in s ? s.riderShorts : undefined);
     if (isPantsColor(pantsColor)) settings.riderPantsColor = pantsColor;
     if (Number.isInteger(s.livery) && s.livery! >= 0 && s.livery! < LIVERIES.length) settings.livery = s.livery!;
     if (s.camera === 0 || s.camera === 1) settings.camera = s.camera;
+    settings.longboardCamera = isLongboardCamera(s.longboardCamera) ? s.longboardCamera : settings.camera === 1 ? 'low' : 'follow';
     const stage = getStage(s.stageId); const vehicle = getVehicle(s.vehicleId);
     const downhillStage = getStage(s.downhillStageId); const downhillVehicle = getVehicle(s.downhillVehicleId);
-    settings.stageId = stage.downhill || stage.flight || stage.freeRoam ? 'pine' : stage.id;
-    settings.vehicleId = vehicle.suspension || vehicle.mode === 'longboard' ? 'falcon' : vehicle.id;
+    settings.stageId = stage.bikeTrail || stage.downhill || stage.flight || stage.freeRoam ? 'pine' : stage.id;
+    settings.vehicleId = vehicle.mode === 'bicycle' || vehicle.suspension || vehicle.mode === 'longboard' ? 'falcon' : vehicle.id;
+    if (isDownhillStyle(s.downhillStyle)) settings.downhillStyle = s.downhillStyle;
     settings.downhillStageId = downhillStage.downhill ? downhillStage.id : DOWNHILL_STAGE.id;
     settings.downhillVehicleId = downhillVehicle.mode === 'longboard' ? downhillVehicle.id : LONGBOARD.id;
     const flightStage = getStage(s.flightStageId); const flightVehicle = getAircraft(s.flightVehicleId);
@@ -82,6 +100,28 @@ try {
     settings.flightVehicleId = flightVehicle.id;
   }
 } catch { /* Storage is optional, including private browsing. */ }
+// Mountain bikes and longboards share a wardrobe and the existing saved helmet slot.
+export function riderMode(mode: VehicleMode) {
+  return mode === 'bicycle' ? 'longboard' : mode;
+}
+
+export interface LongboardAppearance {
+  outfit: RiderOutfit; pantsLength: PantsLength; pantsColor: PantsColor;
+  helmet: HelmetChoice; tattoos: boolean; livery: number;
+}
+
+/** Older replays only contain a deck and a pose. Never use unchecked storage keys for model lookups. */
+export function longboardAppearance(saved?: LongboardAppearance): LongboardAppearance {
+  return {
+    outfit: isRiderOutfit(saved?.outfit) ? saved.outfit : settings.riderOutfit,
+    pantsLength: saved?.pantsLength === 'long' || saved?.pantsLength === 'short' ? saved.pantsLength : settings.riderPantsLength,
+    pantsColor: isPantsColor(saved?.pantsColor) ? saved.pantsColor : settings.riderPantsColor,
+    helmet: saved?.helmet ? readHelmet(saved.helmet) : settings.helmets.longboard,
+    tattoos: typeof saved?.tattoos === 'boolean' ? saved.tattoos : settings.riderTattoos,
+    livery: saved && Number.isInteger(saved.livery) && saved.livery >= 0 && saved.livery < LIVERIES.length ? saved.livery : settings.livery,
+  };
+}
+
 export type Weather = Pick<Settings, 'night' | 'rain'>;
 export function stageWeather(stage: StageDefinition, preferences: Weather = settings): Weather {
   return { night: !stage.venue && preferences.night, rain: !stage.venue && preferences.rain };

@@ -161,6 +161,7 @@ test('free mode switches between air and ground while keeping both race routes, 
     view: { contextAvailable: true, setStage() {}, setVehicle() {}, reset() {} },
     saveSettings() {}, audio: { reset() {}, unlock() {} }, input: { clear() {} },
     performance: { now: () => 1000 }, generation: 0, lastFrame: 0, dirty: false, wasPausedForDialog: false,
+    recording: { stop() {} },
     ghostRecords: { load() { assert.fail('free exploration should skip ghost loading'); } },
   });
   vm.runInContext(ts.transpile(source.slice(source.indexOf('function start('), source.indexOf('input.onCommand =')), { target: ts.ScriptTarget.ES2022 }), context);

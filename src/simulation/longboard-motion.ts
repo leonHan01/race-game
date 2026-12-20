@@ -3,6 +3,14 @@ import { motionCurve } from '../content/longboard-curves';
 import { clamp } from './track';
 
 export type LongboardStance = 'regular' | 'switch';
+export const finishTricks = ['victory', 'carve', 'switch', 'slide'] as const;
+export type FinishTrick = typeof finishTricks[number];
+
+export function pickFinishTrick(previous?: FinishTrick, random = Math.random): FinishTrick {
+  const choices = finishTricks.filter(trick => trick !== previous);
+  return choices[Math.floor(random() * choices.length)];
+}
+
 type BrakeKind = 'hand' | 'cross';
 export type SlideStyle = 'none' | 'low' | 'standup';
 export interface LongboardPose {
@@ -20,7 +28,21 @@ export const idleLongboardPose = (): LongboardPose => ({ stanceYaw: 0, switchWei
 export const longboardCarve = (speed: number, steering: number) => clamp(steering, -1, 1) * smooth((speed - 4) / 14);
 const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
-export interface RailBrush { start: number; lastContact: number; impulse: number }
+/** Shared by a manual pivot and the post-finish 180. */
+export function sampleSwitch(pose: LongboardPose, progress: number, start: number, target: number, direction: number) {
+  pose.stanceYaw = start + (target - start) * smooth((progress - .12) / .78);
+  pose.switchWeight = Math.sin(progress * Math.PI);
+  pose.switchCompression = motionCurve('compress', progress);
+  pose.switchLead = direction * motionCurve('shoulders', progress);
+}
+
+/** Lateral wheel speed drives both pavement noise and white smoke. */
+export function crossSlideStrength(speed: number, driftAngle: number) {
+  return smooth((Math.abs(speed * Math.sin(driftAngle)) - .8) / (12 - .8));
+}
+
+export interface RailBrush { start: number; lastContact: number; impulse: number; impactSpeed: number }
+export const railForce = (brush: RailBrush) => brush.impactSpeed / (brush.impactSpeed + 22);
 export const RAIL_RECOVERY = .68;
 
 /** Signed in travel space. The arms trail the first weight shift and stay
@@ -59,6 +81,7 @@ export class LongboardMotion {
   constructor(public chooseBrake: () => BrakeKind = () => Math.random() < .5 ? 'hand' : 'cross') {}
 
   get switching() { return this.pendingSwitch || this.switchTime > 0; }
+  get crossBraking() { return this.style === 'low' && this.brakeKind === 'cross'; }
   get heelside() { return this.direction * (this.stance === 'regular' ? 1 : -1) > 0; }
   get brakingStrength() { return this.switching ? 0.55 : this.style === 'standup' ? 0.48 + this.pose.slide * 0.2 : 0.75 + this.pose.slide * 0.4; }
   get label() {
@@ -104,10 +127,7 @@ export class LongboardMotion {
       // Shift weight, unweight through the pivot, then bend into the new stance.
       this.switchTime = Math.min(0.9, this.switchTime + dt);
       const progress = this.switchTime / 0.9;
-      this.pose.stanceYaw = this.switchStart + (this.switchTarget - this.switchStart) * smooth((progress - .12) / .78);
-      this.pose.switchWeight = Math.sin(progress * Math.PI);
-      this.pose.switchCompression = motionCurve('compress', progress);
-      this.pose.switchLead = this.switchDirection * motionCurve('shoulders', progress);
+      sampleSwitch(this.pose, progress, this.switchStart, this.switchTarget, this.switchDirection);
       this.style = 'none'; this.heldTime = 0;
       if (progress >= 1) {
         this.stance = this.stance === 'regular' ? 'switch' : 'regular';

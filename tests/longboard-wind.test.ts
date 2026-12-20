@@ -465,6 +465,55 @@ test('air trails build progressively, use fewer quads on low and disappear at re
   disposeObject(wind);
 });
 
+test('downhill comic strokes keep the original camera response and reuse the wind mesh', () => {
+  const wind = new DownhillWind();
+  const rush = wind.update(42, .3, .05, 1.6, true);
+  const count = wind.geometry.drawRange.count;
+  assert.equal(wind.update(42, .3, 0, 1.6, true, true, .85), rush);
+  assert.equal(wind.material.uniforms.comic.value, true);
+  assert.equal(wind.material.uniforms.boost.value, .85);
+  assert.equal(wind.geometry.drawRange.count, count);
+  wind.update(42, .3, 0, 1.6, true);
+  assert.equal(wind.material.uniforms.comic.value, false);
+  assert.equal(wind.material.uniforms.boost.value, 0);
+  disposeObject(wind);
+});
+
+test('downhill manga strokes follow the carve and grounded axles without adding geometry', () => {
+  const wind = new DownhillWind(), u = wind.material.uniforms;
+  const pose = { speed: 18, driftAngle: .8, longboardPose: { ...idleLongboardPose(), carve: -.7, slide: .9 } };
+  const wheels = [1, 3, 5, 7].map(x => new THREE.Vector3(x, 2, -x));
+  const frame = (boost = 0, grounded = false) => {
+    wind.update(pose.speed, -.5, .016, 1.6, true, true, boost);
+    wind.setManga(pose, grounded ? wheels : undefined);
+    return u.drive.value;
+  };
+  try {
+    const cruise = frame(), count = wind.geometry.drawRange.count;
+    assert.equal(u.manga.value, true);
+    assert.equal(u.lean.value, -.7);
+    assert.equal(u.slide.value, 0);
+    pose.speed = 48;
+    const fast = frame();
+    pose.longboardPose.tuck = 1;
+    const tucked = frame();
+    assert.ok(cruise < fast && fast < tucked && tucked < frame(1));
+    pose.longboardPose.tuck = 0;
+    frame(0, true);
+    assert.equal(u.slide.value, .9);
+    assert.deepEqual(u.front.value.toArray(), [2, 2, -2]);
+    assert.deepEqual(u.rear.value.toArray(), [6, 2, -6]);
+    assert.equal(wind.geometry.drawRange.count, count);
+    frame();
+    assert.equal(u.slide.value, 0);
+    wind.setManga();
+    assert.equal(u.manga.value, false);
+    pose.speed = 0;
+    assert.equal(frame(), 0);
+    assert.equal(wind.visible, false);
+  } finally { disposeObject(wind); }
+});
+
 test('wind trails keep gaining speed, strength and field of view through nitro speeds', () => {
   const wind = new DownhillWind();
   const u = wind.material.uniforms;

@@ -4,7 +4,7 @@
 
 A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly fighter jets through low-altitude gates.
 
-**49 routes · 9 event types · 35 race cars · 24 mountain off-roaders · 5 motorcycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
+**50 routes · 9 event types · 35 race cars · 24 mountain off-roaders · 5 motorcycles · 1 mountain bike · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
 
 Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver speech are in Chinese. Races run locally against AI; preferences, records and replays are stored in your browser.
 
@@ -47,14 +47,23 @@ Start with the current setup or open **选择玩法** to choose a race, free exp
 | Driving mode | Content | Driving style |
 | --- | --- | --- |
 | Classic racing / 经典竞速 | 38 routes, 35 cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Mountain biking / 山地自行车 | Fir Ridge, RIDGE DH 29 | Six-rider downhill race with pedalling, tucking, braking and jumps |
 | Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, nitro, tucking, foot braking and slides |
 | Flight races / 低空飞行竞速 | 3 air courses, 16 fighter jets, a skyboard, a flying carpet, a somersault cloud and a flying sword | Manual steering and altitude control; missed gates add 5 seconds automatically |
+
+### Mountain biking
+
+Choose **选择玩法 → 山地自行车 → 开始下山**. Race five AI riders from a two-row grid. Follow the orange tape down Fir Ridge from 405 m to 45 m over 2.40 km. Pass four timing posts and the finish in order. Race your recorded ghosts to beat your best time.
+
+Gravity accelerates the bike downhill. Pedal with `W` up to 54 km/h, hold `Shift` to tuck, and lean with `A` / `D`. Use `S` for both brakes or Space for the rear brake. Line up before the three dirt jumps. Steering and braking resume on landing. Press `R` to recover with a five-second penalty.
+
+The [Blender source](art/mtb.blend) contains the bike and rider. To regenerate the source, GLB and thumbnail, run `blender -b --factory-startup -t 1 -P scripts/blender-mtb.py -- --thumbnail`.
 
 ### Mixed racing
 
 Open **选择玩法 → 混合竞速 → 选择参赛载具**. Pick one of two cars, two motorcycles, a longboard and a jet. Five AI racers fill the remaining slots. All six entrants follow the same checkpoints on 24 outdoor roads. Finish order determines position. Recovery penalties count toward personal times.
 
-The shared speed limit before boost is 216 km/h. Hold `W` for continuous power on the assisted board, `Shift` to tuck and `G` for nitro. The jet flies 9–18 m above the road. Steer with `A` / `D`, climb with Space, descend with `Q` and double-tap Space to roll. Fly over each checkpoint to register it.
+The shared speed limit before boost is 216 km/h. Hold `W` for continuous power on the assisted board, `Shift` to tuck and boost, or `G` for nitro alone. The jet flies 9–18 m above the road. Steer with `A` / `D`, climb with Space, descend with `Q` and double-tap Space to roll. Fly over each checkpoint to register it.
 
 ### Free exploration
 
@@ -73,11 +82,11 @@ All four maps extend indefinitely in every horizontal direction. Start immediate
 
 ### Events
 
-Changing the event automatically selects compatible content when needed. Standard racing supports spectating and historical ghosts; the eight other events use their own objectives and records.
+Changing the event automatically selects compatible content when needed. Standard racing supports historical ghosts. Six-racer events also support spectating. Other events have their own objectives and records.
 
 | Event | Compatible content | Objective |
 | --- | --- | --- |
-| Standard race / 标准竞速 | All driving modes | Race five AI opponents through every checkpoint to the finish |
+| Standard race / 标准竞速 | All driving modes | Race five AI opponents for finishing position |
 | Mixed racing / 混合竞速 | 24 outdoor roads and four vehicle classes | Cross the same checkpoints and finish line as five AI racers |
 | Elimination / 末位淘汰赛 | Closed ground or air courses; no longboards | Last place is eliminated every 30 seconds; keep lapping until one racer remains |
 | Time survival / 极限续时赛 | All driving modes; solo | Reach checkpoints for progressively smaller time extensions and finish before time expires |
@@ -106,14 +115,15 @@ Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% conditio
 | `A` / `D`, `←` / `→` | Steer | Lean and steer | Turn |
 | Hold `Space` | Handbrake / rear-wheel slide | Brake with a random hand-down or hands-free slide | Ascend |
 | Double-tap `Space` | — | Two brake presses | 360° roll |
-| Hold `Shift` | Nitro | Tuck to reduce drag | Boost |
-| Hold `G` | — | Nitro, refilled by sliding | — |
+| Hold `Shift` | Nitro | Tuck and boost | Boost |
+| Hold `G` | — | Unlimited nitro | — |
 | `Q` | Hold for left profile (cars) | 180° stance switch | Descend |
 | `E` | Hold for right profile (cars) | — | — |
 | `J` / `K` | — | — | Air combat only · hold to fire pulses / launch a locked missile |
 | Hold `X` | — | Stand-up speed check | — |
-| `C` | Switch chase / low camera | Switch chase / low camera | Switch air camera |
+| `C` | Switch chase / low camera | Cycle four longboard views | Switch air camera |
 | `R` | Recover to the route, with a 5-second penalty | Same | Recover before the next gate |
+| `V` | Start recording / stop and download | Same | Same |
 | `Esc` / `P` | Pause / resume | Pause / resume | Pause / resume |
 
 In every mode, **scroll up to zoom in or down to zoom out**. Hold the middle mouse button and drag horizontally to orbit 360° or vertically to tilt. Press **`Enter`** to ease back to the original angle and distance while the camera keeps following the racer. This also works in spectator mode.
@@ -121,6 +131,14 @@ In every mode, **scroll up to zoom in or down to zoom out**. Hold the middle mou
 Touch controls provide the corresponding driving buttons. Automatic throttle or automatic pushing assists acceleration; steering stays manual. Recovery also deducts 5 seconds from timed challenges.
 
 Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop reversing before moving ahead. On a longboard, each press of `Space` selects one brake style until release. Use `Q` or the 180° button above roughly 11 km/h to change stance. See the [longboard action guide](docs/longboard-actions.md) for the slide and stance system.
+
+### Video recording
+
+Click **录屏** in the top right or press `V` to start. Repeat to stop and download. You can start before launch, during a race, in free roam or while spectating. Pausing the race pauses recording. A clip ends and downloads automatically at results, restart, return to the menu or around 256 MB.
+
+By default, the game captures the 3D scene at up to 30 fps and includes game sound effects when enabled. The microphone and synthesized pace notes are excluded. To include the speedometer, map and other interface elements, enable **Settings → 录制仪表界面** and select the game tab when prompted. This option requires tab sharing support and HTTPS or localhost.
+
+Videos stay on your device. Recordings use **MP4** when supported and fall back to WebM. If the download is blocked, use **Settings → 下载最近录屏** to retry. Only the latest clip is available until you reload or close the page.
 
 ## Driving and vehicles
 
@@ -222,6 +240,16 @@ They start with full boost energy and recharge **12% per second** when boost is 
 
 ### Longboards
 
+Press `C` or tap the camera button to cycle through follow, near follow, close follow and low view. In landscape, the three follow distances are about 4.15 m, 3.1 m and 2.35 m. Scroll up to move closer and press `Enter` to reset the selected view. **驾驶偏好 → 长板视角** saves this choice separately from other vehicles.
+
+On the **长板速降** start screen, use **画面风格** to preview **原版** (original, the default), **热血漫画** (color comic), or **黑白日漫** (black-and-white manga). You can also switch in **游戏设置** during a descent. The game remembers your choice. All three styles share the same handling and records.
+
+The comic style gives riders bold ink outlines and cel shading, with halftones and hatching across the mountain road. Speed lines bend into turns and stretch into cyan streaks under nitro. Brief sound effects in comic lettering accompany boosts, slides and stance switches. The system's reduced motion setting hides the speed lines and lettering.
+
+The manga style outlines riders and boards in ink. A thin white line brightens around dark clothing against shaded scenery. Nearby trees and rock faces retain bold hatching, while the ink and screentones fade across successive tree lines and ridges. Subtle asphalt grain and faint screentones keep lane markings, approach bars and slide tracks visible through bends. Tight turn cues switch to black lettering on white.
+
+Tucking and boosting stretch bundles of speed lines inward from the edges of the frame. The lines thicken on the outside of a turn, and ink sprays from the wheels during a slide. Hand-drawn katakana mark boosts, slides and stance switches. Both illustrated styles support night, rain and the system's reduced motion setting.
+
 | Board | Character |
 | --- | --- |
 | RIDGELINE DH | Balanced drop-through board |
@@ -231,11 +259,11 @@ They start with full boost energy and recharge **12% per second** when boost is 
 | CARBON AERO | Long-wheelbase racing board with steady high-speed handling |
 | ATLAS ENDURANCE | Wide, durable board with strong foot braking |
 
-All six undamaged boards top out at **297 km/h** normally and **367 km/h** with nitro. Gravity supplies acceleration, pushing helps below about 36 km/h, and tucking reduces drag without consuming energy. Hold `G` to boost, alone or alongside `Shift`. You start with about 4 seconds of nitro. Release `G` to conserve it and slide to refill it. Braking, sliding and switching stance interrupt the boost. Riders animate leaning, pushing, braking, glove contact and Regular / Switch stance changes.
+All six undamaged boards top out at **297 km/h** normally and **367 km/h** with nitro. Gravity supplies acceleration, pushing helps below about 36 km/h, and tucking reduces drag without consuming energy. Longboards have unlimited nitro. Hold `Shift` to tuck and boost, or `G` to boost without tucking. Boost stops when both keys are up. Braking, sliding and switching stance interrupt the boost. Riders animate leaning, pushing, braking, glove contact and Regular / Switch stance changes.
 
 ## Course guide
 
-The **49 routes** comprise 38 car/motorcycle routes, 8 longboard descents and 3 air courses. Route lengths below are approximate, measured along the route.
+The **50 routes** comprise 38 car/motorcycle routes, 1 mountain bike trail, 8 longboard descents and 3 air courses. Route lengths below are approximate, measured along the route.
 
 The 38 ground routes include **35 outdoor routes and 3 indoor venues**. Overlapping catalog tags cover **22 circuits**, **11 jump courses** and **4 coaster-park courses**. The in-game catalog shows route previews, surface, difficulty, length, medal targets and elevation where applicable.
 
@@ -274,17 +302,23 @@ All three routes run roughly **30–50 m above the surface**, with flight ceilin
 
 The gold double ring marks the next gate. The winged circle projects your current velocity onto the gate plane. Within four seconds of arrival it turns mint when aligned and orange when a correction is needed. It accounts for gate motion, but you still need to avoid red obstacles. A rapid descent triggers an earlier pull-up warning.
 
-The field of view and wind noise increase with airspeed. Standard quality adds wingtip vapor to the chase camera during turns and boosts. Low quality disables the trails. The system’s reduced-motion preference disables trails, camera banking and dynamic field of view.
+The field of view and wind noise increase with airspeed. High quality adds wingtip vapor to the chase camera during turns and boosts. Low quality disables the trails. The system’s reduced-motion preference disables trails, camera banking and dynamic field of view.
 
 ## Opponents, records and spectating
 
-Standard races include **five AI opponents**. Easy, medium and hard settings change grip and opponent pace. Ground AI brakes for corners, follows traffic and overtakes; medium and hard opponents can drift, and hard opponents charge nitro through valid drifts and boost on safe exits. Ground vehicles use collision response and course boundaries, including on jump routes.
+Six-racer standard events include **five AI opponents**. Easy, medium and hard settings change grip and opponent pace. Ground AI brakes for corners, follows traffic and overtakes; medium and hard opponents can drift, and hard opponents charge nitro through valid drifts and boost on safe exits. Ground vehicles use collision response and course boundaries, including on jump routes.
 
 Standard-race best times are separated by **driving mode, route, vehicle, difficulty and throttle setting**. Challenge records also distinguish the event and pursuit role; scored events favour points, then lower time. Preferences and result records use local storage. Complete historical trajectories use IndexedDB, with a session fallback when persistent storage is unavailable.
 
-A standard race replays the **five fastest compatible historical runs on the same route**, regardless of vehicle, difficulty or throttle setting. Ghosts are coloured cyan, gold, pink, green and violet and reproduce movement, jumps, stance changes and recorded boosts without collisions or affecting live standings. Only completed runs with saved trajectories can be replayed.
+By default, a standard race replays the **five fastest compatible historical runs on the same route**, regardless of vehicle, difficulty or throttle setting. Ghosts are coloured cyan, gold, pink, green and violet and reproduce movement, jumps, stance changes and recorded boosts without collisions or affecting live standings. Only completed runs with saved trajectories can be replayed.
 
-Choose **选择玩法 → 空中观赛** with a standard race selected to watch AI and the route's fastest five compatible historical runs across vehicle, difficulty and throttle settings. `C` cycles follow targets; `F` toggles the free camera. In free-camera mode, `WASD` moves, `Q / E` lowers/raises the camera, `Shift` moves faster, dragging or arrow keys changes the view, and the wheel moves along the viewing direction. Press `Enter` to undo mouse look and zoom while keeping keyboard movement. Touch camera controls are also available.
+Longboard replays use the full player model. A coloured diamond above the helmet marks each historical rank. Riders fade out near the player. New runs preserve the outfit worn at the finish. Older runs get a random shirt, trousers or shorts, and helmet for each race, with the same outfit throughout that race.
+
+Toggle **驾驶偏好 → 显示历史最佳影子** before or during a race. Your choice is saved automatically. Hiding ghosts keeps recording your times and trajectories and leaves spectator replays available.
+
+Select classic racing, downhill or flight, then choose **观看 AI 比赛** on the main menu to watch five AI racers compete on the selected route at the current difficulty. The camera follows the leading unfinished racer and returns to the winner once everyone finishes. This mode skips replays and leaves personal records untouched.
+
+Choose **选择玩法 → 空中观赛 · 含回放** to include historical runs alongside the AI racers. In both spectator modes, click the panel heading to hide or show standings, press `C` to cycle follow targets and press `F` to toggle the free camera. In free-camera mode, `WASD` moves, `Q / E` lowers/raises the camera, `Shift` moves faster, dragging or arrow keys changes the view, and the wheel moves along the viewing direction. Press `Enter` to undo mouse look and zoom while keeping keyboard movement. Touch camera controls are also available.
 
 Saves stay in the current browser and site origin. There is no account or cloud sync; clearing site data removes local records and replays.
 
@@ -292,9 +326,9 @@ Saves stay in the current browser and site origin. There is no account or cloud 
 
 - **选择地图 → 赛道背景** defaults to following the route. Try Quarry Run for rusting oil derricks, Green Valley for prairie wind turbines, Pine Ridge for snowy peaks, Meadow Hills for farms, and Crescent Dunes for sandstone pillars. Choose any of the five landscapes or the original scenery for outdoor racing, longboarding and free driving. In free driving, open **地图与背景**. The preference is saved. Indoor venues, flight and both off-road maps keep their own scenery.
 - Under **游戏设置 → 驾驶偏好**, toggle **夜晚模式** (night) and **下雨模式** (rain) independently or together. Both preferences are saved. Indoor venues stay dry with their original lighting. Weather changes visuals only and leaves grip and record categories unchanged. Lightweight quality draws fewer raindrops.
-- **Graphics:** standard quality targets 60 fps; lightweight quality reduces pixel density and vegetation and targets 30 fps. These are scheduling targets, not guaranteed frame rates.
-- **Driving:** three difficulty levels, optional automatic throttle/pushing, three liveries and two follow-camera views. Driving mode selections are remembered separately.
-- **Audio:** synthesised engine and road sounds, plus optional Chinese pace-note speech where the browser supports it.
+- **Graphics** default to high quality at a target of 60 fps. Ground courses feature real-time soft shadows near the camera. Paint and glass reflect the current lighting, and raindrops ripple across puddles on outdoor roads without snow. Lightweight mode disables real-time shadows, reduces pixel density and vegetation, and targets 30 fps. Actual frame rates depend on the device.
+- **Driving:** three difficulty levels, optional automatic throttle/pushing, three liveries and four longboard camera views. Driving mode selections are remembered separately.
+- **Audio** includes engine and road sounds, plus stereo wind that builds with speed and recedes as you slow down in every driving and flight mode. Chinese pace-note speech is optional on supported browsers.
 - **Pause:** losing focus or hiding the tab pauses an active race. Menu and paused scenes render on demand.
 
 Simulation uses a fixed **60 Hz** step with interpolated presentation. Track queries use a spatial index; scenery chunks use frustum and distance culling, shared resources and instancing. Invisible rivals skip appearance updates, and route previews are cached.

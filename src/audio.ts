@@ -1,6 +1,9 @@
 import type { Race } from './simulation/race';
 import { windLoad } from './longboard-wind';
-import { ScrapeVoice } from './scrape-audio';
+import { GloveScrapeVoice, ScrapeVoice, WheelSlideVoice } from './scrape-audio';
+import { crossSlideStrength, railForce } from './simulation/longboard-motion';
+import { OncomingAudio } from './oncoming-audio';
+import { RailAudio } from './rail-audio';
 import type { Camera } from 'three';
 import { settings } from './settings';
 
@@ -14,6 +17,10 @@ export class RallyAudio {
   private noiseFilter?: BiquadFilterNode;
   private roadNoise?: AudioBufferSourceNode;
   private scrapes?: ScrapeVoice[];
+  private glove?: GloveScrapeVoice;
+  private wheelSlide?: WheelSlideVoice;
+  private oncoming?: OncomingAudio;
+  private rail?: RailAudio;
   private wind?: { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode };
   private lastVolley = 0;
   private lastLaunch = 0;
@@ -29,6 +36,18 @@ export class RallyAudio {
       if (!this.context) this.create();
       await this.context!.resume();
     } catch { /* Gameplay is fully usable when audio is unavailable. */ }
+  }
+  /** Tap the same post-volume mix as the speakers, without capturing a microphone. */
+  connectRecording(stream: MediaStream) {
+    void this.unlock();
+    const master = this.master;
+    if (master && this.context?.createMediaStreamDestination) {
+      const output = this.context.createMediaStreamDestination();
+      stream.addTrack(output.stream.getAudioTracks()[0]);
+      master.connect(output);
+      return () => master.disconnect(output);
+    }
+    return () => {};
   }
   private create() {
     const c = this.context = new AudioContext();
@@ -66,18 +85,66 @@ export class RallyAudio {
     source.start();
     return { gain, filter, pan };
   }
+  private updateWind(race: Race, c: AudioContext, active: boolean) {
+    if (!active || race.phase !== 'racing' || race.spectating || race.crashed || race.downhillTraffic?.fall) {
+      this.wind?.gain.gain.setTargetAtTime(0, c.currentTime, .025);
+      return 0;
+    }
+    const wind = this.wind ??= this.createWind(c);
+    // Use travel speed, independent of gear changes and wheel slip. Keep room
+    // for more wind at jet speeds and let it pick up earlier on mountain trails.
+    const speed = Math.abs(race.speed);
+    const scale = race.isFlying ? 170 : race.isMTB ? 17 : race.isMountain ? 24 : 48;
+    const load = race.isLongboard ? windLoad(speed) : speed / Math.hypot(speed, scale);
+    const exposed = race.isBoard || race.isMTB || race.vehicleMode === 'motorcycle';
+    const tuck = race.isMTB ? Number(race.tucking) : race.isBoard ? race.longboard.pose.tuck : 0;
+    const exposure = 1 - .21 * tuck + .09 * Math.abs(race.steerVisual);
+    const gust = .95 + .03 * Math.sin(race.elapsed * 3.3) + .02 * Math.sin(race.elapsed * 8.7);
+    const level = exposed ? .86 : race.isAircraft ? .62 : .68;
+    // Leave space for the clang, then let the wind return under the sustained scrape.
+    const brush = race.railBrush;
+    const duck = brush ? .45 * railForce(brush) * Math.max(0, 1 - (race.elapsed - brush.start) / .24) : 0;
+    wind.filter.frequency.setTargetAtTime(225 + (exposed ? 2480 : 2000) * load * load * exposure * gust, c.currentTime, .14);
+    wind.gain.gain.setTargetAtTime(level * load * gust * exposure * (1 - duck), c.currentTime, duck ? .016 : load ? .11 : .04);
+    wind.pan.pan.setTargetAtTime(-race.steerVisual * (exposed ? .32 : .18), c.currentTime, .15);
+    return load;
+  }
   reset() { this.lastVolley = this.lastLaunch = this.lastKills = this.lastDamage = 0; this.lastGate = 0; this.lastNote = -1; this.lastJump = -1; this.lastCountdown = -1; this.silence(); }
   silence() {
+    if (this.context) this.wind?.gain.gain.setTargetAtTime(0, this.context.currentTime, .025);
+    this.rail?.silence();
+    if (this.context) this.wheelSlide?.silence(this.context.currentTime);
+    if (this.context) this.glove?.silence(this.context.currentTime);
+    if (this.context) this.oncoming?.silence(this.context.currentTime);
     if (this.context) this.scrapes?.forEach(voice => voice.silence(this.context!.currentTime));
     if (this.context && this.master) this.master.gain.setTargetAtTime(0, this.context.currentTime, 0.06);
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
-  update(race: Race, elapsed = race.elapsed, camera?: Camera, reduced = false) {
+  update(race: Race, elapsed = race.elapsed, camera?: Camera, reduced = false, gloveScrape?: readonly [number, number]) {
     if (!this.context || !this.master) return;
     const c = this.context;
     const active = (race.phase === 'racing' || race.phase === 'countdown') && settings.sound;
     this.master.gain.setTargetAtTime(active ? 0.5 : 0, c.currentTime, 0.1);
     const traffic = race.downhillTraffic;
+    const load = this.updateWind(race, c, active);
+    const riding = active && race.phase === 'racing' && race.isLongboard && !race.spectating && !traffic?.fall && !race.airborne;
+    const sliding = riding && race.longboard.crossBraking && !race.longboard.switching && !race.footbraking
+      && race.speed > 1.5 && Math.abs(race.lane) < race.track.roadWidth / 2;
+    const friction = sliding ? crossSlideStrength(race.speed, race.driftAngle) : 0;
+    if (friction && this.roadNoise) {
+      this.wheelSlide ??= new WheelSlideVoice(c, this.roadNoise, this.master);
+      this.wheelSlide.update(friction, elapsed, c.currentTime);
+    } else this.wheelSlide?.silence(c.currentTime);
+    if (riding && gloveScrape && (gloveScrape[0] || gloveScrape[1])) {
+      this.glove ??= new GloveScrapeVoice(c, this.master);
+      this.glove.update(gloveScrape[0], gloveScrape[1], c.currentTime);
+    } else this.glove?.silence(c.currentTime);
+    const car = traffic?.car;
+    const gap = car ? car.distanceAt(race.elapsed) - race.distance : 0;
+    if (active && race.phase === 'racing' && !race.spectating && !traffic?.fall && car && this.roadNoise) {
+      this.oncoming ??= new OncomingAudio(c, this.roadNoise, this.master);
+      this.oncoming.update(car, race, gap, c.currentTime);
+    } else this.oncoming?.silence(c.currentTime);
     if (active && race.phase === 'racing' && this.roadNoise &&
       (race.scrapes.size || traffic?.fall || (traffic && race.opponents.cars.some(car => car.active && car.fall)))) {
       this.scrapes ??= [new ScrapeVoice('metal', c, this.roadNoise, this.master), new ScrapeVoice('rider', c, this.roadNoise, this.master)];
@@ -85,12 +152,16 @@ export class RallyAudio {
     } else if (this.scrapes) {
       for (const voice of this.scrapes) voice.silence(c.currentTime);
     }
+    const rail = riding ? race.scrapes.get('player') : undefined;
+    if (riding && this.roadNoise && (race.railBrush || rail?.railImpact !== undefined)) {
+      this.rail ??= new RailAudio(c, this.roadNoise, this.master);
+      this.rail.update(race.railBrush, rail, elapsed);
+    } else this.rail?.silence();
     if (!active) { this.lastGate = race.splits.length; return; }
     if (race.spectating) {
       // Only spatial scrapes belong to the spectator camera.
       this.engineGain!.gain.setTargetAtTime(0, c.currentTime, .015);
       this.noiseGain!.gain.setTargetAtTime(0, c.currentTime, .015);
-      this.wind?.gain.gain.setTargetAtTime(0, c.currentTime, .015);
       return;
     }
     const electric = !!race.vehicle.electric;
@@ -98,26 +169,20 @@ export class RallyAudio {
     if (this.engine!.type !== waveform) this.engine!.type = waveform;
     const revs = race.engineRevs;
     const boost = race.boosting ? 1 : 0;
-    if (this.wind && !race.isLongboard) this.wind.gain.gain.setTargetAtTime(0, c.currentTime, .04);
-    if (race.isLongboard) {
-      const wind = this.wind ??= this.createWind(c);
-      const load = windLoad(race.speed);
-      const gust = .92 + .06 * Math.sin(race.elapsed * 3.3) + .04 * Math.sin(race.elapsed * 8.7);
-      const exposure = 1 - .21 * race.longboard.pose.tuck + .09 * Math.abs(race.steerVisual);
+    if (race.isMTB) {
+      this.engineGain!.gain.setTargetAtTime(0, c.currentTime, .02);
+      this.noiseFilter!.frequency.setTargetAtTime(420 + load * 560 + race.rearWheelSlip * 800, c.currentTime, .06);
+      this.noiseGain!.gain.setTargetAtTime(race.airborne ? 0 : load * (.36 + race.rearWheelSlip), c.currentTime, .05);
+    } else if (race.isLongboard) {
       // The board leaves the motor voices free for an uphill pass.
-      const car = traffic?.car;
       let motor = 0;
       if (car) {
-        const gap = car.distanceAt(race.elapsed) - race.distance;
         const pitch = (66 + car.speed * 1.8) * (1 + .18 * Math.tanh(gap / 5));
         this.engine!.frequency.setTargetAtTime(pitch, c.currentTime, .03);
         this.overtone!.frequency.setTargetAtTime(pitch * 2.01, c.currentTime, .03);
         motor = .21 / (1 + (gap / 16) ** 2);
       }
       this.engineGain!.gain.setTargetAtTime(motor, c.currentTime, .03);
-      wind.filter.frequency.setTargetAtTime(225 + 2480 * load * load * exposure * gust, c.currentTime, .14);
-      wind.gain.gain.setTargetAtTime(.86 * load * gust * exposure, c.currentTime, .11);
-      wind.pan.pan.setTargetAtTime(-race.steerVisual * .32, c.currentTime, .15);
       const slide = race.longboard.pose.slide;
       const impact = traffic?.fall ? Math.exp(-12 * (race.elapsed - traffic.fall.startedAt)) : 0;
       this.noiseFilter!.frequency.setTargetAtTime(impact ? 180 + 1600 * impact : 560 + load * 380 + slide * 650, c.currentTime, impact ? .015 : .08);
@@ -128,7 +193,7 @@ export class RallyAudio {
       this.overtone!.frequency.setTargetAtTime(220 + revs * 285 + boost * 85, c.currentTime, 0.25);
       this.engineGain!.gain.setTargetAtTime(race.isMagicRide ? 0 : 0.026 + revs * 0.017 + boost * 0.012, c.currentTime, 0.1);
       this.noiseFilter!.frequency.setTargetAtTime(310 + revs * 820 + boost * 430, c.currentTime, 0.16);
-      this.noiseGain!.gain.setTargetAtTime(0.32 + revs * 1.05 + boost * 0.36, c.currentTime, 0.16);
+      this.noiseGain!.gain.setTargetAtTime(0.32 + revs * .72 + boost * 0.36, c.currentTime, 0.16);
       if (race.splits.length > this.lastGate) {
         const missed = race.splits.at(-1)!.missed;
         this.beep(missed ? 260 : 760, 0.19, missed ? 145 : 1140);
@@ -156,20 +221,21 @@ export class RallyAudio {
       const count = Math.ceil(race.countdown);
       if (count !== this.lastCountdown && count <= 3) { this.beep(440, 0.1); this.lastCountdown = count; }
     } else if (this.lastCountdown !== 0) { this.beep(880, 0.3); this.lastCountdown = 0; }
-    if (race.isFlying) return;
+    const voiceEnabled = race.mode === 'downhill' ? settings.downhillVoice : settings.voice;
+    if (race.isFlying || !voiceEnabled) return;
     const note = race.nextNote;
     const jump = race.nextJump;
     if (race.phase === 'racing' && jump && jump.distance !== this.lastJump && jump.distance - race.distance < 115 && (!note || jump.distance < note.distance)) {
       this.lastJump = jump.distance;
-      if (settings.voice && 'speechSynthesis' in window) {
+      if ('speechSynthesis' in window) {
         const utterance = new SpeechSynthesisUtterance('前方坡顶，稳住起跳方向');
         utterance.lang = 'zh-CN'; utterance.rate = 1.2; utterance.volume = 0.75;
         window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);
       }
     } else if (race.phase === 'racing' && note && note.distance !== this.lastNote && note.distance - race.distance < 115 && (!jump || note.distance < jump.distance)) {
       this.lastNote = note.distance;
-      if (settings.voice && 'speechSynthesis' in window) {
-        const words = `${note.direction === 'left' ? '左' : '右'}${note.severity}，${note.severity <= 3 ? (race.isLongboard ? '减速，提前制动' : '收油，晚切弯') : '保持路线'}`;
+      if ('speechSynthesis' in window) {
+        const words = `${note.direction === 'left' ? '左' : '右'}${note.severity}，${note.severity <= 3 ? (race.isLongboard || race.isMTB ? '减速，提前制动' : '收油，晚切弯') : '保持路线'}`;
         const utterance = new SpeechSynthesisUtterance(words);
         utterance.lang = 'zh-CN'; utterance.rate = 1.2; utterance.volume = 0.75;
         window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);

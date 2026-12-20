@@ -11,7 +11,7 @@ export function surfaceTile() {
   const map = typeof Image === 'undefined' ? new THREE.Texture() : new THREE.TextureLoader().load(
     (import.meta.env?.BASE_URL ?? '/') + 'scenery/pavement.png', () => { ready.value = true; });
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = 4;
+  map.anisotropy = 16;
   return { map, ready };
 }
 
@@ -110,6 +110,16 @@ const asphalt = `
   surfaceFinish -= .27 * polish + .34 * repairs;
 `;
 
+// Simplify the asphalt before the lane paint, bend bars and rain film
+// are applied. Lighting and cast shadows still follow the actual road.
+const mangaAsphalt = `
+  if (mangaRoad) {
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * .56, .79);
+    surfaceHeight *= .16;
+    surfaceFinish = mix(surfaceFinish, .92, .78);
+  }
+`;
+
 const concrete = `
   vec2 slab = abs(fract(metres * vec2(.25, jointRate) + .5) - .5) / vec2(.25, jointRate);
   float joint = (1. - smoothstep(.008, .036, min(slab.x, slab.y) + .019 * chips)) * closeUp;
@@ -120,6 +130,29 @@ const concrete = `
                     * (1.-.23*spall-.27*scuff);
   surfaceHeight -= .012*joint + .005*spall + .003*scuff;
   surfaceFinish -= .14;
+`;
+
+// Pool water in depressions, with a rougher broken film on the higher
+// aggregate. Each ripple stays in its own cell and wraps at the lap seam.
+const rainFilm = (paved: boolean) => `
+  if (roughness < .4) {
+    float basin = .56 * pit - .97 * drift - .13 * aggregate
+                + ${paved ? '.24 * polish + .43 * repairs' : '.15 * compact'};
+    float pool = smoothstep(.045, .24, basin) * (1. - smoothstep(-.98, -.08, border));
+    surfaceFinish = mix(surfaceFinish * 1.45, .49, pool);
+    diffuseColor.rgb *= mix(vec3(1.), vec3(.69, .74, .81), pool);
+    vec2 drops = metres * dropGrid;
+    vec2 cellId = floor(drops);
+    if (lapCells > 0.) cellId.y = mod(cellId.y, dropCount);
+    vec3 hash3 = fract(cellId.xyx * vec3(.1031, .1030, .0973));
+    hash3 += dot(hash3, hash3.yzx + 33.33);
+    vec3 drop = fract((hash3.xxy + hash3.yzz) * hash3.zyx);
+    float age = fract(drop.z + rainTime * 2.3);
+    float front = length(fract(drops) - .5 - .41 * (drop.xy - .5)) - age * .24;
+    float wave = sin(front * 98.) * (1. - smoothstep(.0, .053, abs(front)));
+    wave *= smoothstep(.0, .11, age) * (1. - age) * (1. - smoothstep(.01, .048, max(footprint, span)));
+    surfaceHeight = mix(surfaceHeight, .00052 * wave, pool * .96);
+  }
 `;
 
 // Wind combs loose sand across the track. Elsewhere the tread presses
@@ -246,6 +279,7 @@ const paint = (pass: boolean, venue: boolean) => `
   float chip = .021 * chips + .012 * aggregate;
   float intact = clamp(.89 + aggregate * .41 + .26 * drift - .94 * pit
                     - .63 * (1. - smoothstep(.11,.36,grit.b)), .09, 1.);
+  ${pass ? 'if (mangaRoad) chip *= .16;' : ''}
   ${venue ? `
   float stripe = clamp((.12 + chip + .5 * footprint - abs(border + .35)) / footprint,
                        0., min(1., .24 / footprint));
@@ -257,7 +291,9 @@ const paint = (pass: boolean, venue: boolean) => `
                       0., min(1., .12 / footprint));
   ${pass ? bendBars : ''}
   vec3 pigment = mix(vec3(.82,.504,.095),vec3(.81,.825,.746),step(1.,lateral));
-  diffuseColor.rgb = mix(diffuseColor.rgb, pigment, max(yellow,white) * max(.09, intact - 1.2 * repairs));`}
+  float coverage = max(.09, intact - 1.2 * repairs);
+  ${pass ? 'if (mangaRoad) coverage = .96;' : ''}
+  diffuseColor.rgb = mix(diffuseColor.rgb, pigment, max(yellow,white) * coverage);`}
 `;
 
 export function bindRoadSurface(track: Track, material: THREE.MeshStandardMaterial,
@@ -299,9 +335,12 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
       shader.vertexShader = 'attribute vec4 wheelWear; varying vec4 wear;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\nwear = wheelWear;');
       if (pass) {
+        // The comic pass reads opaque alpha as rider (0), road (.75) or scenery (1).
+        shader.uniforms.mangaRoad = material.userData.mangaRoad ?? { value: false };
         shader.vertexShader = 'attribute vec2 bend; varying vec2 approach;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\napproach = bend;');
-        shader.fragmentShader = 'varying vec2 approach;\n' + shader.fragmentShader;
+        shader.fragmentShader = 'uniform bool mangaRoad; varying vec2 approach;\n' + shader.fragmentShader.replace(
+          '#include <opaque_fragment>', '#include <opaque_fragment>\nif (mangaRoad) gl_FragColor.a = .75;');
       }
     }
     shader.fragmentShader = `
@@ -335,7 +374,16 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
       if (!venue && !snow) detail += paved ? 'diffuseColor.rgb *= .49;\n' : 'diffuseColor.rgb *= vec3(.45,.39,.31);\n';
       detail += paved ? asphalt : loose(snow, !road, sand);
       if (surfaceCode === 'CONCRETE') detail += concrete;
+      if (road && pass && paved) detail += mangaAsphalt;
       if (road && (paved || venue)) detail += paint(pass, !!venue);
+      if (road && !venue && !snow) {
+        const rows = Math.round(track.length / .53);
+        shader.uniforms.dropGrid = { value: new THREE.Vector2(1 / .53, rows / track.length) };
+        shader.uniforms.dropCount = { value: rows };
+        shader.uniforms.rainTime = material.userData.rainTime ?? { value: 0 };
+        shader.fragmentShader = 'uniform vec2 dropGrid; uniform float dropCount, rainTime;\n' + shader.fragmentShader;
+        detail += rainFilm(paved);
+      }
     }
     if (verge) {
       shader.uniforms.shoulderEdge = { value: track.shoulderEdge };

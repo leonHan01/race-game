@@ -16,7 +16,7 @@ const defaults: Partial<Record<StageId, Landscape>> = {
   quarry: 'wasteland', 'basalt-run': 'wasteland', 'redstone-ring': 'wasteland', 'caldera-ring': 'wasteland',
   valley: 'prairie', 'windmill-ring': 'prairie', 'open-range': 'prairie', 'clover-garden': 'prairie',
   'twin-jump-ring': 'prairie', 'highland-crest': 'prairie',
-  pine: 'mountains', skyline: 'mountains', 'ridge-descent': 'mountains', 'terrace-descent': 'mountains',
+  'fir-trail': 'mountains', pine: 'mountains', skyline: 'mountains', 'ridge-descent': 'mountains', 'terrace-descent': 'mountains',
   'corkscrew-pass': 'mountains', 'cloudfall-run': 'mountains',
   meadow: 'fields', 'sunset-descent': 'fields', 'triple-jump-ring': 'fields',
   'dune-ring': 'desert', 'dune-switchbacks': 'desert', 'crescent-dunes': 'desert',

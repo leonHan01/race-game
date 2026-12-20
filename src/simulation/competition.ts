@@ -57,7 +57,8 @@ export class Competition {
   private message(race: Race, message: string) { this.notice = message; this.noticeUntil = race.elapsed + 3; }
   private finish(race: Race, outcome: 'won' | 'lost' | 'complete', reason: string) {
     this.outcome = outcome; this.reason = reason;
-    race.phase = 'finished'; race.finishCoastRemaining = 0;
+    race.phase = 'finished';
+    if (!race.celebrating) race.finishCoastRemaining = 0;
     race.boosting = race.drifting = race.handbrake = race.tucking = race.pushing = false;
   }
   private bank() { this.score += Math.floor(this.combo); this.combo = this.comboSeconds = this.quiet = 0; this.multiplier = 1; }

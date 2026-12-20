@@ -14,9 +14,10 @@ import { Race } from './simulation/race';
 import { RaceTimeline, PaintClock } from './presentation';
 import type { RallyRenderer } from './render/renderer';
 import { RallyAudio } from './audio';
+import { GameRecorder } from './recording';
 import { Input, climbKeys } from './input';
 import { FreeCameraInput } from './free-camera-input';
-import { saveSettings, settings } from './settings';
+import { nextLongboardCamera, saveSettings, settings } from './settings';
 import { ghostRecords } from './ghost-records';
 import { UI } from './ui/ui';
 import { getVehicle } from './content/vehicles';
@@ -39,6 +40,10 @@ ui.setSelection(race);
 const input = new Input();
 const cameraInput = new FreeCameraInput(ui.canvas);
 const audio = new RallyAudio();
+const recording = new GameRecorder(
+  (state, seconds, message) => ui.updateRecording(state, seconds, message),
+  (blob, filename) => ui.downloadRecording(blob, filename),
+);
 let view: RallyRenderer | undefined;
 const disposeOrbit = input.bindOrbit(ui.canvas,
   () => !!view?.contextAvailable && !view.freeCamera.active && !ui.dialog.open
@@ -75,45 +80,59 @@ function closeDialog() {
   ui.closeDialog();
   if (race.phase === 'paused') {
     if (page === 'pause' || wasPausedForDialog) {
-      race.resume(); input.clear(); wasPausedForDialog = false;
+      race.resume(); recording.setPaused(false); input.clear(); wasPausedForDialog = false;
     } else ui.openDialog('pause', race);
   }
   dirty = true;
 }
 function openDialog(type: 'settings' | 'controls' | 'stage' | 'garage' | 'events') {
   if (race.phase === 'racing' || race.phase === 'countdown') {
-    wasPausedForDialog = true; race.pause(); input.clear(); audio.silence();
+    wasPausedForDialog = true; race.pause(); recording.setPaused(true); input.clear(); audio.silence();
   }
   ui.openDialog(type, race); dirty = true;
 }
 function pause() {
   if (race.phase === 'paused') { closeDialog(); return; }
   if (race.phase !== 'racing' && race.phase !== 'countdown') return;
-  race.pause(); input.clear(); audio.silence(); wasPausedForDialog = false;
+  race.pause(); recording.setPaused(true); input.clear(); audio.silence(); wasPausedForDialog = false;
   ui.openDialog('pause', race); dirty = true;
 }
-function start(spectating = false) {
+function start(spectatorMode: Race['spectatorMode'] = null) {
   if (!view?.contextAvailable) return;
-  if (spectating && race.eventId !== 'race') return;
+  if (spectatorMode && race.eventId !== 'race') return;
+  if (race.phase !== 'menu') recording.stop();
   generation++;
   ui.closeDialog(); input.clear(); audio.reset(); void audio.unlock();
   race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle;
   race.mode = settings.mode;
-  race.spectating = spectating; race.spectatorTarget = -1;
+  race.spectatorMode = spectatorMode;
   race.start(); timeline.reset(); view.reset(); lastFrame = performance.now();
   wasPausedForDialog = false; dirty = true;
-  if (race.track.definition.freeRoam) return;
+  syncGhostReplays();
+}
+function wantsGhostReplays() {
+  return race.spectating ? race.spectatorMode === 'history' : settings.showGhosts;
+}
+function syncGhostReplays() {
+  if (race.eventId !== 'race' || race.phase === 'menu' || race.ghost.loading) return;
+  if (!wantsGhostReplays()) {
+    if (race.ghost.replays.length) race.ghost.setReplays([]);
+    return;
+  }
   const startingRace = race; const startingGeneration = generation;
   race.ghost.loading = true;
+  race.ghost.loadError = false;
   void ghostRecords.load(startingRace).then(runs => {
     if (generation !== startingGeneration || race !== startingRace) return;
-    startingRace.ghost.setReplays(runs); dirty = true;
+    // The player can hide ghosts while the storage read is in flight.
+    startingRace.ghost.setReplays(wantsGhostReplays() ? runs : []); dirty = true;
   }).catch(() => {
     if (generation !== startingGeneration || race !== startingRace) return;
     startingRace.ghost.setReplays([]); startingRace.ghost.loadError = true; dirty = true;
   });
 }
 function home() {
+  recording.stop();
   generation++; ui.closeDialog(); audio.reset(); input.clear();
   race.spectating = false; race.reset(); race.phase = 'menu'; timeline.reset(); view?.reset();
   race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle; race.mode = settings.mode; ui.setSelection(race);
@@ -152,8 +171,16 @@ function savedSelection(mode: RaceMode) {
 
 ui.onAction = (action, mode) => {
   if (action === 'start') start();
-  else if (action === 'restart') start(race.spectating);
-  else if (action === 'spectate') start(true);
+  else if (action === 'record') {
+    if (recording.active) recording.stop();
+    else if (view?.contextAvailable && !ui.dialog.open) {
+      void recording.start(ui.canvas, settings.recordHUD, stream => audio.connectRecording(stream));
+      dirty = true; // Give an on-demand menu canvas a fresh frame.
+    }
+  }
+  else if (action === 'restart') start(race.spectatorMode);
+  else if (action === 'spectate-ai') start('ai');
+  else if (action === 'spectate') start('history');
   else if (action === 'free-camera') {
     if (!race.spectating || !view?.contextAvailable || ui.dialog.open) return;
     view.cancelCameraReturn();
@@ -190,8 +217,7 @@ ui.onAction = (action, mode) => {
   else if (action === 'home') home();
   else if (action === 'settings' || action === 'stage' || action === 'garage' || action === 'controls' || action === 'events') openDialog(action);
   else if (action === 'pause') pause();
-  else if (action === 'resume') { ui.closeDialog(); race.resume(); input.clear(); wasPausedForDialog = false; dirty = true; }
-  else if (action === 'close') closeDialog();
+  else if (action === 'resume' || action === 'close') closeDialog();
   else if (action === 'sound') {
     settings.sound = !settings.sound; saveSettings(); ui.updateSound();
     if (settings.sound) void audio.unlock(); else audio.silence();
@@ -223,14 +249,31 @@ ui.onAction = (action, mode) => {
       if (race.spectatorTarget >= 5 + race.ghost.replays.length) race.spectatorTarget = -1;
       return;
     }
-    settings.camera = settings.camera === 0 ? 1 : 0; saveSettings();
-    if (!race.isLongboard) ui.toast(settings.camera === 0 ? '跟随视角' : '低位视角');
+    if (race.isLongboard) {
+      const next = nextLongboardCamera(settings.longboardCamera);
+      if (next === 'near' || next === 'close') view?.beginCameraReturn();
+      settings.longboardCamera = next;
+    } else {
+      settings.camera = settings.camera === 0 ? 1 : 0;
+      ui.toast(settings.camera === 0 ? '跟随视角' : '低位视角');
+    }
+    saveSettings();
   } else if (action === 'reload') window.location.reload();
 };
 ui.onSetting = key => {
   dirty = true;
-  if (key === 'riderOutfit' || key === 'riderPantsLength' || key === 'riderTattoos' || key === 'helmet') {
-    if (race.phase === 'menu' && (race.isLongboard || race.vehicleMode === 'motorcycle')) view?.setVehicle(race.vehicle);
+  if (key === 'longboardCamera') {
+    view?.cancelCameraReturn();
+    input.endOrbitDrag();
+    race.resetCameraView();
+    return;
+  }
+  if (key === 'showGhosts') {
+    if (!race.spectating) syncGhostReplays();
+    return;
+  }
+  if (key === 'riderOutfit' || key === 'riderPantsLength' || key === 'riderPantsColor' || key === 'riderTattoos' || key === 'helmet') {
+    if (race.phase === 'menu' && (race.isLongboard || race.isMTB || race.vehicleMode === 'motorcycle')) view?.setVehicle(race.vehicle);
     return;
   }
   if (key === 'landscape') {
@@ -247,10 +290,10 @@ ui.onSetting = key => {
   if (race.phase === 'menu' && (key === 'difficulty' || key === 'autoThrottle')) {
     race.difficulty = settings.difficulty; race.autoThrottle = settings.autoThrottle; race.reset(); timeline.reset(); ui.setSelection(race);
   }
-  if (!settings.sound || !settings.voice) audio.silence();
+  if (!settings.sound || ((key === 'voice' || key === 'downhillVoice') && !settings[key])) audio.silence();
 };
 ui.onSelect = (kind, id) => {
-  if (race.phase !== 'menu' || !view?.contextAvailable) return;
+  if (race.phase !== 'menu' || !view?.contextAvailable || race.isMTB) return;
   const selectedVehicle = (race.isFlying ? AIRCRAFT.find(aircraft => aircraft.id === id) : undefined) ?? getVehicle(id);
   const garageModeSwitch = !race.isMixed && kind === 'vehicle' && selectedVehicle.mode !== race.vehicleMode
     && ui.dialog?.open && ui.dialog.dataset.page === 'garage';
@@ -295,6 +338,7 @@ input.onDoubleSpace = () => {
   return (race.isFlying || race.isMixedJet) && race.rollFlight(input.read().steering);
 };
 input.onCommand = command => {
+  if (command === 'KeyV') { ui.onAction('record'); return; }
   if (command === 'Escape' || command === 'KeyP') {
     if (ui.dialog.open) closeDialog(); else pause();
     return;
@@ -342,18 +386,19 @@ function resumeFrames() {
   if (view && !document.hidden && !animationFrame) animationFrame = requestAnimationFrame(frame);
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { onHidden(); stopFrames(); }
-  else resumeFrames();
+  if (document.hidden) { onHidden(); recording.setPaused(true); stopFrames(); }
+  else { recording.setPaused(race.phase === 'paused'); resumeFrames(); }
 });
 window.addEventListener('blur', onHidden);
 window.addEventListener('resize', () => { view?.resize(); dirty = true; });
-window.addEventListener('pagehide', () => { audio.silence(); stopFrames(); });
+window.addEventListener('pagehide', () => { recording.dispose(); ui.clearRecording(); audio.silence(); stopFrames(); });
 window.addEventListener('pageshow', event => {
   if (event.persisted) resumeFrames();
 });
 
 function recordResult(newRecord: boolean) {
-  if (race.spectating) { ui.toast('观赛结束，所有车辆已完赛'); return; }
+  recording.stop();
+  if (race.spectating) { ui.toast('观赛结束，所有选手已完赛'); return; }
   ui.openDialog('results', race, newRecord);
 }
 
@@ -385,26 +430,27 @@ function frame(now: number) {
     if (previous !== 'finished' && (race.phase as string) === 'finished') {
       input.clear(); audio.silence();
       // Save immediately, even if the player restarts before the result dialog opens.
-      const newRecord = race.crashed ? false : race.eventId === 'race' ? ghostRecords.save(race) : saveEventRecord(race);
+      const newRecord = race.crashed || race.spectating ? false : race.eventId === 'race' ? ghostRecords.save(race) : saveEventRecord(race);
       const finishGeneration = generation;
       window.setTimeout(() => {
         if (generation === finishGeneration && race.phase === 'finished') recordResult(newRecord);
-      }, race.crashed ? 1200 : race.eventId === 'race' ? 3000 : 700);
+      }, race.crashed ? 1200 : race.eventId === 'race' || race.celebrating ? 3000 : 700);
       dirty = true;
     }
     // Downhill already shows its keys in the footer. Leave the first turn note unobstructed.
-    if (!race.spectating && !race.isAircraft && !race.isLongboard && previous === 'countdown' && (race.phase as string) === 'racing') ui.toast(race.autoThrottle ? '出发！自动油门已开启，专注转向与刹车。' : '出发！按 W / ↑ 踩下油门。');
+    if (!race.spectating && !race.isAircraft && !race.isLongboard && !race.isMTB && previous === 'countdown' && (race.phase as string) === 'racing') ui.toast(race.autoThrottle ? '出发！自动油门已开启，专注转向与刹车。' : '出发！按 W / ↑ 踩下油门。');
   }
   const interval = settings.quality === 'low' ? 1000 / 30 : 1000 / 60;
   if (paintClock.ready(now, interval, dirty)) {
     const sideView = race.vehicleMode === 'car' && !race.isMixedJet && race.phase === 'racing' && !race.spectating ? input.sideView : 0;
     view?.render(race, controls, Math.min(0.1, (now - (lastPaint || now)) / 1000), timeline.pose, sideView);
     if (view?.modelLoadFailed) {
+      recording.stop();
       race.pause(); audio.silence();
       ui.error('请重新加载页面，或检查车辆模型文件是否完整。', '车辆模型加载失败');
     }
     ui.update(race, view?.freeCamera.active ? view.freeCamera.height(track, view.camera.position) : null, view?.flightCue, sideView);
-    if (!race.spectating || !race.isFlying) audio.update(race, timeline.pose.elapsed, view?.camera, view?.reducedMotion);
+    if (!race.spectating || !race.isFlying) audio.update(race, timeline.pose.elapsed, view?.camera, view?.reducedMotion, view?.gloveScrape);
     lastPaint = now; dirty = false;
   }
 }
@@ -417,6 +463,7 @@ requestAnimationFrame(() => {
       const { RallyRenderer } = await import('./render/renderer');
       view = new RallyRenderer(ui.canvas, track, available => {
         if (!available) {
+          recording.stop();
           if (view?.showroom) { returnToGarage = false; closeDialog(); }
           onHidden(); ui.error('图形上下文已中断，比赛已暂停。恢复后可继续，也可以重新加载。', '图形引擎正在恢复');
         } else { ui.clearError(); dirty = true; }
@@ -430,4 +477,4 @@ requestAnimationFrame(() => {
   }, 30);
 });
 
-if (import.meta.hot) import.meta.hot.dispose(() => { cancelAnimationFrame(animationFrame); audio.silence(); cameraInput.dispose(); disposeOrbit(); view?.dispose(); });
+if (import.meta.hot) import.meta.hot.dispose(() => { cancelAnimationFrame(animationFrame); recording.dispose(); ui.clearRecording(); audio.silence(); cameraInput.dispose(); disposeOrbit(); view?.dispose(); });

@@ -37,7 +37,7 @@ export class Track {
 
   get roadWidth() { return this.definition.roadWidth; }
   get closed() { return Boolean(this.definition.closed); }
-  get shoulderEdge() { return this.roadWidth / 2 + (this.definition.downhill ? 1.35 : 2.5); }
+  get shoulderEdge() { return this.roadWidth / 2 + (this.definition.downhill || this.definition.bikeTrail ? 1.35 : 2.5); }
   /** Inner face of the continuous course barriers, measured from the centre line. */
   get boundaryEdge() { return this.venueBounds ? this.roadWidth / 2 + 0.5 : this.shoulderEdge; }
   get hasJumps() { return Boolean(this.definition.jumps?.length); }

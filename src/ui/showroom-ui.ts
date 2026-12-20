@@ -1,9 +1,10 @@
-import { OFFROAD_VEHICLES, VEHICLES } from '../content/vehicles';
+import { MTB, OFFROAD_VEHICLES, VEHICLES } from '../content/vehicles';
 import { vehicleThumbnail } from './vehicle-thumbnail';
 
 const groups = [
   { label: '公路与拉力', models: VEHICLES.filter(v => v.mode === 'car') },
   { label: '山地越野', models: OFFROAD_VEHICLES },
+  { label: '山地自行车', models: [MTB] },
   { label: '摩托车', models: VEHICLES.filter(v => v.mode === 'motorcycle') },
 ];
 

@@ -5,7 +5,7 @@ import { landscapeStage } from '../src/content/landscapes.ts';
 import { getStage } from '../src/content/stages.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
 import { DustCell, SMOKE_FLAG } from '../src/render/dust-atlas.ts';
-import { DustTrail, type WaistPlumes } from '../src/render/dust-trail.ts';
+import { DustTrail, type HelmetPlumes } from '../src/render/dust-trail.ts';
 import { FragmentMotion } from '../src/simulation/fragment-motion.ts';
 import { freeGroundSampler } from '../src/render/free-ground.ts';
 import { creekX } from '../src/simulation/mountain.ts';
@@ -23,8 +23,8 @@ function fixture(surfaceCode = 'GRAVEL') {
   const race = { track: { definition }, vehicle: { suspension: { droop: 0.3 } }, rearWheelSlip: 0 } as Race;
   const pose = { speed: 36, travelHeading: 0, driftAngle: 0, airborne: false } as VehiclePose;
   const left = new THREE.Vector3(-1, 0, 0), right = new THREE.Vector3(1, 0, 0);
-  const step = (dt: number, low = false, weather?: Weather, sampleGround?: ReturnType<typeof freeGroundSampler>, waist?: WaistPlumes) =>
-    dust.update(race, pose, frame, left, right, camera, dt, low, weather, sampleGround, undefined, undefined, waist);
+  const step = (dt: number, low = false, weather?: Weather, sampleGround?: ReturnType<typeof freeGroundSampler>, jet?: HelmetPlumes) =>
+    dust.update(race, pose, frame, left, right, camera, dt, low, weather, sampleGround, undefined, undefined, jet);
   const matrix = new THREE.Matrix4();
   const instance = (i: number) => {
     dust.mesh.getMatrixAt(i, matrix);
@@ -34,17 +34,116 @@ function fixture(surfaceCode = 'GRAVEL') {
   return { dust, mesh: dust.mesh, camera, race, pose, left, right, step, instance };
 }
 
-test('waist smoke keeps the selected color along the rider path, freezes and clears without a new batch', () => {
+test('cross slide emits dense white smoke from four wheel contacts, then leaves the wake to fade', () => {
+  const trail = (low: boolean) => {
+    const { dust, mesh, race, pose, left, right, camera, instance } = fixture('ASPHALT');
+    const frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0, tx: 0, tz: -1, heading: 0 };
+    Object.assign(race, { isLongboard: true, longboard: { crossBraking: true } });
+    Object.assign(pose, { position: new THREE.Vector3(), speed: 24 });
+    const wheels = [-.5, -.36, .36, .5].map(x => new THREE.Vector3(x, 0, x * .45));
+    const step = (dt: number, emitting = true, reduced = false, helmet?: HelmetPlumes) => dust.update(race, pose, frame, left, right, camera,
+      dt, low, undefined, undefined, undefined, undefined, helmet, reduced, emitting ? wheels : undefined);
+    step(1/60);
+    assert.equal(mesh.count, 0, 'no lateral slip');
+    pose.driftAngle = 1.18;
+    step(1/60, true, true);
+    assert.equal(mesh.count, 0);
+    step(.001);
+    assert.equal(mesh.count, 4);
+    for (let i = 0; i < 4; i++) {
+      const p = instance(i);
+      assert.ok(Math.abs(p.x - wheels[i].x) < .01 && Math.abs(p.z - wheels[i].z) < .01 && p.y < .06);
+    }
+    for (let i = 0; i < 12; i++) {
+      for (const wheel of wheels) wheel.z -= .4;
+      step(1/60);
+    }
+    const count = mesh.count;
+    assert.ok(count >= 24 && instance(0).size > 1);
+    const colors = mesh.geometry.getAttribute('color');
+    for (let i = 0; i < count; i++) {
+      assert.ok(instance(i).cell & SMOKE_FLAG);
+      assert.equal(new THREE.Color().fromBufferAttribute(colors, i).getHex(), 0xffffff);
+    }
+    const frozen = mesh.instanceMatrix.array.slice();
+    step(0);
+    assert.deepEqual(mesh.instanceMatrix.array, frozen);
+    const jet = { point: new THREE.Vector3(0, 1.2, -5), color: new THREE.Color('#00c4ff'), outward: new THREE.Vector3(1, 0, 0) };
+    step(.001, true, false, { right: jet });
+    assert.equal(new THREE.Color().fromBufferAttribute(colors, mesh.count - 1).getHex(), jet.color.getHex());
+    const combined = mesh.count;
+    step(0, false);
+    assert.equal(mesh.count, combined - 1, 'turning off helmet smoke leaves wheel smoke intact');
+    step(.1, false);
+    assert.ok(mesh.count > 0 && mesh.count < combined);
+    step(1.2, false);
+    assert.equal(mesh.count, 0);
+    return count;
+  };
+  assert.ok(trail(false) > trail(true));
+});
+
+test('fast longboard braking lays down black smoke and slowing only changes fresh puffs', () => {
+  for (const low of [false, true]) {
+    const { dust, mesh, race, pose, left, right, camera, instance } = fixture('ASPHALT');
+    const frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0, tx: 0, tz: -1, heading: 0 };
+    const motion = { crossBraking: true };
+    Object.assign(race, { isLongboard: true, longboard: motion });
+    Object.assign(pose, { position: new THREE.Vector3(), speed: 50, driftAngle: 1.18 });
+    const wheels = [-.5, -.36, .36, .5].map(x => new THREE.Vector3(x, 0, 0));
+    const shoe = [new THREE.Vector3(.28, 0, -.15)];
+    const step = (contacts?: THREE.Vector3[], dt = .001, reduced = false) =>
+      dust.update(race, pose, frame, left, right, camera, dt, low, undefined, undefined, undefined, undefined, undefined, reduced, contacts);
+    const color = mesh.geometry.getAttribute('color');
+    const black = (i: number) => {
+      assert.ok(instance(i).cell & SMOKE_FLAG);
+      assert.ok(Math.max(color.getX(i), color.getY(i), color.getZ(i)) < .03);
+    };
+    step();
+    step(wheels, .01, true);
+    assert.equal(mesh.count, 0);
+    step(wheels);
+    assert.equal(mesh.count, 4);
+    for (let i = 0; i < 4; i++) {
+      black(i);
+      assert.ok(instance(i).opacity > .95 && instance(i).size > .48);
+    }
+    pose.speed = 24;
+    for (const wheel of wheels) wheel.z -= 2;
+    step(wheels, .08);
+    black(0);
+    assert.equal(color.getX(mesh.count - 1), 1, 'lower-speed cross slide returns to white');
+    motion.crossBraking = false;
+    dust.reset();
+    step(wheels);
+    step(shoe);
+    assert.equal(mesh.count, 0, 'no smoke from low-speed hand slides or footbrakes');
+    pose.speed = 50;
+    pose.driftAngle = .4;
+    step(wheels);
+    assert.equal(mesh.count, 4);
+    black(0);
+    pose.driftAngle = 0;
+    step(shoe);
+    assert.equal(mesh.count, 5);
+    black(4);
+    assert.ok(Math.abs(instance(4).x - shoe[0].x) < .01);
+    step(undefined, 1.3);
+    assert.equal(mesh.count, 0);
+  }
+});
+
+test('helmet smoke keeps the selected color along the rider path, freezes and clears without a new batch', () => {
   const { step, mesh, instance, dust } = fixture('ASPHALT');
-  const waist = { point: new THREE.Vector3(0, 1.2, 0), color: new THREE.Color(), outward: new THREE.Vector3(1, 0, 0) };
+  const jet = { point: new THREE.Vector3(0, 1.2, 0), color: new THREE.Color(), outward: new THREE.Vector3(1, 0, 0) };
   const colors = mesh.geometry.getAttribute('color');
   function trail(low: boolean) {
     dust.reset();
-    waist.point.z = 0;
-    waist.color.set(low ? '#32d8ff' : '#ff237a');
-    step(1/60, low, undefined, undefined, { right: waist });
-    waist.point.z = -5;
-    step(.08, low, undefined, undefined, { right: waist });
+    jet.point.z = 0;
+    jet.color.set(low ? '#32d8ff' : '#ff237a');
+    step(1/60, low, undefined, undefined, { right: jet });
+    jet.point.z = -5;
+    step(.08, low, undefined, undefined, { right: jet });
     assert.ok(instance(0).z > -.1 && instance(mesh.count - 1).z < -4.5);
     assert.ok(instance(0).size > instance(mesh.count - 1).size);
     assert.ok(instance(0).x > .08 && instance(mesh.count - 1).x < .03);
@@ -53,16 +152,16 @@ test('waist smoke keeps the selected color along the rider path, freezes and cle
       const p = instance(i);
       assert.ok(p.y >= 1.19 && p.y < 1.35);
       if (i) assert.ok(Math.abs(p.z - instance(i-1).z) < .6);
-      assert.equal(new THREE.Color().fromBufferAttribute(colors, i).getHex(), waist.color.getHex());
+      assert.equal(new THREE.Color().fromBufferAttribute(colors, i).getHex(), jet.color.getHex());
     }
     const frozen = mesh.instanceMatrix.array.slice();
-    step(0, low, undefined, undefined, { right: waist });
+    step(0, low, undefined, undefined, { right: jet });
     assert.deepEqual(mesh.instanceMatrix.array, frozen);
     const count = mesh.count;
     const opacity = instance(0).opacity;
-    for (let i = 0; i < 6; i++) step(.1, low, undefined, undefined, { right: waist });
+    for (let i = 0; i < 6; i++) step(.1, low, undefined, undefined, { right: jet });
     assert.ok(instance(0).opacity < opacity * .5);
-    assert.equal(new THREE.Color().fromBufferAttribute(colors, 0).getHex(), waist.color.getHex());
+    assert.equal(new THREE.Color().fromBufferAttribute(colors, 0).getHex(), jet.color.getHex());
     step(1/60, low);
     assert.equal(mesh.count, 0);
     return count;
@@ -72,9 +171,12 @@ test('waist smoke keeps the selected color along the rider path, freezes and cle
 
 test('two distinct plumes stay dense near the chase camera and can be cleared independently', () => {
   const { step, mesh, instance, camera } = fixture('ASPHALT');
-  const left = { point: new THREE.Vector3(-.18, 1, 0), outward: new THREE.Vector3(-1, 0, 0), color: new THREE.Color('#ff487d') };
-  const right = { point: new THREE.Vector3(.18, 1, 0), outward: new THREE.Vector3(1, 0, 0), color: new THREE.Color('#32d8ff') };
+  const left = { point: new THREE.Vector3(-.07, 1, 0), outward: new THREE.Vector3(-1, 0, 0), color: new THREE.Color('#ff487d') };
+  const right = { point: new THREE.Vector3(.07, 1, 0), outward: new THREE.Vector3(1, 0, 0), color: new THREE.Color('#32d8ff') };
   camera.position.set(0, 1, 4.15);
+  step(.001, false, undefined, undefined, { left, right });
+  assert.equal(mesh.count, 2);
+  assert.ok(instance(0).size < right.point.x - left.point.x, 'new smoke starts narrower than the gap between vents');
   // Keep the camera behind the rider long enough to wrap the shared ring.
   for (let i = 0; i < 120; i++) {
     left.point.z = right.point.z = -i * .6;
@@ -85,7 +187,7 @@ test('two distinct plumes stay dense near the chase camera and can be cleared in
   const read = () => Array.from({ length: mesh.count }, (_, i) => {
     const puff = instance(i);
     assert.equal(new THREE.Color().fromBufferAttribute(colors, i).getHex(), (puff.x < 0 ? left : right).color.getHex());
-    assert.ok(Math.abs(puff.x) >= .179 && ages.getX(i) !== 0);
+    assert.ok(Math.abs(puff.x) >= .069 && ages.getX(i) !== 0);
     return puff;
   });
   const both = read();
@@ -102,7 +204,7 @@ test('two distinct plumes stay dense near the chase camera and can be cleared in
   assert.equal(mesh.count, 0);
 });
 
-test('clearing waist smoke leaves tyre puffs intact in the shared particle buffer', () => {
+test('clearing helmet smoke leaves tyre puffs intact in the shared particle buffer', () => {
   const { step, mesh, instance } = fixture('GRAVEL');
   step(.08, false, undefined, undefined, { right: { point: new THREE.Vector3(0, 1.5, 0),
     color: new THREE.Color('#ec52ff'), outward: new THREE.Vector3(1, 0, 0) } });

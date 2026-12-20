@@ -1,3 +1,4 @@
+import { bikeAcceleration, PEDAL_LIMIT } from './mountain-bike';
 import { RoadRide } from './road-ride';
 import { marshMud, marshOffset, mudTrials } from './mud-flats';
 import { CrawlDrive } from './crawling';
@@ -6,14 +7,14 @@ import { frontRack, rearSteering, Suspension } from './suspension';
 import { SUMMIT_Z, trailOffset } from './mountain';
 import { creekDepth, rangeLaunchVelocity, terrainPitch } from './free-roam';
 import { clamp, SECTORS, Track, type TrackFrame, type TrackPoint } from './track';
-import { getOffroader, getVehicle, roadMargin, vehicleClearance, type VehicleDefinition } from '../content/vehicles';
+import { getOffroader, getVehicle, MTB, roadMargin, vehicleClearance, type VehicleDefinition } from '../content/vehicles';
 import { MIXED_JET, MIXED_ALTITUDE, mixedVehicle } from '../content/mixed';
 import { Opponents, type Rival } from './opponents';
 import { difficultyProfile, type Difficulty } from '../content/difficulties';
 import type { RaceMode } from '../content/modes';
 import { longboardAcceleration, PUSH_SPEED_LIMIT } from './longboard';
-import { LongboardMotion, sampleRailBalance, type RailBrush } from './longboard-motion';
-import { DownhillTraffic, FALL_SECONDS, railFallSpeed } from './downhill-traffic';
+import { LongboardMotion, pickFinishTrick, sampleRailBalance, type FinishTrick, type RailBrush } from './longboard-motion';
+import { DownhillTraffic, FALL_SECONDS } from './downhill-traffic';
 import { GRAVITY, VerticalMotion } from './vertical-motion';
 import { moveWithinTrack } from './track-collision';
 import { updateScrapes, vehicleScrapes, type Scrape } from './scrapes';
@@ -66,8 +67,14 @@ export class Race {
   /** Signed metres per second along travelHeading; negative means reversing. */
   speed = 0;
   finishCoastRemaining = 0;
+  finishTrick?: FinishTrick;
+  private previousTrick?: FinishTrick;
   private finishCoastDistance = 0;
-  spectating = false;
+  spectatorMode: 'ai' | 'history' | null = null;
+  get spectating() { return this.spectatorMode !== null; }
+  set spectating(enabled: boolean) {
+    this.spectatorMode = enabled ? this.spectatorMode ?? 'history' : null;
+  }
   spectatorTarget = -1;
   elapsed = 0;
   countdown = 3.6;
@@ -185,7 +192,10 @@ export class Race {
 
   constructor(readonly track: Track, readonly vehicle: VehicleDefinition = getVehicle('falcon'), event: EventId = 'race', role: PursuitRole = 'escape') {
     this.challenge = new Competition(eventStageAllowed(event, track.definition) ? event : track.definition.freeRoam ? 'free' : 'race', role);
-    if (this.isMixed) this.vehicle = mixedVehicle(vehicle.id);
+    if (track.definition.bikeTrail) {
+      this.mode = 'mtb';
+      this.vehicle = MTB;
+    } else if (this.isMixed) this.vehicle = mixedVehicle(vehicle.id);
     else if (track.definition.offroad) {
       this.mode = 'mountain';
       this.vehicle = getOffroader(vehicle.id);
@@ -211,6 +221,7 @@ export class Race {
   get isMixedJet() { return this.isMixed && this.vehicleId === MIXED_JET; }
   get isAircraft() { return this.isFlying || this.isMixedJet; }
   get isFree() { return this.eventId === 'free'; }
+  get isMTB() { return this.vehicle.mode === 'bicycle'; }
   get isMountain() { return !!this.suspension; }
   get isMarsh() { return this.track.definition.offroad === 'mud'; }
   trialName(index: number) { return this.isMarsh ? mudTrials[index] : climbTrails[index].name; }
@@ -227,6 +238,10 @@ export class Race {
   get isFlying() { return this.mode === 'flight' && Boolean(this.track.definition.flight); }
   get checkpointCount() { return this.isFree ? 0 : this.isFlying ? this.track.definition.flight!.gates : SECTORS; }
   get longboardPose() { return this.longboard.pose; }
+  get celebrating() {
+    return this.phase === 'finished' && this.isLongboard && !this.spectating && !this.crashed
+      && this.checkpointCount > 0 && this.splits.length === this.checkpointCount && this.challenge.outcome !== 'lost';
+  }
   get descent() { return Math.max(0, this.track.elevation(0) - this.position.y); }
   get gearSpeed() { return this.vehicle.electric ? this.vehicle.topSpeed : this.vehicle.topSpeed * (this.isFlying ? FLIGHT_SPEED_MULTIPLIER : 1) / 6; }
   get progress() { return this.challenge.combat?.progress ?? (this.isFree ? 0 : this.isFlying ? this.splits.length / this.checkpointCount : clamp(this.distance / this.track.length, 0, 1)); }
@@ -250,7 +265,7 @@ export class Race {
   get driftIntensity() { return clamp(Math.max(Math.abs(this.driftAngle) / 0.65, this.isBoard ? this.longboard.pose.switchWeight : 0), 0, 1) * clamp(this.speed / 12, 0, 1); }
   get rearWheelSlip() { return this.airborne ? 0 : Math.max(this.driftIntensity, this.handbrake ? clamp(Math.abs(this.speed) / 30, 0, 0.65) : 0); }
   get nitroCharging() {
-    return !this.airborne && this.phase === 'racing' && this.drifting && (!this.isLongboard || this.longboard.style !== 'none')
+    return !this.isLongboard && !this.isMTB && !this.airborne && this.phase === 'racing' && this.drifting
       && this.speed > 6 && this.driftIntensity > 0.08 && this.nitro < NITRO_CAPACITY;
   }
 
@@ -285,10 +300,12 @@ export class Race {
     this.lowRange = false;
     this.mountainCamera = 'chase';
     this.resetCameraView();
+    this.spectatorTarget = -1;
     this.longboard.reset(recovering && this.isFlyingRider);
     this.downhillTraffic?.reset();
     this.distance = 0; this.lane = 0; this.speed = 0; this.elapsed = 0;
     this.finishCoastRemaining = 0; this.finishCoastDistance = 0;
+    this.finishTrick = undefined;
     this.countdown = this.isFree ? 0 : 3.6; this.drifting = false; this.driftAngle = 0; this.steerVisual = 0;
     this.handbrake = false; this.handbrakeHeldTime = 0;
     this.nitro = this.isMixed || this.isFlying || this.isLongboard ? NITRO_CAPACITY : 0; this.boosting = false; this.tucking = false; this.pushing = false; this.footbraking = false;
@@ -360,7 +377,11 @@ export class Race {
       this.updateDriving(this.challenge.limitStep(dt, elapsed), controls);
       this.challenge.update(this, this.elapsed - elapsed, before, controls);
     }
-    if (this.phase === 'racing' && !this.isFree && !this.isFlying) updateScrapes(this);
+    if (this.celebrating && !this.finishTrick) {
+      this.finishTrick = pickFinishTrick(this.previousTrick);
+      this.previousTrick = this.finishTrick;
+    }
+    if (this.phase === 'racing' && !this.isFree && !this.isFlying && !this.isMTB) updateScrapes(this);
   }
 
   private updateDriving(dt: number, controls: Controls) {
@@ -396,13 +417,7 @@ export class Race {
       // Keep the board at the contact point, outside the pack's collision solver.
       this.advanceRivalsOnly(dt);
       this.elapsed += dt;
-      if (this.elapsed - traffic.fall.startedAt >= FALL_SECONDS) {
-        if (traffic.fall.cause === 'rail') {
-          // Keep the exact contact point but aim the board back onto the road.
-          this.heading = this.travelHeading = this.track.headingAt(this.distance) - traffic.fall.side * .2;
-        }
-        traffic.fall = undefined;
-      }
+      if (this.elapsed - traffic.fall.startedAt >= FALL_SECONDS) traffic.fall = undefined;
       if (this.eventId === 'race') this.ghost.record(this);
       return;
     }
@@ -428,6 +443,12 @@ export class Race {
       this.footbraking = controls.brake;
       this.tucking = tuck && !controls.brake && !this.handbrake;
       this.pushing = push && !controls.brake && !this.handbrake;
+    } else if (this.isMTB) {
+      this.handbrake = controls.drift;
+      this.footbraking = controls.brake;
+      const rolling = !this.airborne && !controls.brake && !controls.drift;
+      this.tucking = rolling && (controls.tuck ?? controls.nitro);
+      this.pushing = rolling && !this.tucking && (controls.throttle || this.autoThrottle) && this.speed < PEDAL_LIMIT;
     } else this.handbrake = !this.isAircraft && controls.drift;
     this.handbrakeHeldTime = this.handbrake ? this.handbrakeHeldTime + dt : 0;
     if (this.isAircraft) { this.updateFlight(dt, controls); return; }
@@ -444,10 +465,11 @@ export class Race {
     const condition = 0.75 + this.integrity * 0.0025;
     const speedCap = this.isLongboard ? this.vehicle.topSpeed : Math.min(MAX_SPEED_KMH, this.vehicle.topSpeed);
     const maximumSpeed = speedCap / 3.6 * condition;
-    // Use only the boost time the tank can fund, including a partial final tick.
-    const boostTime = !this.airborne && !this.lowRange && this.speed >= 0 && controls.nitro && !controls.brake && !this.handbrake ? Math.min(dt, this.nitro / NITRO_DRAIN_PER_SECOND) : 0;
+    const canBoost = !this.isMTB && controls.nitro && !controls.brake && !this.handbrake && !this.airborne && !this.lowRange && this.speed >= 0;
+    // Longboards have unlimited boost. Other vehicles can use a partial final tick.
+    const boostTime = !canBoost ? 0 : this.isLongboard ? dt : Math.min(dt, this.nitro / NITRO_DRAIN_PER_SECOND);
     this.boosting = boostTime > 0;
-    this.nitro = clamp(this.nitro - boostTime * NITRO_DRAIN_PER_SECOND, 0, NITRO_CAPACITY);
+    this.nitro = this.isLongboard ? NITRO_CAPACITY : clamp(this.nitro - boostTime * NITRO_DRAIN_PER_SECOND, 0, NITRO_CAPACITY);
     // Nitro temporarily raises the speed limit. After release, shed excess speed
     // progressively; an airborne car keeps its existing drag-only momentum.
     const speedLimit = boostTime > 0 ? maximumSpeed + NITRO_SPEED_BONUS_KMH / 3.6 * condition
@@ -460,20 +482,22 @@ export class Race {
     const tow = this.suspension && this.crawl.pullHeading(this.position, this.heading+this.driftAngle, this.suspension.spec.nose);
     const rough = this.isMarsh ? clamp((Math.abs(marshOffset(this.position.x, this.position.z)) - 8) / 10, 0, 1)
       : this.isMountain ? clamp((trailOffset(this.position.x, this.position.z) - 4) / 11, 0, 1) : 0;
-    const grade = this.isLongboard ? this.track.grade(this.distance) * Math.cos(this.travelHeading - this.track.headingAt(this.distance)) : 0;
-    const reversing = !this.airborne && !this.isLongboard && controls.brake && !this.handbrake && this.speed <= 0;
+    const gravityDriven = this.isLongboard || this.isMTB;
+    const grade = gravityDriven ? this.track.grade(this.distance, this.isMTB ? 1.3 : 5) * Math.cos(this.travelHeading - this.track.headingAt(this.distance)) : 0;
+    const reversing = !this.airborne && !gravityDriven && controls.brake && !this.handbrake && this.speed <= 0;
     const stopping = controls.brake || this.handbrake || (this.speed < 0 && throttle);
     const braking = this.vehicle.braking * Math.sqrt(this.track.definition.grip);
     const acceleration = this.isMixed && this.isLongboard && !stopping
       ? throttle || this.tucking ? this.vehicle.acceleration * (1 - this.speed / (maximumSpeed * 1.0656)) : -Math.min(2, this.speed / dt)
       : this.isLongboard ? longboardAcceleration(this.speed, grade, this.pushing, this.tucking, controls.brake, this.handbrake, this.longboard.brakingStrength, this.vehicle)
+      : this.isMTB ? bikeAcceleration(this.vehicle, this.speed, grade, this.pushing, this.tucking, controls.brake, this.handbrake)
       : reversing ? -this.vehicle.acceleration * 0.45
       : stopping ? -Math.sign(this.speed) * (controls.brake ? braking : this.handbrake ? (this.vehicleMode === 'motorcycle' ? 15 : 18) * HANDBRAKE_DECELERATION_SCALE : braking)
       : throttle ? this.vehicle.acceleration * (1 - this.speed / (this.vehicle.topSpeed / 3.6 * 1.0656)) : -Math.sign(this.speed) * 5;
     const handbrakeScale = this.isLongboard && this.handbrake && !controls.brake ? HANDBRAKE_DECELERATION_SCALE : 1;
     // Tyre inputs resume on contact; airborne momentum only loses a little to drag.
     // Brakes and coasting stop at zero; changing drive direction takes the next tick.
-    const minimumSpeed = this.isLongboard ? 0 : reversing ? -MAX_REVERSE_SPEED_KMH / 3.6 * condition : Math.min(0, this.speed);
+    const minimumSpeed = gravityDriven ? 0 : reversing ? -MAX_REVERSE_SPEED_KMH / 3.6 * condition : Math.min(0, this.speed);
     const maximumSpeedThisStep = this.speed < 0 ? 0 : speedLimit;
     let drive = acceleration * handbrakeScale;
     let wheelEffort = 0;
@@ -593,14 +617,14 @@ export class Race {
     before.x = this.position.x; before.y = this.position.y; before.z = this.position.z;
     const previousDistance = this.distance;
     const approachSpeed = this.speed;
-    const collision = moveWithinTrack(this.track, this.position, vx, vz, dt, vehicleClearance(this.vehicle),
-      previousDistance, traffic ? railFallSpeed(approachSpeed) : Infinity);
+    const collision = moveWithinTrack(this.track, this.position, vx, vz, dt, vehicleClearance(this.vehicle), previousDistance);
     this.railImpact = collision.impactSpeed;
     const road = collision.road;
     if (collision.blocked) {
       const impactRatio = collision.impactSpeed / Math.max(Math.abs(this.speed), 0.001);
-      const scrape = traffic && collision.railFraction === undefined;
-      const speedLoss = 1 - Math.exp(-dt * (scrape ? .6 + 6 * impactRatio : 2 + 16 * impactRatio));
+      // Preserve glancing speed, but dissipate a direct hit without a forced stop.
+      const drag = traffic ? .6 + 6 * impactRatio + 12 * impactRatio ** 3 : 2 + 16 * impactRatio;
+      const speedLoss = 1 - Math.exp(-dt * drag);
       this.speed *= 1 - speedLoss * COLLISION_SPEED_LOSS_SCALE;
       this.integrity = Math.max(0, this.integrity - dt * (0.8 + collision.impactSpeed * 0.2) / this.vehicle.durability);
       vx = collision.vx; vz = collision.vz;
@@ -620,15 +644,15 @@ export class Race {
     this.lateralVelocity = vx * road.rx + vz * road.rz;
 
     const speedRatio = Math.min(1, Math.abs(this.speed) / 18);
-    // The full road width is drivable. Blend rough-ground penalties in only
-    // after leaving the road, rather than abruptly slowing a car near its edge.
-    const offroadAmount = clamp((Math.abs(this.lane) - this.track.roadWidth / 2) / roadMargin(this.vehicle), 0, 1);
+    // Boards can use the entire shoulder. Only the rail collision above costs speed and integrity there.
+    const offroadAmount = this.isLongboard ? 0
+      : clamp((Math.abs(this.lane) - this.track.roadWidth / 2) / roadMargin(this.vehicle), 0, 1);
     if (!this.airborne && offroadAmount > 0) {
       this.speed *= Math.exp(-dt * (Math.abs(this.lane) > this.track.shoulderEdge ? 1.1 : 0.45) * this.vehicle.offroadDrag * offroadAmount);
       this.integrity = Math.max(0, this.integrity - dt * 0.8 * speedRatio * offroadAmount / this.vehicle.durability);
     }
     this.peakSpeed = Math.max(this.peakSpeed, Math.abs(this.speed) * 3.6);
-    this.resolveTraffic(before, dt, startTime, collision.correctedStart, approachSpeed, collision.railFraction);
+    this.resolveTraffic(before, dt, startTime, collision.correctedStart, approachSpeed);
     const yaw = this.heading + this.driftAngle + (this.isLongboard ? this.longboardPose.stanceYaw : 0);
     this.ride?.update(dt, this.lane, this.distance, yaw - road.heading, this.airborne, this.vertical.landingSpeed);
     if (this.eventId === 'race') this.ghost.record(this, controls.brake);
@@ -638,8 +662,21 @@ export class Race {
     this.finishCoastRemaining = Math.max(0, this.finishCoastRemaining - dt);
     // Continue the crossing momentum along the runout while race time and
     // recorded trajectory stay fixed at the line.
-    this.speed *= Math.exp(-dt * 0.7);
     const runout = this.track.closed ? Infinity : 36;
+    // Ease fast boards to a stop within the runout instead of hitting its end mid-gesture.
+    const drag = this.isLongboard ? Math.max(.7, this.speed / Math.max(.01, runout - this.finishCoastDistance)) : .7;
+    this.speed *= Math.exp(-dt * drag);
+    if (this.isMTB) {
+      this.steerVisual *= Math.exp(-14 * dt);
+      this.driftAngle *= Math.exp(-8 * dt);
+    }
+    if (this.isLongboard) {
+      // Unload a tuck or slide and let an in-progress stance switch finish.
+      this.longboard.update(dt, { speed: this.speed, steering: 0, slide: false, standup: false, brake: false, tuck: false, push: false });
+      this.driftAngle = this.longboard.angle;
+      this.steerVisual *= Math.exp(-14 * dt);
+      sampleRailBalance(this.longboardPose, this.railBrush, this.elapsed + FINISH_COAST_SECONDS - this.finishCoastRemaining);
+    }
     this.finishCoastDistance = Math.min(runout, this.finishCoastDistance + Math.max(0, this.speed) * dt);
     this.distance = this.track.length + this.finishCoastDistance;
     const point = { x: 0, y: 0, z: 0 };
@@ -763,7 +800,7 @@ export class Race {
   }
 
   private advanceRivalsOnly(dt: number) {
-    if (this.isFlying || (this.isLongboard && !this.isMixed)) {
+    if (this.isFlying || this.isMTB || (this.isLongboard && !this.isMixed)) {
       this.opponents.update(dt, this, this.elapsed);
       return;
     }
@@ -796,7 +833,7 @@ export class Race {
     return nearFinish;
   }
 
-  private resolveTraffic(before: TrackPoint, dt: number, startTime: number, correctedStart: boolean, approachSpeed: number, railFraction?: number) {
+  private resolveTraffic(before: TrackPoint, dt: number, startTime: number, correctedStart: boolean, approachSpeed: number) {
     const moves = this.#traffic;
     const player = moves[0] ??= { id: 'player', vehicle: this.vehicle, heading: 0, before, after: this.position,
       endsRace: true, distance: 0, speed: 0 };
@@ -816,7 +853,7 @@ export class Race {
       }
       if (!correctedStart) {
         player.heading += this.longboardPose.stanceYaw;
-        traffic.fall = traffic.strike(this.track, this, player, startTime, this.elapsed, approachSpeed, railFraction);
+        traffic.fall = traffic.strike(this.track, this, player, startTime, this.elapsed, approachSpeed);
         if (traffic.fall) {
           dt = traffic.fall.startedAt - startTime;
           this.travelHeading = this.heading;
@@ -855,7 +892,7 @@ export class Race {
     // The solver owns its working positions and only reads these endpoints.
     const result = resolveVehicleCollisions(moves, dt, constrain, nearFinish ? {
       frame: this.checkpointFrame(this.track.length), halfWidth: this.track.roadWidth / 2 + 1.4,
-    } : undefined, this.isLongboard && !this.isMixed ? undefined : vehicleScrapes(this, startTime));
+    } : undefined, this.isMTB || (this.isLongboard && !this.isMixed) ? undefined : vehicleScrapes(this, startTime));
     for (const body of result.bodies) {
       if (!body.collided && result.elapsed >= dt && body.finishTime === null) continue;
       if (body.id === 'player') {
@@ -866,7 +903,7 @@ export class Race {
         this.vertical.rebaseGround(this.track.surfaceHeight(this.position.x, this.position.z, road));
         this.position.y = this.vertical.height;
         if (body.collided) {
-          const direction = !this.isLongboard && body.vx * -Math.sin(this.heading) + body.vz * -Math.cos(this.heading) < 0 ? -1 : 1;
+          const direction = !this.isLongboard && !this.isMTB && body.vx * -Math.sin(this.heading) + body.vz * -Math.cos(this.heading) < 0 ? -1 : 1;
           this.speed = Math.hypot(body.vx, body.vz) * direction;
           if (Math.abs(this.speed) > 0.001) this.travelHeading = Math.atan2(-body.vx * direction, -body.vz * direction);
           this.lateralVelocity = body.vx * road.rx + body.vz * road.rz;
@@ -884,7 +921,7 @@ export class Race {
       car.position.y = car.vertical.height; car.airHeight = car.vertical.clearance; car.airborne = car.vertical.airborne;
       if (body.collided) {
         car.speed = clamp(body.vx * road.tx + body.vz * road.tz, 0,
-          (car.vehicle.topSpeed + (this.difficulty === 'hard' && car.vehicle.mode !== 'longboard' ? NITRO_SPEED_BONUS_KMH : 0)) / 3.6);
+          (car.vehicle.topSpeed + (this.difficulty === 'hard' && car.vehicle.mode !== 'longboard' && car.vehicle.mode !== 'bicycle' ? NITRO_SPEED_BONUS_KMH : 0)) / 3.6);
         car.collisionVelocity.x = body.vx - road.tx * car.speed;
         car.collisionVelocity.z = body.vz - road.tz * car.speed;
         car.braking = car.speed < speed; car.planIn = 0;

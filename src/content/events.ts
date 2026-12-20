@@ -17,6 +17,7 @@ export const EVENTS: Record<EventId, { name: string; brief: string }> = {
 export const EVENT_IDS = Object.keys(EVENTS) as EventId[];
 export const parseEvent = (value: unknown): EventId => typeof value === 'string' && Object.hasOwn(EVENTS, value) ? value as EventId : 'race';
 export function eventStageAllowed(id: EventId, stage: StageDefinition) {
+  if (stage.bikeTrail) return id === 'race';
   if (id === 'air-combat') return stage.id === 'open-sky';
   if (id === 'free' || stage.freeRoam) return id === 'free' && Boolean(stage.freeRoam);
   if (id === 'mixed') return !stage.flight && !stage.downhill && !stage.venue && !stage.jumps?.length;

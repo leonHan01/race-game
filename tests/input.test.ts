@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import type { Input } from '../src/input.ts';
+import { nextLongboardCamera } from '../src/settings.ts';
 import { idleControls } from '../src/simulation/race.ts';
 import { Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
@@ -116,8 +117,8 @@ test('Enter restores zoom and orbit without switching presets or spectator targe
     let returns = 0;
     const view = { contextAvailable: true, freeCamera: { active: false, reset() {} },
       beginCameraReturn() { returns++; }, cancelCameraReturn() {} };
-    const settings = { camera: 1 };
-    script.runInContext(vm.createContext({ input, ui, view, race, settings, saveSettings() {}, dirty: false,
+    const settings = { camera: 1, longboardCamera: 'follow' };
+    script.runInContext(vm.createContext({ input, ui, view, race, settings, nextLongboardCamera, saveSettings() {}, dirty: false,
       climbKeys: {}, cameraInput: { setEnabled() {} } }));
     const pressC = () => {
       dispatch(window, 'keydown', { code: 'KeyC' });
@@ -179,7 +180,15 @@ test('Enter restores zoom and orbit without switching presets or spectator targe
     pressC();
     if (race.spectating) assert.equal(race.spectatorTarget, 0);
     else if (race.isMountain) assert.equal(race.mountainCamera, 'right');
-    else assert.equal(settings.camera, 0);
+    else if (race.isLongboard) {
+      assert.equal(settings.longboardCamera, 'near');
+      for (const next of ['close', 'low', 'follow']) {
+        wheel(-100); pressC();
+        assert.equal(settings.longboardCamera, next);
+        assert.equal(race.cameraDistanceScale, 1);
+      }
+      assert.equal(settings.camera, 1);
+    } else assert.equal(settings.camera, 0);
   }
 });
 
@@ -410,7 +419,18 @@ test('Q and E give momentary side views without changing driver controls', () =>
   assert.equal(input.sideView, 0);
 });
 
-test('downhill G and Shift independently control nitro and tuck, including touch holds', () => {
+test('either downhill Shift key tucks and boosts until released', () => {
+  const { input, window } = setup();
+  input.longboardMode = true;
+  for (const code of ['ShiftLeft', 'ShiftRight']) {
+    dispatch(window, 'keydown', { code });
+    assert.deepEqual({ ...input.read() }, { ...idleControls(), nitro: true, tuck: true });
+    dispatch(window, 'keyup', { code });
+    assert.deepEqual({ ...input.read() }, idleControls());
+  }
+});
+
+test('downhill G boosts alone or alongside Shift and touch controls stay independent', () => {
   const { input, window, nitro, tuck } = setup();
   input.longboardMode = true;
   input.onCommand = () => assert.fail('downhill G should not trigger a mountain command');
@@ -419,9 +439,10 @@ test('downhill G and Shift independently control nitro and tuck, including touch
   dispatch(window, 'keydown', { code: 'ShiftLeft' });
   assert.deepEqual({ ...input.read() }, { ...idleControls(), nitro: true, tuck: true });
   dispatch(window, 'keyup', { code: 'KeyG' });
-  assert.deepEqual({ ...input.read() }, { ...idleControls(), tuck: true });
+  assert.deepEqual({ ...input.read() }, { ...idleControls(), nitro: true, tuck: true });
   dispatch(window, 'keyup', { code: 'ShiftLeft' });
   dispatch(tuck, 'pointerdown', { pointerId: 1, button: 0 });
+  assert.deepEqual({ ...input.read() }, { ...idleControls(), tuck: true });
   dispatch(nitro, 'pointerdown', { pointerId: 2, button: 0 });
   assert.deepEqual({ ...input.read() }, { ...idleControls(), nitro: true, tuck: true });
   dispatch(window, 'blur');
@@ -482,4 +503,19 @@ for (const id of ['skyboard', 'carpet', 'cloud', 'sword']) test(id + ' reserves 
   dispatch(ascend, 'pointerup', { pointerId: 2 });
   dispatch(descend, 'pointerdown', { pointerId: 3, button: 0 });
   assert.ok(input.read().drift && input.read().lift === -1);
+});
+
+test('V toggles video once per press, including spectating, without intercepting paste', () => {
+  const { input, window } = setup();
+  const commands: string[] = [];
+  input.onCommand = code => commands.push(code);
+  dispatch(window, 'keydown', { code: 'KeyV' });
+  dispatch(window, 'keydown', { code: 'KeyV', repeat: true });
+  dispatch(window, 'keyup', { code: 'KeyV' });
+  input.enabled = false;
+  dispatch(window, 'keydown', { code: 'KeyV' });
+  for (const modifier of ['ctrlKey', 'metaKey', 'altKey', 'isComposing']) {
+    assert.equal(dispatch(window, 'keydown', { code: 'KeyV', [modifier]: true }).defaultPrevented, false);
+  }
+  assert.deepEqual(commands, ['KeyV', 'KeyV']);
 });

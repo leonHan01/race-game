@@ -77,17 +77,18 @@ test('all eight helmet styles share one small rear clasp that disappears with th
 
 for (const mode of ['longboard', 'motorcycle'] as const) {
   test(mode + ' garage can enable player smoke independently of helmet tails', () => {
-    const old = settings.waistSmoke[mode];
+    const old = settings.helmetSmoke[mode];
     try {
-      settings.waistSmoke[mode] = {
+      settings.helmetSmoke[mode] = {
         left: { enabled: true, color: '#fa129a' }, right: { enabled: false, color: '#0245ff' },
       };
       const html = helmetPicker(mode);
-      assert.match(html, /name="waist-smoke" data-side="left" checked/);
-      assert.doesNotMatch(html, /name="waist-smoke" data-side="right" checked/);
-      assert.match(html, /type="color" name="waist-smoke-color" data-side="left" value="#fa129a"/);
-      assert.match(html, /type="color" name="waist-smoke-color" data-side="right" value="#0245ff"/);
-    } finally { settings.waistSmoke[mode] = old; }
+      assert.ok(html.includes('头盔口部彩烟'));
+      assert.match(html, /name="helmet-smoke" data-side="left" checked/);
+      assert.doesNotMatch(html, /name="helmet-smoke" data-side="right" checked/);
+      assert.match(html, /type="color" name="helmet-smoke-color" data-side="left" value="#fa129a"/);
+      assert.match(html, /type="color" name="helmet-smoke-color" data-side="right" value="#0245ff"/);
+    } finally { settings.helmetSmoke[mode] = old; }
   });
 
   test(mode + ' garage, player, five rivals and fixed helmet paint agree across livery changes', () => {
@@ -193,10 +194,10 @@ test('helmet tails keep fixed roots and length while lifting, twisting and trail
   ribbons.geometry.dispose();
 });
 
-test('both smoke nozzles point away from the waist through tucks and bike lean', () => {
+test('both smoke jets stay beside the mouth below the visor through tucks and bike lean', () => {
   for (const rider of [new LongboardRider(undefined, LONGBOARD, 'alpine'), new Motorcycle(getVehicle('apex'))]) {
     const side = new THREE.Vector3();
-    const local = rider instanceof Motorcycle ? rider.suspension : rider.group.getObjectByName('rider-torso')!;
+    const local = rider instanceof Motorcycle ? rider.suspension : rider.group.getObjectByName('full-face-helmet')!;
     try {
       for (const turn of [-.75, 0, .75]) {
         rider.group.rotation.y = turn;
@@ -205,11 +206,12 @@ test('both smoke nozzles point away from the waist through tucks and bike lean',
           else rider.update(50, turn, .1, false, false, 1/60, true);
         }
         for (const sign of [-1, 1] as const) {
-          const nozzle = local.worldToLocal(rider.waistPoint(new THREE.Vector3(), side, sign));
-          assert.ok(sign * nozzle.x > .15 && sign * nozzle.x < .24);
+          const nozzle = local.worldToLocal(rider.helmetSmokePoint(new THREE.Vector3(), side, sign));
+          assert.ok(sign * nozzle.x > .06 && sign * nozzle.x < .12);
           assert.ok(side.dot(new THREE.Vector3(sign, 0, 0).transformDirection(local.matrixWorld)) > .999);
-          if (rider instanceof Motorcycle) assert.ok(nozzle.y > 1.31 && nozzle.z < .32);
-          else assert.ok(nozzle.y > .06 && Math.abs(nozzle.z) < .01);
+          if (rider instanceof Motorcycle) nozzle.sub(new THREE.Vector3(0, 1.85, -.37)); // Apex helmet center
+          assert.ok(nozzle.y < -.07 && nozzle.y > -.15);
+          assert.ok(nozzle.z < -.1 && nozzle.z > -.21);
         }
       }
     } finally { disposeObject(rider.group); }
@@ -228,7 +230,7 @@ test('kit ribbons follow the helmet during a fall and keep their dyes across dec
     const colors = ribbon.geometry.getAttribute('color').array.slice();
     board.setLivery(2);
     assert.deepEqual(ribbon.geometry.getAttribute('color').array, colors);
-    board.setFall({ startedAt: 0, side: 1, severity: 1, cause: 'rail' }, .52, 0, false);
+    board.setFall({ startedAt: 0, side: 1, severity: 1, cause: 'car' }, .52, 0, false);
     board.update(0, 0, 0, false, false, 1/60);
     assert.ok(helmet.getWorldPosition(new THREE.Vector3()).distanceTo(ribbon.getWorldPosition(new THREE.Vector3())) < 1e-6);
   } finally { disposeObject(board.group); }

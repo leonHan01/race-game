@@ -1,42 +1,53 @@
 import * as THREE from 'three';
 import { LONGBOARD, type VehicleDefinition } from '../content/vehicles';
-import { riderKits, pantsColors, type PantsColor, type PantsLength } from '../content/rider-kits';
+import { type PantsColor, type PantsLength } from '../content/rider-kits';
 import { boardOutline } from '../content/board-outline';
-import { LIVERIES, settings, type RiderOutfit } from '../settings';
+import { LIVERIES, longboardAppearance, settings, type RiderOutfit } from '../settings';
 import type { LongboardPose } from '../simulation/longboard-motion';
 import type { RiderFall } from '../simulation/downhill-traffic';
 import type { Track } from '../simulation/track';
-import { fallMotion } from '../longboard-fall';
-import { BoardSparks } from './scrape-sparks';
+import { fallGround, fallMotion } from '../longboard-fall';
+import { BoardSparks, GloveSparks } from './scrape-sparks';
 import { RiderModel } from './longboard-rider-model';
 import { RiderRig } from './longboard-rider-pose';
+import type { FinishGesture } from './longboard-celebration';
 import { contactShadow } from './ground-shadow';
 import { ExhaustFlames } from './exhaust-flames';
-import { HelmetRibbons } from './helmet-ribbons';
-import { ribbonPrint } from './ribbon-print';
+import { IGNITION_SPEED, LongboardFire } from './longboard-fire';
 import { defaultHelmet, type HelmetChoice } from '../content/helmets';
 import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
 
 const DECK_BOTTOM = .13;
 const DECK_THICKNESS = .022;
+const GRIP_HEIGHT = DECK_BOTTOM + DECK_THICKNESS + .002;
 const LEVEL_TRAVEL = [0, 0, 0, 0];
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Articulated downhill athlete and drop-through deck. Forward is -Z. */
 export class LongboardRider {
+  static player(vehicle: VehicleDefinition, look = longboardAppearance()) {
+    const rider = new LongboardRider(undefined, vehicle, look.outfit, 'player', undefined, look.pantsLength, look.helmet, look.tattoos);
+    rider.setPantsColor(look.pantsColor);
+    rider.setLivery(look.livery);
+    return rider;
+  }
+
   readonly group = new THREE.Group();
   private readonly board = new THREE.Group();
   readonly suspension = new THREE.Group();
   readonly wheels: THREE.Mesh[] = [];
   exhaust?: ExhaustFlames;
+  private speedFire?: LongboardFire;
   private readonly trucks: THREE.Mesh[] = [];
   private rider: RiderModel;
   private rig: RiderRig;
-  private readonly ribbons?: HelmetRibbons;
   private accent = new THREE.MeshStandardMaterial({ color: LIVERIES[0].accent, roughness: 0.5 });
   private roadShadow?: ReturnType<typeof contactShadow>;
   private fallShadow?: ReturnType<typeof contactShadow>;
   private sparks?: BoardSparks;
+  private readonly gloveSparks: GloveSparks[] = [];
+  readonly gloveScrape: [number, number] = [0, 0];
+  private readonly puck = new THREE.Vector3();
   private readonly landingNormal = new THREE.Vector3();
   private readonly landingTilt = new THREE.Quaternion();
   private wheelPhase = 0;
@@ -48,20 +59,7 @@ export class LongboardRider {
     const board = vehicle.board ?? LONGBOARD.board!;
     const template = detail === 'compact' && shared?.detail === 'compact'
       && (shared.outfit === 'leathers') === (outfit === 'leathers') ? shared.rider : undefined;
-    this.rider = new RiderModel(color, outfit, detail === 'player', template, pantsLength, helmet.style, tattoos);
-    if (helmet.ribbons) {
-      this.ribbons = new HelmetRibbons(detail === 'player', undefined, helmet);
-      const gear = outfit === 'leathers' ? undefined : riderKits[outfit].gear;
-      this.ribbons.setColors(gear?.helmet ?? color ?? LIVERIES[0].color, gear?.helmetStripe ?? LIVERIES[0].accent);
-      // Keep the moving cloth outside the rigid helmet meshes copied by AI templates.
-      const mount = new THREE.Group();
-      const streamers = new THREE.Mesh(this.ribbons.geometry, new THREE.MeshStandardMaterial({
-        map: ribbonPrint(), vertexColors: true, roughness: .55, metalness: .06, side: THREE.DoubleSide,
-      }));
-      streamers.name = 'helmet-ribbons';
-      mount.add(streamers);
-      this.rider.helmet.add(mount);
-    }
+    this.rider = new RiderModel(color, outfit, detail === 'player', template, pantsLength, helmet, tattoos);
     this.rig = new RiderRig(this.rider, board);
     this.board.name = 'rolling-longboard';
     this.group.add(this.board);
@@ -74,7 +72,7 @@ export class LongboardRider {
     shape.closePath();
     const deckGeometry = new THREE.ExtrudeGeometry(shape, { depth: DECK_THICKNESS, bevelEnabled: false, curveSegments: 5 });
     deckGeometry.rotateX(-Math.PI / 2);
-    const grip = new THREE.ShapeGeometry(shape, 5).rotateX(-Math.PI / 2).scale(.94, 1, .94).translate(0, .154 - DECK_BOTTOM, 0);
+    const grip = new THREE.ShapeGeometry(shape, 5).rotateX(-Math.PI / 2).scale(.94, 1, .94).translate(0, GRIP_HEIGHT - DECK_BOTTOM, 0);
     const deck = new THREE.Mesh(mergeVehicleGeometry([
       tintGeometry(deckGeometry, board.deckColor), tintGeometry(grip, dark.color),
     ], 'solid'), wood);
@@ -95,29 +93,47 @@ export class LongboardRider {
     this.update(0, 0, 0, false, false, 0);
   }
 
-  private pantsColor: PantsColor = 'auto';
+  set celebration(gesture: FinishGesture | undefined) { this.rig.celebration = gesture; }
 
   setPantsColor(id: PantsColor) {
-    if (this.outfit === 'leathers' || this.pantsColor === id) return;
-    this.pantsColor = id;
-    this.rider.setPantsColor(pantsColors[id].color || riderKits[this.outfit].shorts);
+    this.rider.setPantsColor(id);
   }
 
   setLivery(index: number) {
-    if (this.outfit === 'leathers') this.ribbons?.setColors(LIVERIES[index].color, LIVERIES[index].accent);
     this.accent.color.set(LIVERIES[index].accent); this.rider.setLivery(index);
   }
 
-  waistPoint(target: THREE.Vector3, outward?: THREE.Vector3, side: -1 | 1 = 1) {
-    const torso = this.rider.torso;
-    torso.localToWorld(target.set(side * .18, .085, 0));
-    outward?.set(side, 0, 0).transformDirection(torso.matrixWorld);
-    return target;
+  helmetSmokePoint(target: THREE.Vector3, outward?: THREE.Vector3, side: -1 | 1 = 1) {
+    return this.rider.helmetSmokePoint(target, outward, side);
   }
 
   brakeContact(target: THREE.Vector3, stanceYaw: number) {
     const shoe = this.rider.shoes[Math.cos(stanceYaw) < 0 ? 0 : 1];
     return shoe.localToWorld(target.set(0, -.054, .015));
+  }
+
+  updateHandSparks(pose: LongboardPose, driftAngle: number, speed: number, elapsed: number, reduced = false) {
+    const load = THREE.MathUtils.smoothstep(speed, 0, 5) * (.48 + .52 * Math.min(1, speed / 32));
+    for (let i = 0; i < 2; i++) {
+      let sparks = this.gloveSparks[i];
+      if (sparks) sparks.visible = false;
+      this.gloveScrape[i] = 0;
+      if (!load) continue;
+      // A deep carve plants the puck about 9 mm above the nominal road plane.
+      const glove = this.rider.gloves[i];
+      const puck = this.group.worldToLocal(glove.localToWorld(this.puck.set(0, -.045, -.012)));
+      const strength = load * (1 - THREE.MathUtils.smoothstep(puck.y, .010, .021));
+      this.gloveScrape[i] = strength;
+      if (!strength || reduced) continue;
+      if (!sparks) {
+        sparks = this.gloveSparks[i] = new GloveSparks();
+        sparks.name = (i ? 'right-' : 'left-') + sparks.name;
+        this.group.add(sparks);
+      }
+      sparks.position.set(puck.x, 0, puck.z);
+      sparks.rotation.y = -pose.stanceYaw - driftAngle;
+      sparks.update(elapsed, strength, i ? 1 : -1, settings.quality === 'low');
+    }
   }
 
   /** Keep the race position at impact and animate both bodies relative to it. */
@@ -135,7 +151,7 @@ export class LongboardRider {
           this.roadShadow.quaternion.identity();
           this.roadShadow.material.opacity = 1;
         }
-        this.rig.fallExtension = this.rig.fallBrace = 0;
+        this.rig.fallExtension = this.rig.fallBrace = this.rig.fallTuck = 0;
         root.position.set(0, 0, 0);
         root.quaternion.identity();
       }
@@ -150,20 +166,24 @@ export class LongboardRider {
     const { severity } = fall;
     const { t, skid, reach, side, arc, height } = fallMotion(fall, elapsed, 'rider', reduced);
     const forward = Math.cos(stanceYaw);
-    const rail = fall.cause === 'rail';
     const point = this.fallCenter.set(side * forward, 0, -reach * forward);
     if (track) this.followGround(track, point, 1.3 * t);
     const ground = point.y;
     // The two lead gloves meet the road at slightly different offsets.
     const padHeight = forward < 0 ? .277 : .245;
     point.y += .96 + (padHeight - .96) * t + height;
-    this.rig.fallExtension = Math.sin(Math.PI * t);
+    const tumble = !reduced;
+    const spread = Math.sin(Math.PI * t);
+    // Fling the limbs wide, pull the knees in through the fastest turn, then open for landing.
+    this.rig.fallExtension = tumble ? Math.min(1, 2.2 * spread) : spread;
+    this.rig.fallTuck = tumble ? THREE.MathUtils.smoothstep(t, .14, .37) * (1 - THREE.MathUtils.smoothstep(t, .5, .72)) : 0;
     this.rig.fallBrace = THREE.MathUtils.smoothstep(t, .72, .99);
     // Whole turns let every launch end in the same hands-first landing.
-    const flips = reduced || severity < .2 ? 0 : severity < .7 ? 1 : 2;
-    const spin = (.5 + 2 * flips) * Math.PI * (t + (.06 + .12 * severity) * this.rig.fallExtension);
-    const roll = reduced ? 0 : fall.side * this.rig.fallExtension * (.22 + .72 * severity);
-    root.rotation.set(-forward * spin, -fall.side * ((rail ? .6 : .38) * t + .24 * skid), roll, 'YXZ');
+    const flips = reduced ? 0 : severity < .35 ? 2 : severity < .75 ? 3 : 4;
+    const spin = (.5 + 2 * flips) * Math.PI * (t + (tumble ? .23 : .06 + .12 * severity) * spread);
+    const twist = tumble ? 2 * Math.PI * THREE.MathUtils.smoothstep(t, .08, .87) : 0;
+    const roll = reduced ? 0 : fall.side * spread * 1.55 * Math.sin(2 * Math.PI * t);
+    root.rotation.set(-forward * spin, -fall.side * (twist + .38 * t + .24 * skid), roll, 'YXZ');
     root.position.set(0, -.96, 0).applyQuaternion(root.quaternion).add(this.fallCenter);
     if (!this.fallShadow) {
       this.fallShadow = contactShadow(.48, .92, 0, 0, .1);
@@ -180,12 +200,7 @@ export class LongboardRider {
   /** Sample each trajectory separately so a long throw stays inside a bend. */
   private followGround(track: Track, point: THREE.Vector3, inset: number, tilt?: THREE.Quaternion) {
     point.applyQuaternion(this.group.quaternion).add(this.group.position);
-    const road = track.project(point.x, point.z);
-    const edge = track.boundaryEdge - inset;
-    const excess = road.lane - THREE.MathUtils.clamp(road.lane, -edge, edge);
-    point.x -= road.rx * excess;
-    point.z -= road.rz * excess;
-    point.y = track.surfaceHeight(point.x, point.z, excess ? undefined : road) + .045;
+    const road = fallGround(track, point, inset);
     this.group.worldToLocal(point);
     if (tilt) {
       const slope = track.grade(road.distance, .8);
@@ -234,12 +249,27 @@ export class LongboardRider {
     for (const wheel of this.wheels) wheel.rotation.x = angle;
   }
 
+  prepareSpeedFire() {
+    if (!this.speedFire) {
+      this.speedFire = new LongboardFire(this.vehicle.board!);
+      this.speedFire.position.y = GRIP_HEIGHT;
+      this.suspension.add(this.speedFire);
+    }
+    return this.speedFire;
+  }
+
+  updateSpeedFire(speed: number, yaw: number, dt: number) {
+    if (!settings.speedFire) speed = 0;
+    if (!this.speedFire && (speed < IGNITION_SPEED || dt <= 0)) return;
+    this.prepareSpeedFire().update(speed, yaw, dt, settings.quality === 'low');
+  }
+
   /** The deck turns through 180° in Switch, so either end can be the tail. */
   tailExhaust(stanceYaw: number, color?: string) {
     if (!this.exhaust) {
       const board = this.vehicle.board ?? LONGBOARD.board!;
       const mount = new THREE.Group();
-      mount.position.y = DECK_BOTTOM + DECK_THICKNESS / 2;
+      mount.position.y = (DECK_BOTTOM + GRIP_HEIGHT) / 2;
       mount.scale.set(board.width * 1.6, .48, 1);
       this.exhaust = new ExhaustFlames([[0, 0, board.length / 2]], color, 0, false, .8);
       mount.add(this.exhaust.group);
@@ -280,7 +310,6 @@ export class LongboardRider {
 
   update(speed: number, steering: number, driftAngle: number, brake: boolean, sliding: boolean, dt: number, tucking = false, pushing = false, pose?: LongboardPose, reduced = false, windDetail = 1) {
     const state = this.rig.animate(this.suspension, speed, steering, driftAngle, brake, sliding, dt, tucking, pushing, pose, reduced, windDetail);
-    this.ribbons?.update(speed, steering, state.stanceYaw + driftAngle + this.rider.helmet.rotation.y, dt, reduced);
     if (this.fallShadow?.visible) {
       this.suspension.rotation.z = 0;
       return;

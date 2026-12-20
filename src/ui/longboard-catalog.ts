@@ -19,7 +19,7 @@ function gearPreview(gear: RiderGear) {
   </g>`;
 }
 
-export function outfitPicker() {
+export function outfitPicker(label = '滑手服装') {
   const buttons = (Object.keys(RIDER_OUTFITS) as RiderOutfit[]).map(id => {
     const kit = id === 'leathers' ? undefined : riderKits[id];
     const mark = kit?.art.map(([ink, d]) => `<path fill="${ink}" d="${d}"/>`).join('');
@@ -47,7 +47,7 @@ export function outfitPicker() {
     `<label><input type="radio" name="rider-pants-color" value="${id}" ${settings.riderPantsColor === id ? 'checked' : ''}>
       ${color ? `<i style="background:${color}"></i>` : ''}${name}</label>`).join('');
   const color = pantsColors[settings.riderPantsColor].color;
-  return `<div class="outfit-picker" role="group" aria-label="滑手服装" ${color ? `style="--pants:${color}"` : ''}>${buttons}</div>
+  return `<div class="outfit-picker" role="group" aria-label="${label}" ${color ? `style="--pants:${color}"` : ''}>${buttons}</div>
     <fieldset class="pants-picker"><legend>裤型、颜色与纹身</legend>
       <div class="pants-length">
         <label><input type="radio" name="rider-pants-length" value="short" ${settings.riderPantsLength === 'short' ? 'checked' : ''}>宽松短裤</label>

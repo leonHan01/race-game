@@ -33,6 +33,10 @@ export function spectatorFocus(race: Race, elapsed = race.elapsed) {
   const { spectatorTarget: target, ghost } = race;
   const cars = race.opponents.cars;
   if (cars[target] || ghost.replays[target - REPLAY_START]) return spectatorEntry(race, target, elapsed);
+  if (race.spectatorMode === 'ai' && race.phase === 'finished') {
+    const winner = cars.reduce((best, car, i) => (car.finishTime ?? Infinity) < (cars[best].finishTime ?? Infinity) ? i : best, 0);
+    return spectatorEntry(race, winner, elapsed);
+  }
   // Strict comparisons preserve the stable ordering on ties. Once everyone
   // finishes the camera returns to the first entrant.
   let best = cars.length ? 0 : REPLAY_START, distance = -Infinity;

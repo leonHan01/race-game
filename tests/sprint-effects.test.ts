@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { LONGBOARDS, PROCEDURAL_VEHICLES as VEHICLES } from '../src/content/vehicles.ts';
 import { LongboardRider } from '../src/render/longboard.ts';
+import { boardOutline } from '../src/content/board-outline.ts';
+import { settings } from '../src/settings.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
 import { SprintView } from '../src/render/sprint-view.ts';
 import { CAR_EXHAUST_PORTS, buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-model.ts';
@@ -38,6 +40,116 @@ test('motorcycle flames follow the actual silencer through lean, pitch, yaw and 
     const flameDirection = new THREE.Vector3(0, 0, 1).transformDirection(jet.matrixWorld);
     assert.ok(flameDirection.distanceTo(outletDirection) < 1e-9);
     disposeObject(bike.group);
+  }
+});
+
+test('speed fire follows each deck outline, streams backwards through a switch and coexists with nitro', () => {
+  for (const vehicle of LONGBOARDS) {
+    const rider = new LongboardRider(undefined, vehicle);
+    try {
+      rider.updateSpeedFire(119 / 3.6, 0, .1);
+      assert.equal(rider.group.getObjectByName('longboard-speed-fire'), undefined);
+      rider.updateSpeedFire(120 / 3.6, 0, .1);
+      const fire = rider.group.getObjectByName('longboard-speed-fire') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+      assert.ok(fire.visible && fire.parent === rider.suspension && !rider.exhaust);
+      const outline = boardOutline(vehicle.board!).map(([x, z]) => new THREE.Vector3(x, 0, z));
+      const edges = outline.map((p, i) => new THREE.Line3(p, outline[(i + 1) % outline.length]));
+      const positions = fire.geometry.getAttribute('anchor');
+      const p = new THREE.Vector3(), nearest = new THREE.Vector3();
+      const interior = new THREE.Box3();
+      for (let i = 0; i < positions.count; i++) {
+        p.fromBufferAttribute(positions, i);
+        if (edges.some(edge => edge.closestPointToPoint(p, true, nearest).distanceTo(p) < 1e-6)) continue;
+        const edge = edges.find(line => line.start.z <= p.z && line.end.z > p.z)!;
+        const halfWidth = edge.at((p.z - edge.start.z) / (edge.end.z - edge.start.z), nearest).x;
+        assert.ok(Math.abs(p.x) < halfWidth);
+        interior.expandByPoint(p);
+      }
+      assert.ok(interior.min.z < -.35 * vehicle.board!.length && interior.max.z > .35 * vehicle.board!.length);
+      const bounds = new THREE.Box3().setFromBufferAttribute(positions);
+      assert.ok(bounds.min.z < -.45 * vehicle.board!.length && bounds.max.z > .45 * vehicle.board!.length);
+      assert.ok(bounds.min.x < -.43 * vehicle.board!.width && bounds.max.x > .43 * vehicle.board!.width);
+      for (const angle of [0, .4, Math.PI/2, Math.PI, -Math.PI + .6]) {
+        rider.group.rotation.y = angle;
+        rider.updateSpeedFire(64, angle, .1);
+        const wake = fire.material.uniforms.wake.value;
+        const trail = new THREE.Vector3(wake.x, 0, wake.y).applyQuaternion(rider.group.quaternion);
+        assert.ok(trail.z > .999);
+      }
+      const jet = rider.tailExhaust(Math.PI);
+      jet.update(true, 64, .1);
+      assert.ok(jet.group.visible && fire.visible);
+      rider.updateSpeedFire(0, 0, 0);
+      assert.ok(!fire.visible && jet.group.visible);
+    } finally { disposeObject(rider.group); }
+  }
+});
+
+test('speed fire builds into nitro speeds, freezes and fades, keeping deck coverage on low quality', () => {
+  const rider = new LongboardRider();
+  const quality = settings.quality;
+  try {
+    settings.quality = 'standard';
+    rider.updateSpeedFire(120 / 3.6, 0, .1);
+    const fire = rider.group.getObjectByName('longboard-speed-fire') as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+    const u = fire.material.uniforms;
+    const initial = u.heat.value, count = fire.geometry.instanceCount;
+    assert.ok(initial > 0 && initial < .5);
+    assert.equal(fire.geometry.drawRange.count, 12);
+    let lastHeat = initial, lastRate = 0;
+    for (const speed of [150, 220, 275, 320, 367]) {
+      for (let i = 0; i < 12; i++) rider.updateSpeedFire(speed / 3.6, 0, .1);
+      const before = u.time.value;
+      rider.updateSpeedFire(speed / 3.6, 0, .1);
+      assert.ok(u.heat.value > lastHeat && u.time.value - before > lastRate);
+      lastRate = u.time.value - before;
+      lastHeat = u.heat.value;
+    }
+    const heat = u.heat.value, time = u.time.value;
+    assert.ok(heat > .99);
+    rider.updateSpeedFire(60, 0, 0);
+    assert.equal(u.heat.value, heat);
+    assert.equal(u.time.value, time);
+    rider.updateSpeedFire(25, 0, .05);
+    assert.ok(fire.visible && u.heat.value < heat);
+    for (let i = 0; i < 10; i++) rider.updateSpeedFire(25, 0, .1);
+    assert.ok(!fire.visible && u.heat.value === 0);
+    settings.quality = 'low';
+    rider.updateSpeedFire(50, 0, .1);
+    assert.ok(fire.visible && fire.geometry.instanceCount === count && count > 0);
+    assert.equal(fire.geometry.drawRange.count, 6);
+  } finally {
+    settings.quality = quality;
+    disposeObject(rider.group);
+  }
+});
+
+test('toggling speed fire reuses one unlit board mesh and never ignites the rider', () => {
+  const enabled = settings.speedFire;
+  const rider = new LongboardRider(undefined, LONGBOARDS[1], 'alpine', 'player', undefined, 'long');
+  try {
+    const fire = rider.prepareSpeedFire();
+    assert.equal(fire.visible, false);
+    assert.ok(fire.parent === rider.suspension);
+    const { geometry, material } = fire;
+    const anchors = geometry.getAttribute('anchor') as THREE.InstancedBufferAttribute;
+    const version = anchors.version;
+    for (let i = 0; i < 5; i++) {
+      settings.speedFire = true;
+      rider.updateSpeedFire(100, Math.PI, .1);
+      assert.ok(fire.visible && fire.material === material && fire.geometry === geometry);
+      assert.equal(rider.group.getObjectByName('rider-speed-fire'), undefined);
+      assert.equal(rider.group.getObjectsByProperty('isLight', true).length, 0);
+      settings.speedFire = false;
+      rider.updateSpeedFire(100, Math.PI, 0);
+      assert.ok(!fire.visible && material.uniforms.heat.value === 0);
+    }
+    assert.equal(rider.group.getObjectsByProperty('name', 'longboard-speed-fire').length, 1);
+    assert.equal(anchors.version, version, 'no per-frame vertex uploads');
+    assert.ok(!Object.values(material.uniforms).some(uniform => uniform.value instanceof THREE.Texture));
+  } finally {
+    settings.speedFire = enabled;
+    disposeObject(rider.group);
   }
 });
 

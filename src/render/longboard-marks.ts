@@ -33,6 +33,9 @@ function scuffTexture() {
 /** The four wheel strokes share a pool with the single shoe scuff. */
 export class LongboardMarks extends SkidMarks {
   private readonly contacts = Array.from({ length: 4 }, () => new THREE.Vector3());
+  private readonly shoeContact = [this.contacts[0]];
+  brakeContacts?: readonly THREE.Vector3[];
+  get slidingWheels() { return this.brakeContacts === this.contacts ? this.contacts : undefined; }
   private pavement?: THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
   constructor() {
@@ -69,6 +72,7 @@ export class LongboardMarks extends SkidMarks {
   }
 
   updateBoard(rider: LongboardRider, race: Race, pose: VehiclePose) {
+    this.brakeContacts = undefined;
     const { elapsed, speed, longboardPose: state } = pose;
     const sole = this.contacts[0];
     const braking = race.phase === 'racing' && !race.spectating && !race.downhillTraffic?.fall
@@ -80,6 +84,7 @@ export class LongboardMarks extends SkidMarks {
       // Wait for the sole to clear the board and descend to the road.
       if (sole.y < road + .045 && state.footbrake > .5) {
         sole.y = road;
+        this.brakeContacts = this.shoeContact;
         this.drawContacts(this.contacts, 1, .85 * state.footbrake, elapsed);
         return;
       }
@@ -93,6 +98,7 @@ export class LongboardMarks extends SkidMarks {
         p.y = this.roadHeight(race.track, pose.distance, p);
       }
       const slip = Math.abs(Math.sin(pose.driftAngle));
+      this.brakeContacts = this.contacts;
       const intensity = (.72 + .28 * slip) * THREE.MathUtils.smoothstep(state.slide, 0, .75);
       this.drawContacts(this.contacts, 4, intensity, elapsed);
       return;

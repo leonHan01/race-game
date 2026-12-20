@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { RallyRenderer } from '../src/render/renderer.ts';
-import type { WaistPlumes } from '../src/render/dust-trail.ts';
+import { DustTrail, type HelmetPlumes } from '../src/render/dust-trail.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { settings } from '../src/settings.ts';
@@ -21,6 +21,7 @@ import { createPlayerVehicle } from '../src/render/car.ts';
 import { Motorcycle } from '../src/render/motorcycle.ts';
 import { RivalCars } from '../src/render/rivals.ts';
 import { LONGBOARD, getVehicle, vehicleClearance } from '../src/content/vehicles.ts';
+import { finishTricks } from '../src/simulation/longboard-motion.ts';
 import { flightBank } from '../src/simulation/flight.ts';
 
 // Exercise the production scene/camera update with GPU submission and assets omitted.
@@ -36,7 +37,8 @@ function cameraHarness(track: Track): RallyRenderer {
     rivals: { update() {} },
     rearLeft: new THREE.Vector3(), rearRight: new THREE.Vector3(),
     targetPosition: new THREE.Vector3(), targetLook: new THREE.Vector3(),
-    sky: { position: new THREE.Vector3(), update() {} }, skidMarks: { update() {} }, dust: { update() {}, reset() {} },
+    sky: { position: new THREE.Vector3(), material: { uniforms: { manga: { value: false } } }, update() {} },
+    skidMarks: { update() {} }, dust: { update() {}, reset() {} },
     renderer: { render() {} },
   });
 }
@@ -119,6 +121,87 @@ test('downhill rendering selects the board marks and releases the scuff texture 
   }
 });
 
+test('downhill comic preview draws one scene, reuses its target, and releases it on exit', () => {
+  const track = new Track(DOWNHILL_STAGE), view = cameraHarness(track);
+  const race = new Race(track, LONGBOARD);
+  const { downhillStyle, quality } = settings;
+  const draws: string[] = [];
+  let current: THREE.WebGLRenderTarget | null = null;
+  const targets: THREE.WebGLRenderTarget[] = [];
+  const pixelRatio = () => settings.quality === 'low' ? 1 : 2;
+  Object.assign(view.renderer, {
+    getDrawingBufferSize: (out: THREE.Vector2) => out.set(1280, 720).multiplyScalar(pixelRatio()),
+    getPixelRatio: pixelRatio,
+    setRenderTarget(target: THREE.WebGLRenderTarget | null) {
+      current = target;
+      if (target) targets.push(target);
+    },
+    render(object: THREE.Scene | THREE.Mesh) {
+      if (object instanceof THREE.Scene) {
+        assert.equal(view.sky.material.uniforms.manga.value, race.mode === 'downhill' && settings.downhillStyle === 'manga');
+        draws.push(current ? 'offscreen' : 'direct');
+      } else {
+        assert.equal(current, null);
+        const shader = object.material as THREE.ShaderMaterial;
+        assert.equal(shader.uniforms.depthMap.value, targets.at(-1)!.depthTexture);
+        assert.equal(shader.uniforms.manga.value, settings.downhillStyle === 'manga');
+        const manga = settings.downhillStyle === 'manga';
+        assert.equal(shader.uniforms.dotPitch.value / pixelRatio(), manga ? 4.5 : 5);
+        const pen = shader.uniforms.pen.value, width = manga ? 2 : 2.25;
+        assert.ok(Math.abs(pen.x * 1280 - width) < 1e-6);
+        assert.ok(Math.abs(pen.y * 720 - width) < 1e-6);
+        draws.push(shader.name);
+      }
+    },
+  });
+  const paint = () => { draws.length = 0; view.render(race, idleControls(), 0); return draws; };
+  try {
+    settings.downhillStyle = 'original';
+    view.camera.aspect = 16 / 9;
+    view.camera.updateProjectionMatrix();
+    assert.deepEqual(paint(), ['direct']);
+    assert.equal(targets.length, 0);
+    const original = view.camera.position.clone();
+    settings.downhillStyle = 'comic';
+    settings.quality = 'standard';
+    assert.deepEqual(paint(), ['offscreen', 'DownhillComic']);
+    const feet = view.car.group.position.clone();
+    assert.ok(view.camera.position.distanceTo(feet) < original.distanceTo(feet));
+    view.camera.updateMatrixWorld();
+    const helmet = feet.clone().add(new THREE.Vector3(0, 1.75, 0)).project(view.camera);
+    const deck = feet.project(view.camera);
+    assert.ok(helmet.x > .16 && helmet.x < .75 && helmet.y < .9);
+    assert.ok(deck.y > -.57 && deck.y < 0);
+    const target = targets[0];
+    assert.deepEqual([target.width, target.height], [1920, 1080]);
+    settings.downhillStyle = 'manga';
+    assert.deepEqual(paint(), ['offscreen', 'DownhillComic']);
+    assert.equal(targets.at(-1), target);
+    settings.quality = 'low';
+    assert.deepEqual(paint(), ['offscreen', 'DownhillComic']);
+    assert.equal(targets.at(-1), target);
+    assert.deepEqual([target.width, target.height], [1280, 720]);
+    let disposed = false;
+    target.addEventListener('dispose', () => disposed = true);
+    for (const style of ['manga', 'comic', 'manga'] as const) {
+      settings.downhillStyle = style;
+      assert.deepEqual(paint(), ['offscreen', 'DownhillComic']);
+      assert.equal(targets.at(-1), target);
+      assert.equal(disposed, false);
+    }
+    settings.downhillStyle = 'original';
+    assert.deepEqual(paint(), ['direct']);
+    assert.ok(view.camera.position.equals(original));
+    assert.ok(disposed);
+    settings.downhillStyle = 'manga';
+    race.mode = 'classic';
+    assert.deepEqual(paint(), ['direct']);
+  } finally {
+    Object.assign(settings, { downhillStyle, quality });
+    disposeObject(view.scene);
+  }
+});
+
 test('stable viewport and quality reuse the drawing buffer', () => {
   const previousWindow = globalThis.window;
   const quality = settings.quality;
@@ -136,7 +219,7 @@ test('stable viewport and quality reuse the drawing buffer', () => {
     settings.quality = 'standard';
     view.resize(); view.resize();
     assert.equal(allocations, 1);
-    assert.equal(ratio, 1.35);
+    assert.equal(ratio, 2);
     assert.equal(view.camera.aspect, 1280 / 720);
     settings.quality = 'low';
     view.resize(); view.resize();
@@ -193,17 +276,17 @@ test('opposite rail scrapes share one batch, trail a reversing car, freeze on pa
   } finally { disposeObject(view.scene); }
 });
 
-test('waist smoke only follows the active player and respects motion preferences', () => {
+test('helmet smoke only follows the active player and respects motion preferences', () => {
   for (const vehicle of [LONGBOARD, getVehicle('apex')]) {
     const mode = vehicle.mode as 'longboard' | 'motorcycle';
-    const previous = settings.waistSmoke[mode];
-    const choices = settings.waistSmoke[mode] = structuredClone(previous);
+    const previous = settings.helmetSmoke[mode];
+    const choices = settings.helmetSmoke[mode] = structuredClone(previous);
     const track = mode === 'longboard' ? new Track(DOWNHILL_STAGE) : new Track();
     const race = new Race(track, vehicle), view = cameraHarness(track);
     const car = createPlayerVehicle(vehicle);
     assert.ok(car instanceof LongboardRider || car instanceof Motorcycle);
-    let smoke: WaistPlumes | undefined;
-    Object.assign(view, { car, dust: { update(...args: unknown[]) { smoke = args.at(-1) as WaistPlumes | undefined; } } });
+    let smoke: HelmetPlumes | undefined;
+    Object.assign(view, { car, dust: { update(...args: Parameters<DustTrail['update']>) { smoke = args[12]; } } });
     view.scene.add(car.group);
     const sample = () => {
       view.render(race, idleControls(), 1/60);
@@ -212,7 +295,7 @@ test('waist smoke only follows the active player and respects motion preferences
         assert.equal(!!jet, choices[side].enabled);
         if (jet) {
           assert.equal('#' + jet.color.getHexString(), choices[side].color);
-          assert.deepEqual(jet.point, car.waistPoint(new THREE.Vector3(), undefined, side === 'left' ? -1 : 1));
+          assert.deepEqual(jet.point, car.helmetSmokePoint(new THREE.Vector3(), undefined, side === 'left' ? -1 : 1));
         }
       }
       return (smoke?.right ?? smoke?.left)?.point.clone();
@@ -227,12 +310,12 @@ test('waist smoke only follows the active player and respects motion preferences
       assert.ok(sample());
       choices.left.enabled = false;
       const point = sample()!;
-      assert.deepEqual(point, car.waistPoint(new THREE.Vector3()));
+      assert.deepEqual(point, car.helmetSmokePoint(new THREE.Vector3()));
       assert.ok(point.y - car.group.position.y > .45);
       race.placeOnTrack(40);
       assert.ok(sample()!.distanceTo(point) > 20);
       if (race.downhillTraffic) {
-        race.downhillTraffic.fall = { startedAt: 0, cause: 'rail', side: 1, severity: 1 };
+        race.downhillTraffic.fall = { startedAt: 0, cause: 'car', side: 1, severity: 1 };
         assert.equal(sample(), undefined);
         race.downhillTraffic.fall = undefined;
         assert.ok(sample());
@@ -243,7 +326,7 @@ test('waist smoke only follows the active player and respects motion preferences
       Object.assign(view, { motionPreference: { matches: true } });
       assert.equal(sample(), undefined);
     } finally {
-      settings.waistSmoke[mode] = previous;
+      settings.helmetSmoke[mode] = previous;
       disposeObject(view.scene);
     }
   }
@@ -327,7 +410,7 @@ test('menu defers rival construction and reuses the paint until the livery chang
 });
 
 test('orbit follows each discipline, clears terrain and restores the selected camera', () => {
-  const previous = settings.camera;
+  const previous = settings.camera, previousBoard = settings.longboardCamera;
   try {
     for (const [stage, vehicle, event] of [
       [getStage('pine'), getVehicle('falcon'), 'race'],
@@ -342,6 +425,7 @@ test('orbit follows each discipline, clears terrain and restores the selected ca
       const paint = () => view.render(race, idleControls(), 0);
       for (const camera of [0, 1]) {
         settings.camera = camera;
+        settings.longboardCamera = camera === 1 ? 'low' : 'follow';
         paint();
         const before = view.camera.position.clone();
         race.orbitCamera(-Math.PI / 2 / .009, 25);
@@ -369,11 +453,55 @@ test('orbit follows each discipline, clears terrain and restores the selected ca
       disposeObject(view.scene);
       disposeObject(view.car.group);
     }
-  } finally { settings.camera = previous; }
+  } finally { settings.camera = previous; settings.longboardCamera = previousBoard; }
+});
+
+test('closer longboard views frame the rider and board in landscape and portrait and allow extra zoom', () => {
+  const original = settings.longboardCamera;
+  const track = new Track(DOWNHILL_STAGE), race = new Race(track, LONGBOARD), view = cameraHarness(track);
+  const board = LongboardRider.player(LONGBOARD);
+  Object.assign(view, { car: board });
+  race.phase = 'racing';
+  const distance = () => Math.hypot(view.camera.position.x - race.position.x, view.camera.position.z - race.position.z);
+  const paint = () => { view.render(race, idleControls(), 0); view.camera.updateMatrixWorld(); };
+  try {
+    for (const aspect of [16 / 9, 9 / 19.5]) {
+      view.camera.aspect = aspect; view.camera.updateProjectionMatrix();
+      for (const fraction of [.1, .45, .82]) {
+        race.placeOnTrack(track.length * fraction);
+        let previous = Infinity;
+        for (const preset of ['follow', 'near', 'close'] as const) {
+          settings.longboardCamera = preset; paint();
+          const base = distance();
+          assert.ok(base < previous);
+          previous = base;
+          if (preset === 'follow') continue;
+          if (aspect > 1) assert.ok(Math.abs(base - (preset === 'near' ? 3.1 : 2.35)) < 1e-6);
+          for (const tuck of [0, 1]) {
+            race.longboard.pose.tuck = tuck;
+            paint();
+            for (const name of ['full-face-helmet', 'left-slide-glove', 'right-slide-glove', 'drop-through-deck']) {
+              const screen = board.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3()).project(view.camera);
+              assert.ok(Math.abs(screen.x) < .95 && Math.abs(screen.y) < .95 && Math.abs(screen.z) < 1, name);
+            }
+          }
+          for (let i = 0; i < 5; i++) race.zoomCamera(-150);
+          paint();
+          assert.ok(distance() >= 1.7 - 1e-6 && distance() < base);
+          assert.ok(view.camera.position.y >= track.surfaceHeight(view.camera.position.x, view.camera.position.z) + .79);
+          race.resetCameraView(); paint();
+          assert.equal(distance(), base);
+        }
+      }
+    }
+  } finally {
+    settings.longboardCamera = original;
+    disposeObject(board.group); disposeObject(view.scene);
+  }
 });
 
 test('wheel zoom moves exterior cameras, changes fixed lenses and resets to the exact original framing', () => {
-  const previous = settings.camera;
+  const previous = settings.camera, previousBoard = settings.longboardCamera;
   try {
     for (const [stage, vehicle] of [
       [getStage('pine'), getVehicle('falcon')],
@@ -392,6 +520,7 @@ test('wheel zoom moves exterior cameras, changes fixed lenses and resets to the 
       if (race.isMountain) modes.push('right', 'left');
       for (const mode of modes) {
         settings.camera = mode === 'hood' ? 1 : 0;
+        settings.longboardCamera = mode === 'hood' ? 'low' : 'follow';
         race.mountainCamera = mode === 'left' || mode === 'right' || mode === 'hood' ? mode : 'chase';
         const paint = (dt = 0) => view.render(race, idleControls(), dt, undefined, mode === 'side' ? -1 : 0);
         paint();
@@ -418,7 +547,7 @@ test('wheel zoom moves exterior cameras, changes fixed lenses and resets to the 
       }
       disposeObject(view.scene); disposeObject(view.car.group);
     }
-  } finally { settings.camera = previous; }
+  } finally { settings.camera = previous; settings.longboardCamera = previousBoard; }
 });
 
 test('returning from the nose follows the moving car around a half turn at both frame rates', () => {
@@ -573,12 +702,12 @@ test('a high-speed fall keeps the rider and loose board in frame on a downhill b
   const bend = [...track.notes].sort((a, b) => Math.abs(track.curvature(b.distance)) - Math.abs(track.curvature(a.distance)))[0];
   race.phase = 'racing';
   try {
-    for (const side of [-1, 1]) for (const stance of [0, Math.PI]) for (const cause of ['car', 'rail'] as const) {
+    for (const side of [-1, 1]) for (const stance of [0, Math.PI]) for (const lane of [2, track.boundaryEdge - .8]) {
       view.camera.aspect = side === 1 ? 9 / 19.5 : 16 / 9;
       view.camera.updateProjectionMatrix();
-      race.placeOnTrack(bend.distance - 8, -side * (cause === 'rail' ? track.boundaryEdge - .8 : 2));
+      race.placeOnTrack(bend.distance - 8, -side * lane);
       race.longboardPose.stanceYaw = stance;
-      race.downhillTraffic!.fall = { startedAt: 0, cause, side, severity: 1 };
+      race.downhillTraffic!.fall = { startedAt: 0, cause: 'car', side, severity: 1 };
       for (const time of [.1, .5, .8, 1.3, 1.6, 2.25]) {
         race.elapsed = time;
         view.render(race, idleControls(), 0);
@@ -590,7 +719,7 @@ test('a high-speed fall keeps the rider and loose board in frame on a downhill b
         const deckPoint = deck.getWorldPosition(new THREE.Vector3());
         const projected = deckPoint.clone().project(view.camera);
         assert.ok(Math.abs(projected.x) < .95 && Math.abs(projected.y) < .95 && Math.abs(projected.z) < 1,
-          `${cause} at ${time}s: ${projected.toArray()}`);
+          `lane ${lane} at ${time}s: ${projected.toArray()}`);
         assert.ok(Math.abs(track.project(deckPoint.x, deckPoint.z).lane) < track.boundaryEdge);
         if (time >= 1.6) {
           const shadow = board.group.getObjectByName('longboard-contact-shadow')!.getWorldPosition(new THREE.Vector3());
@@ -609,12 +738,127 @@ test('a high-speed fall keeps the rider and loose board in frame on a downhill b
   }
 });
 
+test('a rail strike kicks once with impact speed while sparks keep streaming along the rail', () => {
+  const track = new Track({ ...DOWNHILL_STAGE, points: [
+    { x: 0, y: 100, z: 0 }, { x: 0, y: 50, z: -1000 }, { x: 0, y: 0, z: -2000 },
+  ] });
+  const race = new Race(track, LONGBOARD), view = cameraHarness(track);
+  const board = new LongboardRider();
+  Object.assign(view, { car: board });
+  view.scene.add(board.group);
+  const edge = track.boundaryEdge - vehicleClearance(LONGBOARD);
+  const frame = () => {
+    view.render(race, idleControls(), 0);
+    return view.camera.projectionMatrix.elements[8];
+  };
+  const hit = (side: number, speed: number, angle: number) => {
+    race.placeOnTrack(50, side * (edge - .01), -side * angle);
+    race.speed = speed;
+    race.update(1 / 60, idleControls());
+    assert.ok(!race.downhillTraffic!.fall && race.railBrush);
+    return side * frame();
+  };
+  const camera = settings.longboardCamera;
+  race.phase = 'racing';
+  try {
+    for (const side of [-1, 1]) {
+      settings.longboardCamera = side === 1 ? 'low' : 'follow';
+      const glance = hit(side, 70, .08), medium = hit(side, 30, .78), hard = hit(side, 70, .78);
+      assert.ok(glance > 0 && medium > glance && hard > medium && hard > .1);
+      const inverse = view.camera.projectionMatrix.clone().multiply(view.camera.projectionMatrixInverse);
+      assert.ok(inverse.elements.every((v, i) => Math.abs(v - Number(i % 5 === 0)) < 1e-8));
+      const sparks = view.scene.getObjectByName('contact-sparks') as THREE.InstancedMesh;
+      assert.ok(sparks.visible && sparks.count > 0);
+      race.pause();
+      const frozen = frame();
+      assert.ok(Math.abs(frozen) > .1 && frame() === frozen);
+      race.resume();
+      Object.assign(view, { motionPreference: { matches: true } });
+      assert.equal(frame(), 0);
+      assert.ok(!sparks.visible);
+      Object.assign(view, { motionPreference: { matches: false } });
+      const brush = race.railBrush;
+      race.heading = race.travelHeading = 0;
+      for (let i = 0; i < 60; i++) {
+        race.update(1 / 60, idleControls());
+        const x = frame();
+        assert.equal(race.railBrush, brush);
+        assert.ok(sparks.visible && sparks.count > 0);
+        if (i > 33) assert.ok(Math.abs(x) < .002);
+      }
+      assert.equal(race.scrapes.get('player')!.lastContact, race.elapsed);
+      assert.equal(board.group.getObjectByName('downhill-athlete')!.parent, board.suspension);
+      race.heading = race.travelHeading = side * .25;
+      for (let i = 0; i < 15; i++) race.update(1 / 60, idleControls());
+      frame();
+      assert.ok(!sparks.visible);
+    }
+  } finally { settings.longboardCamera = camera; disposeObject(view.scene); }
+});
+
+test('car impacts throw the rider through a twisting tumble with two camera kicks and mist bursts', () => {
+  const track = new Track(DOWNHILL_STAGE), race = new Race(track, LONGBOARD);
+  const view = cameraHarness(track), board = new LongboardRider(), dust = new DustTrail();
+  const { mesh } = dust;
+  const rider = board.group.getObjectByName('downhill-athlete')!;
+  Object.assign(view, { car: board, dust, weather: { night: false, rain: false } });
+  view.scene.add(board.group, mesh, dust.fragments.mesh, dust.fragments.stains.mesh);
+  const quality = settings.quality;
+  race.phase = 'racing';
+  race.placeOnTrack(100);
+  const traffic = race.downhillTraffic!;
+  traffic.fall = { startedAt: 0, cause: 'car', side: 1, severity: 1 };
+  const sample = (time: number) => {
+    race.elapsed = time;
+    view.render(race, idleControls(), 0);
+    return view.camera.fov;
+  };
+  try {
+    settings.quality = 'standard';
+    assert.ok(sample(0) > 75);
+    assert.ok(new THREE.Vector3(1, 0, 0).applyQuaternion(view.camera.quaternion).y > .12);
+    sample(.12);
+    const count = mesh.count, tint = mesh.geometry.getAttribute('color');
+    assert.ok(mesh.visible && count > 0 && tint.getX(0) > 10 * tint.getZ(0));
+    const frozen = mesh.instanceMatrix.array.slice(), rotation = view.camera.quaternion.clone();
+    race.phase = 'paused';
+    sample(.12);
+    assert.deepEqual(mesh.instanceMatrix.array, frozen);
+    assert.ok(view.camera.quaternion.equals(rotation));
+    race.phase = 'racing';
+    settings.quality = 'low';
+    sample(.12);
+    assert.ok(mesh.count > 0 && mesh.count < count);
+    assert.equal(sample(.8), 64);
+    assert.ok(board.fallCenter.y > 4 && Math.abs(rider.rotation.y) > Math.PI);
+    sample(1.2);
+    assert.equal(mesh.visible, false);
+    assert.ok(sample(1.6) > 70 && mesh.visible);
+    assert.ok(Math.abs(rider.rotation.x) > 8 * Math.PI);
+    const m = new THREE.Matrix4();
+    mesh.getMatrixAt(0, m);
+    const landing = board.fallCenter.clone().applyMatrix4(board.group.matrixWorld);
+    assert.ok(landing.distanceTo(new THREE.Vector3().setFromMatrixPosition(m)) < .25);
+    assert.equal(sample(2.2), 64);
+    assert.equal(mesh.count, 0);
+    Object.assign(view, { motionPreference: { matches: true } });
+    assert.equal(sample(.1), 64);
+    assert.ok(!mesh.visible && Math.abs(rider.rotation.x) < 1);
+    Object.assign(view, { motionPreference: { matches: false } });
+    sample(.1);
+    assert.ok(mesh.visible);
+    traffic.fall = undefined;
+    sample(.11);
+    assert.ok(!mesh.visible && rider.parent === board.suspension);
+  } finally { settings.quality = quality; disposeObject(view.scene); }
+});
+
 test('downhill speed builds a subtle vibration, jets amplify it and falls, pause and reduced motion suppress it', () => {
   const track = new Track(DOWNHILL_STAGE);
   const race = new Race(track, LONGBOARD);
   const view = cameraHarness(track);
   const camera = view.camera;
-  const original = settings.camera;
+  const original = settings.longboardCamera;
   const frame = (dt = 1 / 60) => {
     race.elapsed += dt;
     view.render(race, idleControls(), dt);
@@ -622,8 +866,8 @@ test('downhill speed builds a subtle vibration, jets amplify it and falls, pause
     return [m[8] * camera.aspect, m[9]];
   };
   try {
-    for (const mode of [0, 1]) {
-      settings.camera = mode;
+    for (const mode of ['follow', 'near', 'close', 'low'] as const) {
+      settings.longboardCamera = mode;
       race.phase = 'racing'; race.boosting = false; race.speed = 0;
       Object.assign(view, { motionPreference: { matches: false } });
       assert.deepEqual(frame(), [0, 0]);
@@ -650,7 +894,7 @@ test('downhill speed builds a subtle vibration, jets amplify it and falls, pause
       assert.ok(frame().every(value => Math.abs(value) < .00001));
       race.speed = 65;
       race.boosting = true; frame(.1);
-      race.downhillTraffic!.fall = { cause: 'rail', startedAt: race.elapsed, side: 1, severity: 1 };
+      race.downhillTraffic!.fall = { cause: 'car', startedAt: race.elapsed, side: 1, severity: 1 };
       assert.deepEqual(frame(), [0, 0]);
       race.downhillTraffic!.fall = undefined;
       race.phase = 'paused';
@@ -660,7 +904,7 @@ test('downhill speed builds a subtle vibration, jets amplify it and falls, pause
       assert.deepEqual(frame(.1), [0, 0]);
     }
   } finally {
-    settings.camera = original;
+    settings.longboardCamera = original;
     disposeObject(view.scene);
   }
 });
@@ -814,6 +1058,78 @@ test('road camera turns smoothly through bends at all paint rates without steeri
       finalHeadings.push(timeline.pose.roadHeading);
     }
     for (const heading of finalHeadings) assert.ok(Math.abs(angleDifference(heading, finalHeadings[0])) < 1e-8);
+  }
+});
+
+test('the finish camera keeps every longboard trick in frame in both stances', () => {
+  const track = new Track(DOWNHILL_STAGE), view = cameraHarness(track);
+  const board = new LongboardRider(), originalCamera = settings.longboardCamera;
+  Object.assign(view, { car: board });
+  const point = (name: string) => board.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
+  try {
+    for (const trick of finishTricks) for (const side of [-1, 1]) for (const reduced of [false, true]) {
+      const race = new Race(track, LONGBOARD);
+      race.phase = 'racing';
+      race.speed = 65;
+      if (side === 1) race.switchLongboardStance();
+      for (let i = 0; i < 100; i++) race.update(1 / 60, { ...idleControls(), tuck: true });
+      race.placeOnTrack(track.length - .1, side * (track.boundaryEdge - .9));
+      race.splits = [1, 2, 3, 4].map(total => ({ time: 1, total, delta: 0 }));
+      race.elapsed = 5;
+      const timeline = new RaceTimeline(race);
+      timeline.advance(1 / 60, { ...idleControls(), tuck: true });
+      assert.ok(race.celebrating);
+      race.finishTrick = trick;
+      const clock = race.elapsed;
+      settings.longboardCamera = side === 1 ? 'low' : 'follow';
+      view.camera.aspect = side === 1 ? 9 / 19.5 : 16 / 9;
+      view.camera.updateProjectionMatrix();
+      Object.assign(view, { motionPreference: { matches: reduced } });
+      let raised = 0;
+      for (let frame = 0; frame <= 150; frame++) {
+        if (frame) timeline.advance(1 / 60, idleControls());
+        if (frame % 5) continue;
+        view.render(race, idleControls(), 1 / 12, timeline.pose);
+        view.camera.updateMatrixWorld();
+        const head = point('full-face-helmet'), left = point('left-slide-glove'), right = point('right-slide-glove');
+        const deck = point('drop-through-deck');
+        for (const p of [head, left, right, deck]) {
+          const screen = p.clone().project(view.camera);
+          assert.ok(Math.abs(screen.x) < .94 && Math.abs(screen.y) < .94 && Math.abs(screen.z) < 1,
+            `${trick}, side ${side}, frame ${frame}: ${screen.toArray()}`);
+        }
+        if (trick === 'victory' && (frame === 80 || frame === 150)) {
+          assert.ok(Math.min(left.y, right.y) > head.y + .12 && left.distanceTo(right) > .6);
+          assert.ok(Math.abs(head.project(view.camera).x) < .18);
+          if (frame === 80) raised = right.y;
+        }
+        if (trick === 'victory' && frame === 100) assert.ok(reduced ? Math.abs(raised - right.y) < .04 : raised - right.y > .18);
+        const yaw = board.group.rotation.y - timeline.pose.heading - timeline.pose.longboardPose.stanceYaw;
+        if (reduced) assert.ok(Math.abs(yaw) < .01 && Math.abs(board.suspension.rotation.z) < .01);
+        if (!reduced && trick === 'carve') {
+          if (frame === 50) assert.ok(board.suspension.rotation.z < -.06);
+          if (frame === 90) assert.ok(board.suspension.rotation.z > .06);
+        }
+        if (!reduced && trick === 'switch' && frame === 120) assert.ok(Math.abs(Math.abs(yaw) - Math.PI) < .01);
+        if (!reduced && trick === 'slide' && frame === 75) {
+          assert.ok(Math.abs(yaw) > 1 && point('rider-pelvis').y < deck.y + .7);
+        }
+        if (frame === 150) {
+          if (trick === 'switch') assert.ok(right.y > head.y && left.y < head.y - .35);
+          if (trick === 'carve') assert.ok(left.distanceTo(right) > 1.35);
+          if (trick === 'slide') assert.ok(Math.abs(right.y - head.y) < .16 && Math.abs(left.y - head.y) < .16);
+        }
+      }
+      assert.equal(race.elapsed, clock);
+      assert.ok(race.distance > track.length + 20);
+      race.reset();
+      view.render(race, idleControls(), 0);
+      assert.ok(point('right-slide-glove').y < point('full-face-helmet').y);
+    }
+  } finally {
+    settings.longboardCamera = originalCamera;
+    disposeObject(board.group);
+    disposeObject(view.scene);
   }
 });
 
