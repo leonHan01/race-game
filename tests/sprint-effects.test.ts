@@ -7,7 +7,7 @@ import { boardOutline } from '../src/content/board-outline.ts';
 import { settings } from '../src/settings.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
 import { SprintView } from '../src/render/sprint-view.ts';
-import { CAR_EXHAUST_PORTS, buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-model.ts';
+import { CAR_EXHAUST_PORTS, carExhaustPorts, buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-model.ts';
 import { Motorcycle, motorcycleExhaustPort } from '../src/render/motorcycle.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
@@ -17,7 +17,11 @@ test('twin flame origins meet the bent exhaust outlets on every car body', () =>
     const materials = createVehicleMaterials('#eeeeee', '#555555');
     const body = buildVehicleBody(vehicle, materials); body.updateMatrixWorld(true);
     const trim = body.getObjectByName('vehicle-trim')!;
-    for (const port of CAR_EXHAUST_PORTS) {
+    const ports = carExhaustPorts(vehicle);
+    if (vehicle.id === 'solar') {
+      assert.ok(ports[0][0] > 0 && ports[1][0] - ports[0][0] > .12, 'two distinct tips on the right');
+    } else assert.deepEqual(ports, CAR_EXHAUST_PORTS);
+    for (const port of ports) {
       const ray = new THREE.Raycaster(new THREE.Vector3(...port).add(new THREE.Vector3(0, 0, 0.1)), new THREE.Vector3(0, 0, -1), 0, 0.15);
       const hit = ray.intersectObject(trim)[0];
       assert.ok(hit, `${vehicle.id} has a physical outlet under its flame`);

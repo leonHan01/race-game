@@ -2,7 +2,13 @@ import { AXLES, WHEEL_RADIUS, WHEEL_WIDTH_SCALE, halfTrack, archFlare } from '..
 export { WHEEL_RADIUS, halfTrack } from '../content/wheel-layout';
 import * as THREE from 'three';
 import { addRoadster, addVan, addPrototype, addRetroBody, addWagonBody, addRaidBody, raidTread } from './vehicle-variants';
-import { treadNormalMap } from './tyre-surface';
+import { addSportsRear } from './sports-rear';
+import { addUtilityLighting } from './utility-lighting';
+import { addRoadFascia } from './road-fascia';
+import { shadeCarGlass } from './vehicle-glass';
+import { applyDiffuser } from './vehicle-lamps';
+import { coatPart, wheelSurface } from './wheel-material';
+import { shadeTread, treadNormalMap } from './tyre-surface';
 import { NOSE_JOINT, sportsBody, sportsSection, sportsWidth } from './sports-body';
 import { classicBody, classicSection, classicWidth, smoothClassicPanels } from './classic-body';
 import classicCabs from '../content/classic-cabs.json';
@@ -10,7 +16,7 @@ import cabSpecs from '../content/utility-cabs.json';
 import hatches from '../content/hatchbacks.json';
 import { blenderPart, classicCab, sportsNose, utilityCab, hatchback } from './blender-parts';
 import type { VehicleDefinition } from '../content/vehicles';
-import { fitting, tube, mergeVehicleGeometry as merge, tintGeometry, vehicleSurface as surface } from './vehicle-geometry';
+import { fitting, tube, mergeVehicleGeometry as merge, tintGeometry, wheelProfile, vehicleSurface as surface } from './vehicle-geometry';
 
 type Point = [number, number, number];
 type Detail = 'player' | 'rival';
@@ -31,11 +37,18 @@ export function wheelLayout(vehicle: VehicleDefinition) {
   return { scale, centers };
 }
 
-const EXHAUST_X = 0.68; const EXHAUST_Y = 0.445; const EXHAUST_Z = 2.238;
-// Tail fittings are bent by roundEnds along with the bumper. Flame origins use
-// the same final outlet coordinates, before the selected vehicle's root scale.
-export const CAR_EXHAUST_PORTS: readonly Point[] = [-1, 1].map(side =>
-  [side * EXHAUST_X, EXHAUST_Y, EXHAUST_Z - 0.16 * (EXHAUST_X / 1.1) ** 4]);
+const EXHAUST_Z = 2.238;
+const rearBend = (x: number) => .178 * (x / 1.1) ** 4;
+// All outlets sit below the belt and inside the flat part of the bumper.
+// Share their final positions with the player, rival and ghost jets.
+function outlet(x: number, y: number): Point {
+  return [x, y, EXHAUST_Z - rearBend(x)];
+}
+export const CAR_EXHAUST_PORTS = [outlet(-.68,.445), outlet(.68,.445)] as const;
+const roadsterPorts = [outlet(.349,.378), outlet(.483,.378)] as const;
+export function carExhaustPorts(vehicle: VehicleDefinition) {
+  return vehicle.body === 'roadster' ? roadsterPorts : CAR_EXHAUST_PORTS;
+}
 
 /** Tapered mirror housing with a recessed, oval rear face and a continuous rim. */
 function wingMirror(side: number, low: boolean, detailed: boolean) {
@@ -266,7 +279,7 @@ function bodyRows(vehicle: VehicleDefinition, detailed: boolean) {
     for (let i = 0; i <= steps; i++) rows.push(axle - Math.cos(i / steps * Math.PI) * (radius - 0.000001));
     rows.push(axle + radius + 0.006);
   }
-  run(detailed ? REAR - 0.028 : REAR, detailed ? 7 : 2);
+  run(detailed ? REAR - 0.028 : REAR, detailed ? 11 : 2);
   if (detailed) rows.push(REAR);
   if (vehicle.body === 'truck') {
     // Vertical end walls separate the cargo floor from the cab and tailgate.
@@ -421,7 +434,7 @@ function roundEnds(geometry: THREE.BufferGeometry) {
     const hood = z < 0 ? y - THREE.MathUtils.clamp(y, .43, .86) : Math.max(0, y - .86);
     const rake = z < 0 ? .79 : .57;
     const corner = z > 0 ? Math.max(0, x * x - .55) : Math.max(0, Math.abs(x) - .568);
-    const across = z < 0 ? 1.14 * corner ** 2 : .178 * (x / 1.1) ** 4 + corner ** 2 * .38;
+    const across = z < 0 ? 1.14 * corner ** 2 : rearBend(x) + corner ** 2 * .38;
     const slope = z < 0 ? 2.28 * Math.sign(x) * corner : .712 * x ** 3 / 1.1 ** 4 + 1.52 * x * corner;
     const offset = across + rake * hood ** 2;
     // Ease into a bounded offset past the lamp corners. Its maximum is below
@@ -456,6 +469,41 @@ export function createVehicleMaterials(color: THREE.ColorRepresentation, accent:
   };
 }
 export type VehicleMaterials = ReturnType<typeof createVehicleMaterials>;
+
+// Reduction in upper cabin width and fore/aft rake at the header (local m).
+// Apply the same mapping to every batch, including seals and roof accessories.
+const upperCab: Partial<Record<VehicleDefinition['id'], [number, number]>> = {
+  swift: [.065, .055], falcon: [.085, .062], comet: [.062, .037],
+  nomad: [.043, .035], thunder: [.064, .042], vortex: [.088, -.046],
+  summit: [.052, .042], neon: [.058, .051], coast: [.072, .062],
+  dune: [.066, .025], solar: [.044, .047], relay: [.034, .052], pulse: [.054, -.062],
+};
+
+function shapeCabin(geometry: THREE.BufferGeometry, id: VehicleDefinition['id'], belt: number, top: number) {
+  const profile = upperCab[id];
+  if (!profile) return;
+  const [taper, rake] = profile;
+  const p = geometry.getAttribute('position'), n = geometry.getAttribute('normal');
+  const normal = new THREE.Vector3();
+  const low = belt + .067;
+  const end = id === 'solar' ? 0 : ['neon', 'coast', 'dune', 'nomad'].includes(id) ? .61 : 1.84;
+  // Keep the hatch wing, the long cargo roof and the tailgate square.
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    if (y <= low || z >= end) continue;
+    const u = Math.min(1, (y-low)/(top-low));
+    const v = THREE.MathUtils.clamp((end-z)/.86, 0, 1);
+    const rise = u*u*(3-2*u), fade = v*v*(3-2*v);
+    const scale = 1 - taper*rise*fade;
+    const dy = 6*u*(1-u)*fade/(top-low), dz = -6*v*(1-v)*rise/.86;
+    p.setXYZ(i, x*scale, y, z+rake*rise*fade);
+    // Inverse transpose preserves the normals along the roof rail.
+    const nx = n.getX(i)/scale;
+    const nz = (n.getZ(i)+nx*x*taper*dz)/(1+rake*dz);
+    normal.set(nx, n.getY(i)+(nx*x*taper-nz*rake)*dy, nz).normalize();
+    n.setXYZ(i, normal.x, normal.y, normal.z);
+  }
+}
 
 /** Baked gradient for the rocker panels, undercuts and recessed paint.
  * Keep the livery colour independent so garage repaints preserve the shading. */
@@ -514,18 +562,24 @@ function sweptTailLamp(vehicle: VehicleDefinition, side: number, detailed: boole
   add: (key: keyof VehicleMaterials, geometry: THREE.BufferGeometry) => void) {
   const compact = vehicle.id === 'swift', rally = vehicle.id === 'falcon';
   const wagon = vehicle.body === 'wagon', open = vehicle.body === 'roadster';
-  const gt = vehicle.body === 'supercar' || vehicle.body === 'prototype';
+  const gt = vehicle.body === 'supercar';
   const sections: Point[] = rally
-    ? [[.246,.982,1.007],[.335,.929,1.019],[.592,.892,1.052],[.699,.85,1.066],
-      [.819,.857,1.077],[.89,.902,1.066],[.941,.966,1.051]]
-    : compact || wagon
-    ? [[.373,.962,.975],[.442,.906,1.011],[.634,.874,1.027],[.744,.837,1.056],
-      [.827,.843,1.103],[.91,.931,1.095],[.941,.987,1.067]]
+    ? [[.343,.924,.952],[.467,.875,1.037],[.612,.841,1.06],[.754,.835,1.07],
+      [.861,.839,1.061],[.918,.878,1.053],[.94,.945,1.042]]
+    : compact
+    ? [[.568,.921,.959],[.588,.842,1.052],[.644,.835,1.112],[.721,.837,1.132],
+      [.836,.839,1.116],[.903,.841,1.073],[.941,.862,1.034]]
+    : wagon
+    ? [[.341,.986,1.003],[.456,.898,1.032],[.61,.876,1.059],[.73,.887,1.067],
+      [.852,.89,1.076],[.914,.87,1.054],[.94,.845,1.038]]
     : open
-    ? [[.349,.969,.982],[.479,.924,.999],[.637,.871,1.018],[.746,.866,1.028],
-      [.848,.902,1.024],[.921,.958,.991]]
-    : [[.305,.935,1.023],[.447,.888,1.029],[.563,.862,1.033],[.75,.868,1.039],
-      [.867,.919,1.04],[.934,.975,1.026]];
+    ? [[.491,.931,.963],[.531,.884,1.003],[.605,.859,1.036],[.679,.905,1.002],
+      [.817,.937,.989],[.924,.979,.995]]
+    : gt
+    ? [[.364,.905,.923],[.42,.901,1.012],[.501,.9,1.035],[.762,.901,1.041],
+      [.854,.896,1.032],[.937,.888,.999]]
+    : [[.337,.953,.977],[.429,.921,1.01],[.659,.919,1.056],[.793,.926,1.071],
+      [.873,.923,1.056],[.938,.891,1.011]];
   const tips = detailed ? 4 : 1;
   const last = sections.length - 1;
   const count = last + tips;
@@ -534,45 +588,101 @@ function sweptTailLamp(vehicle: VehicleDefinition, side: number, detailed: boole
   const point = (i: number, t: number, depth: number): Point => {
     const [x,lo,hi] = sections[Math.min(i,last)];
     const run = Math.max(0, i-last) / tips;
-    const y = THREE.MathUtils.lerp(lo,hi,t) * (1-run*.95) + (hi+.016)*run*.95;
+    // Keep the guide level through the corner and round off the housing
+    // only near its end. The supercar carries its guide below the centre.
+    const centre = gt ? .26 : open || wagon ? .63 : rally ? .83 : .71;
+    const tip = THREE.MathUtils.lerp(lo,hi,centre);
+    const y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(lo,hi,t),tip,.87*run**3);
     const turn = THREE.MathUtils.smoothstep(x, .82, .94);
     const wing = wings[Math.max(0,i-last)];
     const outerX = sideWidth(wing,Math.min(y,wing[4][1])) + .003 + depth;
     return [side*THREE.MathUtils.lerp(x,outerX,turn), y, wing[0][2] + depth*(1-turn)];
   };
+  // Quadratic B-spline in body space. Use the same weights for the gasket,
+  // lens and both guides, retaining the original tips and the wing return.
+  const sample = (i: number, at: (index: number) => Point): Point => {
+    if (!detailed || i === 0 || i === count) return at(i);
+    const k = Math.round(i), t = i - k + .5;
+    const a = at(Math.max(0,k-1)), b = at(k), c = at(Math.min(count,k+1));
+    const coord = (j: number) => b[j] + .5*((a[j]-b[j])*(1-t)**2 + (c[j]-b[j])*t*t);
+    return [coord(0),coord(1),coord(2)];
+  };
+  const cuts = detailed ? 4 : 1;
   const band = (key: keyof VehicleMaterials, start: number, end: number,
     limits: (i: number) => [number,number], depth: number, tint?: string) => {
-    const layer = surface(end-start,1,(u,v) => {
-      const i = start + Math.round(u * (end-start));
-      const [a,b] = limits(i);
-      return point(i,v ? b : a,depth);
+    const across = detailed && key === 'brake' ? 3 : 1;
+    const layer = surface((end-start)*cuts,across,(u,v) => {
+      const d = depth + .014*v*(1-v);
+      return sample(start+u*(end-start), i => {
+        const [a,b] = limits(i);
+        return point(i,THREE.MathUtils.lerp(a,b,v),d);
+      });
     }, side < 0);
     add(key, tint ? tintGeometry(layer,tint) : layer);
   };
   band('trim',0,count,() => [0,1],.017);
   if (detailed) {
-    band('alloy',0,count,() => [.072,.928],.021,'#661221');
+    band('alloy',0,count,() => [.072,.928],.021,rally ? '#2e1821' : wagon ? '#501620' : '#661221');
     // Bevel the upper and lower edges back into the sheet metal.
-    for (const edge of [0,1]) add('trim',surface(count,1,(u,v) =>
-      point(Math.round(u*count),edge,.017-v*.025), (side < 0) !== (edge === 0)));
-    band('alloy',1,2,() => [.39,.47],.025,'#ccdae0');
+    for (const edge of [0,1]) add('trim',surface(count*cuts,1,(u,v) =>
+      sample(u*count,i => point(i,edge,.017-v*.025)), (side < 0) !== (edge === 0)));
   }
-  band('brake',0,count,i => i>last ? [.45,.82] : [.67,.887],.029);
+  if (open) {
+    // Circular inboard optic and a thin blade sweeping to the rear arch.
+    // Follow the rear cap curvature and keep the lens clear of the trim.
+    const segments = detailed ? 24 : 10;
+    const ring = (r0: number, r1: number, z: number) => surface(segments, 1, (u,v) => {
+      const a = 2*Math.PI*u;
+      const r = THREE.MathUtils.lerp(r0,r1,v);
+      return [side*(.605 + r*Math.cos(a)), .946 + r*Math.sin(a), REAR+z-.004*v];
+    }, side > 0);
+    add('trim', ring(.001,.097,.032));
+    add('brake', ring(.051,.082,.04));
+    if (detailed) add('alloy',tintGeometry(ring(.001,.04,.041),'#a22528'));
+    band('brake',3,count,() => [.46,.8],.03);
+    return;
+  }
+  if (compact) {
+    // The clear reversing strip divides two broad red chambers.
+    if (detailed) {
+      band('alloy',1,5,() => [.395,.58],.027,'#e2eef2');
+      for (const at of [1.72,2.46,3.29,4.11]) add('trim',surface(1,1,(u,v) =>
+        sample(at+.076*u,i => point(i,.405+.166*v,.032)),side<0));
+    }
+    band('brake',0,count,() => [.65,.891],.029);
+    band('brake',0,last,i => i===last ? [.18,.716] : [.125,.332],.028);
+    return;
+  }
+  if (rally) {
+    add('trim',face([[0,.929],[side*.603,.891],[side*.603,1.057],[0,1.067]],REAR+.014));
+    add('brake',face([[0,.921],[side*.37,.912],[side*.37,.937],[0,.946]],REAR+.026));
+    band('brake',1,count,() => [.789,.92],.029);
+    band('brake',0,last,i => i>=last-1 ? [.16,.874] : [.123,.329],.03);
+    if (detailed) band('alloy',2,4,() => [.469,.596],.028,'#74818b');
+    return;
+  }
+  if (wagon) {
+    add('trim',face([[0,.961],[side*.471,.961],[side*.471,1.012],[0,1.013]],REAR+.016));
+    band('brake',0,count,i => i<2 ? [.37,.68] : [.54,.748],.029);
+    if (detailed) for (let j=0; j<7; j++) {
+      const at = 1.67 + .48*j;
+      add('brake',surface(3,2,(u,v) =>
+        sample(at+.295*u+.211*v,i => point(i,.21+.293*v,.029)),side<0));
+    }
+    return;
+  }
   if (gt) {
-    for (let j=0; j<5; j++) {
-      const x = .451 + j*.081;
-      add('brake', surface(1,1,(u,v) => [side*(x + u*.032 + v*.044),
-        .895 + v*.066 + .014*Math.abs(j-2),REAR+.034],side<0));
+    band('brake',0,count,() => [.169,.34],.029);
+    if (detailed) for (let j=0; j<5; j++) {
+      const at = 1.19 + .586*j;
+      add('brake',surface(3,3,(u,v) =>
+        sample(at+.122*u+.163*v,i => point(i,.395+.416*v,.029+.003*Math.sin(Math.PI*u))),
+        side<0));
     }
   } else {
-    // The lower guide turns up under the wing. On the smaller hatch the
-    // vertical return sits one section further inboard.
-    const corner = compact ? last-2 : last-1;
-    band('brake',open ? 2 : 1,last,i => {
-      if (i === last) return [.626,.77];
-      if (i >= corner) return [.18,.72];
-      return [rally ? .118 : .16, rally ? .29 : .328];
-    },.028);
+    // Narrow inboard tips open into a loop above the bumper air curtains.
+    band('brake',0,count,() => [.631,.808],.029);
+    band('brake',2,last,i => i===last ? [.29,.71] : [.186,.364],.028);
   }
 }
 
@@ -581,7 +691,12 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   const group = new THREE.Group(); const detailed = detail === 'player';
   // Car wheels provide shoulder-tread tints; motorcycle tyres share the factory only.
   materials.rubber.vertexColors = true;
-  if (detailed) materials.rubber.normalMap ??= treadNormalMap(vehicle.body);
+  applyDiffuser(materials.light);
+  applyDiffuser(materials.brake);
+  if (detailed) {
+    materials.rubber.normalMap ??= treadNormalMap(vehicle.body);
+    materials.rubber.onBeforeCompile = shadeTread;
+  }
   const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const add = (key: keyof VehicleMaterials, geometry: THREE.BufferGeometry, rigid = false) => {
     const material = materials[!detailed && key === 'accent' ? 'paint' : !detailed && key === 'alloy' ? 'trim' : key];
@@ -596,6 +711,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   const utility = truck || suv || raid;
   const cabBody = vehicle.body === 'truck' || vehicle.body === 'suv' || vehicle.body === 'van' || vehicle.body === 'raid' ? vehicle.body : null;
   const hatch = hatchModel(vehicle);
+  const fascia = roadster ? 'solar' : hatch;
   const classic = classicBody(vehicle) ? vehicle.body : null;
   const frameSpec = cabin(vehicle);
   const cab = 'seatZ' in frameSpec ? frameSpec : null;
@@ -637,9 +753,11 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       return [side * (flareWidth(z) + dx), 0.4 + Math.sin(theta) * radius, z];
     };
     const steps = detailed ? 20 : 8;
-    const roll = [[-0.014, 0.012], [0.005, 0.026], [utility ? 0.077 : 0.056, -0.003]];
-    add(utility ? 'trim' : 'paint', surface(steps, 2, (u, v) => {
-      const [dr, dx] = roll[Math.round(v * 2)];
+    const roll = truck && detailed ? [[-.014,.012],[.002,.049],[.076,.057],[.111,-.006]]
+      : truck ? [[-.014,.012],[.055,.057],[.111,-.006]]
+      : [[-.014,.012],[.005,.026],[suv ? .092 : raid ? .077 : .056,-.003]];
+    add(utility && !suv ? 'trim' : 'paint', surface(steps, roll.length-1, (u, v) => {
+      const [dr, dx] = roll[Math.round(v * (roll.length-1))];
       return lip(u, dr, dx);
     }, side > 0));
     add('trim', surface(steps, 1, (u, v) => lip(u, -0.014 + v * 0.028, 0.012 - v * 0.39), side < 0));
@@ -664,7 +782,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
         return [x - side * 0.018 * u, y - u * depth, z];
       }, (side < 0) === (end === 1)));
     }
-    if (utility && detailed) for (const angle of [0.55, Math.PI / 2, Math.PI - 0.55]) {
+    if ((truck || raid) && detailed) for (const angle of [0.55, Math.PI / 2, Math.PI - 0.55]) {
       const z = axle - Math.cos(angle) * (ARCH + 0.033) * stretch;
       add('alloy', tintGeometry(new THREE.CircleGeometry(0.012, 6).rotateY(side * Math.PI / 2)
         .translate(side * (profile(z, vehicle).width + 0.018), 0.4 + Math.sin(angle) * (ARCH + 0.033), z), '#68757b'));
@@ -695,15 +813,12 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       THREE.MathUtils.lerp(roofRear, rearBase, u) + (1 - x*x) * (u*.07 + .032*Math.sin(Math.PI*u))];
   };
   if (detailed) {
-    // Open up the tint for the articulated cockpit.
-    materials.glass.transparent = true;
-    materials.glass.opacity = roadster ? .49 : .665;
+    // Keep the windscreen reflections sharp over the articulated cockpit.
     materials.glass.metalness = .18;
     materials.glass.roughness = .084;
-    materials.paint.metalness = utility ? .38 : .54;
-    materials.paint.roughness = utility ? .305 : .27;
-    materials.paint.clearcoatRoughness = .16;
-    materials.glass.depthWrite = false;
+    materials.paint.metalness = muscle || retro ? .21 : .34;
+    materials.paint.roughness = utility ? .32 : .27;
+    materials.paint.clearcoatRoughness = utility ? .175 : .13;
     if (!roadster) {
       const span = rearBase - frontBase;
       const seatZ = seatBackZ(vehicle, frameSpec);
@@ -796,7 +911,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
           glazingPoint(frontGlass, 0.15, offset + 0.17)], 0.006, 1));
       }
     }
-    add('paint', surface(detailed ? 12 : 4, detailed ? 12 : 6, (u, v) => {
+    add('paint', surface(detailed ? 12 : 4, detailed ? 12 : coupe ? 4 : 6, (u, v) => {
       const x = v * 2 - 1; const z = THREE.MathUtils.lerp(roofFront, roofRear, u);
       return [x * roofWidth, roofY(z) - 0.055 * (.53 * x ** 2 + .47 * x ** 6), z];
     }));
@@ -911,6 +1026,35 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       const span = 2*(1.284-ARCH*archStretch(vehicle));
       add('trim', new THREE.BoxGeometry(van ? .142 : .25,van ? .103 : .074,span)
         .translate(side*(van ? .94 : 1.01),van ? .342 : .367,0));
+      if (suv || truck) {
+        // The pickup's vent stops above the arch. The SUV carries one
+        // continuous metallic tread along the two doors.
+        if (truck) {
+          add('trim',surface(5,3,(u,v) => {
+            const z = -1.157+.252*u+.086*v;
+            return sidePoint(1.069+.113*v-.049*u**3,z,side,vehicle,.01);
+          },side>0));
+          if (detailed) for (let j=0; j<3; j++) add('alloy',tintGeometry(surface(3,1,(u,v) =>
+            sidePoint(1.086+.074*u,-1.1+.055*j+.057*u+.012*v,side,vehicle,.019),side<0),'#667581'));
+        }
+        if (detailed) {
+          add('alloy',tintGeometry(surface(8,2,(u,v) => {
+            const end = (2*u-1)**6;
+            const [x,y] = [[1.091,.406],[1.136,.405],[1.138,.374]][Math.round(v*2)];
+            return [side*(x-.023*end),y,span*(u-.5)*.963];
+          },side<0),truck ? '#4c535a' : '#b5c1c7'));
+          for (let i=-5; i<=5; i++) add('trim',surface(2,1,(u,v) =>
+            [side*(1.009+.105*u),.407+.005*Math.sin(Math.PI*u),i*span/13+.016*v],side>0));
+        }
+      } else if (van && detailed) {
+        // The sliding door follows the back arch above the rocker.
+        const cut = [[.173,.489],[.603,.489],[.674,.551],[.78,.839],[.956,1.018],
+          [1.189,1.092],[1.48,1.094],[1.592,1.136],[1.592,1.212]];
+        add('trim',surface(cut.length-1,1,(u,v) => {
+          const [z,y] = cut[Math.round(u*(cut.length-1))];
+          return sidePoint(y+.009*v,z-.008*v,side,vehicle,.009);
+        },side>0));
+      }
     } else if (detailed && !utility) {
       const length = (1.30 - ARCH * archStretch(vehicle)) / 0.71;
       const drop = coupe ? -0.105 : -0.06;
@@ -952,84 +1096,120 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       handle(hatch ? hatches[hatch].post[0]-.128 : raid ? .337 : supercar ? 0.19 : coupe || muscle || retro || roadster ? 0.43 : van ? 0.047 : 0.16, 0.165);
       // Panel gaps follow the curved sheet metal, including the bonnet shut line.
       const rearDoors = hatch === 'swift' || suv || wagon;
-      const rearSeam = hatch === 'falcon' ? hatches.falcon.post[0] : wagon ? 1.063
+      const rearSeam = hatch === 'falcon' ? hatches.falcon.post[0] : wagon ? 1.063 : suv ? 1.096
         : raid ? .483 : truck ? .388 : van ? 0.163 : supercar ? 0.30 : rearDoors ? 0.961 : 0.60;
       const seam: Point[] = [], heel = hatch === 'falcon' ? .475 : raid ? .416 : truck ? .352 : van ? .14 : supercar ? .239 : .57;
-      const doorTop = classic ? belt-.143 : cab ? belt-.103 : 1.062;
-      for (const [y0, z0, y1, z1] of [[cab ? doorTop : 1.066, -0.636, 0.568, -0.61], [0.568, -0.61, 0.52, -0.55],
-        [0.52, -0.55, 0.52, heel - 0.085], [0.52, heel - 0.085, 0.59, heel], [0.59, heel, doorTop, rearSeam]]) {
+      const doorTop = hatch ? belt-.066 : classic ? belt-.143 : cab ? belt-.103 : 1.062;
+      const sill = hatch === 'swift' ? .452 : hatch ? .483 : .52;
+      const back = hatch === 'swift' ? 1.238 : vehicle.body === 'coupe' ? .704 : rearSeam;
+      const front = hatch || suv ? -.768 : van ? -1.058 : -.636;
+      const outline = [[cab ? doorTop : 1.066,front],[sill+.048,-.61],[sill,-.55],
+        [sill,heel-.085],[sill+.07,heel]];
+      if (suv) outline.push([.811,.72],[1.018,.918]);
+      if (hatch === 'swift') outline.push([.827,.771],[1.041,1.037]);
+      if (vehicle.body === 'coupe') {
+        // The door cut follows the arch and the pressed scallop runs up
+        // towards the handle, leaving a short unpainted return at its tip.
+        outline.push([.723,.681],[.887,.749],[.975,.748]);
+        add('paint',surface(12,3,(u,v) => {
+          const y = .552+.427*u**2.24+.061*v;
+          return sidePoint(y,-.224+.884*u-.028*v,side,vehicle,
+            .002+.016*Math.sin(Math.PI*u)*Math.sin(Math.PI*v));
+        },side>0));
+        add('trim',surface(8,1,(u,v) => {
+          const t = .612+.388*u;
+          return sidePoint(.552+.427*t**2.24+.014*v,-.224+.884*t,side,vehicle,.005);
+        },side>0));
+      }
+      outline.push([doorTop,back]);
+      for (let j=1; j<outline.length; j++) {
+        const [y0,z0] = outline[j-1], [y1,z1] = outline[j];
         const count = Math.ceil(Math.hypot(y1 - y0, z1 - z0) / 0.08);
         for (let i = 0; i < count; i++) seam.push(sidePoint(THREE.MathUtils.lerp(y0, y1, i / count),
           THREE.MathUtils.lerp(z0, z1, i / count), side, vehicle, 0.007));
       }
-      seam.push(sidePoint(doorTop, rearSeam, side, vehicle, 0.007));
+      seam.push(sidePoint(doorTop, back, side, vehicle, 0.007));
       // Follow the panel in a thin ribbon, keeping the highlight off the gap.
       add('trim', surface(seam.length-1, 1, (u,v) => {
         const i = Math.round(u * (seam.length-1));
         const a = seam[Math.max(0,i-1)], b = seam[Math.min(i+1,seam.length-1)];
         const dy = b[1]-a[1], dz = b[2]-a[2];
-        const span = (v-.5)*.007 / Math.hypot(dy,dz);
-        return sidePoint(seam[i][1]-dz*span,seam[i][2]+dy*span,side,vehicle,.005);
+        const span = (v-.5)*(cabBody ? .01 : .007) / Math.hypot(dy,dz);
+        return sidePoint(seam[i][1]-dz*span,seam[i][2]+dy*span,side,vehicle,cabBody ? .009 : .005);
       }, side < 0));
       add('trim', tube(Array.from({ length: 17 }, (_, i): Point => {
         const z = THREE.MathUtils.lerp(coupe ? NOSE_JOINT : -1.91, hatch || classic || raid ? frontBase-.125 : van ? -1.694 : supercar ? -1.32 : -1.02, i / 16), x = side * THREE.MathUtils.lerp(0.74, 0.69, i / 16);
         return [x, bonnetY(x, z, vehicle) + 0.009, z];
       }), 0.004, 16));
       if (rearDoors) {
-        handle(hatch ? rearSeam-.202 : .748, 0.138);
+        // Swift's rear grip is integrated into the baked C-pillar.
+        if (hatch !== 'swift') handle(wagon ? .887 : .748, 0.138);
         add('trim', tube(Array.from({ length: 10 }, (_, i) =>
-          sidePoint(doorTop - (hatch ? (doorTop-.52)/9 : .072)*i, (hatch ? hatches[hatch].post[0] : .30) - i * 0.009, side, vehicle)), 0.0035, 9));
+          sidePoint(doorTop - (hatch ? (doorTop-sill)/9 : .072)*i, (hatch ? hatches[hatch].post[0] : .30) - i * 0.009, side, vehicle)), 0.0035, 9));
       }
     }
   }
   // Body-specific lights, grilles and aero share the same material batches.
   if (!coupe) {
-    const grilleTop = truck ? 1.009 : suv ? .96 : utility ? .923 : muscle ? .795 : vehicle.id === 'swift' ? .79 : .837;
-    const grilleWidth = muscle ? .707 : truck ? .595 : utility ? .55 : .581;
-    const base = utility ? .532 : .437;
-    if (!detailed) {
-      const grille: [number, number][] = [[-grilleWidth * .82, base], [-grilleWidth, grilleTop - .083],
-        [-grilleWidth * .78, grilleTop], [grilleWidth * .78, grilleTop], [grilleWidth, grilleTop - .083],
-        [grilleWidth * .82, base]];
-      add('trim', face(grille, FRONT - .014, true));
+    if (fascia) {
+      addRoadFascia(fascia, FRONT, detailed, add, face);
     } else {
-      const style = muscle ? 'wide' : utility ? 'work' : 'street';
-      const height = grilleTop - base;
-      // The casing and its edge come from one Blender mesh. Keep the slats
-      // straight on a shared datum, even on the wider cars.
-      const install = (part: THREE.BufferGeometry) => {
-        const pos = part.getAttribute('position');
-        // Sink just the mounting flange into the swept bumper corners.
-        // The visible rim, slats and core stay on their shared plane.
-        if (muscle) for (let i=0; i<pos.count; i++) {
-          if (pos.getZ(i)>0) pos.setZ(i, .005 + .046*Math.abs(pos.getX(i))**6);
+      const [grilleWidth, base, grilleTop] = muscle ? [.689, .433, .681]
+        : truck ? [.641, .601, 1.026] : suv ? [.6, .551, 1.04] : raid ? [.488, .574, .895]
+        : retro ? [.523, .536, .671]
+        : [.6, .587, .921];
+      if (!detailed) {
+        const grille: [number, number][] = [[-grilleWidth * .82, base], [-grilleWidth, grilleTop - .083],
+          [-grilleWidth * .78, grilleTop], [grilleWidth * .78, grilleTop], [grilleWidth, grilleTop - .083],
+          [grilleWidth * .82, base]];
+        add('trim', face(grille, FRONT - .014, true));
+      } else {
+        const style = muscle ? 'wide' : utility ? 'work' : 'street';
+        const height = grilleTop - base;
+        // The casing and its edge come from one Blender mesh. Keep the slats
+        // straight on a shared datum, even on the wider cars.
+        const install = (part: THREE.BufferGeometry) => {
+          const pos = part.getAttribute('position');
+          // Sink just the mounting flange into the swept bumper corners.
+          // The visible rim, slats and core stay on their shared plane.
+          if (muscle) for (let i=0; i<pos.count; i++) {
+            if (pos.getZ(i)>0) pos.setZ(i, .005 + .046*Math.abs(pos.getX(i))**6);
+          }
+          return part.scale(grilleWidth, height, 1).translate(0, base, FRONT);
+        };
+        add('trim', install(blenderPart(`radiator-${style}`)), true);
+        add('alloy', tintGeometry(install(blenderPart(`radiator-${style}-accent`)),
+          utility || muscle ? '#b8c1c7' : '#626e78'), true);
+        const span = (t: number) => grilleWidth * (utility || muscle ? .939 : .827 + .133*t);
+        const bars = suv || truck ? 0 : raid ? 8 : retro ? 5 : 8;
+        // Keep a uniform dark core behind the slats without interpolating
+        // the bevel normals over the full width of the grille.
+        add('trim', surface(1,1,(u,v) => [
+          (2*u-1)*span(v),base + height*(.042 + v*.916),FRONT-.014,
+        ],true),true);
+        for (let bar = -bars; bars && bar <= bars; bar++) {
+          add('alloy', tintGeometry(surface(1, 1, (u, v) => [
+            bar * span(.06) / (bars+.32) + (v-.5) * (utility ? .019 : .009),
+            base + (.039 + .922*u)*height, FRONT - .018 - .004*v,
+          ]), utility ? '#657079' : '#343e47'), true);
         }
-        return part.scale(grilleWidth, height, 1).translate(0, base, FRONT);
-      };
-      add('trim', install(blenderPart(`radiator-${style}`)), true);
-      add('alloy', tintGeometry(install(blenderPart(`radiator-${style}-accent`)),
-        utility || muscle ? '#b8c1c7' : '#626e78'), true);
-      const span = (t: number) => grilleWidth * (utility || muscle ? .939 : .827 + .133*t);
-      const bars = utility ? 6 : 8;
-      // Keep a uniform dark core behind the slats without interpolating
-      // the bevel normals over the full width of the grille.
-      add('trim', surface(1,1,(u,v) => [
-        (2*u-1)*span(v),base + height*(.042 + v*.916),FRONT-.014,
-      ],true),true);
-      for (let bar = -bars; bar <= bars; bar++) {
-        add('alloy', tintGeometry(surface(1, 1, (u, v) => [
-          bar * span(.06) / (bars+.32) + (v-.5) * (utility ? .019 : .009),
-          base + (.039 + .922*u)*height, FRONT - .018 - .004*v,
-        ]), utility ? '#657079' : '#343e47'), true);
-      }
-      const vanes = utility ? 3 : muscle ? 3 : 4;
-      for (let i=1; i<=vanes; i++) {
-        const t = i / (vanes+1);
-        const blade = surface(1, 3, (u,v) => {
-          const [rise,depth] = [[0,.021],[.14,.028],[.75,.029],[1,.024]][Math.round(v*3)];
-          return [(2*u-1)*span(t), base + t*height + (rise-.5)*(utility ? .026 : .014), FRONT-depth];
-        }, true);
-        add('alloy', tintGeometry(blade, utility ? '#bdc4ca' : '#849099'), true);
+        if (truck) {
+          for (let row=0; row<7; row++) add('alloy',tintGeometry(surface(36,1,(u,v) => {
+            const sign = (row+Math.round(36*u))%2;
+            return [(2*u-1)*.575,.638+.057*row+.045*(sign-.5)+.009*v,FRONT-.017-.004*v];
+          },true),'#535f68'));
+        }
+        const vanes = utility || muscle ? 3 : 4;
+        for (let i=1; i<=vanes; i++) {
+          const t = i / (vanes+1) * (suv ? 1.056 : 1);
+          const blade = surface(suv ? 6 : 1, 3, (u,v) => {
+            const [rise,depth] = [[0,.021],[.14,.028],[.75,.029],[1,.024]][Math.round(v*3)];
+            const width = span(t)*(suv ? .864+.114*t : 1);
+            const lift = suv ? .022*(2*u-1)**6 : 0;
+            return [(2*u-1)*width, base + t*height + lift + (rise-.5)*(suv ? .054 : utility ? .026 : .014), FRONT-depth];
+          }, true);
+          add('alloy', tintGeometry(blade, truck ? '#47525c' : suv ? '#bdc4ca' : raid ? '#424b56' : '#849099'), true);
+        }
       }
     }
     if (cabBody && !raid) {
@@ -1044,7 +1224,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
         return [t*(van ? .964 : 1.002)-Math.sign(t)*corner*.042,
           rise+h*(van ? .84 : 1)+wing*.032,FRONT-reach+.106*wing+.114*corner];
       };
-      add('trim',surface(detailed ? 20 : 10,5,beam,true));
+      add(suv ? 'paint' : 'trim',surface(detailed ? 20 : 10,5,beam,true));
       if (detailed && !van) {
         add('alloy',tintGeometry(surface(12,3,(u,v) => {
           const t = .5+(u-.5)*(truck ? .744 : .53);
@@ -1054,33 +1234,79 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
         },true),truck ? '#a9b2b8' : '#737f88'));
       }
     } else if (detailed && !utility) {
-      add('trim', blenderPart('splitter').translate(0, -0.09, 0));
-    } else add('trim', fitting([1.91, 0.065, 0.19], [0, 0.435, FRONT + 0.02], 0.02));
+      add('trim', blenderPart('splitter').translate(0, fascia === 'falcon' ? -.119 : -.09, 0));
+    } else add('trim', fitting([1.91, 0.065, 0.19], [0, fascia ? .328 : .435, FRONT + 0.02], 0.02));
     if (detailed && !utility && !van) {
       // Roll the chin under the radiator and tie both ducts into one
       // uninterrupted lower intake, with a thin painted lip above the splitter.
-      const floor = .358;
+      const rally = fascia === 'falcon';
+      const floor = rally ? .308 : wagon ? .331 : .358;
       const lip = (u: number, v: number): Point => {
         const x = 2*u - 1;
-        const rise = .062 * THREE.MathUtils.smoothstep(Math.abs(x),.55,.975);
+        const rise = (rally ? .017 : wagon ? .032 : .062) * THREE.MathUtils.smoothstep(Math.abs(x),.55,.975);
         const wrap = THREE.MathUtils.smoothstep(Math.abs(x), .81, 1);
         const [dy,depth] = [[0,.059],[.027,.054],[.043,.037],[.051,-.009]][Math.round(v*3)];
         // The sill narrows below the intakes. End inside that section
         // before the corner turns, or a detached tip appears on each side.
-        return [x*.816, floor + dy + rise, FRONT-depth + wrap*.079];
+        return [x*(rally || wagon ? .89 : .816), floor + dy + rise, FRONT-depth + wrap*.079];
       };
-      add('paint', surface(20,3,lip,true));
+      add(rally ? 'trim' : 'paint', surface(20,3,lip,true));
       add('trim', surface(20,1,(u,v) => {
         const [x,y,z] = lip(u,0);
         return [x,y-.061*(1-v),z+.006*(1-v)];
       },true));
     }
   }
+  if (retro) {
+    add('trim',face([[-.323,.88],[-.323,1.035],[.323,1.035],[.323,.88]],REAR+.026));
+    // Break the FC rub strip at the arch returns and keep it below the door number.
+    const clearance = ARCH * archStretch(vehicle) + .012;
+    for (const side of [-1,1]) for (const [start,end] of [
+      [FRONT+.081,AXLES[0]-clearance], [AXLES[0]+clearance,AXLES[1]-clearance],
+      [AXLES[1]+clearance,REAR-.079],
+    ]) {
+      add('trim',surface(detailed ? 16 : 6,3,(u,v) =>
+        sidePoint(.682+v*.043,THREE.MathUtils.lerp(start,end,u),side,vehicle,.006+.008*Math.sin(v*Math.PI)),
+      side>0));
+    }
+    for (const side of [-1,1]) {
+      add('trim',face([[0,.683],[side*.89,.683],[side*.89,.724],[0,.724]],FRONT-.016,true));
+      add('trim',face([[side*.282,.685],[side*.888,.685],[side*.888,.724],[side*.282,.724]],REAR+.018));
+    }
+  }
+  if (muscle) {
+    // Recess the four halo lamps into one continuous upper grille.
+    add('trim', face([[-.378,.825],[-.378,1.035],[.378,1.035],[.378,.825]], FRONT-.018, true));
+    add('trim', face([[-.33,.88],[-.33,1.035],[.33,1.035],[.33,.88]], REAR+.026));
+    if (detailed) {
+      for (const side of [-1,1]) {
+        // Two shallow rounded slots between the inboard lamp rings.
+        add('alloy',tintGeometry(surface(28,1,(u,v) => {
+          const a = u*Math.PI*2;
+          const curve = (x: number) => Math.sign(x)*Math.abs(x)**.38;
+          return [side*(.211+(.183+.008*v)*curve(Math.cos(a))),
+            .926+(.033+.008*v)*curve(Math.sin(a)),FRONT-.027];
+        },side<0),'#768491'));
+        add('alloy',tintGeometry(surface(6,1,(u,v) =>
+          sidePoint(.682+.019*v,1.758+.194*u,side,vehicle,.009),side>0),'#7e1d1a'));
+      }
+      // The flush metal filler is on the driver's rear quarter only.
+      const filler = (inner: number, outer: number, offset: number) => surface(20,2,(u,v) => {
+        const a=2*Math.PI*u, r=THREE.MathUtils.lerp(inner,outer,v);
+        return sidePoint(1.1+r*Math.cos(a),1.394+r*archStretch(vehicle)*Math.sin(a),-1,vehicle,
+          offset+.008*Math.sin(Math.PI*v));
+      });
+      add('trim',filler(.001,.085,.005));
+      add('alloy',tintGeometry(filler(.054,.081,.012),'#c8ced2'));
+      add('alloy',tintGeometry(filler(.001,.046,.012),'#6a7780'));
+    }
+  }
   const valance = utility ? 0.398 : coupe ? 0.26 : 0.312;
   // Roll the painted bumper out from the boot sill, then back under the
   // reflector. Leave the diffuser and the pipe mouths in shadow below it.
   const bumperDepth = utility || van ? .109 : coupe ? .068 : .086;
-  const bumperLip = coupe ? .555 : utility || van ? .562 : muscle ? .508 : .534;
+  const bumperLip = coupe ? .555 : utility || van ? .562 : muscle ? .508
+    : retro ? .438 : hatch === 'swift' ? .587 : hatch === 'falcon' ? .579 : roadster ? .424 : .534;
   const bumperSections = [
     [valance, -.012], [valance + .037, .044],
     [bumperLip - .026, .048], [bumperLip, bumperDepth],
@@ -1089,25 +1315,34 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   // Sink both ends inside the actual quarter panels. Their width changes
   // with sill height, wheel clearance and the flare of each body.
   const bumperWidths = bumperSections.map(([y]) => sidePoint(y, REAR, 1, vehicle, -.026)[0]);
-  const bumperBand = (first: number, last: number) => surface(detailed ? 12 : 8, last - first, (u, v) => {
-    const row = first + Math.round(v * (last - first));
+  function bumperPoint(row: number, u: number): Point {
     const [y, depth] = bumperSections[row];
     const t = u * 2 - 1, end = Math.abs(t);
     const tuck = THREE.MathUtils.smoothstep(end, .76, 1);
-    const rise = (utility ? .012 : .036) * (1 - THREE.MathUtils.smoothstep(end, .44, .78));
+    const rise = (hatch === 'falcon' ? .014 : utility ? .012 : .036) * (1 - THREE.MathUtils.smoothstep(end, .44, .78));
     const sillDrop = row >= 4 ? .037*(1-THREE.MathUtils.smoothstep(end,.32,.66)) : 0;
     return [bumperWidths[row] * t, y + (row === 2 || row === 3 ? rise : 0) - sillDrop,
       REAR + depth * (1 - tuck) - .023 * tuck];
-  });
+  }
+  const bumperSteps = detailed ? (coupe ? 24 : 30) : (coupe || cabBody ? 6 : 8);
+  const bumperBand = (first: number, last: number) => surface(bumperSteps,
+    (last-first)*(detailed ? 2 : 1), (u,v) => {
+      const row = first + v*(last-first), i = Math.round(row);
+      if (!detailed || row===0 || row===6) return bumperPoint(i,u);
+      // Blend through the paint/trim break using the same neighbouring
+      // stations on both sides. Preserve the two mounting edges.
+      const a = bumperPoint(Math.max(0,i-1),u), b = bumperPoint(i,u), c = bumperPoint(Math.min(i+1,6),u);
+      const t = row-i+.5;
+      const axis = (j:number) => b[j]+.5*((a[j]-b[j])*(1-t)**2+(c[j]-b[j])*t*t);
+      return [axis(0),axis(1),axis(2)];
+    });
   add('trim', bumperBand(0, 3));
-  add(utility || van ? 'trim' : 'paint', bumperBand(3, 6));
+  add(truck || raid || van || prototype ? 'trim' : 'paint', bumperBand(3, 6));
   for (const side of [-1, 1]) {
-    if (!coupe) {
-      const lamp = (retro ? [[0.436, 1.009], [0.86, 1.009], [0.86, 0.922], [0.436, 0.922]]
-        : muscle ? [[0.36, 1.035], [0.875, 1.025], [0.885, 0.825], [0.36, 0.825]]
-        : utility ? [[0.61, 1.035], [0.875, 1.025], [0.885, 0.835], [0.61, 0.835]]
-        : !detailed ? [[.38,1.015],[.86,1.005],[.885,.855],[.43,.88]]
-        : [[.329,.996],[.683,1.023],[.854,1.009],[.895,.948],[.866,.851],[.557,.865],[.422,.908]]) as [number, number][];
+    if (cabBody) addUtilityLighting(cabBody,side,FRONT,REAR,detailed,add,face);
+    if (retro || muscle) {
+      const lamp = retro ? [[0.436, 1.009], [0.86, 1.009], [0.86, 0.922], [0.436, 0.922]]
+        : [[0.36, 1.035], [0.875, 1.025], [0.885, 0.825], [0.36, 0.825]];
       if (detailed) {
         // The headlamp backing returns into the paint instead of hovering above it.
         for (let i = 0; i < lamp.length; i++) {
@@ -1117,154 +1352,128 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
         }
       }
       add('trim', face(lamp.map(([x, y]) => [x * side, y]), FRONT - 0.018, true));
-      if (detailed && !muscle && !retro) {
-        const inner = utility ? .674 : .485;
-        // Smoked reflector carrier inside the perimeter gasket.
-        add('alloy', tintGeometry(surface(8,2,(u,v) => {
-          const x = THREE.MathUtils.lerp(inner,.854,u);
-          const y = (utility ? .898 : .917) + (v-.5) * .084 * (1-.58*(2*u-1)**6);
-          return [side*x, y, FRONT-.0205];
-        },side>0), '#384754'));
-      }
-      const led = (retro ? [[0.48, 0.982], [0.798, 0.982], [0.798, 0.949], [0.48, 0.949]]
-        : raid ? [[0.635, 1.008], [0.856, 1.008], [0.856, 0.948], [0.635, 0.948]]
-        : utility ? [[0.635, 1.008], [0.856, 1.002], [0.856, 0.974], [0.635, 0.979]]
-        : !detailed ? [[.425,.986],[.842,.977],[.85,.947],[.45,.951]]
-        : [[.371,.98],[.678,1.002],[.829,.992],[.863,.941],[.809,.946],[.678,.966],[.415,.953]]) as [number, number][];
       if (muscle) {
-        for (const x of [0.48, 0.75]) {
-          add('alloy', new THREE.TorusGeometry(0.083, 0.012, 4, detailed ? 16 : 10).translate(side * x, 0.93, FRONT - 0.031));
+        for (const x of [0.532, 0.75]) {
+          add('light', new THREE.TorusGeometry(.078,.009,4,detailed ? 20 : 10).translate(side*x,.93,FRONT-.03));
+          add('alloy', tintGeometry(new THREE.CircleGeometry(.071, detailed ? 20 : 10)
+            .rotateY(Math.PI).translate(side*x,.93,FRONT-.024), '#29343e'));
           add('light', detailed
-            ? new THREE.SphereGeometry(0.069, 16, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.2, 1).rotateX(-Math.PI / 2).translate(side * x, 0.93, FRONT - 0.037)
-            : new THREE.CircleGeometry(0.069, 10).rotateY(Math.PI).translate(side * x, 0.93, FRONT - 0.037));
+            ? new THREE.SphereGeometry(0.031, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.2, 1).rotateX(-Math.PI / 2).translate(side * x, 0.93, FRONT - 0.037)
+            : new THREE.CircleGeometry(0.031, 10).rotateY(Math.PI).translate(side * x, 0.93, FRONT - 0.037));
         }
-      } else add('light', face(led.map(([x, y]) => [side * x, y]), FRONT - 0.027, true));
-      if (detailed && !utility && !retro && !muscle) {
-        // Return the light blade around the projector, finishing in a sharp tip.
-        add('light', face([[side*.859,.941],[side*.842,.875],[side*.712,.879],
-          [side*.828,.892],[side*.835,.958]], FRONT-.029, true));
-      }
-      if (utility) add('light', face([[side * 0.635, 0.98], [side * 0.66, 0.98], [side * 0.66, 0.865], [side * 0.635, 0.865]], FRONT - 0.028, true));
-      if (detailed && !muscle) {
-        add('trim', blenderPart('air-duct', side < 0).translate(0, 0, FRONT));
-        add('trim', face([[side * 0.633, 0.498], [side * 0.848, 0.495], [side * 0.884, 0.779],
-          [side * 0.717, 0.752]], FRONT - 0.013, true));
-        for (const y of [0.548, 0.61, 0.672]) {
-          const x = .659 + (y - .548)*.39;
-          add('alloy', tintGeometry(surface(3, 2, (u, v) => [side * THREE.MathUtils.lerp(x, 0.861, u),
-            y + .016 * v, FRONT - .016 - .007 * Math.sin(v * Math.PI)], side > 0), '#707880'));
-        }
-      } else add('trim', face([[side * 0.72, 0.59], [side * 0.86, 0.59], [side * 0.87, 0.78], [side * 0.73, 0.77]], FRONT - 0.015, true));
-    }
-    // Shape each raised light pipe before the complete lamp wraps around the quarter panel.
-    const guide = (x: number, y: number, endX: number, endY: number, width: number) => {
-      const dx = side * (endX - x), dy = endY - y;
-      add('brake', blenderPart('light-guide').scale(Math.hypot(dx, dy) / 0.46, width / 0.03, 1)
-        .rotateZ(Math.atan2(dy, dx)).translate(side * x, y, REAR));
-    };
-    if (utility || van) {
-      if (detailed) add('alloy', tintGeometry(blenderPart('lamp-reveal', side < 0)
-        .scale(0.403, 1.8, 1).translate(side * 0.517, -0.819, REAR), '#545c62'));
-      add('trim', face([[side * 0.65, 1.04], [side * 0.87, 1.035], [side * 0.87, 0.73], [side * 0.65, 0.73]], REAR + 0.026));
-      if (detailed) {
-        guide(0.704, 0.761, 0.704, 1.01, 0.043);
-        for (const y of [0.779, 0.991]) guide(0.723, y, 0.845, y, 0.037);
-        for (const y of [0.894, 0.918, 0.942]) add('alloy', tintGeometry(face([
-          [side * 0.746, y], [side * 0.842, y], [side * 0.842, y + 0.013], [side * 0.746, y + 0.013]],
-        REAR + 0.033), '#b54b23'));
       } else {
-        add('brake', face([[side * 0.685, 1.01], [side * 0.725, 1.01], [side * 0.725, 0.76], [side * 0.685, 0.76]], REAR + 0.037));
-        for (const y of [0.76, 0.97]) add('brake', face([[side * 0.72, y], [side * 0.84, y], [side * 0.84, y + 0.036], [side * 0.72, y + 0.036]], REAR + 0.037));
+        add('light',face([[side*.48,.982],[side*.798,.982],[side*.798,.949],[side*.48,.949]],FRONT-.027,true));
+        add('trim',face([[side*.641,.518],[side*.828,.52],[side*.857,.612],[side*.636,.612]],FRONT-.02,true));
+        add('alloy',tintGeometry(face([[side*.706,.556],[side*.785,.555],
+          [side*.785,.583],[side*.706,.584]],FRONT-.024,true),'#9aa4a8'));
       }
-    } else if (retro || muscle) {
+      if (muscle) {
+        const x = side*.788;
+        add('trim',new THREE.CircleGeometry(.079,detailed ? 20 : 10).rotateY(Math.PI).translate(x,.567,FRONT-.021));
+        add('alloy',tintGeometry(new THREE.RingGeometry(.041,.052,detailed ? 20 : 10)
+          .rotateY(Math.PI).translate(x,.567,FRONT-.024),'#84909a'));
+      }
       if (detailed) add('alloy', tintGeometry(blenderPart('lamp-reveal', side < 0).translate(0, 0, REAR), '#57616b'));
       add('trim', face([[side * 0.32, 1.035], [side * 0.885, 1.025], [side * 0.885, 0.87], [side * 0.32, 0.88]], REAR + 0.026));
       if (retro) {
-        for (const x of [0.516, 0.746]) {
-          const center: Point = [side * x, 0.947, REAR + 0.041];
-          add('brake', new THREE.RingGeometry(0.036, 0.061, detailed ? 18 : 10).translate(...center));
+        // Recess the round elements in a rectangular smoked panel and
+        // reserve a separate amber chamber at each outer end.
+        add('alloy',tintGeometry(face([[side*.784,.884],[side*.877,.881],
+          [side*.877,1.016],[side*.784,1.022]],REAR+.037),'#ca5722'));
+        for (const x of [.491,.681]) {
+          // Fit each ribbed lens to the curved tail cap. Its centre and
+          // annular reflector have separate crowns.
+          const lens = (r0: number,r1: number,depth: number) =>
+            surface(detailed ? 24 : 10,detailed ? 3 : 1,(u,v) => {
+              const a = Math.PI*2*u, r = THREE.MathUtils.lerp(r0,r1,v);
+              return [side*(x+Math.cos(a)*r),.948+Math.sin(a)*r,REAR+depth+.007*(1-v*v)];
+            },side>0);
+          add('brake',lens(.001,.069,.043));
           if (detailed) {
-            add('alloy', tintGeometry(new THREE.TorusGeometry(0.066, 0.006, 4, 16).translate(...center), '#8e999e'));
-            add('brake', new THREE.CircleGeometry(0.026, 12).translate(center[0], center[1], REAR + 0.034));
+            add('alloy',tintGeometry(lens(.069,.078,.042),'#6f3034'));
+            for (let j=-3; j<=3; j++) add('alloy',tintGeometry(surface(1,4,(u,v) => {
+              const dx = .016*j+.0025*(u-.5), dy = (2*v-1)*Math.sqrt(.064**2-dx**2);
+              return [side*(x+dx),.948+dy,REAR+.054-.007*(dx*dx+dy*dy)/.069**2];
+            },side<0),'#c34d45'));
           }
         }
-      } else if (detailed) {
-        for (const x of [0.414, 0.584, 0.754]) guide(x, 0.893, x + 0.045, 1.016, 0.067);
+        if (detailed) {
+          add('alloy',tintGeometry(face([[side*.424,.876],[side*.732,.876],
+            [side*.732,.898],[side*.424,.898]],REAR+.046),'#bd2432'));
+          add('alloy',tintGeometry(face([[side*.349,.911],[side*.394,.911],
+            [side*.394,.994],[side*.349,.994]],REAR+.042),'#b8c7ce'));
+        }
       } else {
-        for (const x of [0.41, 0.58, 0.75]) add('brake', face([[side * x, 0.9], [side * (x + 0.06), 0.9], [side * (x + 0.06), 1.015], [side * x, 1.015]], REAR + 0.038));
+        // Two closed, rounded light guides separated by the dark centre panel.
+        if (detailed) {
+          add('alloy',tintGeometry(face([[side*.221,.934],[side*.809,.934],
+            [side*.809,.967],[side*.221,.967]],REAR+.036),'#7a8490'));
+          add('trim',face([[side*.487,.881],[side*.504,.881],[side*.504,1.034],[side*.487,1.034]],REAR+.053));
+        }
+        add('brake', surface(detailed ? 40 : 20, detailed ? 4 : 1, (u,v) => {
+          const phase = Math.PI*2*u;
+          const rounded = (x:number) => Math.sign(x)*Math.abs(x)**.39;
+          const rim = (v-.5)*.024;
+          return [side*(.519+(.328+rim)*rounded(Math.cos(phase))),
+            .953+(.055+rim)*rounded(Math.sin(phase)), REAR+.038+.006*Math.sin(Math.PI*v)];
+        },side>0));
       }
-    } else {
+    } else if (!prototype && !cabBody) {
       sweptTailLamp(vehicle, side, detailed, add);
     }
     if (detailed) {
-      for (const x of muscle || retro || coupe ? [] : utility ? [0.76] : [0.57, 0.76]) {
-        const lampY = raid ? 0.903 : 0.917;
-        const size = utility ? 1.02 : .8;
-        const opticalPart = (name: 'projector' | 'projector-accent') =>
-          blenderPart(name).scale(size, size, 1).translate(side * x, lampY, FRONT);
-        const lens = tintGeometry(opticalPart('projector'), '#d2dde3');
-        const reflector = lens.getAttribute('color'), pos = lens.getAttribute('position');
-        for (let j=0; j<pos.count; j++) {
-          const r = Math.hypot(pos.getX(j)-side*x, pos.getY(j)-lampY) / size;
-          if (r < .034) reflector.setXYZ(j, .085, .136, .183);
-        }
-        add('alloy', lens);
-        // A dark inner iris keeps the polished ring distinct from the bulb.
-        const core = opticalPart('projector-accent');
-        const coords = core.getAttribute('position');
-        for (let i=0; i<coords.count; i++) {
-          coords.setX(i, side*x + (coords.getX(i)-side*x)*.68);
-          coords.setY(i, lampY + (coords.getY(i)-lampY)*.68);
-        }
-        add('light', core);
-        add('alloy', tintGeometry(new THREE.RingGeometry(.013*size,.031*size,12)
-          .rotateY(Math.PI).translate(side*x,lampY,FRONT-.024), '#28394a'));
-      }
-      if (muscle) for (const y of [0.646, 0.705]) add('alloy', tintGeometry(face([[side * 0.742, y], [side * 0.852, y],
-        [side * 0.852, y + 0.012], [side * 0.742, y + 0.012]], FRONT - 0.025, true), '#485660'));
       // Small amber corner marker under the headlamp and a return along the fender.
       const markerZ = coupe ? -1.733 : -1.99;
       add('alloy', tintGeometry(surface(1, 5, (u, v) =>
         sidePoint(0.812 + u * 0.023 + v * 0.012, markerZ + v * 0.102, side, vehicle, 0.009), side < 0), '#fb8831'));
-      if (utility || van || muscle || retro) {
-        const reverseX = utility || van ? 0.765 : muscle ? 0.35 : 0.385;
-        const reverseY = utility || van ? 0.85 : 0.895;
-        add('alloy', tintGeometry(face([[side * reverseX, reverseY], [side * (reverseX + 0.055), reverseY],
-          [side * (reverseX + 0.055), reverseY + 0.017], [side * reverseX, reverseY + 0.017]], REAR + 0.038), '#b4c7d3'));
-      }
       // Reflectors are passive, including during braking.
-      add('alloy', tintGeometry(surface(1, 1, (u, v) => {
-        // Follow the same two stations as the underlying bumper triangles.
+      if (!prototype && !supercar && !van) add('alloy', tintGeometry(surface(8, 2, (u, v) => {
         const t = (4 + u) / 6;
-        const tuck = u * THREE.MathUtils.smoothstep(5/6, .76, 1);
+        const tuck = THREE.MathUtils.smoothstep(t, .76, 1);
+        if (vehicle.body === 'coupe') {
+          return [side*(.489+.292*u),.502+.031*u+.014*v,REAR+.062-.013*u+.003*Math.sin(Math.PI*v)];
+        }
         return [side * bumperWidths[4] * t, .611 + .007*u + .021*v,
-          REAR + bumperDepth * (1-tuck) - .023*tuck + .006];
+          REAR + bumperDepth * (1-tuck) - .023*tuck + .007 + .003*Math.sin(Math.PI*v)];
       }, side < 0), '#bc1c29'));
-      if (!utility && !van) {
-        // Recessed exhaust surround. Both lips share the tailpipe's scale
-        // correction so that the final opening stays circular.
-        const ratio = vehicle.scale[1] / vehicle.scale[0];
-        add('alloy', tintGeometry(surface(16, 2, (u,v) => {
-          const radius = .075 + v*.033, a = 2*Math.PI*u;
-          return [side*EXHAUST_X + Math.cos(a)*radius*ratio, EXHAUST_Y + Math.sin(a)*radius,
-            REAR + (v === .5 ? .076 : v === 0 ? .052 : .043)];
-        }, true), '#4b535a'));
+      const [portX,portY] = carExhaustPorts(vehicle)[side < 0 ? 0 : 1];
+      const sizeY = roadster ? .701 : supercar ? 1.215 : 1;
+      const sizeX = sizeY * vehicle.scale[1] / vehicle.scale[0] * (wagon ? 1.409 : 1);
+      if (muscle) {
+        // A rounded rectangle with a rolled stainless rim and a recessed
+        // dark throat, centred on the existing exhaust hard point.
+        const rounded = (a: number) => Math.sign(a)*Math.abs(a)**.43;
+        add('alloy',surface(24,5,(u,v) => {
+          const [radius,z] = [[1,-.133],[1,.009],[.966,.022],[.877,.022],[.822,.014],[.822,-.014]][Math.round(5*v)];
+          const a = Math.PI*2*u;
+          return [portX+.142*radius*rounded(Math.cos(a)),portY+.061*radius*rounded(Math.sin(a)),EXHAUST_Z+z];
+        }));
+        // The fan keeps a single vertex at each end of the opening.
+        const throat = new THREE.CircleGeometry(1,24);
+        const p = throat.getAttribute('position');
+        for (let i=0; i<p.count; i++) {
+          p.setXYZ(i,portX+.119*rounded(p.getX(i)),portY+.051*rounded(p.getY(i)),EXHAUST_Z);
+        }
+        add('trim',throat);
+      } else {
+        if (!utility && !van) {
+          // The estate has oval outlets. Keep both rings concentric with
+          // each tip, including the roadster's smaller right-hand pair.
+          add('alloy', tintGeometry(surface(26, 2, (u,v) => {
+            const radius = .075 + v*.033, a = 2*Math.PI*u;
+            return [portX + Math.cos(a)*radius*sizeX, portY + Math.sin(a)*radius*sizeY,
+              REAR + (prototype ? .037 : 0) + (v === .5 ? .076 : v === 0 ? .052 : .043)];
+          }, true), '#4b535a'));
+        }
+        add('alloy', blenderPart('tailpipe').scale(sizeX,sizeY,1).translate(portX,portY,EXHAUST_Z));
+        add('trim', new THREE.CircleGeometry(.057,28).scale(sizeX,sizeY,1).translate(portX,portY,EXHAUST_Z));
       }
-      add('alloy', blenderPart('tailpipe').scale(vehicle.scale[1] / vehicle.scale[0], 1, 1)
-        .translate(side * EXHAUST_X, EXHAUST_Y, EXHAUST_Z));
-      add('trim', new THREE.CircleGeometry(0.057, 16).scale(vehicle.scale[1] / vehicle.scale[0], 1, 1).translate(side * EXHAUST_X, EXHAUST_Y, EXHAUST_Z));
     }
   }
-  if (coupe) {
-    add('trim', face([[-0.33, 0.94], [0.33, 0.94], [0.33, 1.018], [-0.33, 1.018]], REAR + 0.026));
-    add('brake', face([[-0.36, 0.985], [0.36, 0.985], [0.36, 1.009], [-0.36, 1.009]], REAR + 0.038));
-  }
+  if (sportsBody(vehicle)) addSportsRear(vehicle.body,REAR,detailed,add);
   if (detailed) {
-    if (coupe || retro || muscle) {
-      // Full-width smoked panel on the sports cars.
-      add('trim', face([[-0.337, 0.905], [0.337, 0.905], [0.337, 1.031], [-0.337, 1.031]], REAR + 0.018));
-    }
-    add('alloy', face([[-0.067, 0.952], [0, 0.926], [0.067, 0.952], [0, 0.976]], REAR + 0.034));
+    if (!prototype && !van && !raid) add('alloy', face([[-0.067, 0.952], [0, 0.926], [0.067, 0.952], [0, 0.976]], REAR + 0.034)
+      .translate(0,hatch === 'falcon' ? .053 : wagon ? .104 : 0,0));
     if (!coupe) {
       const badgeLift = truck ? .122 : utility ? .056 : 0;
       add('trim', face([[-.061,.932],[0,.9],[.061,.932],[0,.966]], FRONT-.011,true).translate(0,badgeLift,0));
@@ -1301,21 +1510,40 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
           [side * 0.62, bonnetY(0.62, z, vehicle) + 0.01, z]], 0.009, 1));
       }
     }
-    add('trim', surface(8, 4, (u, v) => [THREE.MathUtils.lerp(-0.62, 0.62, v),
-      valance + u * u * 0.095, THREE.MathUtils.lerp(1.82, 2.21, u)]));
+    const kick = supercar ? .125 : roadster ? .084 : muscle ? .104 : .095;
+    add('trim', surface(coupe ? 8 : 14, 16, (u,v) => {
+      const t = 2*v-1;
+      const crown = .022*t**4 + (utility || van ? 0 : .024*Math.sin(2*Math.PI*t)**2);
+      return [.62*t, valance+u*u*(kick+crown), THREE.MathUtils.lerp(1.82,2.21,u)-.045*u*t**4];
+    }));
     // A central metal skid plate instead of track diffuser strakes on
     // high-clearance trucks. Keep the exhaust outlets outside its edges.
-    if (utility || van) add('alloy', tintGeometry(surface(8,3,(u,v) => {
+    if (utility || van) add('alloy', tintGeometry(surface(42,5,(u,v) => {
       const t = 2*u - 1;
-      const [y,z] = [[-.012,-.14],[.002,.061],[.075,.069],[.089,.035]][Math.round(v*3)];
-      return [t*(.407+.063*v),valance + y + .029*t*t,REAR+z];
-    }), '#88959c'));
-    else for (const x of [-.55,-.27,0,.27,.55]) {
+      const [y,z] = [[-.012,-.14],[.002,.061],[.016,.069],[.061,.073],[.075,.069],[.089,.035]][Math.round(v*5)];
+      const ribs = Math.cos(Math.PI*t*(raid ? 4 : 3))**6;
+      return [t*(.407+.063*v),valance + y + .029*t*t,REAR+z+.012*ribs*Math.sin(Math.PI*v)];
+    }), van ? '#252d31' : suv ? '#46505c' : '#88959c'));
+    else if (hatch === 'swift') {
+      add('alloy',tintGeometry(face([[-.114,.471],[.114,.471],[.086,.419],[-.086,.419]],REAR+.067),'#cd1a29'));
+    } else if (hatch === 'falcon') {
+      for (const height of [.418,.475,.532]) add('alloy',tintGeometry(surface(12,1,(u,v) => {
+        const t = u*2-1;
+        return [.496*t,height+.014*v+.014*t*t,REAR+.061+.011*v];
+      }),'#47535e'));
+    } else if (!roadster && !prototype && !muscle && !retro) for (const x of wagon ? [-.29,0,.29]
+      : vehicle.body === 'coupe' ? [-.434,.434] : supercar ? [-.41,-.171,.171,.41] : [-.55,-.27,0,.27,.55]) {
       add(coupe && Math.abs(x) > 0.5 ? 'accent' : 'trim', blenderPart('vane').translate(x, valance - 0.405, 0));
     }
     add('trim', fitting([.517, .153, .018], [0, REAR_PLATE[1], REAR_PLATE[2] - .012], .006));
-    const jamb = utility || van || wagon ? .615 : coupe ? .484 : .562;
-    for (const side of [-1,1]) add('trim', tube([[0,.658,REAR+.006],
+    const jamb = hatch === 'falcon' ? .501 : wagon ? .615 : coupe ? .484 : .562;
+    if (suv || truck) for (const side of [-1,1]) {
+      const outer = suv ? .645 : .678;
+      add('trim',surface(12,1,(u,v) => [side*u*outer,.67+.011*u**10+.007*v,REAR+.013],side<0));
+      add('trim',surface(1,8,(u,v) =>
+        [side*(outer+.007*u+.009*v),.68+v*(suv ? .209 : .442),REAR+.014],side<0));
+    }
+    if (!prototype && !supercar && !cabBody) for (const side of [-1,1]) add('trim', tube([[0,.658,REAR+.006],
       [side*(jamb-.074),.688,REAR+.006],[side*jamb,.727,REAR+.006],
       [side*(jamb+.025),.873,REAR+.006]], .0035, 7));
     if (!utility && !van && !roadster && !muscle && !retro) for (const side of [-1, 1]) add('trim', tube(Array.from({ length: 9 }, (_, i): Point => {
@@ -1478,28 +1706,42 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       // from the recessed door skin, then rolls back into the wheel arch.
       const mouth = (u: number,v: number,offset: number): Point => {
         const z = prototype ? .29 + .573*u : .319 + .534*u;
-        const lower = prototype ? .413 + .257*u**3 : .533 + .398*u**1.6;
-        const upper = prototype ? .859+.169*u : section(z,vehicle)[3][1]-.002;
+        const lower = prototype ? .423 + .177*u**3 : .432 + .447*u**2.78;
+        const upper = prototype ? .814+.195*u : section(z,vehicle)[3][1]-.002;
         return sidePoint(THREE.MathUtils.lerp(lower,upper,v),z,side,vehicle,offset);
       };
-      add('trim',surface(detailed ? 14 : 4,detailed ? 5 : 3,(u,v) => mouth(u,v,detailed ? .015 : .021),side>0));
+      add('trim',surface(detailed ? 11 : 4,detailed ? 4 : 3,(u,v) => mouth(u,v,detailed ? .015 : .021),side>0));
       if (detailed) {
         // Lower blade joins the floor to the duct, thickening at the throat.
-        add('paint',surface(14,4,(u,v) => {
+        add('paint',surface(10,4,(u,v) => {
           const swell = Math.sin(Math.PI*u);
           const [x,y,z] = mouth(u,0,.011);
           const [dx,dy] = [[-.032,-.112],[.074,-.044],[.089,-.012],[.076,.012],[-.037,.021]][Math.round(4*v)];
           return [x+side*(dx*swell-.039*(1-swell)),y+dy,z];
         },side>0));
         if (supercar) {
+          // Continue the rear cooling outlet onto the side of the quarter.
+          add('trim',surface(5,4,(u,v) =>
+            sidePoint(.665+.214*v,1.984+.136*u+.037*(1-v)*(1-u),side,vehicle,.012),side>0));
+          for (let j=0; j<4; j++) add('alloy',tintGeometry(surface(4,1,(u,v) =>
+            sidePoint(.689+.047*j+.009*v,2.016+.104*u,side,vehicle,.019),side>0),'#4b5157'));
           // A sloping buttress carries the roof into each rear wheel arch.
-          add('paint',surface(13,5,(u,v) => {
+          const buttress = (u: number,v: number): Point => {
             const z = roofRear + u*1.177;
             const x = roofWidth + u*.201 + (v-.5)*(.065+.23*u);
             const base = bonnetY(x,z,vehicle);
             const ramp = THREE.MathUtils.lerp(roofEdge-.019,base,u) + .078*Math.sin(Math.PI*u);
             return [side*x,THREE.MathUtils.lerp(base-.022,ramp,1-(2*v-1)**4),z];
+          };
+          add('paint',surface(12,5,buttress,side<0));
+          // The carbon upper blade stops at the painted shoulder.
+          add('trim',surface(7,3,(u,v) => {
+            const [x,y,z] = buttress(.091+.408*u+.068*v,.571+.384*v);
+            return [x+side*.009,y+.005,z];
           },side<0));
+        } else {
+          for (let i=0; i<3; i++) add('alloy',tintGeometry(surface(4,1,(u,v) =>
+            mouth(.137+.144*i+.155*u+.039*v,.102+.786*u,.035),side<0),'#5d6265'));
         }
       }
     }
@@ -1526,9 +1768,11 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   }
   for (const [material, geometries] of parts) {
     const geometry = merge(geometries);
+    shapeCabin(geometry, vehicle.id, belt, roofHeight);
     if (detailed && material === materials.paint) shadePaint(geometry, .32, 1.14);
-    if (material instanceof THREE.MeshStandardMaterial && material.vertexColors && !geometry.hasAttribute('color')) tintGeometry(geometry, '#ffffff');
-    if (material === materials.glass) {
+    if (detailed && material === materials.glass) shadeCarGlass(geometry, materials.glass, vehicle);
+    else if (material instanceof THREE.MeshStandardMaterial && material.vertexColors && !geometry.hasAttribute('color')) tintGeometry(geometry, '#ffffff');
+    if (!detailed && material === materials.glass) {
       const positions = geometry.getAttribute('position'), colors = geometry.getAttribute('color');
       for (let i = 0; i < positions.count; i++) {
         const t = THREE.MathUtils.clamp((positions.getY(i) - belt) / (roofHeight - belt), 0, 1);
@@ -1562,6 +1806,16 @@ function tyreLettering(radius: number, segments: number) {
   return lettering;
 }
 
+function spokeFinish(body: VehicleDefinition['body']) {
+  switch (body) {
+    case 'hatch': case 'raid': return new THREE.Color('#f2ce99');
+    case 'retro': return new THREE.Color('#ffe8b7');
+    case 'truck': case 'suv': case 'van': return new THREE.Color('#98a4af');
+    case 'supercar': case 'prototype': return new THREE.Color('#8996a4');
+    default: return new THREE.Color('#e2e8ed');
+  }
+}
+
 function forgedRim(body: VehicleDefinition['body'], radius: number, count: number) {
   const truck = ['truck', 'suv', 'raid', 'van'].includes(body);
   const fork = body === 'supercar' || body === 'coupe';
@@ -1570,49 +1824,61 @@ function forgedRim(body: VehicleDefinition['body'], radius: number, count: numbe
     : body === 'wagon' || body === 'roadster' ? 'spoke-blade'
     : body === 'prototype' ? 'spoke-sport' : 'spoke-rally';
   const rim: THREE.BufferGeometry[] = [];
-  const metal = (part: THREE.BufferGeometry, color: string) => rim.push(tintGeometry(part, color));
-  metal(tyreLettering(radius, TYRE_SEGMENTS), body === 'raid' || body === 'prototype' ? '#dcca9a'
+  const add = (part: THREE.BufferGeometry, roughness: number, metalness: number, color?: string) => {
+    coatPart(part, roughness, metalness);
+    rim.push(color ? tintGeometry(part, color) : part);
+  };
+  add(tyreLettering(radius, TYRE_SEGMENTS), .62, 0, body === 'raid' || body === 'prototype' ? '#dcca9a'
     : body === 'van' || body === 'wagon' || body === 'roadster' ? '#666b71' : '#a8aaab');
-  const disc = (inner: number, outer: number, depth: number, color: string) =>
-    metal(new THREE.RingGeometry(inner, outer, 24).rotateY(Math.PI / 2).translate(depth, 0, 0), color);
   // Dark barrel and turned lip. The rolled edge catches a continuous bright highlight.
   const lip = blenderPart('rim').scale(1, radius, radius);
   const edge = tintGeometry(lip, '#ffffff').getAttribute('color');
-  const positions = lip.getAttribute('position');
+  const positions = lip.getAttribute('position'), polish = wheelSurface(lip);
   for (let i = 0; i < positions.count; i++) {
-    if (positions.getX(i) < 0.17) edge.setXYZ(i, 0.28, 0.34, 0.39);
+    const x = positions.getX(i);
+    polish.setXY(i, x < .17 ? .44 : x < .18 ? .26 : .16, x < .17 ? .56 : .89);
+    if (x < .17) edge.setXYZ(i, .055, .075, .098);
+    else if (x < .18) edge.setXYZ(i, .46, .52, .59);
   }
   rim.push(lip);
-  metal(surface(1, 24, (u, v) => [0.25 * u - 0.125, radius * 0.935 * Math.cos(2 * Math.PI * v),
-    radius * 0.935 * Math.sin(2 * Math.PI * v)]), '#47535d');
+  add(surface(1, 24, (u, v) => [0.25 * u - 0.125, radius * 0.935 * Math.cos(2 * Math.PI * v),
+    radius * 0.935 * Math.sin(2 * Math.PI * v)]), .46, .51, '#47535d');
   // The friction band and countersunk vent marks rotate behind the chassis-mounted caliper.
   const rotor = new THREE.RingGeometry(.059, radius * .826, 40).rotateY(Math.PI / 2).translate(.077, 0, 0);
-  metal(rotor, '#ffffff');
-  const face = new THREE.Color(body === 'raid' || body === 'hatch' ? '#f2ce99'
-    : body === 'retro' ? '#ffe8b7' : truck || body === 'prototype' ? '#b4bec8' : '#ffffff');
-  const flank = new THREE.Color(truck ? '#384149' : '#515963');
+  add(rotor, .37, .72, '#ffffff');
+  const face = spokeFinish(body);
+  const flank = new THREE.Color(truck ? '#303841' : '#454e59');
+  const bevel = face.clone().lerp(new THREE.Color('#ffffff'), .6);
   for (let i = 0; i < count; i++) {
     const spoke = blenderPart(style, fork && i % 2 === 1);
     if (fork && i % 2 === 1) spoke.rotateY(Math.PI);
-    const normals = spoke.getAttribute('normal');
-    const tint = tintGeometry(spoke, face).getAttribute('color');
-    for (let k = 0; k < normals.count; k++) {
-      if (normals.getX(k) < 0.55) tint.setXYZ(k, flank.r, flank.g, flank.b);
+    const { normal, position } = spoke.attributes;
+    const tint = tintGeometry(spoke, face).getAttribute('color'), finish = wheelSurface(spoke);
+    // Blender exports the two bevel vertices between each web and crown.
+    // Leave a polished arris along both edges and shade the cast root.
+    for (let k = 0; k < normal.count; k++) {
+      const nx = normal.getX(k), r = position.getY(k);
+      const tone = nx < .55 ? flank : nx < .955 ? bevel : face;
+      if (tone === flank) finish.setXY(k, .45, .56);
+      else if (tone === bevel) finish.setXY(k, .17, .91);
+      else finish.setXY(k, truck ? .35 : .25, .78);
+      const light = r < .3 ? .54 : r > .9 ? .79 : 1;
+      tint.setXYZ(k, light * tone.r, light * tone.g, light * tone.b);
     }
     const angle = (fork ? i - i % 2 : i) / count * Math.PI * 2;
     rim.push(spoke.scale(1, radius, radius).rotateX(angle));
   }
-  metal(new THREE.CylinderGeometry(0.07, 0.076, 0.09, 16).rotateZ(-Math.PI / 2)
-    .translate(0.108, 0, 0), '#78858f');
-  disc(0.029, 0.035, 0.155, '#ffffff');
-  metal(new THREE.CircleGeometry(0.029, 16).rotateY(Math.PI / 2).translate(0.155, 0, 0), '#222b32');
+  // Open the hidden rear of the bell to pay for raised hexagonal fasteners.
+  add(wheelProfile([[.063,.076,'#333d48'],[.153,.07,'#667380']], 16), .4, .58);
+  add(new THREE.CircleGeometry(.07,16).rotateY(Math.PI / 2).translate(.153,0,0), .32, .74, '#808b95');
+  add(wheelProfile([[.153,.036,'#67737e'],[.16,.029,'#ffffff']], 16), .17, .89);
+  add(new THREE.CircleGeometry(.029,16).rotateY(Math.PI / 2).translate(.16,0,0), .21, .17, '#202932');
   const bolts = truck ? 6 : 5;
   for (let bolt = 0; bolt < bolts; bolt++) {
-    const angle = (bolt + 0.5) / bolts * Math.PI * 2;
-    metal(new THREE.CircleGeometry(0.014, 8).rotateY(Math.PI / 2)
-      .translate(0.156, Math.cos(angle) * 0.052, Math.sin(angle) * 0.052), '#333b42');
-    metal(new THREE.CircleGeometry(.0085, 6).rotateY(Math.PI / 2)
-      .translate(.159, Math.cos(angle) * .052, Math.sin(angle) * .052), '#eff2f5');
+    const angle = (bolt + .5) / bolts * Math.PI * 2;
+    const y = .052 * Math.cos(angle), z = .052 * Math.sin(angle);
+    add(wheelProfile([[.1525,.015,'#151b21'],[.163,.009,'#65717d']], 6).translate(0,y,z), .35, .63);
+    add(new THREE.CircleGeometry(.009,6).rotateY(Math.PI / 2).translate(.163,y,z), .19, .87, '#f3f5f7');
   }
   for (const part of rim) if (part !== rotor) part.getAttribute('uv').array.fill(0);
   return rim;
@@ -1645,18 +1911,16 @@ export function buildWheelGeometry(detail: Detail = 'player', body: VehicleDefin
     : [...halfProfile, ...halfProfile.slice().reverse().map(([r,width]) => [r,-width])];
   const casing = new THREE.LatheGeometry(tyreProfile.map(([r,width]) => new THREE.Vector2(r,width)),segments)
     .rotateZ(Math.PI / 2);
-  if (detailed) {
-    // The shoulders use the same lathed vertices as the sidewalls, avoiding
-    // floating strips. Darken the bead where it meets the rolled rim.
-    const profileUV = [0,.125,.24,.31,.41,.62,.755,1];
-    const uv = casing.getAttribute('uv');
-    const color = tintGeometry(casing, '#ffffff').getAttribute('color');
-    for (let i=0; i<uv.count; i++) {
-      uv.setXY(i,uv.getX(i)*4,profileUV[i % tyreProfile.length]);
-      const t = Math.abs(uv.getY(i)-.5);
-      const grey = t > .4 ? .37 : t > .26 ? .83 : 1;
-      color.setXYZ(i,grey,grey,grey);
-    }
+  // The sidewalls fall into shadow towards the bead. Keep this gradient
+  // on distant tyres even when their tread maps are omitted.
+  const profileUV = [0,.125,.24,.31,.41,.62,.755,1];
+  const shade = detailed ? [.41,.78,.91,.98,1,1,.91,.41] : [.41,.76,.91,1,1,.91,.76,.41];
+  const uv = casing.getAttribute('uv');
+  const color = tintGeometry(casing, '#ffffff').getAttribute('color');
+  for (let i = 0; i < uv.count; i++) {
+    const station = i % tyreProfile.length, grey = shade[station];
+    if (detailed) uv.setXY(i, uv.getX(i)*4, profileUV[station]);
+    color.setXYZ(i,grey,grey,grey);
   }
   const rubber: THREE.BufferGeometry[] = [casing];
   const spokeCount = body === 'roadster' ? 7 : body === 'prototype' ? 8 : coupe ? 10 : muscle ? 5 : truck ? 6 : 8;
@@ -1669,14 +1933,25 @@ export function buildWheelGeometry(detail: Detail = 'player', body: VehicleDefin
       continue;
     }
     // Low-detail wheels remain double-faced for instanced opponents and the pickup spare.
-    rim.push(new THREE.TorusGeometry(radius, 0.016, 3, segments).rotateY(Math.PI / 2).translate(side * 0.164, 0, 0));
+    const lip = wheelProfile([[.168,radius+.016,'#a0abb4'],[.18,radius,'#ffffff'],
+      [.14,radius-.019,'#343e47']], segments);
+    rim.push(side < 0 ? lip.rotateY(Math.PI) : lip);
+    const face = spokeFinish(body);
     for (let spoke = 0; spoke < spokeCount; spoke++) {
-      const angle = coupe ? Math.floor(spoke / 2) / (spokeCount / 2) * Math.PI * 2 + (spoke % 2 ? 0.14 : -0.14) : spoke / spokeCount * Math.PI * 2;
-      rim.push(surface(1, 1, (u, v) => {
-        const r = THREE.MathUtils.lerp(0.059, radius - 0.008, u);
-        const theta = angle + (truck || muscle ? 0 : u * 0.14) + (v - 0.5) * (muscle ? 0.32 : truck ? 0.27 : coupe ? 0.095 : 0.15);
-        return [side * THREE.MathUtils.lerp(0.127, 0.165, u), Math.cos(theta) * r, Math.sin(theta) * r];
-      }, side < 0));
+      const split = coupe && body !== 'prototype';
+      const angle = (split ? spoke - spoke % 2 : spoke) / spokeCount * Math.PI * 2;
+      const blade = surface(2, 1, (u, v) => {
+        const r = THREE.MathUtils.lerp(.059, radius - .008, u);
+        const sweep = split ? (spoke % 2 ? 1 : -1) * (.072 + u * .12) : truck || muscle ? 0 : u*u * .14;
+        const theta = angle + sweep + (v - .5) * (muscle ? .32 : truck ? .27 : split ? .095 : .15);
+        return [side * (.124 + u * (.102 - u * .06)), Math.cos(theta) * r, Math.sin(theta) * r];
+      }, side < 0);
+      const tint = tintGeometry(blade, face).getAttribute('color');
+      for (let i = 0; i < tint.count; i++) {
+        const light = i < 2 ? .37 : i < 4 ? 1 : .72;
+        tint.setXYZ(i, light * face.r, light * face.g, light * face.b);
+      }
+      rim.push(blade);
     }
   }
   if (!detailed) rim.push(tintGeometry(new THREE.CylinderGeometry(0.068, 0.068, 0.313, 8).rotateZ(Math.PI / 2), '#78858f'));
@@ -1684,7 +1959,6 @@ export function buildWheelGeometry(detail: Detail = 'player', body: VehicleDefin
   if (detailed) for (const part of rubber.slice(1)) part.getAttribute('uv').array.fill(0);
   const tyre = merge(rubber).scale(WHEEL_WIDTH_SCALE, 1, 1);
   const wheel = merge(rim).scale(WHEEL_WIDTH_SCALE, 1, 1);
-  if (!tyre.hasAttribute('color')) tintGeometry(tyre, '#ffffff');
   // A low-detail spare can still be transformed and merged into the pickup body.
   if (detailed) { packNormals(tyre); packNormals(wheel); }
   return { tyre, rim: wheel };

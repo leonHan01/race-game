@@ -1,9 +1,10 @@
+import { hasKerbs, Kerbs } from './kerbs';
 import type { LooseStone } from './loose-stone';
 import { marshMud } from './mud-flats';
 import { RockBreaks } from './rock-breaks';
 import { treadHeight } from './pass-obstacles';
 import type { OffroadSpec } from '../content/vehicles';
-import { clamp, type Track, type TrackPoint } from './track';
+import { clamp, Track, type TrackPoint } from './track';
 import { GRAVITY } from './vertical-motion';
 
 // Counter-phase steering closes the turning circle on the long-wheelbase
@@ -50,10 +51,16 @@ export class Suspension {
   private readonly hits: { x: number; z: number; block?: LooseStone }[];
   private readonly ground: number[];
   private readonly previous: number[];
+  readonly kerbs?: Kerbs;
+  readonly #circuit?: Track;
   private pitchRate = 0;
   private rollRate = 0;
 
   constructor(readonly spec: OffroadSpec, private readonly surface: Pick<Track, 'surfaceHeight'> & Partial<Pick<Track, 'definition' | 'wheelRelief'>>) {
+    if (surface instanceof Track && hasKerbs(surface)) {
+      this.#circuit = surface;
+      this.kerbs = new Kerbs(surface);
+    }
     this.wheels = wheelIndices(spec);
     this.contacts = this.wheels.length;
     this.travel = this.wheels.map(() => 0);
@@ -133,6 +140,8 @@ export class Suspension {
     const s = Math.sin(yaw), c = Math.cos(yaw);
     const sp = Math.sin(this.pitch), cp = Math.cos(this.pitch);
     const sr = Math.sin(this.roll), cr = Math.cos(this.roll);
+    const road = this.#circuit?.project(p.x, p.z);
+    const rc = road ? Math.cos(yaw - road.heading) : 0, rs = road ? Math.sin(yaw - road.heading) : 0;
     for (const i of this.wheels) {
       // Project the rotated hard point, including the pitch/roll cross term.
       const x = side(i) * halfTrack * cr;
@@ -153,6 +162,8 @@ export class Suspension {
           this.surface.surfaceHeight(wx - sx, wz - sz) + rise);
       }
       contact += radius * (Math.hypot(1, slope) - 1);
+      if (road) contact += this.kerbs!.sample(i, x, road.lane + x * rc + z * rs,
+        road.distance + x * rs - z * rc, dt ? (this.contacts ? speed : 0) : undefined);
       if (this.marsh) {
         contact += this.surface.wheelRelief?.(wx, wz) ?? 0;
         // Only the first sample advances time. The post-integration sample
@@ -173,6 +184,7 @@ export class Suspension {
   }
 
   reset(p: TrackPoint, yaw: number) {
+    this.kerbs?.reset();
     this.sink.fill(0);
     this.spin.fill(0);
     this.pitch = this.roll = this.pitchRate = this.rollRate = this.velocity = 0;
@@ -188,6 +200,7 @@ export class Suspension {
 
   update(dt: number, p: TrackPoint, yaw: number, forwardAcceleration: number, rightAcceleration: number, speed = 0, effort = 0, course = yaw) {
     if (dt <= 0) return;
+    this.kerbs?.decay(dt);
     for (const i of this.wheels) this.previous[i] = this.ground[i];
     this.sample(p, yaw, dt, speed, effort);
     const { halfBase, halfTrack, frequency, damping, cg, droop, bump } = this.spec;

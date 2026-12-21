@@ -1,6 +1,7 @@
 import { mixedVehicle } from './mixed';
-import { getStage, MTB_STAGE, DOWNHILL_STAGE } from './stages';
-import { getVehicle, getOffroader, MTB, LONGBOARD } from './vehicles';
+import { getStage, getMountainBikeStage, DOWNHILL_STAGE } from './stages';
+import { getVehicle, getOffroader, getMountainBike, LONGBOARD } from './vehicles';
+import { getFreeMap } from './free-maps';
 import { freeStage, offroadStage } from './free-roam';
 import { FLIGHT_STAGES } from './flight-stages';
 import { getAircraft } from './aircraft';
@@ -10,7 +11,7 @@ export const RACE_MODES: Record<RaceMode, string> = { mtb: '山地自行车', mo
 
 /** Car and motorcycle preferences survive a detour into longboard downhill. */
 export function raceSelection(mode: RaceMode, stageId: unknown, vehicleId: unknown) {
-  if (mode === 'mtb') return { stage: MTB_STAGE, vehicle: MTB };
+  if (mode === 'mtb') return { stage: getMountainBikeStage(stageId), vehicle: getMountainBike(vehicleId) };
   if (mode === 'mountain') return { stage: offroadStage(stageId), vehicle: getOffroader(vehicleId) };
   const stage = getStage(stageId); const vehicle = getVehicle(vehicleId);
   if (mode === 'flight') return { stage: stage.flight && !stage.freeRoam ? stage : FLIGHT_STAGES[0], vehicle: getAircraft(vehicleId) };
@@ -20,24 +21,25 @@ export function raceSelection(mode: RaceMode, stageId: unknown, vehicleId: unkno
 
 /** Choose a compatible course when a challenge needs a different driving discipline. */
 export function eventSelection(event: EventId, mode: RaceMode, stageId: unknown, vehicleId: unknown) {
+  if (event === 'free') {
+    const { vehicle } = raceSelection(mode, stageId, vehicleId);
+    return { mode, stage: getFreeMap(stageId), vehicle };
+  }
   if (mode === 'mtb' && event !== 'race') mode = 'classic';
   if (event === 'mixed') {
     const stage = getStage(stageId);
-    return { mode: 'classic' as const, stage: eventStageAllowed(event, stage) ? stage : getStage('pine'), vehicle: mixedVehicle(vehicleId) };
+    return { mode: 'classic' as const, stage: eventStageAllowed(event, stage) ? stage : getStage('pine'), vehicle: mixedVehicle(vehicleId, mode === 'flight') };
   }
   if (event === 'air-combat') return { mode: 'flight' as const, stage: freeStage(true), vehicle: getAircraft(vehicleId) };
-  if (mode === 'mountain') {
-    if (event === 'free') return { mode, ...raceSelection(mode, stageId, vehicleId) };
-    mode = 'classic';
-  }
-  if (event === 'free') {
-    if (mode === 'downhill') mode = 'classic';
-    return { mode, stage: freeStage(mode === 'flight'), vehicle: raceSelection(mode, stageId, vehicleId).vehicle };
-  }
+  if (mode === 'mountain') mode = 'classic';
   if (event === 'air-obstacles') mode = 'flight';
   else if (event === 'drift' || event === 'stunt' || event === 'pursuit' || (event === 'elimination' && mode === 'downhill')) mode = 'classic';
   let { stage, vehicle } = raceSelection(mode, stageId, vehicleId);
-  if (!eventStageAllowed(event, stage)) stage = getStage(event === 'stunt' ? 'comet-ring' : event === 'pursuit' ? 'pine' : mode === 'flight' ? 'sunset-skyway' : 'pinball-ring');
+  if (!eventStageAllowed(event, stage)) {
+    const fallback = event === 'stunt' ? 'red-mesa' : event === 'pursuit' ? 'pine'
+      : mode === 'flight' ? 'sunset-skyway' : event === 'drift' ? 'kirisame' : 'tsukuba';
+    stage = getStage(fallback);
+  }
   if ((event === 'drift' || event === 'stunt' || event === 'pursuit') && vehicle.mode !== 'car') vehicle = getVehicle('falcon');
   return { mode, stage, vehicle };
 }

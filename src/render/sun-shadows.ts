@@ -42,7 +42,8 @@ export function bindSceneryShadows(root: THREE.Object3D, indoor: boolean,
     }
     // The indoor key represents ceiling fixtures below the roof. Terrain,
     // painted ribbons and tiny ground cover should never block that light.
-    mesh.castShadow = !indoor && !['landscape', 'water', 'road', 'shoulder'].includes(m.name)
+    // Let the canopy cast the crowd's shade without re-drawing every fan.
+    mesh.castShadow = !indoor && !['landscape', 'water', 'road', 'shoulder', 'circuit-crowd'].includes(m.name)
       && !m.userData.blades && !m.userData.understory && !m.userData.rangeScatter;
     if (mesh.castShadow && m.name === 'foliage' && (m.userData.conifers || m.userData.broadleaf)) {
       let depth = crowns.get(m);

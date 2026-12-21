@@ -1,18 +1,19 @@
+import { rollLift } from '../simulation/driving-feedback';
 import * as THREE from 'three';
 import type { Race } from '../simulation/race';
 import type { GhostFrame, GhostRun } from '../simulation/ghost';
 import { longboardAppearance, settings, type LongboardAppearance } from '../settings';
-import { fuelRoadSpec, getVehicle, roadSpec, type VehicleDefinition } from '../content/vehicles';
+import { bikeGeometry, fuelRoadSpec, getVehicle, roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { getAircraft } from '../content/aircraft';
 import { GHOST_COLORS, MAX_GHOSTS } from '../content/ghosts';
 import { drawHelmets } from '../content/helmets';
 import { rivalPants, rivalShirts } from '../content/rider-kits';
-import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, WHEEL_RADIUS, CAR_EXHAUST_PORTS } from './vehicle-model';
+import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, WHEEL_RADIUS, carExhaustPorts } from './vehicle-model';
 import { LongboardRider } from './longboard';
 import { MountainBike } from './mountain-bike';
 import { Motorcycle, motorcycleExhaustPort } from './motorcycle';
 import { disposeObject } from './dispose';
-import { RoadCar, roadExhaustPorts } from './road-car';
+import { RoadCar, roadExhaust } from './road-car';
 import { ExhaustFlames } from './exhaust-flames';
 import { buildFighterJet, fighterExhaust } from './fighter-jet';
 import { getAirframe } from '../content/airframes';
@@ -111,6 +112,7 @@ export class GhostVehicle {
         geometry.deleteAttribute('normal');
         geometry.deleteAttribute('uv');
         geometry.deleteAttribute('color');
+        geometry.deleteAttribute('wheelSurface');
         delete geometry.morphAttributes.normal;
       }
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) if (material !== this.material) originals.add(material);
@@ -161,20 +163,22 @@ export class GhostVehicle {
         }
       }
     } else if (this.roadCar) this.roadCar.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
-    else if (this.mtb) this.mtb.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, !!pose.pedalling, !!pose.tucked, pose.airborne, reduced);
+    else if (this.mtb) this.mtb.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, pose.standingPedal ? 'standing' : !!pose.pedalling, !!pose.tucked, pose.airborne, reduced, 1, pose);
     else if (this.bike) this.bike.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
     else this.wheels.forEach((wheel, i) => {
       if (!race.isFlying && (!pose.handbrake || i < 2)) wheel.rotation.x -= pose.speed * dt / (WHEEL_RADIUS * this.vehicle.scale[1]);
       wheel.rotation.y = i < 2 ? THREE.MathUtils.clamp(-pose.steering * 0.3 - pose.driftAngle * 0.95, -0.52, 0.52) : 0;
     });
-    if (this.rider && pose.boosting && !pose.airborne && race.phase === 'racing') {
+    if (this.mtb) {
+      if (pose.boosting && !pose.airborne && race.phase === 'racing') this.exhaust = this.mtb.tailExhaust(this.color);
+    } else if (this.rider && pose.boosting && !pose.airborne && race.phase === 'racing') {
       this.exhaust = this.rider.tailExhaust(pose.longboardPose?.stanceYaw ?? 0, this.color);
     } else if (!this.rider && !this.vehicle.electric && (pose.boosting || this.vehicle.id === 'cloud')
       && (!pose.airborne || race.isFlying) && race.phase === 'racing' && !this.exhaust) {
       const fuel = fuelRoadSpec(this.vehicle);
       this.exhaust = this.flying ? fighterExhaust(getAirframe(this.vehicle.id), this.color)
-        : new ExhaustFlames(this.bike ? [motorcycleExhaustPort(this.vehicle)]
-          : fuel ? roadExhaustPorts(fuel) : CAR_EXHAUST_PORTS, this.color);
+        : fuel ? roadExhaust(fuel, this.color)
+        : new ExhaustFlames(this.bike ? [motorcycleExhaustPort(this.vehicle)] : carExhaustPorts(this.vehicle), this.color);
       (this.bike?.suspension ?? this.group).add(this.exhaust.group);
     }
     if ((pose.airborne && !race.isFlying) || race.phase === 'countdown' || race.phase === 'finished') this.exhaust?.reset();
@@ -183,14 +187,15 @@ export class GhostVehicle {
 
   private place(race: Race, pose: GhostFrame) {
     this.group.position.set(pose.position.x, pose.position.y + 0.065, pose.position.z);
-    this.group.rotation.set(pose.pitch, pose.yaw, race.isFlying ? flightBank(pose.steering) + (pose.flightRoll ?? 0) : 0, 'YXZ');
+    this.group.rotation.set(pose.pitch, pose.yaw, race.isFlying ? flightBank(pose.steering) + (pose.flightRoll ?? 0) : pose.crashRoll ?? 0, 'YXZ');
+    if (pose.crashRoll) this.group.position.y += rollLift(this.vehicle, pose.crashRoll);
     if (!this.rider && !race.track.hasJumps) return;
     const heading = race.track.headingAt(pose.distance);
     if (this.rider) {
       this.rider.alignToRoad(pose.position.y, race.track.grade(pose.distance), heading, false);
     } else {
       const roadPitch = Math.atan(race.track.grade(pose.distance, 1.3) * Math.cos(pose.yaw - heading));
-      const reach = this.roadCar?.spec.halfBase ?? (this.mtb ? .62 : this.bike ? 0.9 : 1.3) * this.vehicle.scale[2];
+      const reach = this.roadCar?.spec.halfBase ?? (this.mtb ? bikeGeometry(this.vehicle).halfBase : this.bike ? 0.9 : 1.3) * this.vehicle.scale[2];
       this.group.position.y += Math.abs(Math.sin(roadPitch) - Math.sin(pose.pitch)) * reach * Math.max(0, 1 - pose.airHeight / 0.25);
     }
   }

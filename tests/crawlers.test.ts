@@ -155,6 +155,40 @@ test('winch pulls towards an actual eye, releases on brake, manual release, reco
   assert.equal(race.crawl.anchor,undefined);
 });
 
+test('GECKO has independent front hubs and an offset live rear axle through cross articulation', async t => {
+  const vehicle = getOffroader('gecko');
+  const { bump, droop } = vehicle.suspension!;
+  const bytes = readFileSync(new URL('../public/offroad/gecko.glb', import.meta.url));
+  const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => gltf);
+  const car = new Offroader(vehicle);
+  const root = new THREE.Group();
+  root.add(car.group);
+  t.after(() => disposeObject(root));
+  await Promise.resolve();
+  assert.equal(car.loadError, false);
+  assert.ok(car.wheels[0].getObjectByName('gecko_hub0'));
+  assert.equal(car.group.getObjectByName('front-axle'), undefined);
+  const beam = car.group.getObjectByName('rear-axle')!;
+  const diff = car.group.getObjectByName('rear-differential')!;
+  const rod = car.group.getObjectByName('rear-panhard')!;
+  const end = (part: THREE.Object3D, y: number) => {
+    part.updateMatrix();
+    return new THREE.Vector3(0, y, 0).applyMatrix4(part.matrix);
+  };
+  const pin = new THREE.Vector3(.48, .157, 1.169);
+  for (const travel of [[0,0,0,0], [bump,-droop,-droop,bump], [-droop,bump,bump,-droop]]) {
+    car.articulate({position: {x:0,y:0,z:0}, airHeight:0, suspension: {roll:0, travel}}, () => 0);
+    assert.ok(end(beam, -.5).distanceTo(car.hubs[2].position) < 1e-6);
+    assert.ok(end(beam, .5).distanceTo(car.hubs[3].position) < 1e-6);
+    assert.ok(end(beam, .24).distanceTo(diff.position) < 1e-6);
+    assert.ok(end(rod, -.5).distanceTo(pin) < 1e-6);
+    assert.ok(end(rod, .5).distanceTo(end(beam, -.352)) < .067);
+    assert.equal(car.hubs[0].rotation.z, 0);
+    assert.equal(car.hubs[2].rotation.z, car.hubs[3].rotation.z);
+  }
+});
+
 test('six racks align in crab, locked shafts spin together, and the cable ends at the anchor', async () => {
   const bytes=readFileSync(new URL('../public/offroad/behemoth.glb',import.meta.url));
   const gltf=await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'');

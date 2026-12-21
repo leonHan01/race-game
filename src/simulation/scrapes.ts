@@ -7,7 +7,7 @@ export interface Scrape extends TrackPoint {
   player: boolean;
   /** Only rail contacts have a fixed lane. */
   lane?: number;
-  /** Normal impact speed of a longboard, independent of travel along the rail. */
+  /** Speed into the rail, independent of travel along it. */
   railImpact?: number;
   heading: number;
   pitch: number;
@@ -41,9 +41,8 @@ export function railSlideStrength(hit: Scrape, elapsed: number) {
 function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distance' | 'lane' | 'speed' | 'airborne' | 'railImpact'>,
   enabled: boolean, travelHeading?: number) {
   const { scrapes, track, elapsed } = race;
-  const { distance, lane, vehicle } = body;
-  const board = vehicle.mode === 'longboard';
-  const impact = board ? body.railImpact : 0;
+  const { distance, lane, vehicle, railImpact: impact } = body;
+  const rider = vehicle.mode === 'longboard' || vehicle.mode === 'bicycle';
   if (!enabled || body.airborne || (Math.abs(body.speed) < .5 && impact < .5)) {
     scrapes.delete(id);
     return;
@@ -51,7 +50,7 @@ function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distan
   const previous = scrapes.get(id);
   // Once sliding, tolerate tiny changes in the sampled edge on a bend.
   // A rider approaching the rail must still make actual contact first.
-  const sliding = board && previous?.lane !== undefined && previous.lane * lane > 0;
+  const sliding = rider && previous?.lane !== undefined && previous.lane * lane > 0;
   if (Math.abs(lane) < track.boundaryEdge - vehicleClearance(vehicle) - (sliding ? .045 : .001)) return;
   // AI speed is already measured along the course. A player can reverse
   // or point straight into the wall with almost no motion along it.
@@ -59,10 +58,10 @@ function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distan
   if (Math.abs(speed) < .5 && impact < .5) { scrapes.delete(id); return; }
   const hit = previous ?? newScrape(id === 'player');
   // Carry a short impulse through the next ticks even if a shove has already stopped.
-  if (board) hit.railImpact = Math.max(impact, (hit.railImpact ?? 0) * Math.exp(-12 * (elapsed - hit.lastContact)));
+  hit.railImpact = Math.max(impact, (hit.railImpact ?? 0) * Math.exp(-12 * (elapsed - hit.lastContact)));
   hit.lane = Math.sign(lane) * track.boundaryEdge;
   hit.heading = track.positionInto(hit, distance, hit.lane);
-  hit.y += vehicle.mode === 'car' ? .71 : .51;
+  hit.y += vehicle.mode === 'bicycle' ? .75 : vehicle.mode === 'car' ? .71 : .51;
   hit.pitch = Math.atan(track.grade(distance));
   hit.speed = speed;
   hit.lastContact = elapsed;

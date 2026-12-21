@@ -1,19 +1,35 @@
+import { wheelMaterial } from './wheel-material';
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 
-/** One quarter of a tyre. The profile runs between the two beads, U wraps
- * around the axle. Sample at texel centres to keep the join seamless. */
+type Pattern = 'All terrain' | 'Track tread' | 'Road tread' | 'Touring sipes' | 'Sport sipes'
+  | 'Semi-slick' | 'Smooth casing';
+const width = 256, height = 192;
+const treads = new Map<Pattern, Uint8Array>();
+
 export function treadNormalMap(body: VehicleDefinition['body']) {
   const mud = body === 'raid' || body === 'truck' || body === 'suv';
   const track = body === 'prototype' || body === 'supercar' || body === 'coupe';
-  const width = 256, height = 192;
+  return treadTexture(mud ? 'All terrain' : track ? 'Track tread' : 'Road tread');
+}
+
+/** One quarter of a tyre. The profile runs between the two beads, U wraps
+ * around the axle. Sample at texel centres to keep the join seamless. */
+function bakeTread(pattern: Pattern) {
+  const mud = pattern === 'All terrain';
+  const smooth = pattern === 'Smooth casing';
+  const track = pattern === 'Track tread' || pattern === 'Sport sipes' || pattern === 'Semi-slick';
+  const mouldedShoulder = pattern === 'Touring sipes' || pattern === 'Sport sipes';
+  const drains = pattern === 'Track tread' || pattern === 'Road tread';
+  const pitch = mud ? 9 : track ? 14 : 12;
   const pixels = new Uint8Array(width * height * 4);
   const waves = new Float64Array(width);
-  const offsets = mud ? new Float64Array(width) : null;
+  const spacing = new Float64Array(width);
   for (let i = 0; i < width; i++) {
     const u = (i + .5) / width;
-    waves[i] = .14 * Math.cos(2 * Math.PI * u * 48);
-    if (offsets) offsets[i] = .024 * Math.sin(18 * Math.PI * u);
+    waves[i] = .14 * (1 + Math.cos(2 * Math.PI * u * 48));
+    // A repeating pitch variation breaks up the uniform spacing between blocks.
+    spacing[i] = pitch * u + .09 * Math.sin(6 * Math.PI * u) + .035 * Math.sin(10 * Math.PI * u);
   }
   const groove = (distance: number, size: number) =>
     1 - THREE.MathUtils.smoothstep(Math.abs(distance), size * .38, size);
@@ -22,21 +38,27 @@ export function treadNormalMap(body: VehicleDefinition['body']) {
     // Rounded sidewall mould lines give way to longitudinal drain channels.
     const bead = .57*groove(t-.474,.009) + .34*groove(t-.456,.008)
       + .24*groove(t-.336,.007) + .39*groove(t-.314,.01);
-    const ribs = mud ? 0 : Math.max(groove(t - .056, .014), groove(t - .124, .012));
-    const shoulder = 1 - THREE.MathUtils.smoothstep(t, .206, .273);
-    const cutMask = THREE.MathUtils.smoothstep(t, mud ? .004 : track ? .126 : .068, mud ? .035 : track ? .14 : .09);
-    const sipeStart = THREE.MathUtils.smoothstep(t,.133,.169);
-    const sipeEnd = 1 - THREE.MathUtils.smoothstep(t,.24,.287);
-    const shoulderMask = groove(t-.285,.028);
+    const ribs = drains ? Math.max(groove(t - .056, .014), groove(t - .124, .012)) : 0;
+    // The imported road tyres already have grooves and separate shoulder cuts.
+    const shoulder = 1 - (mouldedShoulder ? THREE.MathUtils.smoothstep(t, .14, .173)
+      : THREE.MathUtils.smoothstep(t, .206, .273));
+    const start = mud ? .004 : mouldedShoulder ? (track ? .076 : .023) : track ? .12 : .062;
+    const cutMask = THREE.MathUtils.smoothstep(t, start, start + .024) * shoulder;
+    const sipeMask = THREE.MathUtils.smoothstep(t, start+.04, start+.07) * shoulder;
+    const shoulderMask = groove(t-.285,.028) + .42 * groove(t-.421,.018);
+    const sweep = (mud ? 1.7 : track ? 5.1 : 3.3) * t * (1.32 - 1.9*t);
     for (let i = 0; i < width; i++) {
-      const u = (i + .5) / width;
-      const phase = u * (mud ? 9 : track ? 14 : 12) - t * (mud ? 1.7 : 3.3) + (v < 0 ? .5 : 0);
-      const lateral = groove(phase - Math.round(phase), mud ? .17 : .092);
-      const cut = lateral * cutMask;
-      const centre = offsets ? groove(t - offsets[i], .021) : 0;
-      const sipe = groove(phase - Math.floor(phase) - .48, .046) * sipeStart * sipeEnd;
-      const ribsAtShoulder = waves[i] * shoulderMask;
-      row[i] = bead + ribsAtShoulder - Math.max(ribs, centre, cut * shoulder, sipe*.49);
+      const mould = bead + waves[i] * shoulderMask;
+      if (smooth || !shoulder) {
+        row[i] = mould;
+        continue;
+      }
+      const phase = spacing[i] - sweep + (v < 0 ? .5 : 0);
+      const lateral = groove(phase - Math.round(phase), mud ? .17 : track ? .074 : .092);
+      const centre = mud ? groove(v - .024 * Math.sin(2 * Math.PI * spacing[i]), .021) : 0;
+      const slit = phase - .46 - .09 * Math.sin(62*t);
+      const sipe = groove(slit - Math.round(slit), .05) * sipeMask;
+      row[i] = mould - Math.max(ribs, centre, lateral * cutMask, sipe*.49);
     }
   }
   // Central differences need just three rows. Only the circumference wraps.
@@ -58,14 +80,36 @@ export function treadNormalMap(body: VehicleDefinition['body']) {
     }
     const spare = prev; prev = row; row = next; next = spare;
   }
+  return pixels;
+}
+
+export function treadTexture(pattern: Pattern) {
+  let pixels = treads.get(pattern);
+  if (!pixels) {
+    pixels = bakeTread(pattern);
+    treads.set(pattern, pixels);
+  }
   const texture = new THREE.DataTexture(pixels, width, height);
-  texture.name = mud ? 'All terrain' : track ? 'Track tread' : 'Road tread';
+  texture.name = pattern;
   texture.wrapS = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.needsUpdate = true;
   return texture;
+}
+
+// Dry groove occlusion and packed mud use the same depth, including at
+// distant mip levels. The mud shader also runs on untextured tyre blocks.
+export const tyreColour = `
+  #include <color_fragment>
+  #ifdef USE_NORMALMAP
+    float treadDepth = texture2D(normalMap, vNormalMapUv).a;
+    diffuseColor.rgb *= 1.0 - .58 * treadDepth;
+  #endif`;
+
+export function shadeTread(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', tyreColour);
 }
 
 /** One rotating friction surface shared by all four rims. The untouched
@@ -104,7 +148,5 @@ export function rimMaterial() {
   map.minFilter = THREE.LinearMipmapLinearFilter;
   map.magFilter = THREE.LinearFilter;
   map.needsUpdate = true;
-  return new THREE.MeshStandardMaterial({
-    color: '#d4d9dd', metalness: .79, roughness: .285, vertexColors: true, map,
-  });
+  return wheelMaterial({ color: '#d4d9dd', roughness: .285, map });
 }

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { VehicleMaterials } from './vehicle-model';
 import { bikePart, blenderPart } from './blender-parts';
-import { fitting, tube, tintGeometry, vehicleSurface as surface } from './vehicle-geometry';
+import { fitting, tube, tintGeometry, treadBlock, vehicleSurface as surface } from './vehicle-geometry';
+import { van as vanCab } from '../content/utility-cabs.json';
 
 type Point = [number, number, number];
 type Add = (finish: keyof VehicleMaterials, shape: THREE.BufferGeometry, rigid?: boolean) => void;
@@ -112,7 +113,7 @@ export function addRaidBody(add: Add, detailed: boolean) {
 export function raidTread(side: number) {
   return Array.from({ length: 14 }, (_, i) => {
     const angle = (i + (side > 0 ? 0 : 0.5)) * Math.PI / 7;
-    return box(0.086, 0.032, 0.12, 0, 0, 0).rotateZ(-side * 0.58)
+    return treadBlock(0.086, 0.032, 0.12).rotateZ(-side * 0.58)
       .translate(side * 0.145, 0.418, 0).rotateX(angle);
   });
 }
@@ -191,7 +192,28 @@ export function addVan(add: Add, detailed: boolean) {
   add('trim',surface(1,1,(u,v) => [u*.013-.0065,1.088+v*1.035,2.118-.067*v]),true);
   add('brake',box(.465,.038,.027,0,2.107,2.052),true);
   for (const side of [-1,1]) {
-    add('brake',box(.047,.551,.036,side*.852,1.522,2.033),true);
+    // Follow the rolled door jamb in blender-utility.py. The old straight
+    // strip sank into the door at the foot of the window.
+    const stack = (x: number, y: number, depth: number): Point => {
+      const t = (y-1.092)/(vanCab.roofHeight-1.092);
+      const w = THREE.MathUtils.lerp(vanCab.baseWidth,vanCab.roofWidth,t)+.024*Math.sin(Math.PI*t);
+      const edge = .079+.063*Math.max(0,1-(y-1.092)/.44);
+      const z = THREE.MathUtils.lerp(vanCab.rearBase,vanCab.roofRear,t)+.042*(1-x*x)*(1-t);
+      return [side*w*x*.979,y,z-edge*(w*x)**6+depth];
+    };
+    add('trim',surface(3,8,(u,v) => stack(.818+.131*u,1.122+.793*v,.013),side<0),true);
+    add('brake',surface(3,detailed ? 14 : 8,(u,v) => {
+      const edge = (2*v-1)**8;
+      const width = .052-.031*edge;
+      return stack(.903+width*(u-.5),1.154+.704*v,.022+.006*Math.sin(Math.PI*u));
+    },side<0),true);
+    if (detailed) for (const y of [1.162,1.825]) {
+      add('brake',surface(4,2,(u,v) => stack(.842+.067*u,y+.022*v,.026),side<0),true);
+    }
+    for (const y of [1.32,1.56]) {
+      add('alloy',tintGeometry(surface(3,1,(u,v) => stack(.841+.093*u,y+.05*v,.026),side<0),
+        y<1.5 ? '#d7dfdf' : '#ec803d'),true);
+    }
     if (!detailed) continue;
     // Carry the graphics around the rolled shoulder instead of mounting
     // another box on the rear quarter.

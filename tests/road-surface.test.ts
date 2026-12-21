@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { STAGES, DOWNHILL_STAGES } from '../src/content/stages.ts';
+import { STAGES, DOWNHILL_STAGES, MTB_STAGE } from '../src/content/stages.ts';
 import { OFFROAD_STAGES, freeStage } from '../src/content/free-roam.ts';
 import { Track } from '../src/simulation/track.ts';
 import { ribbon, ribbonGeometry } from '../src/render/road.ts';
@@ -49,7 +49,13 @@ test('road detail wraps at the finish line and does not change surface geometry'
       assert.match(fragmentShader, /roughnessFactor \* surfaceFinish/);
       assert.equal(fragmentShader.match(/texture2D\(map,/g)?.length, 2);
       assert.equal(fragmentShader.includes('float ice ='), stage.surfaceCode === 'SNOW');
-      assert.equal(fragmentShader.includes('float yellow ='), !stage.venue && stage.surfaceCode === 'ASPHALT');
+      const circuit = !!stage.grandstands || stage.id === 'monaco';
+      assert.equal(fragmentShader.includes('float yellow ='), !stage.venue && !circuit && stage.surfaceCode === 'ASPHALT');
+      assert.equal(fragmentShader.includes('float kerb ='), circuit);
+      if (circuit) {
+        const repeats = uniforms.kerbRate.value * track.length;
+        assert.ok(Math.abs(repeats - Math.round(repeats)) < 1e-8);
+      }
       if (stage.surfaceCode === 'LOOSE DIRT') {
         assert.equal(fragmentShader.includes('float windComb ='), ['dune-ring', 'dune-switchbacks', 'crescent-dunes'].includes(stage.id));
         assert.match(fragmentShader, /float pressed =/);
@@ -86,6 +92,24 @@ test('downhill manga smooths pavement before painting bends and leaves shoulders
     const rain = fragmentShader.indexOf('float pool =');
     assert.ok(smooth > 0 && smooth < bars && bars < rain);
     assert.match(fragmentShader, /if \(mangaRoad\) gl_FragColor\.a = \.75/);
+    assert.doesNotMatch(shaderFor(shoulder).fragmentShader, /mangaRoad/);
+  } finally {
+    road.dispose(); shoulder.dispose(); tile.map.dispose();
+  }
+});
+
+test('MTB manga masks the dirt trail without requiring paved bend markings', () => {
+  const track = new Track(MTB_STAGE), tile = surfaceTile();
+  const road = new THREE.MeshStandardMaterial(), shoulder = new THREE.MeshStandardMaterial();
+  try {
+    const mangaRoad = road.userData.mangaRoad = { value: false };
+    bindRoadSurface(track, road, tile, 'road');
+    bindRoadSurface(track, shoulder, tile, 'shoulder');
+    const { vertexShader, fragmentShader, uniforms } = shaderFor(road);
+    assert.equal(uniforms.mangaRoad, mangaRoad);
+    assert.match(fragmentShader, /if \(mangaRoad\) gl_FragColor\.a = \.75/);
+    assert.match(fragmentShader, /float pressed =/);
+    assert.doesNotMatch(vertexShader, /attribute vec2 bend/);
     assert.doesNotMatch(shaderFor(shoulder).fragmentShader, /mangaRoad/);
   } finally {
     road.dispose(); shoulder.dispose(); tile.map.dispose();

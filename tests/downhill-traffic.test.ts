@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DOWNHILL_STAGE } from '../src/content/stages.ts';
-import { LONGBOARD, vehicleClearance } from '../src/content/vehicles.ts';
+import { getVehicle, LONGBOARD, PROCEDURAL_VEHICLES, vehicleClearance } from '../src/content/vehicles.ts';
 import { FALL_SECONDS, OncomingCar } from '../src/simulation/downhill-traffic.ts';
 import { idleControls, Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
@@ -35,6 +35,116 @@ test('uphill traffic stays out of other modes, the starting grid, and the standi
   assert.ok(traffic.car && traffic.car !== car);
   race.reset();
   assert.equal(traffic.car, undefined);
+});
+
+test('occasional uphill motorcycles and cars cycle independently across restarts', () => {
+  const race = straight(), traffic = race.downhillTraffic!;
+  let lastBike = -1;
+  const encounters = Array.from({length: 70}, (_, i) => {
+    traffic.reset();
+    traffic.update(race.track, 155, 0);
+    const car = traffic.car!;
+    if (car.vehicle.mode === 'motorcycle') {
+      assert.ok(lastBike < 0 ? i < 6 : i - lastBike >= 4 && i - lastBike <= 7);
+      lastBike = i;
+    }
+    traffic.update(race.track, 240, 1);
+    assert.equal(traffic.car, car);
+    return car.vehicle;
+  });
+  for (const mode of ['car', 'motorcycle']) {
+    const pool = PROCEDURAL_VEHICLES.filter(v => v.mode === mode);
+    const drawn = encounters.filter(v => v.mode === mode);
+    assert.ok(drawn.length >= pool.length * 2);
+    for (let i = 0; i + pool.length <= drawn.length; i += pool.length) {
+      assert.deepEqual(new Set(drawn.slice(i, i + pool.length)), new Set(pool));
+      if (i) assert.notEqual(drawn[i], drawn[i-1]);
+    }
+  }
+});
+
+test('a near miss beside a hatchback hits a wider truck, which also makes earlier head-on contact', () => {
+  const { track } = straight();
+  const hit = (id: string, lane: number) => new OncomingCar(106, 0, lane, 18, getVehicle(id)).contact(track, {
+    id: 'player', vehicle: LONGBOARD, heading: track.headingAt(100),
+    before: track.position(100, 0), after: track.position(107, 0),
+  }, 107, 0, .1);
+  assert.equal(hit('swift', 1.4), undefined);
+  assert.equal(hit('apex', 1.1), undefined);
+  assert.ok(hit('swift', 1.1) !== undefined);
+  assert.ok(hit('apex', 0)! > hit('swift', 0)!);
+  assert.ok(hit('nomad', 1.4) !== undefined);
+  assert.ok(hit('nomad', 0)! < hit('swift', 0)!);
+});
+
+test('each uphill vehicle uses its own body, wheel scale and shadow without retaining old meshes', async () => {
+  const { Mesh } = await import('three');
+  const { OncomingCarView } = await import('../src/render/oncoming-car.ts');
+  const { disposeObject } = await import('../src/render/dispose.ts');
+  const { WHEEL_RADIUS } = await import('../src/content/wheel-layout.ts');
+  const { track } = straight(), view = new OncomingCarView();
+  let disposed = 0, built = 0;
+  try {
+    for (const vehicle of PROCEDURAL_VEHICLES.filter(v => v.mode === 'car')) {
+      const car = new OncomingCar(100, 0, -2, 16, vehicle);
+      view.update(track, car, .5);
+      assert.equal(disposed, built++);
+      const [body, axles, shadow] = view.group.children;
+      assert.equal(view.group.children.length, 3);
+      assert.equal(body.name, 'uphill-' + vehicle.id);
+      assert.deepEqual(view.group.scale.toArray(), vehicle.scale);
+      assert.equal(shadow.name, 'rally-contact-shadow');
+      assert.equal(axles.children.length, 4);
+      const panel = body.children.find(part => part instanceof Mesh)!;
+      panel.geometry.addEventListener('dispose', () => disposed++);
+      view.update(track, car, 1);
+      assert.equal(view.group.children[0], body);
+      for (const wheel of axles.children) {
+        assert.ok(Math.abs(wheel.rotation.x + 16 / (WHEEL_RADIUS * vehicle.scale[1])) < 1e-6);
+      }
+    }
+  } finally { disposeObject(view.group); }
+  assert.equal(disposed, built);
+});
+
+test('uphill bikes reuse the leaning rider and rolling wheels, pause and release them on car change', async () => {
+  const { Box3, Mesh } = await import('three');
+  const { OncomingCarView } = await import('../src/render/oncoming-car.ts');
+  const { disposeObject } = await import('../src/render/dispose.ts');
+  const { BIKE_WHEEL_RADIUS } = await import('../src/content/wheel-layout.ts');
+  const view = new OncomingCarView(), track = new Track(DOWNHILL_STAGE);
+  const bend = track.distances.find(d => d > 100 && Math.abs(track.curvature(d)) > .002)!;
+  assert.ok(bend);
+  try {
+    for (const vehicle of PROCEDURAL_VEHICLES.filter(v => v.mode === 'motorcycle')) {
+      const car = new OncomingCar(bend + 18.4, 1, 2, 16, vehicle);
+      view.update(track, car, 2);
+      const [bike] = view.group.children;
+      assert.equal(view.group.children.length, 1);
+      assert.equal(bike.name, 'motorcycle-' + vehicle.id);
+      assert.deepEqual(view.group.scale.toArray(), [1, 1, 1]);
+      assert.deepEqual(bike.scale.toArray(), vehicle.scale);
+      assert.ok(bike.getObjectByName('motorcycle-shadow'));
+      const chassis = bike.getObjectByName('Lean pivot')!.children[0];
+      assert.ok(chassis.rotation.z * track.curvature(bend) < 0);
+      const visor = bike.getObjectByName('motorcycle-glass')!;
+      assert.ok(visor instanceof Mesh);
+      assert.ok(new Box3().setFromBufferAttribute(visor.geometry.attributes.position).max.y > 1.8);
+      const front = bike.getObjectByName('front-wheel')!, rear = bike.getObjectByName('rear-wheel')!;
+      const spin = front.rotation.x;
+      assert.ok(Math.abs(spin + 16 / (BIKE_WHEEL_RADIUS * vehicle.scale[1])) < 1e-6);
+      view.update(track, car, 2);
+      assert.equal(front.rotation.x, spin);
+      assert.equal(rear.rotation.x, spin);
+      view.update(track, car, 2.1);
+      assert.ok(front.rotation.x < spin);
+      let disposed = false;
+      visor.geometry.addEventListener('dispose', () => { disposed = true; });
+      view.update(track, new OncomingCar(500, 3, -2, 15, getVehicle('nomad')), 3);
+      assert.ok(disposed && !bike.parent);
+      assert.equal(view.group.children[0].name, 'uphill-nomad');
+    }
+  } finally { disposeObject(view.group); }
 });
 
 test('a swept hit stops at contact before a gate and preserves the exact lane during recovery', () => {
@@ -207,6 +317,20 @@ test('harder player and AI impacts keep gaining height and distance through boos
   }
 });
 
+test('AI riders allow more room to pass wider oncoming vehicles', () => {
+  function avoidance(id: string) {
+    const race = straight();
+    race.placeOnTrack(25, 0);
+    const rider = placeRival(race, 0, 100, 0, 32);
+    rider.planIn = 0;
+    race.downhillTraffic!.car = new OncomingCar(180, 0, .5, 18, getVehicle(id));
+    race.update(step, idleControls());
+    return Math.abs(rider.targetLane - .5);
+  }
+  assert.ok(avoidance('nomad') > avoidance('swift'));
+  assert.ok(avoidance('swift') > avoidance('apex'));
+});
+
 test('an AI hit stops only that board, keeps its place in the standings and resumes at contact', async () => {
   const race = straight();
   race.placeOnTrack(75, 0);
@@ -255,6 +379,23 @@ test('an AI hit stops only that board, keeps its place in the standings and resu
   } finally {
     disposeObject(fleet.group);
   }
+});
+
+test('an uphill motorcycle can hit the player and a trailing AI while the next lane stays clear', () => {
+  const race = straight();
+  race.placeOnTrack(110, 2);
+  race.speed = 35;
+  const behind = placeRival(race, 0, 98, 2, 5);
+  const clear = placeRival(race, 1, 98, -2, 5);
+  const traffic = race.downhillTraffic!;
+  traffic.car = new OncomingCar(114, 0, 2, 18, getVehicle('trail'));
+  for (let i = 0; i < 60; i++) race.update(step, idleControls());
+  assert.ok(traffic.fall && behind.fall && behind.fall.startedAt > traffic.fall.startedAt);
+  assert.equal(clear.fall, undefined);
+  const contact = race.distance;
+  for (let i = 0; i < 150 && traffic.fall; i++) race.update(step, idleControls());
+  assert.equal(traffic.fall, undefined);
+  assert.equal(race.distance, contact);
 });
 
 test('one uphill car can hit two trailing AI riders while the player is still down', () => {

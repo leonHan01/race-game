@@ -7,16 +7,30 @@ export interface FinishGesture {
   trick: FinishTrick;
   time: number;
   bank: number;
+  riseUp: number;
+  pump: number;
+  cheer: number;
+  pedalTurn: number;
+  stand: number;
+  crouch: number;
 }
 
 const { smoothstep, clamp } = MathUtils;
 
 /** Sample the runout without moving the recorded finish or modifying the timeline's shared pose. */
 export function sampleCelebration(source: VehiclePose, frame: TrackFrame, lane: number,
-  trick: FinishTrick, t: number, reduced: boolean) {
-  const gesture: FinishGesture = { trick, time: t, bank: 0 };
-  if (reduced || trick === 'victory') return { pose: source, gesture };
+  trick: FinishTrick, t: number, reduced: boolean, bike = false) {
+  const gesture: FinishGesture = { trick, time: t, bank: 0, riseUp: 0, pump: 0, cheer: 0, pedalTurn: 0, stand: 0, crouch: 0 };
+  const pose = reduced || trick === 'victory' ? source : sampleRunout(source, frame, lane, gesture, bike);
+  const free = 1 - pose.longboardPose.switchWeight;
+  gesture.riseUp = smoothstep(gesture.time, .12, .84) * free;
+  gesture.cheer = smoothstep(gesture.time, .28, .72) * free;
+  if (!reduced && trick === 'victory') gesture.pump = smoothstep(t, 1.38, 1.68) - smoothstep(t, 1.68, 1.98);
+  return { pose, gesture };
+}
 
+function sampleRunout(source: VehiclePose, frame: TrackFrame, lane: number, gesture: FinishGesture, bike: boolean) {
+  const { trick, time: t } = gesture;
   const inward = lane > 0 ? -1 : 1;
   const rider = { ...source.longboardPose };
   const pose = { ...source, longboardPose: rider };
@@ -40,6 +54,11 @@ export function sampleCelebration(source: VehiclePose, frame: TrackFrame, lane: 
       const progress = Math.min(1, (t - .9) / .9);
       sampleSwitch(rider, progress, rider.stanceYaw, rider.stanceYaw - inward * Math.PI, -inward);
       rider.slide = .7 * rider.switchWeight;
+      // On a bike the same half turn swaps the leading pedal, not the vehicle heading.
+      if (bike) {
+        gesture.pedalTurn = Math.abs(rider.stanceYaw);
+        gesture.stand = rider.switchWeight;
+      }
     }
     gesture.time = Math.max(0, t - 1.42) * 1.32;
   } else {
@@ -50,8 +69,13 @@ export function sampleCelebration(source: VehiclePose, frame: TrackFrame, lane: 
     rider.slide = Math.max(rider.slide, crouch);
     rider.handsDown = Math.max(rider.handsDown, crouch);
     if (crouch > 0) rider.supportSide = -inward;
-    pose.driftAngle -= inward * 1.18 * skid;
+    pose.driftAngle -= inward * (bike ? .32 : 1.18) * skid;
+    if (bike) {
+      gesture.crouch = crouch;
+      // Countersteer as the locked rear wheel swings out.
+      pose.steerVisual -= inward * .34 * skid;
+    }
     gesture.time = Math.max(0, t - 1.65) * 1.65;
   }
-  return { pose, gesture };
+  return pose;
 }

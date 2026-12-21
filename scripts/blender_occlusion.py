@@ -49,7 +49,7 @@ def bake_cavities(mesh, reach, samples=16):
     mesh.color_attributes.active_color = colors
 
 
-def pack_shading(path):
+def pack_shading(path, spec):
     """Pack Blender's 16-bit colors and float normals, retaining float positions."""
     import json
     import struct
@@ -64,7 +64,7 @@ def pack_shading(path):
     for mesh in doc['meshes']:
         for part in mesh['primitives']:
             for name, index in part['attributes'].items():
-                if name in ('COLOR_0','NORMAL'):
+                if name in ('COLOR_0','NORMAL','TEXCOORD_0'):
                     acc = doc['accessors'][index]
                     streams[acc['bufferView']] = name, acc
     for i,view in enumerate(doc['bufferViews']):
@@ -78,6 +78,11 @@ def pack_shading(path):
                 assert acc['normalized'] and len(raw) == 8*n
                 raw = np.rint(np.frombuffer(raw,'<u2') / 257).astype('u1').tobytes()
                 acc['componentType'] = 5121
+            elif name == 'TEXCOORD_0' and acc['componentType'] == 5126:
+                coords = np.frombuffer(raw,'<f4')
+                if coords.min() >= 0 and coords.max() <= 1:
+                    raw = np.rint(coords * 65535).astype('<u2').tobytes()
+                    acc.update(componentType=5123,normalized=True)
             elif name == 'NORMAL' and acc['componentType'] == 5126:
                 # KHR_mesh_quantization requires four-byte alignment per vertex.
                 normal = np.zeros((n,4),dtype='<i2')
@@ -92,6 +97,9 @@ def pack_shading(path):
         if 'KHR_mesh_quantization' not in doc.setdefault(field,[]):
             doc[field].append('KHR_mesh_quantization')
     doc['buffers'][0]['byteLength'] = len(packed)
+    from blender_body_sections import finish_body, finish_surfaces
+    finish_body(doc, packed, path.stem, spec)
+    finish_surfaces(doc, packed, path.stem, spec)
     meta = json.dumps(doc,separators=(',',':')).encode()
     meta += b' '*(-len(meta)%4)
     path.write_bytes(struct.pack('<4sIII4s',b'glTF',2,28+len(meta)+len(packed),len(meta),b'JSON')

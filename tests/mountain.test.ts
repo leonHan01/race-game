@@ -20,7 +20,7 @@ const near = (a: number, b: number, tolerance = 1e-5) => assert.ok(Math.abs(a - 
 const step = 1 / 60;
 
 test('mountain selection isolates the garage and leaves classic routes intact', () => {
-  const selection = eventSelection('free', 'mountain', 'pine', 'falcon');
+  const selection = eventSelection('free', 'mountain', MOUNTAIN.id, 'falcon');
   assert.equal(selection.stage, MOUNTAIN);
   const race = new Race(new Track(selection.stage), selection.vehicle);
   assert.ok(race.isMountain && race.isFree);
@@ -242,6 +242,31 @@ test('exposed tailgate spares share the wheel mesh and stay separate from the ro
   }
 });
 
+test('bed spares use the hub mesh and follow the rear rack slope', async () => {
+  for (const id of ['bison', 'scorpion', 'cobra', 'raptor']) {
+    const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    const spare = scene.getObjectByName(id + '_cargo')!;
+    const hub = scene.getObjectByName(id + '_hub0')!;
+    assert.equal(spare.parent, hub.parent, id);
+    assert.equal(spare.children.length, hub.children.length, id);
+    for (const [i, part] of spare.children.entries()) {
+      assert.ok(part instanceof THREE.Mesh && part.geometry === (hub.children[i] as THREE.Mesh).geometry, id);
+    }
+    const axis = new THREE.Vector3(1, 0, 0).applyQuaternion(spare.quaternion);
+    near(axis.x, 0);
+    assert.ok(axis.y > .92, id + ' rim faces upwards');
+    if (id === 'bison') {
+      near(axis.z, 0);
+      assert.ok(spare.position.x < -.1, 'offset from the filler necks');
+    } else {
+      near(spare.position.x, 0);
+      assert.ok(axis.z > .15, id + ' rack slopes down towards the tail');
+    }
+    disposeObject(scene);
+  }
+});
+
 test('touring roofs flow into the rear glass and RIDGE bed rails stay level', async () => {
   for (const id of ['oryx', 'aero', 'ridge']) {
     const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
@@ -277,6 +302,139 @@ test('touring roofs flow into the rear glass and RIDGE bed rails stay level', as
       }
     }
     disposeObject(scene);
+  }
+});
+
+test('wrangler318 keeps both solid axles at the hubs with opposite wheels fully articulated', async t => {
+  const vehicle = OFFROAD_VEHICLES.find(v => v.id === 'wrangler318')!;
+  const spec = vehicle.suspension!;
+  for (const map of OFFROAD_STAGES) {
+    assert.equal(eventSelection('free', 'mountain', map.id, vehicle.id).vehicle, vehicle);
+  }
+  const bytes = readFileSync(new URL('../public/offroad/wrangler318.glb', import.meta.url));
+  const asset = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => asset);
+  const car = new Offroader(vehicle);
+  const root = new THREE.Group();
+  root.add(car.group);
+  t.after(() => disposeObject(root));
+  await Promise.resolve();
+  assert.equal(car.loadError, false);
+  const travel = [spec.bump, -spec.droop, -spec.droop, spec.bump];
+  car.articulate({position:{x:0,y:0,z:0}, airHeight:0, suspension:{roll:0,travel}}, () => 0);
+  for (const [i,hub] of car.hubs.entries()) {
+    const beam = car.group.getObjectByName(i < 2 ? 'front-axle' : 'rear-axle')!;
+    beam.updateMatrix();
+    const pin = new THREE.Vector3(0, side(i)*.5, 0).applyMatrix4(beam.matrix);
+    near(pin.distanceTo(hub.position), 0);
+    near(pin.y, travel[i]);
+    assert.ok(hub.getObjectByName('wrangler318_hub' + i));
+  }
+});
+
+for (const id of ['scorpion', 'cobra']) {
+  test('Ultra4 ' + id + ' wishbones, bypasses and four links follow cross-axle travel', async t => {
+    const vehicle = OFFROAD_VEHICLES.find(v => v.id === id)!;
+    const { bump, droop, halfBase, halfTrack, tower } = vehicle.suspension!;
+    const bytes = readFileSync(new URL('../public/offroad/' + id + '.glb', import.meta.url));
+    const asset = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => asset);
+    const car = new Offroader(vehicle);
+    const root = new THREE.Group();
+    root.add(car.group);
+    t.after(() => disposeObject(root));
+    await Promise.resolve();
+    assert.equal(car.loadError, false);
+    const end = (part: THREE.Object3D, y: number) => {
+      part.updateMatrix();
+      return new THREE.Vector3(0,y,0).applyMatrix4(part.matrix);
+    };
+    const beam = car.group.getObjectByName('rear-axle')!;
+    assert.ok(beam && !car.group.getObjectByName('front-axle'));
+    assert.equal(car.group.getObjectByName('rear-panhard'), undefined);
+    for (const travel of [[0,0,0,0], [bump,-droop,-droop,bump], [-droop,bump,bump,-droop]]) {
+      car.articulate({position:{x:0,y:0,z:0}, airHeight:0, suspension:{roll:0,travel}}, () => 0);
+      for (const [i,hub] of car.hubs.entries()) {
+        const rear = i >= 2;
+        const links = car.group.children.filter(p => p.name.startsWith('link-' + i + '-'));
+        assert.equal(links.length, rear ? 2 : 4);
+        const onAxle = (x: number) => end(beam, side(i)*x/(2*halfTrack));
+        if (rear) near(onAxle(halfTrack).distanceTo(hub.position), 0);
+        for (const [j,link] of links.entries()) {
+          const outboard = id === 'scorpion' ? j === 0 : j === 1;
+          const joint = rear ? onAxle(outboard ? .852 : .151) : hub.position.clone();
+          joint.y += rear ? (j ? .063 : -.048) : (j%2 ? .128 : -.043);
+          near(end(link,.5).distanceTo(joint), 0);
+        }
+        const dampers = car.group.children.filter(p => p.name === 'damper-' + i);
+        const pistons = car.group.children.filter(p => p.name === 'piston-' + i);
+        assert.equal(dampers.length, 2);
+        assert.equal(pistons.length, 2);
+        const pin = rear ? onAxle(.852) : end(links[0],.12).lerp(end(links[2],.12),.5);
+        for (const [j, damper] of dampers.entries()) {
+          const top = end(damper,-.5);
+          near(top.y,tower);
+          near(top.z,axle(i)*(halfBase-j*.202));
+          near(end(damper,.5).distanceTo(end(pistons[j],-.5)),0);
+          pin.z = top.z;
+          near(end(pistons[j],.5).distanceTo(pin),0);
+        }
+      }
+    }
+  });
+}
+
+test('TITAN damper pairs stay seated and steering rams follow both axles at opposite travel limits', async t => {
+  const vehicle = OFFROAD_VEHICLES.find(v => v.id === 'titan')!;
+  const spec = vehicle.suspension!;
+  const bytes = readFileSync(new URL('../public/offroad/titan.glb', import.meta.url));
+  const asset = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => asset);
+  const car = new Offroader(vehicle);
+  const root = new THREE.Group();
+  root.add(car.group);
+  t.after(() => disposeObject(root));
+  await Promise.resolve();
+  assert.equal(car.loadError, false);
+  const end = (part: THREE.Object3D, y: number) => {
+    part.updateMatrix();
+    return new THREE.Vector3(0,y,0).applyMatrix4(part.matrix);
+  };
+  const { bump, droop, halfBase, halfTrack, width, tower } = spec;
+  for (const travel of [[0,0,0,0], [bump,-droop,-droop,bump], [-droop,bump,bump,-droop]]) {
+    car.articulate({position:{x:0,y:0,z:0}, airHeight:0, suspension:{roll:0,travel}}, () => 0);
+    for (let i = 0; i < 4; ++i) {
+      const dampers = car.group.children.filter(p => p.name === 'damper-' + i);
+      const pistons = car.group.children.filter(p => p.name === 'piston-' + i);
+      assert.equal(dampers.length, 2);
+      assert.equal(pistons.length, 2);
+      const pin = car.hubs[i].position.clone().lerp(car.hubs[i^1].position, (width/2+.032)/(2*halfTrack));
+      for (const [j, damper] of dampers.entries()) {
+        const top = end(damper, -.5);
+        near(top.y, tower);
+        near(top.z, axle(i)*halfBase + (j ? .109 : -.109));
+        near(end(damper, .5).distanceTo(end(pistons[j], -.5)), 0);
+        const foot = end(pistons[j], .5);
+        near(foot.x, pin.x);
+        near(foot.y, pin.y);
+        near(foot.z, top.z);
+      }
+    }
+    for (const side of ['front', 'rear']) {
+      const beam = car.group.getObjectByName(side + '-axle')!;
+      const ram = car.group.getObjectByName(side + '-steering-ram')!;
+      near(beam.quaternion.angleTo(ram.quaternion), 0);
+      near(ram.position.y, beam.position.y);
+      near(ram.position.z - beam.position.z, side === 'front' ? -.27 : .27);
+      // In the steering assembly's local frame, +X points down and Y
+      // runs along the axle. The guard and upper truss roll with the ram.
+      const mesh = ram as THREE.Mesh;
+      mesh.geometry.computeBoundingBox();
+      const bounds = mesh.geometry.boundingBox!;
+      assert.ok(bounds.max.x > .18 && bounds.min.x < -.31);
+      const z = (side === 'front' ? bounds.max.z : bounds.min.z) + ram.position.z;
+      assert.ok(Math.abs(z - beam.position.z) < .05);
+    }
   }
 });
 

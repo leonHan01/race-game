@@ -2,25 +2,10 @@ import type { StageDefinition } from './stages';
 
 const points = (values: number[][]) => values.map(([x, y, z]) => ({ x, y, z }));
 
-/** Shorter challenges: alternating chicanes, a snowy keyhole, linked jumps and a mountain descent. */
+/** A snowy keyhole and a mountain descent. */
 export const FESTIVAL_STAGES: readonly StageDefinition[] = [
   {
-    id: 'pinball-ring', number: '35', name: '弹珠回廊环', english: 'PINBALL GALLERY', level: '标准', closed: true,
-    description: '像弹珠穿过回廊一样连续左右换向，前半圈密集折线，后半圈长弧接短 S 弯。宽阔柏油路留出反打和并排超车空间，适合练习连弯漂移。',
-    roadWidth: 26.4, grip: 1.22, goldSpeed: 30, surface: '平整柏油', surfaceCode: 'ASPHALT', weather: '22°C 午后晴',
-    scenery: { trees: 'broadleaf' },
-    theme: { sky: '#90bbc5', horizon: '#efe5c7', fog: '#c6d3b7', road: '#727b7e', shoulder: '#b5b384', ground: '#90a96b', rock: '#a2a18b', trees: '#69884e', density: 0.22 },
-    points: points([
-      [-650,40,700],[-650,40,400],[-650,40,100],[-825,43,-180],[-560,46,-440],
-      [-840,49,-700],[-560,52,-960],[-825,55,-1220],[-575,58,-1480],[-735,60,-1760],
-      [-600,62,-1980],[-260,64,-2100],[100,64,-2000],[270,62,-1760],[470,59,-1480],
-      [300,56,-1210],[650,53,-940],[390,50,-660],[720,47,-380],[900,44,-80],
-      [940,42,260],[820,40,600],[620,40,930],[300,40,1200],[-100,40,1220],
-      [-430,40,1130],[-650,40,1000],
-    ]),
-  },
-  {
-    id: 'aurora-ring', number: '36', name: '极光冰湾环', english: 'AURORA KEYHOLE', level: '专家', closed: true,
+    id: 'aurora-ring', number: '29', name: '极光冰湾环', english: 'AURORA KEYHOLE', level: '专家', closed: true,
     description: '冷紫色暮光下先绕开阔雪湾，再钻入钥匙孔形回旋弯，最后从外侧长弧冲回终点。低抓地雪面上，提前制动与温柔反打比一味加速更重要。',
     roadWidth: 24, grip: 0.76, goldSpeed: 26, surface: '压实冰雪', surfaceCode: 'SNOW', weather: '−6°C 暮光',
     scenery: { trees: 'conifer', mountains: 'peak' },
@@ -36,30 +21,7 @@ export const FESTIVAL_STAGES: readonly StageDefinition[] = [
     ]),
   },
   {
-    id: 'comet-ring', number: '37', name: '彗星连跳环', english: 'COMET HOP', level: '进阶', closed: true,
-    description: '一条宽直道串起四座逐渐增高的跳台，落稳后再加速迎接下一跃。飞跃区结束后爬上观景山脊，沿高低相间的连弯绕回青金色乐园起终点。',
-    roadWidth: 28.8, grip: 1.2, goldSpeed: 33, surface: '乐园柏油', surfaceCode: 'ASPHALT', weather: '18°C 晚霞',
-    scenery: { trees: 'broadleaf', mountains: 'peak' },
-    coaster: { rail: '#4bbaae', accent: '#efbd66' },
-    theme: { sky: '#969fbb', horizon: '#efd6bc', fog: '#c8c7b9', road: '#747b84', shoulder: '#b1ac8c', ground: '#8f9d77', rock: '#9a9a93', trees: '#608075', density: 0.12 },
-    points: points([
-      [-700,42,600],[-700,42,300],[-700,42,0],[-700,42,-350],[-700,42,-700],
-      [-700,42,-1050],[-700,42,-1400],[-700,42,-1750],[-700,42,-2100],[-700,42,-2450],
-      [-700,42,-2800],[-700,42,-3100],[-570,48,-3380],[-280,62,-3500],[80,82,-3470],
-      [350,112,-3260],[450,132,-2970],[330,142,-2670],[520,146,-2420],[840,140,-2270],
-      [1020,126,-1980],[900,110,-1660],[620,94,-1430],[780,78,-1170],[1000,62,-930],
-      [1100,50,-610],[1000,44,-300],[820,42,0],[850,42,350],[680,42,700],
-      [370,42,1000],[0,42,1180],[-350,42,1160],[-620,42,1000],[-700,42,900],
-    ]),
-    jumps: [
-      { distance: 650, height: 6.5, approach: 46, landing: 58 },
-      { distance: 1420, height: 7, approach: 48, landing: 60 },
-      { distance: 2190, height: 7.5, approach: 50, landing: 62 },
-      { distance: 2960, height: 8, approach: 52, landing: 64 },
-    ],
-  },
-  {
-    id: 'cloudfall-run', number: '38', name: '云瀑速降', english: 'CLOUDFALL RUN', level: '进阶',
+    id: 'cloudfall-run', number: '30', name: '云瀑速降', english: 'CLOUDFALL RUN', level: '进阶',
     description: '汽车与摩托从高处平台出发，沿长直坡一口气俯冲至山腰，经过缓冲平台和一处跳台，再用连续山弯消化速度。起终点落差 412 米，谷底入弯前记得提前制动。',
     roadWidth: 28.8, grip: 1.16, goldSpeed: 32, surface: '山路柏油', surfaceCode: 'ASPHALT', weather: '13°C 山间薄云',
     scenery: { trees: 'conifer', mountains: 'peak' },

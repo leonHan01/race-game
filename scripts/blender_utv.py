@@ -1,7 +1,8 @@
 """Three competition side-by-sides. Coordinates in metres above the axle line."""
 import __main__ as b
+from blender_4x4_lights import blade
 from __main__ import (box, tube, rings, slab, patch, rail, steps, lettering, round_optic,
-                      black, dark, silver, nickel, white, gold, red, led, lamp, amber,
+                      black, dark, silver, nickel, white, gold, red, led, amber,
                       rubber, tyre, alloy, glass, ruby)
 from math import pi, cos, sin
 
@@ -12,9 +13,9 @@ def body():
     paint = b.paint
     rock, dune = b.key == 'mantis', b.key == 'fennec'
     top, front, back = {
-        'fennec': (1.391, -.205, .655),
-        'mantis': (1.486, -.364, .569),
-        'viper': (1.328, -.127, .486),
+        'fennec': (1.342, -.132, .594),
+        'mantis': (1.451, -.306, .568),
+        'viper': (1.299, -.186, .516),
     }[b.key]
     # Roof skin with folded edges and a shallow double curvature.
     def roof(x, z):
@@ -117,7 +118,12 @@ def door(s,rock,dune):
                       (s*.761,.569,.229),(s*.675,.766,.637)],.04,10)
         tube(b.paint,(s*.741,.598,-.368),(s*.742,.154,.452),.031)
         tube(alloy,(s*.732,.156,-.431),(s*.73,.594,.266),.023)
-        panel(black,.751,[(.423,-.473),(.294,-.143),(.333,.497),(.127,.5),(.118,-.494)])
+        panel(black,.751,[(.468,-.473),(.391,-.143),(.507,.497),(.127,.5),(.118,-.494)])
+        panel(b.paint,.758,[(.428,-.45),(.358,-.122),(.464,.451),(.334,.368),(.217,-.343)],.017)
+        # High rear quarter protects the cargo cradle above the rock sliders.
+        panel(b.paint,.665,[(.747,.547),(.903,.878),(.877,1.357),(.748,1.279),
+                             (.672,.926),(.24,.581),(.222,.493)],.088)
+        panel(black,.672,[(.704,.608),(.814,.932),(.729,.846),(.394,.563)],.018)
         for x in (.737,.814):
             rail(b.paint,[(s*.58,.13,-.641),(s*x,.071,-.399),
                           (s*x,.073,.425),(s*.584,.157,.666)],.03,10)
@@ -126,15 +132,20 @@ def door(s,rock,dune):
         for i in range(4):
             rail(nickel,[(s*.755,.194,-.365+.094*i),(s*.755,.249,-.427+.094*i)],.007,6)
         return
-    end = .854 if dune else .727
+    end = .941 if dune else .799
     panel(black,.73,[(.649,-.642),(.555,-.124),(end,.624),(.237,.606),(.132,-.476)],.094,.014)
     panel(b.paint,.756,[(.621,-.586),(.519,-.122),(end-.039,.56),
                         (.428,.517),(.184,-.302),(.265,-.535)],.031,.009)
     rail(b.paint,[(s*.66,.697,-.632),(s*.746,.574,-.134),(s*.724,end,.601)],.027,10)
     if dune:
+        panel(b.paint,.701,[(.843,.541),(1.005,1.276),(.897,1.682),
+                            (.774,1.224),(.477,.674)],.073,.009)
+        panel(black,.714,[(.81,.65),(.932,1.249),(.85,1.165),(.643,.687)],.018)
         panel(white,.762,[(.6,-.534),(.453,.037),(.287,-.124),(.329,-.509)],.011)
         panel(black,.768,[(.418,-.061),(.777,.523),(.458,.452),(.271,-.193)],.01)
     else:
+        panel(b.paint,.704,[(.755,.56),(.843,1.173),(.934,1.657),(.734,1.491),
+                            (.425,.578)],.06)
         panel(white,.764,[(.539,-.541),(.459,-.235),(.419,.139),(.368,-.207)],.012)
         panel(black,.77,[(.473,-.088),(.658,.509),(.419,.464),(.291,.041)],.012)
         for i in range(3):
@@ -170,17 +181,24 @@ def bonnet(rock,dune):
         patch(white if dune else black,stripe)
         for i in range(3):
             tube(black,(.104*s,.803-i*.004,-.875+i*.073),(.251*s,.793-i*.005,-.884+i*.073),.014,8)
-    a = .297 if rock else .253 if dune else .34
-    corners = [(-a+.044,h), (a-.044,h),(a,h-.06),(a*.691,.294),
-               (a*.536,.249),(-a*.536,.249),(-a*.691,.294),(-a,h-.06)]
-    for m,k,d in [(alloy,1,.019),(dark,.918,.027)]:
-        slab(m,[(x*k,.433+(y-.433)*k,z-d) for x,y in corners],(0,0,.034),.008)
     if rock:
-        for i in range(-3,4):
-            box(alloy,(i*.055,.493,z-.037),(.019,.311,.028),.007)
+        corners=[(-.252,.729),(.252,.729),(.384,.545),(.264,.292),
+                 (.191,.255),(-.191,.255),(-.264,.292),(-.384,.545)]
+    elif dune:
+        corners=[(-.29,h),(.29,h),(.334,h-.06),(.231,.294),
+                 (.179,.249),(-.179,.249),(-.231,.294),(-.334,h-.06)]
+    if rock or dune:
+        for m,k,d in [(alloy,1,.019),(dark,.918,.027)]:
+            slab(m,[(x*k,.433+(y-.433)*k,z-d) for x,y in corners],(0,0,.034),.008)
+    if rock:
+        for i,w in enumerate((.422,.48,.531,.572,.608,.545,.483)):
+            box(alloy,(0,.349+i*.052,z-.036),(w,.013,.017),.003)
+        for s in sides:
+            rail(b.paint,[(s*x,y,z-.045) for x,y in
+                         ((.25,.727),(.381,.545),(.292,.355),(.23,.287))],.024,8)
     elif dune:
         for i in range(4):
-            box(alloy,(0,.322+i*.052,z-.036),(a*(1.28+i*.117),.014,.022),.004)
+            box(alloy,(0,.322+i*.052,z-.036),(.426+i*.039,.014,.022),.004)
         # A capped steel brush bar returns to the two chassis rails.
         rail(black,[(-.371,.172,z+.033),(-.273,.309,z-.102),(-.207,.393,z-.125),
                     (.207,.393,z-.125),(.273,.309,z-.102),(.371,.172,z+.033)],.024,10)
@@ -189,34 +207,45 @@ def bonnet(rock,dune):
             rail(red,[(s*.216+.037*cos(a),.178+.055*sin(a),z-.149)
                       for a in steps(2.32,2*pi+.83,14)],.011,6)
     else:
-        # Six-sided cooling cells clipped to the tapered sprint grille.
-        for i in range(4):
-            for j in range(-4-i//2,5+i//2):
-                x = (j+.5*(i%2))*.046
-                y = .305+i*.054
-                rail(alloy,[(x+.025*cos(a),y+.026*sin(a),z-.036)
-                     for a in steps(pi/6,pi*13/6,6)],.0036,5)
-        rail(b.paint,[(-.488,.193,z-.001),(-.34,.242,z-.07),
-                      (0,.249,z-.084),(.34,.242,z-.07),(.488,.193,z-.001)],.018)
+        # A raised central spine separates the two recessed sprint headlamps.
+        rings(b.paint,[[(x,y+dy,depth) for x,dy in
+                       [(-w,.012),(-w*.7,.049),(w*.7,.049),(w,.012),(w*.87,-.096),(-w*.87,-.096)]]
+                       for w,y,depth in [(.124,.354,z-.082),(.172,.563,z-.043),
+                                         (.207,.696,z+.133),(.19,.789,-b.base),(.14,.768,-.91)]])
+        for level,w,depth in [(.32,.141,z-.091),(.442,.157,z-.078),(.599,.15,z-.038)]:
+            slab(dark,[(-w,level+.046,depth),(0,level,depth-.011),
+                       (w,level+.046,depth),(w*.8,level+.088,depth),
+                       (0,level+.055,depth-.011),(-w*.8,level+.088,depth)],(0,0,.104),.004)
+            rail(black,[(-w,level+.046,depth),(0,level,depth-.011),
+                        (w,level+.046,depth)],.023,8)
+        slab(dark,[(-.134,.694,z+.058),(.134,.694,z+.058),(.115,.634,z+.001),
+                   (-.115,.634,z+.001)],(0,0,.075),.006)
     for s in sides:
         if rock:
-            tube(black,(s*.452,h-.098,z+.155),(s*.452,h-.098,z-.053),.141,28)
-            round_optic(s*.452,h-.098,z-.054,.124)
-            rail(lamp,[(s*(.452+.108*cos(t)),h-.098+.108*sin(t),z-.068)
-                       for t in steps(-2.45,2.45,24)],.011,6)
+            pod=[(.305,.687),(.638,.793),(.604,.625),(.393,.528)]
+            slab(black,[(s*x,y,z-.053) for x,y in pod],(0,0,.168),.012)
+            for i in range(4):
+                round_optic(s*(.407+.053*i),.619+i*.021,z-.055,.029)
+            rail(led,[(s*.328,.687,z-.073),(s*.48,.735,z-.073),(s*.625,.77,z-.073)],.011,6)
+            rail(b.paint,[(s*.388,.534,z-.058),(s*.624,.619,z-.058),
+                          (s*.697,.78,z+.057),(s*.72,.85,-b.base)],.023)
             rail(b.paint,[(s*.179,.187,z-.042),(s*.408,.304,z-.044),
                           (s*.606,.367,z-.037),(s*.621,.738,z+.023),(s*.524,.804,z+.153)],.028,10)
             continue
-        # The two sprint lamp pods sweep rearward around the outside projectors.
-        points = ([(.247,.589),(.353,.684),(.627,.676),(.579,.532),(.302,.472)] if dune else
-                  [(.264,.508),(.405,.59),(.635,.647),(.586,.447),(.389,.398)])
+        points = ([(.209,.568),(.367,.68),(.614,.704),(.541,.51),(.258,.344)] if dune else
+                  [(.16,.408),(.394,.575),(.63,.656),(.523,.391),(.217,.258)])
         slab(black,[(s*x,y,z-.046) for x,y in points],(0,0,.155),.016)
-        for x in (.387,.509):
-            round_optic(s*x,(.564 if dune else .502)+(x-.392)*.148,z-.048,.048)
-        guide = ([(.277,.589),(.36,.657),(.598,.648),(.566,.577)] if dune else
-                 [(.311,.511),(.393,.562),(.608,.619),(.53,.56)])
+        for x in (.379,.487):
+            round_optic(s*x,(.561 if dune else .413)+(x-.379)*.42,z-.048,.051)
+        guide = ([(.228,.314),(.315,.471),(.508,.555),(.576,.654)] if dune else
+                 [(.252,.39),(.344,.465),(.561,.554)])
         rail(led,[(s*x,y,z-.065) for x,y in guide],.012,8)
-        rail(amber,[(s*.578,.553 if dune else .47,z-.054),(s*.523,.537 if dune else .45,z-.057)],.008,6)
+        if dune:
+            rail(led,[(s*.14,.586,z-.064),(s*.387,.651,z-.064),(s*.572,.666,z-.064)],.011)
+            rail(b.paint,[(s*x,y,z-.04) for x,y in [(.242,.272),(.338,.441),(.563,.553)]],.023)
+        else:
+            rail(b.paint,[(s*x,y,z-.039) for x,y in
+                          [(.155,.306),(.226,.228),(.496,.354),(.632,.593),(.831,.671)]],.039)
         # Transition from the light bucket to the leading edge of the flare.
         rings(black,[[(s*x,y,depth) for x,y in [
             (.416,h-.028),(w-.041,h-.038),(w,peak-.033),(w-.032,peak),(.422,peak-.019)]]
@@ -234,17 +263,39 @@ def bonnet(rock,dune):
 def drivetrain(rock,dune):
     z = b.tail-.068
     h = .761 if rock else .712 if dune else .608
-    b.belt(black,[(.113,.338,.527,z-.092),(.37,.496,.573,z),
-                  (h,.51,.668,z-.012)],.024)
+    b.belt(black,[(.113,.217,.527,z-.16),(.314,.291,.573,z-.052),
+                  (h-.166,.46,.63,z),(h,.51,.668,z-.012)],.024)
     cover = []
     for depth,w,y in [(.562,.571,.791),(.728,.602,.842),(b.base,.603,b.tower+.086),
                        (z-.135,.568,h+.051),(z,.536,h)]:
         cover.append([(u*w,y-.052*u**4,depth) for u in steps(-1,1,12)]
                      +[(w-.033,y-.134,depth),(-w+.033,y-.134,depth)])
     rings(b.paint,cover)
-    box(dark,(0,h-.223,z),(.612,.295,.061),.022)
-    for i in range(6):
-        box(alloy,(0,h-.335+i*.041,z+.036),(.573,.018,.019),.004,-.26)
+    if rock or dune:
+        # A narrow low shield leaves both shock towers exposed. The XP-style
+        # back is closed, the desert rig vents above the lower frame instead.
+        slab(black,[(x,y,z+.024) for x,y in [(-.35,h-.114),(.35,h-.114),(.169,.218),
+                                              (-.169,.218)]],(0,0,-.105),.013)
+        for s in sides:
+            rail(alloy,[(s*.549,h-.109,z+.052),(s*.315,h-.176,z+.055),
+                        (s*.156,.184,z+.056)],.024)
+        if dune:
+            slab(dark,[(x,y,z+.04) for x,y in [(-.306,.594),(.306,.594),(.163,.423),
+                                               (-.163,.423)]],(0,0,-.044),.007)
+            for i in range(4):
+                box(alloy,(0,.451+.037*i,z+.045),(.328+i*.056,.012,.015),.002)
+            for s in sides:
+                tube(b.paint,(s*.291,.538,z-.002),(s*.165,.197,z+.02),.035)
+        else:
+            for i in range(3):
+                box(dark,(0,.343+i*.1,z+.026),(.236+i*.051,.038,.019),.009)
+    else:
+        box(dark,(0,h-.223,z),(.566,.266,.061),.022)
+        for i in range(-6,7):
+            x=i*.039
+            tube(alloy,(x,.286,z+.033),(x,.479,z+.033),.007,6)
+        for y in (.329,.418):
+            box(black,(0,y,z+.04),(.506,.016,.018),.003)
     rail(black,[(-.513,.253,z-.361),(-.496,.201,z),(-.312,.169,z+.087),
                 (.312,.169,z+.087),(.496,.201,z),(.513,.253,z-.361)],.038,10)
     for s in sides:
@@ -253,15 +304,26 @@ def drivetrain(rock,dune):
         for d in (-1,1):
             tube(nickel,(s*.49,b.tower-.026,b.base+d*.086),
                  (s*.492,b.tower+.031,b.base+d*.086),.016,8)
-        box(black,(s*.443,h-.081,z+.018),(.248,.183,.122),.038)
-        if rock:
-            for dy in (.04,-.04):
-                tube(ruby,(s*.433,h-.086+dy,z+.066),(s*.433,h-.086+dy,z+.094),.041,18)
-                tube(red,(s*.433,h-.086+dy,z+.09),(s*.433,h-.086+dy,z+.098),.033,18)
+        if rock or dune:
+            # Flared rear corners put the guides above the shock mounts.
+            outer = ([(.267,.688),(.55,.806),(.681,.823),(.641,.692),(.32,.546)] if rock else
+                     [(.249,.727),(.381,.779),(.669,.787),(.636,.65),(.403,.561)])
+            guide = ([(.307,.655),(.576,.771),(.615,.773),(.594,.709),(.351,.598),(.307,.655)] if rock else
+                     [(.596,.739),(.412,.731),(.343,.713),(.317,.706),
+                      (.339,.687),(.43,.611),(.59,.675)])
+            slab(black,[(s*x,y,z+.077) for x,y in outer],(0,0,-.194),.015)
+            # Start normal to the lens so the section cannot twist on a
+            # nearly horizontal span, even at the acute outboard return.
+            rail(ruby,[(s*x,y,z+.079) for x,y in guide],.024,8,normal=(0,0,1))
+            rail(red,[(s*x,y,z+.096) for x,y in guide],.011,8,normal=(0,0,1))
+            rail(black,[(s*.324,.544,z+.026),(s*.615,.629,z-.035),
+                        (s*.701,b.tower+.065,b.base+.023)],.031,8)
         else:
+            box(black,(s*.443,h-.081,z+.018),(.248,.183,.122),.038)
             for i in range(3):
                 x = .358+i*.067
-                rail(red,[(s*x,h-.132,z+.089),(s*(x+.04),h-.036,z+.089)],.015,8)
+                blade(s*(x+.02),h-.084,z+.086,.141,.042,s*1.176,ruby)
+                blade(s*(x+.02),h-.084,z+.095,.13,.028,s*1.176)
     box(black,(0,.234,z+.058),(.397,.107,.032),.01)
     lettering(b.key.upper(),.081,white,lambda x,y:(x,.235+y,z+.076))
 

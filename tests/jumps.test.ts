@@ -23,7 +23,7 @@ function takeOff(race: Race) {
 }
 
 test('jump stages have complete, smooth crests and safe runouts before the finish', () => {
-  assert.deepEqual(jumpStages.map(stage => stage.id), ['meadow', 'quarry', 'skyline', 'highland-crest', 'triple-jump-ring', 'twin-jump-ring', 'sky-plunge', 'cyclone-ring', 'candy-wave', 'comet-ring', 'cloudfall-run']);
+  assert.deepEqual(jumpStages.map(stage => stage.id), ['meadow', 'quarry', 'skyline', 'highland-crest', 'triple-jump-ring', 'cloudfall-run', 'red-mesa']);
   for (const stage of jumpStages) {
     const track = new Track(stage); const base = new Track({ ...stage, jumps: [] });
     assert.ok(!stage.venue && track.length > 2000 && track.notes.length >= 2);

@@ -1,3 +1,4 @@
+import { cityHeight } from '../content/city-maps';
 import { trailRelief } from './road-profile';
 import { roadCurve } from '../content/road-curve';
 import { marshSurface, terrainSurface } from './free-roam';
@@ -14,12 +15,32 @@ export const ROAD_WIDTH = 21.6;
 export const SECTORS = 5;
 export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
+// Bake the longer undulations into the shared centreline once. Keep the grid,
+// jump approaches, landings and finish clear of secondary crests.
+function shapeTrail(curve: ReturnType<typeof roadCurve>, stage: StageDefinition) {
+  const scale = stage.trailRoughness;
+  if (!scale) return;
+  for (let i = 0; i < curve.points.length; i++) {
+    const d = curve.distances[i];
+    let clearance = Math.min(d, curve.length - d);
+    for (const jump of stage.jumps ?? []) {
+      clearance = Math.min(clearance, Math.abs(d - jump.distance));
+    }
+    const t = clamp((clearance - 36) / 48, 0, 1);
+    const fade = t * t * (3 - 2 * t);
+    const hill = .92 * Math.sin(.082 * d + 1.4 * Math.sin(.018 * d));
+    const bumps = .23 * Math.sin(.207 * d + .8 * Math.cos(.061 * d)) + .065 * Math.sin(.35 * d);
+    curve.points[i].y += scale * fade * (hill + bumps);
+  }
+}
+
 function emptyProjection(): TrackProjection {
   return { x: 0, y: 0, z: 0, tx: 0, tz: 0, rx: 0, rz: 0, heading: 0, distance: 0, lane: 0 };
 }
 
 /** Open rally stage or closed circuit, sampled by arc length. Units: metres. */
 export class Track {
+  cityStart = 0;
   readonly points: TrackPoint[];
   readonly distances: number[];
   readonly length: number;
@@ -36,15 +57,18 @@ export class Track {
   private readonly headingPoint: TrackPoint = { x: 0, y: 0, z: 0 };
 
   get roadWidth() { return this.definition.roadWidth; }
+  get sectorLength() { return this.length / SECTORS; }
   get closed() { return Boolean(this.definition.closed); }
   get shoulderEdge() { return this.roadWidth / 2 + (this.definition.downhill || this.definition.bikeTrail ? 1.35 : 2.5); }
   /** Inner face of the continuous course barriers, measured from the centre line. */
   get boundaryEdge() { return this.venueBounds ? this.roadWidth / 2 + 0.5 : this.shoulderEdge; }
   get hasJumps() { return Boolean(this.definition.jumps?.length); }
+  get roadStep() { return this.definition.venue || this.definition.bikeTrail || this.hasJumps ? 2 : 5; }
 
   constructor(readonly definition: StageDefinition = getStage('pine')) {
     const controls = definition.points;
     const curve = roadCurve(controls, this.closed);
+    if (definition.bikeTrail) shapeTrail(curve, definition);
     this.points = curve.points;
     this.distances = curve.distances;
     this.length = curve.length;
@@ -229,14 +253,27 @@ export class Track {
     return this.definition.offroad ? trailRelief(x, z, this.definition.offroad) : 0;
   }
 
+  // Free courses sample the same terrain triangles as the scenery, including
+  // the banks around downhill roads. The driving surface stays on top.
+  courseGround?: (x: number, z: number) => number;
+
   surfaceHeight(x: number, z: number, projection?: TrackProjection): number {
+    if (this.definition.city) return cityHeight(this.definition.city, x);
     if (this.definition.offroad === 'mud') return marshSurface(x, z);
-    if (this.definition.freeRoam) return terrainSurface(x, z, Boolean(this.definition.flight), this.definition.offroad === 'granite');
+    if (this.definition.freeRoam && !this.definition.freeCourse) return terrainSurface(x, z, Boolean(this.definition.flight), this.definition.offroad === 'granite');
     if (this.definition.flight) return this.definition.flight.floor;
     if (this.venueBounds) return this.venueBounds.floor;
     // Height-only queries never expose this scratch frame to callers.
     projection ??= this.projectInto(this.surfaceProjection, x, z);
     // Blend down to the heightfield instead of dropping 1.1 m at the shoulder edge.
+    if (this.definition.freeCourse) {
+      // Open ribbons end 130 m behind the start and 100 m past the finish.
+      const beyond = this.closed ? 0 : Math.max(0, -130 - projection.distance, projection.distance - this.length - 100);
+      const blend = shoulderBlend(Math.max(Math.abs(projection.lane), this.shoulderEdge + beyond), this.shoulderEdge);
+      if (!blend) return projection.y;
+      const ground = this.courseGround?.(x, z) ?? projection.y + terrainOffset(x, z, Math.min(80, Math.abs(projection.lane)));
+      return projection.y + (ground - projection.y) * blend;
+    }
     const blend = shoulderBlend(projection.lane, this.shoulderEdge);
     return blend === 0 ? projection.y : projection.y + terrainOffset(x, z, projection.lane) * blend;
   }
@@ -244,7 +281,7 @@ export class Track {
   /** Solid outer walls stop translation, without steering or bouncing the car. */
   confine(position: TrackPoint, clearance: number): boolean {
     const bounds = this.venueBounds;
-    if (!bounds) return false;
+    if (!bounds || this.definition.freeRoam) return false;
     const x = clamp(position.x, bounds.minX + clearance, bounds.maxX - clearance);
     const z = clamp(position.z, bounds.minZ + clearance, bounds.maxZ - clearance);
     const blocked = x !== position.x || z !== position.z;

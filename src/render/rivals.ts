@@ -1,24 +1,27 @@
-import { MIXED_JET } from '../content/mixed';
+import { trafficRim } from './wheel-material';
+import { applyTeamWrap } from './team-wrap';
+import { isMixedAircraft } from '../content/mixed';
 import { Driver, DriverMotion, driverBounds } from './driver';
 import { LongboardRider } from './longboard';
-import { LongboardMotion, sampleRailBalance } from '../simulation/longboard-motion';
+import { LongboardMotion, pickBrake, sampleRailBalance } from '../simulation/longboard-motion';
 import * as THREE from 'three';
 import { FighterJet } from './fighter-jet';
-import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, WHEEL_RADIUS, CAR_EXHAUST_PORTS } from './vehicle-model';
-import type { VehicleMode } from '../content/vehicles';
+import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, WHEEL_RADIUS, carExhaustPorts } from './vehicle-model';
+import { bikeGeometry, roadSpec, type VehicleMode } from '../content/vehicles';
 import { rivalPants, rivalShirts, type RivalPants, type ShirtId } from '../content/rider-kits';
 import { drawHelmets, type HelmetChoice } from '../content/helmets';
 import { longboardAppearance, riderMode, settings } from '../settings';
-import { rivalDrivers, type RivalPose } from '../simulation/opponents';
+import { rivalDrivers, type Rival, type RivalPose } from '../simulation/opponents';
 import type { Race } from '../simulation/race';
+import { RoadCar } from './road-car';
+import { Offroader } from './offroader';
 import { MountainBike } from './mountain-bike';
-import { PEDAL_LIMIT } from '../simulation/mountain-bike';
 import { Motorcycle, motorcycleExhaustPort } from './motorcycle';
 import { placeGroundShadow } from './ground-shadow';
 import { ExhaustFlames } from './exhaust-flames';
 import { flightBank } from '../simulation/flight';
 
-/** Rivals share the sculpted silhouette, with fewer subdivisions and two wheel batches. */
+/** Use the simulation's grid so the model, paint and handling always agree. */
 export class RivalCars {
   readonly group = new THREE.Group();
   readonly outfits: readonly ShirtId[];
@@ -28,10 +31,12 @@ export class RivalCars {
   private readonly exhausts = new Map<number, ExhaustFlames>();
   private sharedDriver?: Driver;
   private readonly cabin = new THREE.Sphere();
-  constructor(mode: VehicleMode = 'car', flying = false, spectating = false, readonly mixedPlayer?: string) {
+  constructor(mode: VehicleMode = 'car', flying = false, spectating = false,
+    readonly lineup?: readonly Pick<Rival, 'vehicle' | 'color'>[], count = lineup?.length) {
     const wheels = new Map<string, ReturnType<typeof buildWheelGeometry>>();
     let sharedBoard: LongboardRider | undefined;
-    const drivers = rivalDrivers(mode, mixedPlayer);
+    const sharedKit = {};
+    const drivers = lineup?.slice(0, count) ?? rivalDrivers(flying ? 'flight' : mode);
     const playerMode = riderMode(mode);
     const reserved = spectating || playerMode === 'car' ? undefined : settings.helmets[playerMode].style;
     const styles = drawHelmets(flying ? 0 : drivers.filter(d => d.vehicle.mode !== 'car').length, reserved);
@@ -39,14 +44,13 @@ export class RivalCars {
       const slot = riderMode(vehicle.mode);
       return flying || slot === 'car' ? undefined : { style: styles.pop()!, ribbons: settings.helmets[slot].ribbons };
     });
-    this.outfits = (mixedPlayer || playerMode === 'longboard') && !flying
+    this.outfits = !flying && drivers.some(d => riderMode(d.vehicle.mode) === 'longboard')
       ? rivalShirts(drivers.length, spectating ? undefined : settings.riderOutfit) : [];
     const pants = rivalPants(flying ? 0 : drivers.filter(d => riderMode(d.vehicle.mode) === 'longboard').length);
     this.pants = drivers.map(({ vehicle }) => riderMode(vehicle.mode) === 'longboard' ? pants.pop() : undefined);
-    const trailBike = mode === 'bicycle' ? MountainBike.load() : undefined;
     this.models = drivers.map((driver, i) => {
       const vehicle = driver.vehicle;
-      if (flying || (mixedPlayer && vehicle.id === MIXED_JET)) {
+      if (flying || isMixedAircraft(vehicle)) {
         const jet = new FighterJet(vehicle, driver.color, '#d7e7ed'); this.group.add(jet.group);
         return { car: jet.group, jet };
       }
@@ -56,11 +60,11 @@ export class RivalCars {
         board.setPantsColor(color);
         sharedBoard ??= board;
         this.group.add(board.group);
-        return { car: board.group, board, motion: new LongboardMotion(), resting: false };
+        return { car: board.group, board, motion: new LongboardMotion(pickBrake), resting: false };
       }
-      if (trailBike) {
+      if (vehicle.mode === 'bicycle') {
         const { length, color } = this.pants[i]!;
-        const mtb = new MountainBike(vehicle, undefined, { source: trailBike, color: driver.color }, {
+        const mtb = new MountainBike(vehicle, undefined, { color: driver.color, sharedKit }, {
           ...longboardAppearance(), outfit: this.outfits[i], pantsLength: length, pantsColor: color, helmet: this.helmets[i]!,
         });
         this.group.add(mtb.group);
@@ -68,8 +72,16 @@ export class RivalCars {
       }
       if (vehicle.mode === 'motorcycle') {
         const bike = new Motorcycle(vehicle, 'rival', driver.color, driver.color, this.helmets[i]);
+        applyTeamWrap(bike.group, vehicle, 'rival');
         this.group.add(bike.group);
         return { car: bike.group, bike };
+      }
+      if (vehicle.suspension || roadSpec(vehicle)) {
+        const imported = vehicle.suspension ? new Offroader(vehicle) : new RoadCar(vehicle, undefined, this.sharedDriver);
+        if (imported instanceof RoadCar) this.sharedDriver ??= imported.driver;
+        this.group.add(imported.group);
+        if (imported.exhaust) this.exhausts.set(i, imported.exhaust);
+        return { car: imported.group, imported };
       }
       const car = new THREE.Group(); car.scale.set(...vehicle.scale); this.group.add(car);
       const materials = createVehicleMaterials(driver.color, driver.color, 'rival');
@@ -77,9 +89,10 @@ export class RivalCars {
       materials.glass.opacity = .55;
       materials.glass.depthWrite = false;
       const body = buildVehicleBody(vehicle, materials, 'rival', undefined, true);
-      // Rival finishes are untextured. Keep normals and vertex tints intact.
+      // Only the paint batch needs UVs for the compact race wrap.
       for (const part of body.children) if (part instanceof THREE.Mesh) part.geometry.deleteAttribute('uv');
       car.add(body);
+      applyTeamWrap(car, vehicle, 'rival');
       let wheelGeometry = wheels.get(vehicle.body);
       if (!wheelGeometry) {
         wheelGeometry = buildWheelGeometry('rival', vehicle.body);
@@ -88,7 +101,7 @@ export class RivalCars {
         wheels.set(vehicle.body, wheelGeometry);
       }
       const tyres = new THREE.InstancedMesh(wheelGeometry.tyre, materials.rubber, 4);
-      const hubs = new THREE.InstancedMesh(wheelGeometry.rim, materials.alloy, 4);
+      const hubs = new THREE.InstancedMesh(wheelGeometry.rim, trafficRim(wheelGeometry.rim, materials.alloy), 4);
       // Each rim follows its tyre exactly, including steering and suspension.
       hubs.instanceMatrix = tyres.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       const { scale, centers } = wheelLayout(vehicle);
@@ -150,10 +163,10 @@ export class RivalCars {
         model.board.update(pose.speed, pose.steering, model.motion.angle, brake, slide, dt, tuck, push, model.motion.pose, reduced, windDetail);
         return;
       }
-      const groundPitch = race.track.hasJumps ? Math.atan(race.track.grade(race.opponents.cars[i].distance, 1.3)) : 0;
-      if (race.track.hasJumps) {
+      const groundPitch = race.opponents.usesVerticalMotion ? Math.atan(race.track.grade(race.opponents.cars[i].distance, 1.3)) : 0;
+      if (race.opponents.usesVerticalMotion) {
         const rival = race.opponents.cars[i];
-        const reach = (model.mtb ? .62 : rival.vehicle.mode === 'motorcycle' ? 0.9 : 1.3) * rival.vehicle.scale[2];
+        const reach = (model.mtb ? bikeGeometry(rival.vehicle).halfBase : rival.vehicle.mode === 'motorcycle' ? 0.9 : 1.3) * rival.vehicle.scale[2];
         model.car.position.y += Math.abs(Math.sin(groundPitch) - Math.sin(pose.pitch)) * reach * Math.max(0, 1 - pose.airHeight / 0.25);
       }
       if (pose.ride) {
@@ -162,28 +175,50 @@ export class RivalCars {
         model.car.rotation.z += pose.ride.roll;
         (model.mtb ?? model.bike)?.setTravel(pose.ride.travel);
       }
+      if (model.imported) {
+        const car = model.imported;
+        if (car.needsPaint) applyTeamWrap(car.group, car.vehicle, 'rival');
+        if (car instanceof Offroader) {
+          car.articulate(pose, (x, z) => race.track.surfaceHeight(x, z));
+        } else {
+          if (pose.ride) car.setTravel(pose.ride.travel);
+          model.car.updateWorldMatrix(true, false);
+          placeGroundShadow(model.car, pose.position, pose.airHeight, pose.heading + pose.driftAngle, groundPitch);
+        }
+        const braking = race.opponents.cars[i].braking;
+        car.update(pose.speed, pose.steering, pose.driftAngle, braking, pose.drifting, dt, !braking);
+        if (race.phase === 'racing' && race.opponents.cars[i].finishTime === null) {
+          car.exhaust?.update(pose.boosting, pose.speed, dt, reduced, pose.driftAngle);
+        } else car.exhaust?.reset();
+        return;
+      }
       if (model.mtb || model.bike) {
         model.car.updateWorldMatrix(true, false);
         placeGroundShadow(model.car, pose.position, pose.airHeight, pose.heading + pose.driftAngle, groundPitch);
       }
       if (model.mtb) {
+        if (model.mtb.needsPaint) applyTeamWrap(model.car, model.mtb.vehicle, 'rival');
         if (race.phase === 'countdown') model.mtb.reset();
-        const braking = race.opponents.cars[i].braking;
-        const rolling = !braking && !pose.airborne && pose.speed > .05;
+        const { braking, railBrush } = race.opponents.cars[i];
+        model.mtb.setRailContact(railBrush, elapsed);
+        const action = braking || pose.airborne ? 'coast' : pose.bikeAction;
         model.mtb.update(pose.speed, pose.steering, pose.driftAngle, braking, false, dt,
-          rolling && pose.speed < PEDAL_LIMIT, rolling && pose.speed >= PEDAL_LIMIT, pose.airborne, reduced, windDetail);
-        return;
+          action === 'standing' ? 'standing' : action === 'seated', action === 'tuck', pose.airborne, reduced, windDetail, pose);
       }
       // Create jets only for visible opponents that actually boost; no idle effect cost.
       let exhaust = this.exhausts.get(i);
       if (!exhaust && pose.boosting && model.car.visible && race.phase === 'racing' && (!pose.airborne || race.isFlying)) {
         const vehicle = race.opponents.cars[i].vehicle;
-        exhaust = new ExhaustFlames(model.bike ? [motorcycleExhaustPort(vehicle)] : CAR_EXHAUST_PORTS);
-        (model.bike?.suspension ?? model.car).add(exhaust.group);
-        this.exhausts.set(i, exhaust);
+        if (model.mtb) exhaust = model.mtb.tailExhaust();
+        else {
+          exhaust = new ExhaustFlames(model.bike ? [motorcycleExhaustPort(vehicle)] : carExhaustPorts(vehicle));
+          (model.bike?.suspension ?? model.car).add(exhaust.group);
+        }
+        if (exhaust) this.exhausts.set(i, exhaust);
       }
       if (race.phase === 'countdown' || race.phase === 'finished' || (pose.airborne && !race.isFlying) || race.opponents.cars[i].finishTime !== null) exhaust?.reset();
       else if (race.phase === 'racing') exhaust?.update(pose.boosting, pose.speed, dt, reduced, pose.driftAngle);
+      if (model.mtb) return;
       if (model.bike) {
         model.bike.update(pose.speed, pose.steering, pose.driftAngle, race.opponents.cars[i].braking, pose.drifting, dt, reduced);
         return;

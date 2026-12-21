@@ -3,7 +3,7 @@ from math import cos, sin, pi, sqrt
 import __main__ as b
 from __main__ import (box, patch, rail, tube, steps, mix, ease, black, dark, glass,
                       nickel, chrome, alloy, lettering, slab)
-from blender_coachwork import Coach, strip, pod, bell
+from blender_coachwork import Coach, strip, pod, bell, hermite
 from blender_racers import sides, foil, exhausts
 from blender_sports_cars import SportsCar, panel
 from blender_sports_front import front_end
@@ -14,51 +14,105 @@ class Supercar(SportsCar):
     # Each profile controls the bonnet, outer wing, cowl, tail, waist slope,
     # lateral flare, window opening and the longitudinal curve of the roof.
     profiles = {
-        'f458': (.491,.556,.753,.834,.032,.099,(-.876,.809,.389),[
-            (-1.121,.679,.534),(-.548,1.071,.463),(-.302,1.142,.088),(.028,1.151,0),
-            (.374,1.123,-.158),(1.013,.956,-.311),(1.613,.773,-.257)]),
-        'aventador': (.408,.521,.735,.847,.054,.107,(-.807,.729,.344),[
-            (-1.058,.679,.495),(-.496,1.023,.479),(-.305,1.07,.064),(.043,1.074,0),
-            (.412,1.065,-.057),(.921,.979,-.221),(1.764,.81,-.187)]),
-        'p1': (.411,.497,.721,.76,.015,.139,(-.775,.709,.322),[
-            (-1.106,.65,.535),(-.54,1.003,.475),(-.269,1.102,.186),(.008,1.126,0),
-            (.283,1.095,-.212),(.782,.892,-.458),(1.242,.688,-.342)]),
-        'veyron': (.617,.633,.79,.79,.018,.085,(-.804,.783,.437),[
-            (-1.14,.726,.511),(-.571,1.053,.46),(-.324,1.128,.124),(.018,1.144,0),
-            (.513,1.111,-.161),(.846,.959,-.638),(1.047,.752,-1.181)]),
+        'f458': (.512,.54,.799,.896,.036,.047,(-.965,.941,.429),[
+            (-1.257,.77,.428),(-.618,1.072,.365),(-.294,1.14,.101),(.018,1.151,0),
+            (.327,1.122,-.16),(.927,.998,-.198),(1.581,.883,-.135)]),
+        'aventador': (.498,.516,.81,.847,.059,.09,(-.864,.765,.356),[
+            (-1.119,.832,.416),(-.675,.994,.265),(-.313,1.063,.077),(.014,1.074,0),
+            (.466,1.056,-.084),(1.064,.952,-.211),(1.712,.829,-.149)]),
+        'p1': (.437,.504,.759,.76,.018,.068,(-.847,.764,.322),[
+            (-1.163,.728,.441),(-.587,1.008,.397),(-.284,1.096,.176),(.024,1.126,0),
+            (.297,1.092,-.214),(.787,.909,-.403),(1.286,.723,-.266)]),
+        'veyron': (.586,.624,.831,.79,.017,.119,(-.818,.859,.437),[
+            (-1.128,.816,.441),(-.594,1.044,.362),(-.289,1.119,.144),(.136,1.144,0),
+            (.549,1.119,-.15),(.863,1.011,-.578),(1.154,.807,-.593)]),
     }
 
     def __init__(self):
         super().__init__()
         self.low = True
         self.sill = .106 if self.key=='aventador' else .119
-        self.arch = b.r+.045
-        self.shoulder = [(self.f,self.profiles[self.key][1],.495),
-                         (-b.base,.796 if self.key!='veyron' else .829,0),
-                         (-.51,self.belt-.036,.009),(.184,self.belt-.014,.072),
-                         (b.base,.849 if self.key=='p1' else .88,0),
-                         (self.z,self.tail,-.148 if self.key=='p1' else -.028)]
+        self.arch = b.r+{'f458':.031,'aventador':.026,'p1':.03,'veyron':.034}[self.key]
+        if self.key=='p1':
+            self.shoulder = [(self.f,.504,.276),(-1.74,.695,.193),(-1.288,.76,0),
+                             (-.594,.755,.005),(.345,.776,.042),(1.422,.818,0),
+                             (1.83,.757,-.176),(self.z,self.tail,.06)]
+        elif self.key=='aventador':
+            self.single_pane = False
+            self.post_rake = -.017
+            self.shoulder = [(self.f,.516,.421),(-1.826,.698,.233),(-1.23,.793,.104),
+                             (-.534,.757,.015),(.138,.79,.078),(1.253,.954,.011),(self.z,self.tail,-.18)]
+        elif self.key=='veyron':
+            self.shoulder = [(self.f,.624,.473),(-1.617,.779,.212),(-1.116,.827,0),
+                             (-.18,.829,.014),(1.219,.871,0),(self.z,self.tail,-.112)]
+        else:
+            # A low front wing and a rising, nearly full-width rear deck.
+            self.shoulder = [(self.f,.54,.486),(-1.61,.765,.228),(-1.26,.797,0),
+                             (-.57,.799,.019),(.23,.838,.078),(1.42,.92,.009),
+                             (self.z,.896,-.154)]
+
+    def window_band(self,z):
+        if self.key!='aventador':
+            return super().window_band(z)
+        # Rake the front edge into a narrow mirror triangle. The rear
+        # glass ends above the intake instead of rounding over the arch.
+        start,end,_ = self.side_window
+        low = self.line(z)+self.lower_seal+.055*ease((z-.401)/.364)
+        low += .061*ease((start+.256-z)/.256)
+        high = self.roof_edge(z)-self.upper_seal
+        high -= .099*ease((-.362-z)/.502)+.094*ease((z-end+.167)/.167)
+        return min(low,high-.012),high
+
+    def height(self,z):
+        if self.key=='f458':
+            return hermite([(self.f,self.nose,.542),(-1.92,.691,.258),(-1.43,.801,.223),
+                            (-1.21,.848,.139),(.54,.883,.058),(1.463,.93,0),
+                            (self.z,self.tail,-.151)],z)
+        if self.key=='p1':
+            # Carry the canopy tangent through the spine between the raised haunches.
+            return hermite([(self.f,self.nose,.581),(-1.92,.64,.29),(-1.374,.716,.095),
+                            (-.59,.769,.035),(1.194,.766,-.124),(1.796,.668,0),
+                            (self.z,self.tail,.234)],z)
+        if self.key=='aventador':
+            return hermite([(self.f,self.nose,.424),(-1.94,.707,.254),(-1.257,.803,.116),
+                            (-.517,.76,0),(.572,.846,.115),(1.479,.931,0),(self.z,self.tail,-.118)],z)
+        return hermite([(self.f,self.nose,.427),(-1.78,.728,.336),(-1.115,.846,.088),
+                        (1.294,.882,0),(self.z,self.tail,-.199)],z)
 
     def width(self,z,t):
         # Pull in the waist between the arches. The sill sits proud of the
         # doors, and each intake flares back out into the rear wheel pod.
         w = Coach.width(self,z,t)
         front = ease((-z-b.base-.186)/.68)
-        if self.key!='aventador':
-            w += (.058 if self.key=='veyron' else .069)*front
+        waist = ease((1.193-abs(z))/.66)
         pinch = bell((z-.203)/.73)*bell((t-.518)/.313)
         if self.key=='aventador':
-            return w+.099*ease((-z-b.base-.174)/.77)+.037*ease((z-b.base)/.84)-.073*pinch
+            return (w+.042*front-.092*bell((z+2.029)/.239)-.028*pinch
+                    -.044*bell((z-1.91)/.246)+.023*waist*bell((z+.186)/.488))
         if self.key=='veyron':
-            return w-.008*pinch-.059*ease((z-b.base)/.806)
+            return (w+.052*front-.081*bell((z+1.975)/.183)-.059*ease((z-b.base)/.806)
+                    -.026*pinch-.061*bell((z-1.792)/.231)-.009*waist)
         if self.key=='p1':
-            return w-.083*pinch-.061*ease((z-b.base)/.887)
-        return w-.032*pinch
+            return (w+.038*front-.112*bell((z+2.012)/.222)-.026*pinch
+                    +.024*waist-.082*bell((z-1.927)/.188)-.025*ease((z-b.base)/.8))
+        # The 458 door panels run nearly flush with the outer arch at the
+        # belt. Restrict the undercut to the bottom third of the door.
+        # Start tapering in front of the tyre instead of waiting for the
+        # bumper seam. Fade back into the original lamp mounting section.
+        tuck = .046*bell((z+1.98)/.212)*ease((z-self.f)/.201)
+        return (w+waist*(.027+.011*bell((t-.69)/.211)-.018*bell((t-.384)/.149))
+                +.048*front-tuck-.018*bell((z-1.776)/.19)+.022*ease((z-1.48)/.56))
 
     def glass_width(self,z,h):
         r = max(0,min(1,(h-self.line(z))/(b.spec['height']-self.line(z))))
-        foot,taper = {'f458':(.777,.156),'aventador':(.807,.103),
+        foot,taper = {'f458':(.849,.132),'aventador':(.807,.103),
                       'p1':(.731,.224),'veyron':(.815,.131)}[self.key]
+        if self.key=='p1':
+            return foot-.219*r-taper*ease((z-.232)/(self.c-.232))-.106*ease((-z-.35)/.82)
+        if self.key=='veyron':
+            return foot-.222*r-.163*ease((z-.404)/.782)-.113*ease((-z-.36)/.78)
+        if self.key=='f458':
+            return foot-.214*r-taper*ease((z-.417)/(self.c-.417))-.169*ease((-z-.32)/.921)
         return foot-.142*r-taper*ease((z-.29)/(self.c-.29))-.111*ease((-z-.32)/.804)
 
     def crown(self,z,u):
@@ -73,10 +127,11 @@ class Supercar(SportsCar):
         x = abs(u)
         forward = ease((-z-.815)/.674)*(1-x**14)
         if self.key=='p1':
-            return base+forward*(.043*bell((x-.809)/.159)-.057*(1-x*x)**3)
+            return base+forward*(.009*bell((x-.809)/.159)-.017*(1-x*x)**3)
         if self.key=='f458':
-            return base+forward*(.036*bell((x-.783)/.18)-.028*bell((x-.481)/.12))
-        return base+forward*(.025*bell((x-.72)/.196)+.019*bell(x/.281))
+            # Preserve a shallow channel inboard of the headlamp spines.
+            return base+forward*(.012*bell((x-.811)/.129)-.017*bell((x-.577)/.143))
+        return base+forward*(.009*bell((x-.716)/.196)+.012*bell(x/.281))
 
     def setback(self,d,u,v):
         if d>0:
@@ -112,9 +167,12 @@ class Supercar(SportsCar):
         def door(z,t,h):
             return self.side(s,z,mix(self.sill,self.fender(z),t),h)
         if self.key=='aventador':
-            panel(dark,door,[(-.138,.145,.169),(.23,.146,.434),(.59,.144,.753),
-                             (.797,.341,.843),(.85,.585,.738)],.012)
-            patch(b.paint,[[door(-.131+.904*t,.145+.698*t+dt,h)
+            panel(dark,door,[(.128,.172,.197),(.281,.15,.54),(.457,.149,.828),
+                             (.684,.226,.836),(.802,.46,.81),(.881,.753,.789)],.014)
+            # The outer edge is a folded blade, with a deep black return.
+            patch(black,[[door(z+dz,t,h) for dz,h in [(-.053,.018),(-.025,.056),(0,.004)]]
+                         for z,t in [(.457,.15),(.68,.223),(.765,.347),(.824,.544),(.884,.788)]])
+            patch(b.paint,[[door(.116+.335*t,.149+.692*t+dt,h)
                             for dt,h in [(-.029,.009),(.004,.057),(.048,.003)]]
                            for t in steps(0,1,19)])
             panel(black,door,[(.418,.855,.87),(.569,.806,.939),(.849,.791,.983),
@@ -126,10 +184,10 @@ class Supercar(SportsCar):
             rows = []
             for t in steps(0,1,24):
                 z = -.876+1.731*t
-                rows.append((z,.129+.183*t**3,.14+.796*t**1.6))
+                rows.append((z,.096+.082*t**3,.122+.806*t**1.37))
             panel(black,door,rows,.011)
             panel(dark,door,[(.308,.361,.373),(.504,.334,.518),(.712,.347,.722),(.8,.49,.774)],.023)
-            patch(b.paint,[[door(z,hi+offset,h) for offset,h in
+            patch(black,[[door(z,hi+offset,h) for offset,h in
                           [(-.045,.027),(-.024,.066),(.011,.061),(.037,.002)]] for z,_,hi in rows])
             rail(alloy,[door(z,lo+.023,.027) for z,lo,_ in rows],.008,5)
         elif self.key=='veyron':
@@ -137,18 +195,22 @@ class Supercar(SportsCar):
             rows = []
             for t in steps(0,1,29):
                 z = -.915+1.793*t
-                rows.append((z,.069+.678*(1-sqrt(max(0,1-t**5))),.993-.106*t**3))
-            panel(black,door,rows,.009)
+                rows.append((z,.147+.607*(1-sqrt(max(0,1-t**3))),.993-.112*t**3))
+            panel(alloy,door,rows,.009)
             rail(nickel,[door(z,lo,.017) for z,lo,_ in rows],.009,6)
-            strip(dark,door,.467,.861,.582,.237,.026,tilt=.133,power=2)
+            # Slim crescent at the rear edge of the contrasting door skin.
+            panel(dark,door,[(.512,.366,.396),(.632,.455,.493),(.744,.542,.667),
+                             (.817,.631,.818),(.853,.784,.827)],.021)
             rail(nickel,[door(z,hi,.015) for z,lo,hi in rows],.006,5)
-            for t in [.483,.576,.669]:
-                rail(alloy,[door(z,t+.37*(z-.698),.034) for z in steps(.591,.805,6)],.006,5)
+            rail(dark,[door(.463-.185*t,.987-.737*t,.014) for t in steps(0,1,16)],.004,5)
         else:
-            patch(b.paint,[[door(-.854+1.732*t,.268+.598*t**1.71+dv,h)
-                           for dv,h in [(-.061,.001),(-.014,.028),(.006,.029),(.028,.003)]]
+            patch(b.paint,[[door(-.854+1.732*t,.247+.571*t**1.71+dv,h)
+                           for dv,h in [(-.081,.001),(-.019,.011),(.006,.013),(.031,.003)]]
                            for t in steps(0,1,25)])
-            panel(dark,door,[(.514,.136,.144),(.715,.135,.29),(.849,.166,.393)],.011)
+            panel(dark,door,[(.41,.129,.14),(.652,.126,.274),(.852,.142,.437)],.012)
+            # Roll the lower sill into the triangular rear brake duct.
+            patch(b.paint,[[door(z,t+dt,h) for dt,h in [(-.024,.019),(.011,.041),(.05,.004)]]
+                           for z,t in [(.397,.136),(.538,.215),(.652,.277),(.852,.438)]])
         patch(black,[[door(z,t,h) for t,h in [(.122,.002),(.055,.069),(.014,.061)]]
                      for z in steps(-.864,.862,17)])
 
@@ -190,9 +252,9 @@ class Supercar(SportsCar):
         supercar_trim(self,end)
         if self.key=='p1':
             for s in sides:
-                slab(black,[(s*.469,y,z) for y,z in [(.733,1.758),(.719,1.937),
-                     (.976,2.183),(.972,2.091)]],(.023*s,0,0),.005)
-            foil(black,.836,.949,2.025,.212,.054,.054)
+                slab(black,[(s*.469,y,z) for y,z in [(.685,1.589),(.662,1.768),
+                     (.976,2.014),(.972,1.922)]],(.023*s,0,0),.005)
+            foil(black,.836,.949,1.889,.212,.054,.054)
             self.centre_outlet()
         elif self.key=='f458':
             exhausts(radius=.052)
@@ -213,6 +275,7 @@ class Supercar(SportsCar):
                 pod(nickel,self.deck(1.481,s*.474,.045),(.105,.084,.261))
                 pod(dark,self.deck(1.338,s*.474,.084),(.088,.053,.142))
         if self.key=='f458':
+            start = self.c+.019
             patch(glass,[[self.deck(z,u,.008) for u in steps(-.496,.496,18)]
                          for z in steps(start,self.z-.202,9)])
             for s in sides:

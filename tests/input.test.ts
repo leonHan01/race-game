@@ -4,15 +4,15 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import type { Input } from '../src/input.ts';
-import { nextLongboardCamera } from '../src/settings.ts';
+import { followCameras, nextFollowCamera } from '../src/settings.ts';
 import { idleControls } from '../src/simulation/race.ts';
 import { Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { getAircraft } from '../src/content/aircraft.ts';
 import { MOUNTAIN } from '../src/content/free-roam.ts';
 import { OFFROAD_VEHICLES } from '../src/content/vehicles.ts';
-import { DOWNHILL_STAGE, getStage } from '../src/content/stages.ts';
-import { LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
+import { DOWNHILL_STAGE, MTB_STAGE, getStage } from '../src/content/stages.ts';
+import { LONGBOARD, MTB, getVehicle } from '../src/content/vehicles.ts';
 
 class Button extends EventTarget {
   disabled = false;
@@ -38,14 +38,16 @@ function setup() {
   const standup = new Button('Standup'); const slide = new Button('Space');
   const ascend = new Button('Ascend'); const descend = new Button('Descend');
   const fire = new Button('Fire'); const missile = new Button('Missile');
-  const buttons = [nitro, tuck, throttle, steer, standup, slide, ascend, descend, fire, missile];
+  const jump = new Button('BikeJump'), cruise = new Button('Digit1');
+  const tricks = ['BikeWhip', 'BikeTabletop', 'BikeNoFooter', 'BikeFrontFlip', 'BikeBackFlip', 'BikeSpinLeft', 'BikeSpinRight'].map(control => new Button(control));
+  const buttons = [nitro, tuck, throttle, steer, standup, slide, ascend, descend, fire, missile, jump, cruise, ...tricks];
   const context = vm.createContext({
     window, AbortController, HTMLElement: Button, exports: {}, require: () => ({ idleControls }),
     document: { querySelectorAll: (selector: string) => buttons.filter(button => !selector.includes('.pressed') || button.classes.has('pressed')) },
   });
   vm.runInContext(source, context);
   const input: Input = new context.exports.Input(); input.enabled = true;
-  return { window, input, nitro, tuck, throttle, steer, standup, slide, ascend, descend, fire, missile };
+  return { window, input, nitro, tuck, throttle, steer, standup, slide, ascend, descend, fire, missile, jump, cruise, tricks };
 }
 
 function dispatch(target: EventTarget, type: string, fields: Record<string, unknown> = {}) {
@@ -54,6 +56,69 @@ function dispatch(target: EventTarget, type: string, fields: Record<string, unkn
   target.dispatchEvent(event);
   return event;
 }
+
+test('MTB tricks use the same single press commands on keyboard and touch', () => {
+  const { input, window, tricks } = setup();
+  const commands: string[] = [];
+  input.onCommand = command => commands.push(command);
+  const keys = ['KeyU', 'KeyI', 'KeyO', 'KeyK', 'KeyL', 'KeyG', 'KeyH'];
+  for (const code of keys) dispatch(window, 'keydown', { code });
+  assert.deepEqual(commands, ['KeyL', 'KeyG', 'KeyH'], 'off-road shortcuts remain available outside bicycle mode');
+  commands.length = 0;
+  input.mtbMode = true;
+  for (const code of keys) {
+    dispatch(window, 'keydown', { code, ctrlKey: true });
+    dispatch(window, 'keydown', { code });
+    dispatch(window, 'keydown', { code, repeat: true });
+    dispatch(window, 'keyup', { code });
+  }
+  for (const button of tricks) dispatch(button, 'pointerdown', { button: 0 });
+  assert.deepEqual(commands, [...keys, ...keys]);
+});
+
+test('MTB jump fires on press, ignores repeats and leaves Space for the rear brake', () => {
+  const { input, window, jump } = setup();
+  const commands: string[] = [];
+  input.onCommand = code => commands.push(code);
+  input.mtbMode = true;
+  dispatch(window, 'keydown', { code: 'KeyJ', ctrlKey: true });
+  dispatch(window, 'keydown', { code: 'KeyJ' });
+  dispatch(window, 'keydown', { code: 'KeyJ', repeat: true });
+  dispatch(window, 'keyup', { code: 'KeyJ' });
+  assert.deepEqual(commands, ['KeyJ']);
+  dispatch(jump, 'pointerdown', { button: 0, pointerId: 1 });
+  assert.deepEqual(commands, ['KeyJ', 'KeyJ']);
+  dispatch(jump, 'pointerup', { pointerId: 1 });
+  jump.disabled = true;
+  dispatch(jump, 'pointerdown', { button: 0, pointerId: 2 });
+  dispatch(window, 'keydown', { code: 'Space' });
+  assert.ok(input.read().drift);
+  input.enabled = false;
+  dispatch(window, 'keydown', { code: 'KeyJ' });
+  assert.equal(commands.length, 2);
+});
+
+test('MTB holds F independently of W and Shift and leaves F commands available to spectators', () => {
+  const { input, window } = setup();
+  const commands: string[] = [];
+  input.onCommand = command => commands.push(command);
+  input.mtbMode = true;
+  dispatch(window, 'keydown', { code: 'KeyF', metaKey: true });
+  assert.ok(!input.read().standPedal);
+  dispatch(window, 'keydown', { code: 'KeyF' });
+  assert.ok(input.read().standPedal && !input.read().throttle);
+  dispatch(window, 'keydown', { code: 'ShiftLeft' });
+  assert.ok(input.read().standPedal && input.read().nitro);
+  dispatch(window, 'keyup', { code: 'KeyF' });
+  assert.ok(!input.read().standPedal && input.read().nitro);
+  dispatch(window, 'keydown', { code: 'KeyF' });
+  dispatch(window, 'blur');
+  assert.ok(!input.read().standPedal && !input.read().nitro);
+  assert.deepEqual(commands, []);
+  input.enabled = false;
+  dispatch(window, 'keydown', { code: 'KeyF' });
+  assert.deepEqual(commands, ['KeyF']);
+});
 
 test('mountain orbit uses only middle drag, preserves driving and ends on release, cancellation or blur', () => {
   const { input, window } = setup();
@@ -108,7 +173,9 @@ test('Enter restores zoom and orbit without switching presets or spectator targe
     + main.slice(main.indexOf('input.onCommand ='), main.indexOf('function onHidden'));
   const script = new vm.Script(ts.transpile(bindings, { target: ts.ScriptTarget.ES2022 }));
   const spectator = new Race(new Track()); spectator.spectating = true;
+  const bikeSpectator = new Race(new Track(MTB_STAGE), MTB); bikeSpectator.spectating = true;
   for (const race of [new Race(new Track()), new Race(new Track(), getVehicle('apex')),
+    new Race(new Track(MTB_STAGE), MTB), bikeSpectator,
     new Race(new Track(DOWNHILL_STAGE), LONGBOARD), new Race(new Track(getStage('cloud-gates'))),
     new Race(new Track(MOUNTAIN), OFFROAD_VEHICLES[0]), spectator]) {
     const { input, window } = setup();
@@ -117,8 +184,8 @@ test('Enter restores zoom and orbit without switching presets or spectator targe
     let returns = 0;
     const view = { contextAvailable: true, freeCamera: { active: false, reset() {} },
       beginCameraReturn() { returns++; }, cancelCameraReturn() {} };
-    const settings = { camera: 1, longboardCamera: 'follow' };
-    script.runInContext(vm.createContext({ input, ui, view, race, settings, nextLongboardCamera, saveSettings() {}, dirty: false,
+    const settings = { camera: 1, vehicleCamera: 'follow', longboardCamera: 'follow' };
+    script.runInContext(vm.createContext({ input, ui, view, race, settings, followCameras, nextFollowCamera, saveSettings() {}, dirty: false,
       climbKeys: {}, cameraInput: { setEnabled() {} } }));
     const pressC = () => {
       dispatch(window, 'keydown', { code: 'KeyC' });
@@ -180,14 +247,17 @@ test('Enter restores zoom and orbit without switching presets or spectator targe
     pressC();
     if (race.spectating) assert.equal(race.spectatorTarget, 0);
     else if (race.isMountain) assert.equal(race.mountainCamera, 'right');
-    else if (race.isLongboard) {
-      assert.equal(settings.longboardCamera, 'near');
+    else if (!race.isAircraft) {
+      const key = race.isDownhillRider ? 'longboardCamera' : 'vehicleCamera';
+      assert.equal(settings[key], 'near');
       for (const next of ['close', 'low', 'follow']) {
         wheel(-100); pressC();
-        assert.equal(settings.longboardCamera, next);
+        assert.equal(settings[key], next);
+        assert.equal(settings[race.isDownhillRider ? 'vehicleCamera' : 'longboardCamera'], 'follow');
         assert.equal(race.cameraDistanceScale, 1);
       }
       assert.equal(settings.camera, 1);
+      assert.equal(returns, 5, 'ease into near and close follow only');
     } else assert.equal(settings.camera, 0);
   }
 });
@@ -255,6 +325,26 @@ test('long ascent holds, slow taps, dialogs, spectators and inactive flight phas
     }
     assert.equal(race.flight.rolling, false, variant); assert.equal(input.read().lift, 1, variant);
   }
+});
+
+test('city cruise accepts keyboard and touch holds while low beams toggle once per press', () => {
+  const { window, input, cruise } = setup();
+  const commands: string[] = [];
+  input.onCommand = code => commands.push(code);
+  dispatch(window, 'keydown', { code: 'KeyN' });
+  dispatch(window, 'keydown', { code: 'KeyN', repeat: true });
+  dispatch(window, 'keydown', { code: 'KeyN', ctrlKey: true });
+  assert.deepEqual(commands, ['KeyN']);
+  for (const code of ['Digit1', 'Numpad1']) {
+    dispatch(window, 'keydown', { code });
+    assert.ok(input.read().cruise);
+    dispatch(window, 'keyup', { code });
+    assert.ok(!input.read().cruise);
+  }
+  dispatch(cruise, 'pointerdown', { pointerId: 1, button: 0 });
+  assert.ok(input.read().cruise);
+  dispatch(cruise, 'lostpointercapture', { pointerId: 1 });
+  assert.ok(!input.read().cruise);
 });
 
 test('either Shift key holds boost, releasing one preserves the other, and blur clears input', () => {
@@ -419,6 +509,20 @@ test('Q and E give momentary side views without changing driver controls', () =>
   assert.equal(input.sideView, 0);
 });
 
+test('downhill F holds the dive independently of Shift and leaves browser shortcuts alone', () => {
+  const { input, window } = setup();
+  input.longboardMode = true;
+  input.onCommand = () => assert.fail('ground F should not trigger a flight command');
+  dispatch(window, 'keydown', { code: 'KeyF', metaKey: true });
+  assert.deepEqual({ ...input.read() }, idleControls());
+  dispatch(window, 'keydown', { code: 'KeyF' });
+  assert.deepEqual({ ...input.read() }, { ...idleControls(), dive: true });
+  dispatch(window, 'keydown', { code: 'ShiftLeft' });
+  assert.deepEqual({ ...input.read() }, { ...idleControls(), dive: true, tuck: true, nitro: true });
+  dispatch(window, 'keyup', { code: 'KeyF' });
+  assert.deepEqual({ ...input.read() }, { ...idleControls(), tuck: true, nitro: true });
+});
+
 test('either downhill Shift key tucks and boosts until released', () => {
   const { input, window } = setup();
   input.longboardMode = true;
@@ -503,6 +607,19 @@ for (const id of ['skyboard', 'carpet', 'cloud', 'sword']) test(id + ' reserves 
   dispatch(ascend, 'pointerup', { pointerId: 2 });
   dispatch(descend, 'pointerdown', { pointerId: 3, button: 0 });
   assert.ok(input.read().drift && input.read().lift === -1);
+});
+
+test('live free garage and map shortcuts ignore key repeats and system shortcuts', () => {
+  const { input, window } = setup();
+  const commands: string[] = [];
+  input.onCommand = code => commands.push(code);
+  for (const code of ['KeyB', 'KeyM']) {
+    dispatch(window, 'keydown', { code });
+    for (const modifier of ['repeat', 'ctrlKey', 'metaKey', 'altKey', 'isComposing']) {
+      dispatch(window, 'keydown', { code, [modifier]: true });
+    }
+  }
+  assert.deepEqual(commands, ['KeyB', 'KeyM']);
 });
 
 test('V toggles video once per press, including spectating, without intercepting paste', () => {

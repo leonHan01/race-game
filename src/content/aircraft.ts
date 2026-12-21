@@ -1,20 +1,23 @@
+import type { StageDefinition } from './stages';
 import { VEHICLES, type VehicleDefinition } from './vehicles';
 
 // Keep the saved selection IDs and handling profiles while giving flight its own fleet.
 const aircraft = {
-  swift: ['SWIFT F2', '轻型战斗机', '单发、单垂尾与紧凑机身，轻巧敏捷，适合河谷低空穿行。'],
-  falcon: ['FALCON F4', '多用途战斗机', '双发后掠翼与外倾双垂尾，推力、转向与极速均衡。'],
-  comet: ['COMET F6', '鸭翼截击机', '大三角翼、前置鸭翼和单发喷口，推力强劲，转向灵敏。'],
-  nomad: ['NOMAD F9', '前掠翼战斗机', '向前展开的主翼搭配鸭翼和双发，机体坚固，转向沉稳。'],
-  thunder: ['THUNDER F8', '远程截击机', '长机鼻、加长座舱与大后掠角机翼，直线推力强，高速需提前入弯。'],
-  vortex: ['VORTEX F22', '隐身战斗机', '折面机身、菱形机翼和矩形喷口，加速、制动与转向出色。'],
-  summit: ['SUMMIT F15', '重型战斗机', '宽直机翼、粗壮双发与分离双垂尾，飞行沉稳，适合平顺巡航。'],
+  swift: [220, 'SWIFT F2', '轻型战斗机', '单发、单垂尾与紧凑机身，轻巧敏捷，适合河谷低空穿行。'],
+  falcon: [250, 'FALCON F4', '多用途战斗机', '双发后掠翼与外倾双垂尾，推力、转向与极速均衡。'],
+  comet: [250, 'COMET F6', '鸭翼截击机', '大三角翼、前置鸭翼和单发喷口，推力强劲，转向灵敏。'],
+  nomad: [210, 'NOMAD F9', '前掠翼战斗机', '向前展开的主翼搭配鸭翼和双发，机体坚固，转向沉稳。'],
+  thunder: [245, 'THUNDER F8', '远程截击机', '长机鼻、加长座舱与大后掠角机翼，直线推力强，高速需提前入弯。'],
+  vortex: [250, 'VORTEX F22', '隐身战斗机', '折面机身、菱形机翼和矩形喷口，加速、制动与转向出色。'],
+  summit: [200, 'SUMMIT F15', '重型战斗机', '宽直机翼、粗壮双发与分离双垂尾，飞行沉稳，适合平顺巡航。'],
 } as const;
 
-const legacyAircraft: readonly VehicleDefinition[] = Object.entries(aircraft).map(([id, [name, type, description]]) => {
+const legacyAircraft: readonly VehicleDefinition[] = Object.entries(aircraft).map(([id, [topSpeed, name, type, description]]) => {
   const vehicle = VEHICLES.find(v => v.id === id);
   if (!vehicle) throw new Error(`Missing legacy profile for ${id}`);
-  return { ...vehicle, name, type, description, scale: [1, 1, 1] };
+  // Keep the original airspeed ratings independent of road engine upgrades.
+  const { engineSound, torque, ...profile } = vehicle;
+  return { ...profile, topSpeed, name, type, description, scale: [1, 1, 1] };
 });
 // Flight consumes speed, thrust, braking and steering from the shared vehicle contract.
 // These extra profiles live only in the hangar, never in the ground vehicle catalog.
@@ -61,4 +64,8 @@ export const AIRCRAFT: readonly VehicleDefinition[] = [
     description: '剑穗随风飘动，按住 Shift 从护手两侧迸发青色剑气。直线速度高，入弯前记得减速。',
     topSpeed: 260, acceleration: 19, braking: 33, steering: 1.21 },
 ];
+// Cars and aircraft share several IDs. Free maps describe terrain only.
+export function usesFlight(stage: StageDefinition, vehicle: VehicleDefinition) {
+  return stage.freeRoam ? AIRCRAFT.includes(vehicle) : Boolean(stage.flight);
+}
 export const getAircraft = (id: unknown) => AIRCRAFT.find(vehicle => vehicle.id === id) ?? AIRCRAFT[1];

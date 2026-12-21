@@ -157,7 +157,7 @@ def g63(w,h,roof,front):
     for dy in steps(-.147,.147,6):
         box(black,(0,y+dy,f-.099),(1.006,.011,.008))
     for i in range(-7,8):
-        for mat,depth,r in [(alloy,.106,.016),(chrome,.121,.006)]:
+        for mat,depth,r in [(alloy,.106,.016),(chrome,.121,.008)]:
             rings(mat,[[(i*spacing+dx,y+dy,f-depth+dz-bow)
                         for dx,dz in [(-r,0),(r,0),(r,.015),(-r,.015)]]
                        for spacing,dy,bow in [(.074,-.191,0),(.071,-.103,.012),
@@ -177,10 +177,15 @@ def g63(w,h,roof,front):
         # Proud indicator pods, rub strip, polished step and exposed hinges.
         box(black,(x,h+.035,f+.218),(.141,.052,.213),.022)
         box(amber,(x,h+.067,f+.218),(.125,.055,.181),.025)
+        for dz in (-.048,-.016,.016,.048):
+            box(white,(x,h+.094,f+.218+dz),(.082,.003,.005))
         for start,end in [(f+.117,front+.129),(front+.143,.26),(.276,1.185),(1.201,t-.108)]:
             box(black,(s*(w+.006),h-.163,(start+end)/2),(.024,.064,end-start),.008)
             box(nickel,(s*(w+.019),h-.154,(start+end)/2),(.007,.013,end-start-.014),.002)
+        # Polished edge below a ribbed non-slip step over the side pipes.
         box(chrome,(s*(w+.074),.116,0),(.065,.072,1.786),.018)
+        for inset in (.025,.061,.092):
+            box(skirt,(s*(w+inset),.155,0),(.016,.009,1.749),.003)
         for z in (front+.136,.268):
             for level in (.292,.646):
                 box(b.paint,(s*(w+.016),level,z),(.044,.074,.113),.009)
@@ -231,11 +236,15 @@ def defender(w,h,roof,front):
         for x,wrap in [(-.95,.089),(-.92,.026),(-.871,0),(-.538,0),
                        (.538,0),(.871,0),(.92,.026),(.95,.089)]])
     box(b.paint,(0,h-.046,f-.027),(1.819,.103,.069),.022)
-    box(alloy,(0,y+.005,f-.087),(1.066,.222,.024),.011)
+    box(alloy,(0,y+.005,f-.087),(1.076,.209,.024),.011)
     for row in range(4):
         for j in range(11):
             x=(j-5)*.091+(.011 if row%2 else -.011)
-            box(dark,(x,y-.064+row*.046,f-.099),(.074,.031,.013),.006)
+            box(dark,(x,y-.064+row*.046,f-.099),(.081,.036,.013),.006)
+    # The bright lower moulding separates the perforated mask from the
+    # bumper. Short turned ends follow the inner edges of the headlamps.
+    rail(nickel,[(-.536,y-.06,f-.104),(-.504,y-.108,f-.11),
+                 (.504,y-.108,f-.11),(.536,y-.06,f-.104)],.008,6)
     # Green oval set into the corner of the grille.
     for mat,d in [(nickel,.111),(b.paint,.115)]:
         scale=.91 if mat==b.paint else 1
@@ -262,9 +271,13 @@ def defender(w,h,roof,front):
         rings(b.paint,[[(s*(x+dx),height,post+dz) for dx,dz in
                         [(-.042,-.181),(.022,-.181),(.022,.181),(-.042,.181)]]
                        for x,height in [(w-.029,h),(w-taper,roof)]],.008)
-        box(black,(s*(w+.005),h-.176,-.861),(.041,.201,.112),.015)
-        for v in steps(.694,.821,4):
-            box(alloy,(s*(w+.027),v,-.861),(.011,.011,.08),.003)
+        # Squared frame, deep pocket and inset horizontal fins immediately
+        # behind the leading wheel arch. Keep the door seam clear.
+        box(alloy,(s*(w+.014),h-.186,-.902),(.048,.238,.129),.014)
+        box(dark,(s*(w+.037),h-.186,-.902),(.013,.209,.098),.006)
+        for v in steps(h-.265,h-.105,5):
+            box(black,(s*(w+.045),v,-.902),(.021,.022,.092),.004)
+            box(nickel,(s*(w+.055),v+.006,-.902),(.003,.004,.076))
         rail(black,[(s*.71,roof+.055,-.409),(s*.71,roof+.162,-.212),
                     (s*.71,roof+.162,1.942),(s*.71,roof+.047,2.092)],.026)
     for z in [.06,1.713]:
@@ -315,9 +328,9 @@ def landcruiser(w,h,roof,front):
                 for y,a in [(.268,.474),(.371,.556),(.796,.588)]],.011)
     for i in range(5):
         y=.408+i*.086
-        width=.561+i*.006
+        width=.538+i*.012
         # Rolled silver upper surface, polished edge and dark undercut.
-        for mat,profile in [(silver,[(-.029,.113),(-.018,.134),(.014,.141),
+        for mat,profile in [(silver,[(-.033,.113),(-.022,.134),(.014,.141),
                                      (.027,.126),(.029,.088),(-.029,.088)]),
                             (chrome,[(.011,.139),(.016,.146),(.022,.141),(.022,.131)])]:
             rings(mat,[[(width*u,y+dy+.016*u**8,f-d+.013-.018*(1-u*u))
@@ -345,6 +358,13 @@ def landcruiser(w,h,roof,front):
         box(amber,(s*.921,.761,f-.107),(.018,.071,.014),.005)
 
         box(chrome,(s*(w+.011),.291,0),(.032,.039,1.735),.008)
+        box(nickel,(s*(w+.084),.115,0),(.024,.043,1.71),.007)
+        # A short swept extension joins the outside projector to the wing.
+        rings(glass,[[(s*x,level,z) for level,x in [(lo,.927),(lo,width),(hi,width),(hi,.927)]]
+                     for z,lo,hi,width in [(f-.043,.673,.829,.961),(f+.06,.699,.833,.98),
+                                           (f+.187,.766,.831,.983),(f+.261,.825,.829,.98)]])
+        rail(nickel,[(s*.963,.831,f-.043),(s*.982,.835,f+.06),
+                     (s*.985,.833,f+.187),(s*.982,.831,f+.261)],.005,5)
         rail(silver,[(s*.673,roof+.048,-.308),(s*.673,roof+.134,-.091),
                      (s*.673,roof+.134,1.744),(s*.673,roof+.04,1.987)],.023)
         rail(nickel,[(s*(w-.021),h+.037,front+.139),(s*(w-.021),h+.037,1.33),
@@ -366,8 +386,10 @@ def landcruiser(w,h,roof,front):
                         (-.329,.932,.996,.744,.044)]],.009)
         for sign in sides:
             level=.709+sign*.046
-            rail(red,[(s*.904,level,t+.1),(s*.979,level,t+.018),
-                      (s*.999,level,t-.081),(s*.999,.744+sign*.02,t-.301)],.009,6)
+            # Leave the rear guide horizontally and turn into the wing
+            # with the same tangent for the upper and lower blades.
+            rail(red,[(s*(.904+.095*(1-(1-u)**4)),level+(.744+sign*.02-level)*u**2,
+                       t+.096-.397*u*u) for u in steps(0,1,28)],.009,12)
     # A full-width step pad over the bumper and a valance below the plate.
     box(skirt,(0,.306,t+.071),(1.279,.029,.109),.009)
     for i in range(-8,9):
@@ -400,11 +422,11 @@ def landcruiser(w,h,roof,front):
         x = s*.722
         box(ruby,(x,.711,t+.071),(.412,.173,.045),.021)
         for dy in [-.047,.047]:
-            box(red,(x,.711+dy,t+.096),(.378,.023,.018),.008)
-        rail(red,[(s*.543,.756,t+.098),(s*.53,.739,t+.098),
-                  (s*.53,.682,t+.098),(s*.543,.664,t+.098)],.011)
+            lights.blade(x,.711+dy,t+.1,.382,.023)
+        rail(red,[(s*(.545+.016*cos(a)),.711+.047*sin(a),t+.1)
+                  for a in steps(pi/2,3*pi/2,22)],.011,12)
         for j in range(6):
-            box(red,(s*(.583+.027*j),.711,t+.096),(.021,.018,.011),.004)
+            lights.blade(s*(.583+.027*j),.711,t+.1,.021,.018)
         box(white,(s*.817,.711,t+.097),(.158,.024,.016),.006)
 
 

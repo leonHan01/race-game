@@ -6,8 +6,9 @@ import { Offroader } from './offroader';
 import { LongboardRider } from './longboard';
 import * as THREE from 'three';
 import { LIVERIES, settings } from '../settings';
+import { applyVehiclePaint } from './vehicle-paint';
 import { getVehicle, roadSpec, type VehicleDefinition } from '../content/vehicles';
-import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials, wheelLayout, playerWheelYaw, WHEEL_RADIUS, CAR_EXHAUST_PORTS, REAR_PLATE } from './vehicle-model';
+import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials, wheelLayout, playerWheelYaw, WHEEL_RADIUS, carExhaustPorts, REAR_PLATE } from './vehicle-model';
 import { MountainBike } from './mountain-bike';
 import { Motorcycle } from './motorcycle';
 import { ExhaustFlames } from './exhaust-flames';
@@ -28,7 +29,7 @@ export class RallyCar {
   readonly group = new THREE.Group();
   readonly driver: Driver;
   readonly suspension = new THREE.Group();
-  readonly exhaust = new ExhaustFlames(CAR_EXHAUST_PORTS);
+  readonly exhaust: ExhaustFlames;
   readonly wheels: THREE.Group[] = [];
   private readonly hubs: THREE.Group[] = [];
   private materials = createVehicleMaterials(LIVERIES[0].color, LIVERIES[0].accent);
@@ -37,6 +38,7 @@ export class RallyCar {
     this.group.scale.set(...vehicle.scale);
     this.group.add(this.suspension);
     const g = this.suspension;
+    this.exhaust = new ExhaustFlames(carExhaustPorts(vehicle));
     g.add(this.exhaust.group);
     // Four wheels share geometry and materials, but keep independent spin and steering.
     const geometry = buildWheelGeometry('player', vehicle.body);
@@ -82,11 +84,11 @@ export class RallyCar {
     const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.49, 0.135), new THREE.MeshStandardMaterial({ map: plateTexture, roughness: 0.46 }));
     rearPlate.position.set(...REAR_PLATE); g.add(rearPlate);
     this.group.add(contactShadow(1.12, 2.16, Math.abs(layout.centers[0].x * layout.scale.x),
-      1.295, .342 * layout.scale.x));
+      1.295, .342 * layout.scale.x, { nose: 2.16 }));
   }
 
   setLivery(index: number) {
-    this.materials.paint.color.set(LIVERIES[index].color);
+    applyVehiclePaint(this.materials.paint, index);
     this.materials.accent.color.set(LIVERIES[index].accent);
   }
   setTravel(travel: readonly number[]) {

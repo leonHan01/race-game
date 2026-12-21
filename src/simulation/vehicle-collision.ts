@@ -1,4 +1,4 @@
-import { roadSpec, type VehicleDefinition } from '../content/vehicles';
+import { bikeHalfLength, roadSpec, type VehicleDefinition } from '../content/vehicles';
 import type { TrackFrame, TrackPoint } from './track';
 
 const EPSILON = 1e-7;
@@ -13,7 +13,7 @@ function footprint(vehicle: VehicleDefinition) {
   const bike = vehicle.mode === 'motorcycle'; const board = vehicle.mode === 'longboard';
   const bounds = {
     halfWidth: vehicle.mode === 'bicycle' ? .4 : spec ? spec.bodyWidth / 2 + .18 : (board ? Math.max(0.32, (vehicle.board?.width ?? 0.4) / 2) : bike ? 0.58 : 1.25) * vehicle.scale[0],
-    halfLength: vehicle.mode === 'bicycle' ? 1 : spec ? Math.max(spec.nose, spec.tail) : (board ? (vehicle.board?.length ?? 1.4) / 2 : bike ? 1.55 : 2.35) * vehicle.scale[2],
+    halfLength: vehicle.mode === 'bicycle' ? bikeHalfLength(vehicle) : spec ? Math.max(spec.nose, spec.tail) : (board ? (vehicle.board?.length ?? 1.4) / 2 : bike ? 1.55 : 2.35) * vehicle.scale[2],
     height: spec?.height ?? (board ? 1.4 : bike ? 1.8 : 1.65) * vehicle.scale[1],
     // Equipment-only weights exclude the rider in the bike/board catalog.
     mass: vehicle.weight + (vehicle.mode === 'car' ? 0 : 75),
@@ -45,7 +45,7 @@ export interface VehicleMovement {
 export interface CollisionFinish { frame: TrackFrame; halfWidth: number }
 export interface CollisionResult {
   id: string; position: TrackPoint; vx: number; vz: number;
-  collided: boolean; impact: number; finishTime: number | null;
+  collided: boolean; impact: number; sideImpulse?: number; finishTime: number | null;
 }
 interface Body extends CollisionResult {
   source: VehicleMovement;
@@ -236,6 +236,11 @@ export function resolveVehicleCollisions(movements: VehicleMovement[], dt: numbe
       const ix = nx * impulse - nz * friction; const iz = nz * impulse + nx * friction;
       a.vx -= ix * a.inverseMass; a.vz -= iz * a.inverseMass;
       b.vx += ix * b.inverseMass; b.vz += iz * b.inverseMass;
+      // Keep the strongest lateral change of velocity, including a secondary hit.
+      const sideA = -impulse * a.inverseMass * (nx * a.rx + nz * a.rz);
+      const sideB = impulse * b.inverseMass * (nx * b.rx + nz * b.rz);
+      if (Math.abs(sideA) > Math.abs(a.sideImpulse ?? 0)) a.sideImpulse = sideA;
+      if (Math.abs(sideB) > Math.abs(b.sideImpulse ?? 0)) b.sideImpulse = sideB;
       a.impact = Math.max(a.impact, impulse * a.inverseMass); b.impact = Math.max(b.impact, impulse * b.inverseMass);
     }
     constrain?.(a); constrain?.(b);

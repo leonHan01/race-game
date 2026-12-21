@@ -14,7 +14,7 @@ import * as flightStages from '../src/content/flight-stages.ts';
 import * as stages from '../src/content/stages.ts';
 import * as vehicles from '../src/content/vehicles.ts';
 import * as aircraft from '../src/content/aircraft.ts';
-import { difficultySetting } from '../src/ui/ui.ts';
+import { aiDifficultySetting, difficultySetting } from '../src/ui/ui.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 
@@ -128,6 +128,38 @@ test('three difficulty choices load, save and describe the selected level, inclu
   }
   assert.equal(storedSettings(null).module.settings.difficulty, 'medium');
   assert.equal(new Race(new Track()).difficulty, 'medium');
+});
+
+test('road AI preferences follow the game by default and keep independent records when overridden', () => {
+  for (const invalid of [null, undefined, 'constructor', 'unknown', false]) {
+    assert.equal(storedSettings({ aiDifficulty: invalid }).module.settings.aiDifficulty, 'auto');
+  }
+  const { module, values } = storedSettings({ difficulty: 'medium' });
+  const race = new Race(new Track());
+  const original = module.recordKey(race);
+  values.set('dustline-best-v2-club-manual', '150');
+  for (const aiDifficulty of ['auto', 'easy', 'medium', 'hard', 'master'] as const) {
+    module.settings.aiDifficulty = aiDifficulty;
+    module.saveSettings();
+    const saved = storedSettings(JSON.parse(values.get('dustline-settings')!)).module.settings;
+    assert.equal(saved.aiDifficulty, aiDifficulty);
+    const markup = aiDifficultySetting(saved.aiDifficulty, saved.difficulty);
+    assert.equal((markup.match(/ selected/g) ?? []).length, 1);
+    assert.ok(markup.includes(`value="${aiDifficulty}" selected`));
+    assert.ok(markup.includes('大师') && markup.includes('跟随游戏'));
+    race.applyDrivingSettings(saved); race.reset();
+    assert.equal(race.difficulty, 'medium');
+    const level = aiDifficulty === 'auto' ? 'medium' : aiDifficulty;
+    assert.equal(race.roadAILevel, level);
+    assert.equal(race.opponents.cars[0].nitro, difficulties.ROAD_AI[level].initialNitro);
+    assert.equal(module.recordKey(race) === original, level === 'medium');
+    assert.equal(module.bestTime(race), level === 'medium' ? 150 : null);
+    if (level !== 'medium') assert.ok(module.saveRecord(120, race));
+  }
+  const solo = new Race(new Track(), vehicles.getVehicle('falcon'), 'survival');
+  solo.applyDrivingSettings(module.settings);
+  assert.equal(solo.aiDifficulty, 'auto');
+  assert.equal(module.recordKey(solo), original);
 });
 
 test('night and rain preferences save independently, default off and leave record categories unchanged', () => {
@@ -246,6 +278,15 @@ test('higher difficulty reduces grip without adding steering assistance', () => 
     return Math.abs(race.heading - race.travelHeading);
   });
   assert.ok(slip[0] < slip[1] && slip[1] < slip[2]);
+});
+
+test('mixed aircraft and road cars with the same ID restore separately', () => {
+  for (const mixedVehicleId of ['falcon', 'flight:falcon']) {
+    const { module, values } = storedSettings({ eventId: 'mixed', mixedVehicleId });
+    module.saveSettings();
+    const saved = storedSettings(JSON.parse(values.get('dustline-settings')!)).module.settings;
+    assert.equal(saved.mixedVehicleId, mixedVehicleId);
+  }
 });
 
 test('mixed grid settings restore the selected seat and route independently', () => {

@@ -99,6 +99,10 @@ test('comic lettering follows a trick and stays out of spectator and warning vie
   assert.equal(cue({ driftIntensity: .6 }), 'slide');
   assert.equal(cue({ longboard: { switching: true }, driftIntensity: .9 }), 'switch');
   assert.equal(cue({ boosting: true }), 'boost');
+  assert.equal(cue({ mode: 'mtb', airborne: true, boosting: true }), 'switch');
+  assert.equal(cue({ mode: 'mtb', boosting: true }), 'boost');
+  assert.equal(cue({ mode: 'mtb', driftIntensity: .3 }), 'slide');
+  assert.equal(cue({ mode: 'mtb', airborne: true, wrongWay: true }), '');
   for (const state of [{ phase: 'paused' }, { spectating: true }, { wrongWay: true }, { missedCheckpoint: true },
     { mode: 'classic' }, { downhillTraffic: { fall: {} } }]) {
     assert.equal(cue({ boosting: true, ...state }), '');

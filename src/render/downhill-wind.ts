@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { VehicleMode } from '../content/vehicles';
 import { windLoad } from '../longboard-wind';
 import type { VehiclePose } from '../presentation';
 
@@ -56,6 +57,10 @@ const mangaStrokes = /* glsl */ `
 
 /** Translucent, tapered slipstream trails at the edge of the rider's field of view. */
 export class DownhillWind extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  static supports(mode: VehicleMode) {
+    return mode === 'longboard' || mode === 'bicycle';
+  }
+
   private time = 0;
   private bend = 0;
   constructor() {
@@ -161,24 +166,30 @@ export class DownhillWind extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderM
     this.visible = false;
   }
 
-  setManga(pose?: Pick<VehiclePose, 'speed' | 'longboardPose' | 'driftAngle'>, wheels?: readonly THREE.Vector3[]) {
+  setManga(pose?: Pick<VehiclePose, 'speed' | 'longboardPose' | 'driftAngle'>, wheels?: readonly THREE.Vector3[],
+    motion: Pick<VehiclePose['longboardPose'], 'carve' | 'slide' | 'tuck'> | undefined = pose?.longboardPose, fullSpeed = 85) {
     const u = this.material.uniforms;
     u.manga.value = !!pose && this.visible;
     u.slide.value = 0;
-    if (!pose || !this.visible) {
+    if (!pose || !motion || !this.visible) {
       u.drive.value = u.lean.value = 0;
       return;
     }
-    const { carve, slide, tuck } = pose.longboardPose;
-    const speed = THREE.MathUtils.smoothstep(pose.speed, 7, 85);
+    const { carve, slide, tuck } = motion;
+    const speed = THREE.MathUtils.smoothstep(pose.speed, 7, fullSpeed);
     u.drive.value = Math.min(1, .77 * speed + .15 * tuck + .48 * u.boost.value);
     u.lean.value = carve;
-    if (wheels?.length === 4) {
+    if (!wheels) return;
+    if (wheels.length === 4) {
       u.front.value.lerpVectors(wheels[0], wheels[1], .5);
       u.rear.value.lerpVectors(wheels[2], wheels[3], .5);
-      u.slide.value = slide * THREE.MathUtils.smoothstep(Math.abs(pose.driftAngle), .06, .68)
-        * THREE.MathUtils.smoothstep(pose.speed, 3, 15);
-    }
+    } else if (wheels.length === 2) {
+      u.front.value.copy(wheels[0]);
+      u.rear.value.copy(wheels[1]);
+    } else return;
+    // A rear-brake skid yaws much less than a board sliding broadside.
+    u.slide.value = slide * THREE.MathUtils.smoothstep(Math.abs(pose.driftAngle), .06, wheels.length === 2 ? .25 : .68)
+      * THREE.MathUtils.smoothstep(pose.speed, 3, 15);
   }
 
   update(speed: number, steering: number, dt: number, aspect: number, low: boolean, comic = false, boost = 0) {

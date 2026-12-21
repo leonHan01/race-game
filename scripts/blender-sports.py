@@ -13,11 +13,11 @@ joints = json.loads(source.read_text())
 # Half sections in game coordinates, from the centreline to the floor.
 # The low centre of the prototype ends ahead of the two headlamp pods.
 lips = {
-    'prototype': [(0,.515,-2.267),(.256,.469,-2.234),(.573,.535,-2.102),
+    'prototype': [(0,.561,-2.267),(.213,.576,-2.234),(.573,.628,-2.102),
                   (.829,.699,-2.081),(.984,.647,-2.014),(1.009,.585,-2.006),
                   (1.022,.461,-2.01),(1.034,.321,-2.033),(1.03,.258,-2.06)],
-    'supercar': [(0,.658,-2.207),(.409,.638,-2.181),(.605,.657,-2.141),
-                 (.841,.72,-2.072),(.968,.719,-1.997),(.989,.655,-1.995),
+    'supercar': [(0,.772,-2.207),(.409,.758,-2.181),(.605,.751,-2.141),
+                 (.841,.781,-2.072),(.968,.778,-1.997),(.989,.714,-1.995),
                  (.982,.51,-2.01),(1.02,.348,-2.051),(1.026,.258,-2.087)],
     'coupe': [(0,.859,-2.162),(.506,.84,-2.143),(.672,.813,-2.108),
               (.843,.811,-2.064),(.939,.776,-2.007),(.965,.715,-2.004),
@@ -61,17 +61,33 @@ def clip(style, joint):
     rows = [lip[:5]]
     for j in range(1,5):
         edge = lip[4+j]
-        width = ([.23,.196,.143,.122] if proto else
-                 [.398,.368,.279,.25] if gt else [.532,.55,.478,.448])[j-1]
-        gap = .113 if gt else .125 if not proto else .397
-        h = ([.411,.35,.308,.258] if proto else [.568,.463,.327,.258] if gt
-             else [.706,.564,.345,.258])[j-1]
+        width = ([.142,.119,.087,.091] if proto else
+                 [.442,.584,.474,.44] if gt else [.265,.291,.322,.335])[j-1]
+        gap = .084 if gt else .096 if not proto else .463
+        h = ([.459,.38,.301,.258] if proto else [.703,.614,.327,.258] if gt
+             else [.722,.561,.341,.258])[j-1]
         depth = ([2.254,2.201,2.198,2.242] if proto else [2.214,2.154,2.18,2.222] if gt
                  else [2.181,2.169,2.187,2.202])[j-1]
         rows.append([(0,h,-depth),(width,h-.012*(j<4),-depth+.026),
-                     (width+gap, (.439 if proto and j==1 else h)+.016*(j<4),-depth+(.149 if proto else .057)),
+                     (width+gap, (.502 if proto and j==1 else h)+.016*(j<4),-depth+(.149 if proto else .057)),
                      (edge[0]-.094,edge[1]-.007*(j<4),edge[2]-.063),edge])
 
+    if not proto and not gt:
+        # The outer ducts stop above the chin and flare towards the wheel.
+        rows[1][2] = (.379,.658,-2.124)
+        rows[2][2] = (.408,.546,-2.121)
+        rows[3][2] = (.437,.421,-2.114)
+        rows[1][3] = (.765,.697,-2.084)
+        rows[2][3] = (.843,.591,-2.08)
+        rows[3][3] = (.873,.415,-2.092)
+        # Carry the blade down the cheek on the same bumper grid.
+        def curtain(j,u):
+            x,y,z = mix(rows[j][3],rows[j][4],u)
+            return x,y,z-.014
+        for j in (0,1,2):
+            a,b = [.776,.563,.448,.193][j:j+2]
+            c,d = [.967,.909,.825,.255][j:j+2]
+            quad(curtain(j,a),curtain(j,c),curtain(j+1,d),curtain(j+1,b),True)
     for j in range(4):
         for i in range(4):
             if 1 <= j <= 2 and (i in (0,2) if not proto else i in (1,2)):
@@ -91,6 +107,17 @@ def clip(style, joint):
             ring = inner
         quad(ring[0],ring[1],ring[2],ring[5],True)
         quad(ring[5],ring[2],ring[3],ring[4],True)
+        if not proto:
+            # Short rolled fins stop inside the throat. The upper and lower
+            # halves are matched separately around the widest section.
+            def vane(t,u,h):
+                a,b,c,d = (0,1,5,2) if t<1 else (5,2,4,3)
+                a,b = mix(ring[a],ring[b],u),mix(ring[c],ring[d],u)
+                x,y,z = mix(a,b,t if t<1 else t-1)
+                return x,y+h,z-.013+.48*h
+            for t in ([.35,.78,1.22,1.55,1.84] if gt else [.48,.88,1.33,1.68]):
+                start = .06 if i else 0
+                quad(vane(t,start,.013),vane(t,.946,.013),vane(t,.946,0),vane(t,start,0),True)
     aperture(1 if proto else 0)
     aperture(2)
 
@@ -106,31 +133,59 @@ def clip(style, joint):
     # dark buckets and the bright elements to retain the sweep in profile.
     def lamp(u,v,lift):
         if proto:
-            return skin(2.53+1.12*u+.08*v,.08+.07*u+.705*v,lift)
+            # Upright matrix behind a clear, rounded wheel-pod cover.
+            inset = .027*(2*v-1)**8
+            return (.661+inset+(.271-2*inset)*u,
+                    .455+.523*v+.017*(1-2*v)*(2*u-1)**6,
+                    -2.16+.048*u+.066*v+.034*v*v-lift)
         if gt:
-            return skin(1.24+2.45*u+.23*v,.055+.275*u+.213*v,lift)
-        return skin(1.06+2.53*u+.23*v,.09+.086*u+.371*v*(.53+.47*u),lift)
+            return skin(1.98+1.93*u+.065*v,.046+.035*u+(.184+.263*u)*v,lift)
+        return skin(.79+2.867*u+.19*v,.076+.093*u+.514*v*(.084+.916*u),lift)
 
     def band(a,b,c,d,h,steps):
         for j in range(steps):
             u,v = a+(b-a)*j/steps,a+(b-a)*(j+1)/steps
             quad(lamp(u,c,h),lamp(u,d,h),lamp(v,d,h),lamp(v,c,h),True)
-    band(0,1,0,.5,.015,8)
-    band(0,1,.5,1,.015,8)
+    # Each row follows the same curved skin including the lens corners.
+    for a,b in ([(0,.13),(.13,.87),(.87,1)] if proto else [(0,.5),(.5,1)]):
+        band(0,1,a,b,.015,8)
+    if proto:
+        # Close the pod against the leading edge, with a solid return
+        # down the sides and a fairing into the raised front fender.
+        def seat(u,v):
+            if v == 1:
+                return skin(2.38+1.23*u,.79)
+            x,y,z = lamp(u,v,0)
+            return x,y,z+.204
+        for a,b in [(0,.13),(.13,.87),(.87,1)]:
+            for u in (0,1):
+                edge = [lamp(u,a,.015),seat(u,a),seat(u,b),lamp(u,b,.015)]
+                quad(*(edge if u==0 else reversed(edge)))
+        for i in range(8):
+            a,b = i/8,(i+1)/8
+            quad(lamp(a,1,.015),seat(a,1),seat(b,1),lamp(b,1,.015))
+            quad(lamp(b,0,.015),seat(b,0),seat(a,0),lamp(a,0,.015),True)
     bake(style, points, faces, closed=False, smooth=True, crease=.65, accent_faces=dark)
     points.clear()
     faces.clear()
     dark.clear()
     if proto:
-        for t in [.105,.365,.625]:
-            band(.135,.876,t,t+.121,.025,4)
+        for u in (.079,.32,.561):
+            band(u,u+.122,.112,.377,.023,1)
+        for t in [.544,.771]:
+            band(.137,.748,t,t+.112,.024,3)
+        band(.876,.934,.104,.847,.024,1)
     elif gt:
-        band(.038,.94,.14,.321,.026,8)
-        band(.857,.94,.321,.846,.026,1)
+        band(.038,.94,.15,.355,.026,8)
+        band(.857,.94,.355,.846,.026,1)
+        for u in (.57,.679,.788):
+            band(u,u+.052,.371,.694,.025,1)
     else:
         band(.057,.952,.641,.828,.027,8)
         band(.115,.232,.175,.641,.027,1)
         band(.707,.814,.175,.641,.027,1)
+        for u in (.298,.439,.58):
+            band(u,u+.073,.29,.528,.026,1)
     bake(style+'-lamp',points,faces,closed=False,smooth=True,crease=.55)
     if proto:
         # Taper the twin centre stripes right down to the leading edge.

@@ -9,9 +9,10 @@ export function ribbon(track: Track, left: number, right: number, y: number | ((
 // Share intermediate vertices across the shoulder profile. Keep the same
 // diagonal on both verges and reverse only the winding on the left.
 export function ribbonGeometry(track: Track, lanes: number[], y: number | ((lane: number) => number),
-  step = track.definition.venue || track.hasJumps ? 2 : 5, start = track.closed ? 0 : -130, end = track.length + (track.closed ? 0 : 100)) {
+  step = track.roadStep, start = track.closed ? 0 : -130, end = track.length + (track.closed ? 0 : 100)) {
   const stride = lanes.length, reverse = lanes[0] > lanes[1];
-  const count = Math.ceil((end - start) / step);
+  // Arc-length sums can exceed a whole number of steps by a few ulps.
+  const count = Math.ceil((end - start) / step - 1e-9);
   const vertexCount = (count + 1) * stride;
   const vertices = new Float32Array(vertexCount * 3), uvs = new Float32Array(vertexCount * 2);
   const Index = vertexCount > 65535 ? Uint32Array : Uint16Array;
@@ -19,7 +20,7 @@ export function ribbonGeometry(track: Track, lanes: number[], y: number | ((lane
   let frame: TrackFrame | undefined, vertex = 0, uv = 0, cursor = 0;
   for (let i = 0; i <= count; i++) {
     // Mountain banks use equal spans, including the last section.
-    const d = track.definition.downhill ? start + (end - start) * i / count : Math.min(end, start + i * step);
+    const d = i === count ? end : track.definition.downhill ? start + (end - start) * i / count : start + i * step;
     frame = track.sample(d, frame);
     for (const lane of lanes) {
       vertices[vertex++] = frame.x + frame.rx * lane;

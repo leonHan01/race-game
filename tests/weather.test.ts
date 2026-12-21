@@ -20,7 +20,7 @@ test('switching conditions restores the original light, horizon, road and visibi
   scene.add(sky, sceneryRoot);
   // Only configure the scene graph. No WebGL context or frame loop.
   const view = Object.assign(Object.create(RallyRenderer.prototype), {
-    track: { definition: stage }, scene, sceneryRoot, sky, sun, hemisphere, camera: new THREE.PerspectiveCamera(),
+    track: { definition: stage }, scene, scenery: {}, sceneryRoot, sky, sun, hemisphere, camera: new THREE.PerspectiveCamera(),
   });
   const ridge = sky.children[0] as THREE.Mesh;
   const colors = () => ridge.geometry.getAttribute('color').array.slice();

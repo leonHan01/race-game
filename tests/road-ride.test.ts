@@ -27,6 +27,23 @@ test('ground profiles stay finite and repeat at the closed lap seam', () => {
   }
 });
 
+test('unequal track widths reproduce the road crossfall at spawn and after a teleport', () => {
+  const track = new Track(getStage('pine'));
+  const surface = roadProfile(track);
+  for (const [id, front, rear] of [['brzstars', .76, .775], ['kite', .8475, .7975]] as const) {
+    const ride = new RoadRide(track, getVehicle(id));
+    const samples: number[] = [];
+    surface.height = x => { samples.push(x); return .04 * x; };
+    for (const distance of [0,15]) {
+      samples.length = 0;
+      ride.update(dt, 0, distance, 0, false);
+      assert.deepEqual(samples, [-front, front, -rear, rear]);
+      assert.ok(Math.abs(ride.roll - .04) < 1e-8);
+      assert.ok(ride.travel.every(value => Math.abs(value) < 1e-8));
+    }
+  }
+});
+
 test('one visible asphalt pit unloads the front then rear tyre on the same side', () => {
   const track = new Track(getStage('hangar')), profile = roadProfile(track);
   const ride = new RoadRide(track, car);

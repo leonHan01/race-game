@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { ARCHIVED_STAGES } from '../src/content/archived-stages.ts';
 import { FESTIVAL_STAGES } from '../src/content/festival-stages.ts';
 import { STAGES, getStage } from '../src/content/stages.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
@@ -12,9 +13,9 @@ import { UI } from '../src/ui/ui.ts';
 
 const STEP = 1 / 60;
 
-test('four festival routes offer distinct layouts and remain discoverable in the appropriate catalogues', () => {
-  assert.equal(FESTIVAL_STAGES.length, 4);
-  assert.equal(new Set(FESTIVAL_STAGES.map(stage => JSON.stringify(stage.points))).size, 4);
+test('two festival routes offer distinct layouts and remain discoverable in the appropriate catalogues', () => {
+  assert.equal(FESTIVAL_STAGES.length, 2);
+  assert.equal(new Set(FESTIVAL_STAGES.map(stage => JSON.stringify(stage.points))).size, 2);
   for (const stage of FESTIVAL_STAGES) {
     assert.equal(getStage(stage.id), stage); assert.ok(STAGES.includes(stage));
     assert.equal(Boolean(stage.downhill), false, 'these routes belong in the car and motorcycle catalogue');
@@ -26,8 +27,8 @@ test('four festival routes offer distinct layouts and remain discoverable in the
   const expected: Record<string, string[]> = {
     all: FESTIVAL_STAGES.map(stage => stage.id), outdoor: FESTIVAL_STAGES.map(stage => stage.id),
     adventure: FESTIVAL_STAGES.map(stage => stage.id),
-    circuit: ['pinball-ring', 'aurora-ring', 'comet-ring'],
-    coaster: ['comet-ring'], jumps: ['comet-ring', 'cloudfall-run'], indoor: [], endurance: [],
+    circuit: ['aurora-ring'],
+    jumps: ['cloudfall-run'], indoor: [], endurance: [],
   };
   for (const [filter, stages] of Object.entries(expected)) {
     const content = { innerHTML: '' };
@@ -41,7 +42,7 @@ test('four festival routes offer distinct layouts and remain discoverable in the
 
 test('cars and motorcycles can complete all four Comet jumps in sequence at boosted top speed', () => {
   for (const vehicle of ['falcon', 'apex']) {
-    const race = new Race(new Track(getStage('comet-ring')), getVehicle(vehicle)); race.phase = 'racing';
+    const race = new Race(new Track(ARCHIVED_STAGES.find(stage => stage.id === 'comet-ring')!), getVehicle(vehicle)); race.phase = 'racing';
     race.opponents.cars.forEach(car => { car.finishTime = 0; });
     const crests = race.track.definition.jumps!;
     race.placeOnTrack(crests[0].distance - crests[0].approach - 15);

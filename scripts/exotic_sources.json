@@ -1,0 +1,51 @@
+{
+  "gallardo": {
+    "author": "ALIEEEN",
+    "original": "Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)",
+    "source": "https://sketchfab.com/3d-models/free-lamborghini-gallardo-2004-e6a7d7e98f4c46ca841eb930184b0f09",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-071/e6a7d7e98f4c46ca841eb930184b0f09.glb",
+    "sha256": "8f249dffc5ffbdf03044ee22829b8fdf1a6b71bcf5160a2b4e13fba605919e57"
+  },
+  "sesto": {
+    "author": "ALIEEEN",
+    "original": "Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)",
+    "source": "https://sketchfab.com/3d-models/free-lamborghini-sesto-elemento-d96a03102e744dccae648c381a734d1c",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-093/d96a03102e744dccae648c381a734d1c.glb",
+    "sha256": "6c389c29a04315bd3d446d88c82271344ad4f6930fe63be1d8c1358ae49c7781"
+  },
+  "agera": {
+    "author": "RongstadJ",
+    "original": "RongstadJ (https://sketchfab.com/RongstadJ)",
+    "source": "https://sketchfab.com/3d-models/koenigsegg-agera-rs-a30e098257254fcfa1323f2841e26d13",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-050/a30e098257254fcfa1323f2841e26d13.glb",
+    "sha256": "4b1757aa9dfe8546cb293ba8d8ef621976a2f7483a168ce2897e0fa0322c5130"
+  },
+  "nsx90": {
+    "author": "Lexyc16",
+    "original": "Lexyc16 (https://sketchfab.com/Lexyc16)",
+    "source": "https://sketchfab.com/3d-models/honda-nsx-1990-1cc15628a00a4739a6b6c01128927c8d",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-009/1cc15628a00a4739a6b6c01128927c8d.glb",
+    "sha256": "16828f079ff8581ed716b1cb5253d27cdaf35cbf95116fa11fbf628d1f44f379"
+  },
+  "sl300": {
+    "author": "Lexyc16",
+    "original": "Lexyc16 (https://sketchfab.com/Lexyc16)",
+    "source": "https://sketchfab.com/3d-models/mercedes-benz-300-sl-gullwing-505241c829c540a4921533000736904e",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-042/505241c829c540a4921533000736904e.glb",
+    "sha256": "2fd0f8b1a458398ecd5ee7ea01b2d28ee63c00078e45ada987ef981f1a8b9056"
+  },
+  "zproto": {
+    "author": "Lexyc16",
+    "original": "Lexyc16 (https://sketchfab.com/Lexyc16)",
+    "source": "https://sketchfab.com/3d-models/nissan-z-proto-db9a5f7ae9d84a0fb01cac96afe3e69c",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-020/db9a5f7ae9d84a0fb01cac96afe3e69c.glb",
+    "sha256": "439610723085219038e6ef5a3544ee80d3e145ae4412aecefb30028c6f43033f"
+  },
+  "rx7fc": {
+    "author": "Lexyc16",
+    "original": "Lexyc16 (https://sketchfab.com/Lexyc16)",
+    "source": "https://sketchfab.com/3d-models/mazda-rx-7-fc-8ac0df459f514950ab83ac37109a06ab",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-061/8ac0df459f514950ab83ac37109a06ab.glb",
+    "sha256": "09404cd5b7f7f1e5347048af7767267f0b9f6e5e43de966d0ccf598d36dc8e1c"
+  }
+}

@@ -1,32 +1,46 @@
 import * as THREE from 'three';
+import type { RoadAxle } from '../content/vehicles';
 import type { TrackPoint } from '../simulation/track';
 
 /** One static alpha mask, including the darker tyre contacts. Its coordinates
  * are in the same local space as the hubs, before the vehicle root scale. */
 export function contactShadow(halfWidth: number, halfLength: number, track: number,
-  base: number, tyreWidth: number, terrain = false, middleAxle = false) {
+  base: number, tyreWidth: number, car?: { nose: number; terrain?: boolean; middleAxle?: boolean; rearAxle?: RoadAxle }) {
+  const { nose, terrain, middleAxle, rearAxle } = car ?? {};
   const bike = track === 0;
   const width = halfWidth * (bike ? 3.9 : 3.1), length = halfLength * 2.85;
   const size = 96;
-  // Three's alphaMap samples green. Keep the black tint on the material and
-  // mirror the mask across both axes, including the optional centre axle.
+  // Three samples green for alpha. Only mirror rows when both axles and overhangs match.
   const stride = size * 2;
   const pixels = new Uint8Array(size * stride);
-  for (let y = 0; y < size / 2; y++) {
+  const tail = nose === undefined ? halfLength : 2 * halfLength - nose;
+  const symmetric = !rearAxle && (nose === undefined || nose === tail);
+  for (let y = 0; y < (symmetric ? size / 2 : size); y++) {
     const z = Math.abs((y + .5) / size - .5) * length;
-    const dz = (middleAxle ? Math.min(z, Math.abs(z - base)) : z - base) / (bike ? .21 : tyreWidth * .45 + .09);
+    const axle = y < size / 2 ? rearAxle : undefined;
+    const tyre = axle?.width ?? tyreWidth;
+    const dz = (middleAxle ? Math.min(z, Math.abs(z - base)) : z - base) / (bike ? .21 : tyre * .45 + .09);
+    // With the plane rotated onto XZ, the first data row is at positive Z.
+    const v = z / (y < size / 2 ? tail : nose ?? halfLength);
     const row = y * stride;
     for (let i = 0; i < size / 2; i++) {
       const x = Math.abs((i + .5) / size - .5) * width;
-      const dx = (x - track) / (tyreWidth * .61 + .03);
-      const patch = .91 * Math.exp(-dx * dx - dz * dz);
-      // Rounded rectangular penumbra falls away faster under the bumpers.
-      const u = x / halfWidth, v = z / halfLength;
-      const body = (terrain ? .43 : bike ? .51 : .67) * Math.exp(-1.5 * (u ** 4 + v ** 6));
+      const dx = (x - (axle?.halfTrack ?? track)) / (tyre * .61 + .03);
+      const u = x / halfWidth;
+      let patch = .91 * Math.exp(-dx * dx - dz * dz);
+      let body = (terrain ? .43 : bike ? .51 : .67) * Math.exp(-1.5 * (u ** 4 + v ** 6));
+      if (nose !== undefined) {
+        // Tight footprint inside the soft tyre shadow. A low rocker casts
+        // a narrower, darker edge than the raised floor of an off-roader.
+        const footprint = Math.exp(-3.3 * (dx ** 4 + dz ** 4));
+        patch = .62 * patch + .42 * footprint;
+        const floor = Math.exp(-1.48 * (u ** 8 + v ** 10));
+        body = .69 * body + (terrain ? .126 : .314) * floor;
+      }
       const alpha = Math.round(255 * (body + (1 - body) * patch));
       pixels[row + i * 2 + 1] = pixels[row + (size - 1 - i) * 2 + 1] = alpha;
     }
-    pixels.copyWithin((size - 1 - y) * stride, row, row + stride);
+    if (symmetric) pixels.copyWithin((size - 1 - y) * stride, row, row + stride);
   }
   const map = new THREE.DataTexture(pixels, size, size, THREE.RGFormat);
   map.magFilter = THREE.LinearFilter;

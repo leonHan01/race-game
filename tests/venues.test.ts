@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { STAGES } from '../src/content/stages.ts';
+import { getFreeMap } from '../src/content/free-maps.ts';
 import { vehicleClearance } from '../src/content/vehicles.ts';
 import { Track } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
@@ -74,6 +75,51 @@ test('outer walls prevent escape at speed without changing player heading or add
   }
 });
 
+test('Blender infield sets clear every bend and leave free exploration open', () => {
+  const models = { hangar: 'trainer', dome: 'race-control', depot: 'gantry-crane' };
+  for (const stage of venues) {
+    const track = new Track(stage);
+    const root = buildIndoorVenue(new THREE.Group(), track);
+    const open = buildIndoorVenue(new THREE.Group(), new Track(getFreeMap(stage.id)));
+    try {
+      const name = models[stage.venue!.kind];
+      const set = root.getObjectByName(name) as THREE.InstancedMesh;
+      const shade = root.getObjectByName('infield-shade') as THREE.InstancedMesh;
+      assert.ok(set.count > 0 && set.geometry.name === name);
+      const full = set.count;
+      root.setLightweight(true);
+      assert.equal(set.count, Math.ceil(full / 2));
+      assert.equal(shade.count, set.count);
+      root.setLightweight(false);
+      assert.equal(set.count, full);
+      assert.equal(shade.count, set.count);
+      assert.equal(open.getObjectByName(name), undefined);
+      assert.equal(open.getObjectByName('infield-shade'), undefined);
+      assert.equal(!!root.getObjectByName('grandstand-crowd'), stage.id === 'dome');
+      const lamps = root.getObjectByName('ceiling-lamps') as THREE.InstancedMesh;
+      const housings = root.getObjectByName('lamp-housings') as THREE.InstancedMesh;
+      assert.equal(housings.geometry.name, 'pendant');
+      assert.equal(lamps.count, housings.count);
+      assert.equal((root.getObjectByName('roof-beams') as THREE.InstancedMesh).geometry.name, 'truss');
+      const matrix = new THREE.Matrix4(), shadow = new THREE.Matrix4(), p = new THREE.Vector3();
+      const ceiling = new THREE.Box3().setFromObject(lamps).min.y;
+      const pos = set.geometry.attributes.position;
+      assert.equal(pos.count, set.geometry.attributes.color.count);
+      for (let i = 0; i < set.count; i++) {
+        set.getMatrixAt(i, matrix);
+        shade.getMatrixAt(i, shadow);
+        assert.ok(matrix.equals(shadow));
+        for (let j = 0; j < pos.count; j++) {
+          p.fromBufferAttribute(pos, j).applyMatrix4(matrix);
+          const q = track.project(p.x, p.z);
+          assert.ok(p.y >= track.venueBounds!.floor - .01 && p.y < ceiling, name);
+          assert.ok(Math.hypot(q.x-p.x, q.z-p.z) > track.boundaryEdge + 3, name);
+        }
+      }
+    } finally { disposeObject(root); disposeObject(open); }
+  }
+});
+
 test('indoor buildings keep a bounded draw budget and dispose shared resources once', () => {
   for (const stage of venues) {
     const scene = new THREE.Group(); buildIndoorVenue(scene, new Track(stage));
@@ -87,7 +133,8 @@ test('indoor buildings keep a bounded draw budget and dispose shared resources o
       triangles += (object.geometry.index?.count ?? object.geometry.attributes.position.count) / 3
         * (object instanceof THREE.InstancedMesh ? object.count : 1);
     });
-    assert.ok(draws <= 25, `${stage.id}: too many scene batches`); assert.ok(triangles < 60000);
+    assert.ok(draws <= 25, `${stage.id}: too many scene batches`);
+    assert.ok(triangles <= 200_000, `${stage.id}: ${triangles} triangles exceed the indoor budget`);
     assert.equal(lights, 0, 'fixtures share the renderer lighting instead of adding hundreds of lights');
     resources.forEach(resource => resource.addEventListener('dispose', () => disposed++));
     disposeObject(scene); assert.equal(disposed, resources.size);

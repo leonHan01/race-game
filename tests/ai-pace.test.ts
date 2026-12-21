@@ -58,19 +58,55 @@ test('hard AI anticipates a slower car and completes a clear overtake without fa
   assert.ok(minimumSpeed * 3.6 > 120, `overtaking speed dropped to ${minimumSpeed * 3.6} km/h`);
 });
 
-test('medium and hard grids maintain a competitive pace on mountain and technical stages', () => {
-  // Average budgets cover the full mixed grid, including the 200 km/h SUV.
-  for (const [stage, mediumBudget, hardBudget] of [['pine', 160, 130], ['depot', 93, 73]] as const) {
-    for (const difficulty of ['medium', 'hard'] as const) {
-      const race = new Race(new Track(getStage(stage)));
-      race.difficulty = difficulty; race.start(); race.phase = 'racing'; race.placeOnTrack(-10000);
-      const budget = difficulty === 'hard' ? hardBudget : mediumBudget;
-      for (let tick = 0; tick < budget * 2 / STEP && race.opponents.cars.some(car => car.finishTime === null); tick++) {
-        race.opponents.update(STEP, race, tick * STEP);
+test('all four road levels boost on clear straights and stop for traffic, braking or takeoff', () => {
+  for (const vehicle of ['falcon', 'apex']) {
+    let previousSpeed = 0;
+    for (const aiDifficulty of ['easy', 'medium', 'hard', 'master'] as const) {
+      const { race, car } = solo(new Straight(), vehicle);
+      race.applyDrivingSettings({ difficulty: 'medium', aiDifficulty, autoThrottle: false });
+      race.reset(); race.placeOnTrack(-10000);
+      race.opponents.cars.slice(1).forEach(other => { other.active = false; });
+      car.lane = car.targetLane = 0;
+      const tank = car.nitro;
+      for (let tick = 0; tick < 3 / STEP; tick++) race.opponents.update(STEP, race, tick * STEP);
+      assert.ok(car.speed > previousSpeed, `${vehicle} ${aiDifficulty} launch speed ${car.speed}`);
+      previousSpeed = car.speed;
+      assert.ok(car.boosting && car.nitro < tank, `${vehicle} ${aiDifficulty}`);
+      const remaining = car.nitro;
+      race.placeOnTrack(car.distance + 15);
+      race.opponents.update(STEP, race, 3);
+      assert.ok(!car.boosting && car.nitroCooldown > 0);
+      assert.equal(car.nitro, remaining);
+      race.placeOnTrack(-10000);
+      for (const blocked of ['braking', 'airborne'] as const) {
+        Object.assign(car, { speed: 35, nitro: tank, nitroCooldown: 0, [blocked]: true });
+        race.opponents.update(STEP, race, 4);
+        assert.ok(!car.boosting); assert.equal(car.nitro, tank);
+        car[blocked] = false;
       }
-      const times = race.opponents.cars.map(car => { assert.notEqual(car.finishTime, null); return car.finishTime!; });
-      const average = times.reduce((total, time) => total + time, 0) / times.length;
-      assert.ok(average < budget, `${difficulty} ${stage}: average finish ${average.toFixed(2)} s, budget ${budget} s`);
+    }
+  }
+});
+
+test('each AI level finishes faster on mountain and technical stages, with repeated boosts', () => {
+  for (const [stage, budgets] of [['pine', [170, 136, 117, 115]], ['depot', [96, 76, 61, 60]]] as const) {
+    const track = new Track(getStage(stage));
+    let previous = Infinity;
+    for (const [i, aiDifficulty] of (['easy', 'medium', 'hard', 'master'] as const).entries()) {
+      const race = new Race(track);
+      race.aiDifficulty = aiDifficulty; race.reset(); race.placeOnTrack(-10000);
+      const cars = race.opponents.cars;
+      const spent = cars.map(() => 0);
+      for (let tick = 0; tick < budgets[i] * 2 / STEP && cars.some(car => car.finishTime === null); tick++) {
+        race.opponents.update(STEP, race, tick * STEP);
+        cars.forEach((car, j) => { if (car.boosting) spent[j] += STEP; });
+      }
+      assert.ok(cars.every(car => car.finishTime !== null));
+      assert.ok(spent.every(seconds => seconds > 0), `${stage} ${aiDifficulty} boost seconds ${spent}`);
+      if (stage === 'pine') assert.ok(spent.every(seconds => seconds > 4), 'each driver recharges and uses more than a full tank');
+      const average = cars.reduce((sum, car) => sum + car.finishTime!, 0) / cars.length;
+      assert.ok(average < budgets[i] && average < previous, `${stage} ${aiDifficulty} average ${average}s`);
+      previous = average;
     }
   }
 });

@@ -1,5 +1,6 @@
 import { understoryMaterial, understoryPatch } from './ecology';
 import { mapGeometry } from './map-details';
+import { addInfield, addSpectators, venueFinish, venueGeometry } from './venue-details';
 import * as THREE from 'three';
 import type { Track } from '../simulation/track';
 import { bindRoadSurface, surfaceTile, wheelWear } from './road-surface';
@@ -10,6 +11,8 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
   const venue = track.definition.venue; const bounds = track.venueBounds;
   if (!venue || !bounds) throw new Error('An indoor stage is required');
   const root = new THREE.Group(); root.name = `venue-${venue.kind}`; scene.add(root);
+  const details: THREE.InstancedMesh[] = [];
+  const open = track.definition.freeRoam;
   const { minX, maxX, minZ, maxZ, floor, height } = bounds;
   const width = maxX - minX; const length = maxZ - minZ;
   const centerX = (minX + maxX) / 2; const centerZ = (minZ + maxZ) / 2;
@@ -20,7 +23,9 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
   const accent = material(venue.accent); const concrete = material(track.definition.theme.ground);
   const floorMaterial = concrete.clone();
   const dark = material('#41453f'); const light = new THREE.MeshBasicMaterial({ color: venue.light });
-  const roofMaterial = material(venue.kind === 'depot' ? '#8b9284' : '#989e93');
+  const roofMaterial = material({ hangar: '#63757d', dome: '#35425a', depot: '#43524f' }[venue.kind]);
+  const bounce = new THREE.Color({ hangar: '#ffc179', dome: '#8dcaff', depot: '#acecdd' }[venue.kind]);
+  light.color.multiplyScalar(2.45);
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const transform = new THREE.Object3D();
   const batches = new Map<string, { material: THREE.Material; matrices: THREE.Matrix4[] }>();
@@ -34,19 +39,20 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
     const mesh = new THREE.Mesh(cube, mat); mesh.name = name;
     mesh.position.set(x, y, z); mesh.scale.set(sx, sy, sz); root.add(mesh);
   };
-  const slab = new THREE.BoxGeometry(width + 2, .5, length + 2);
+  const slab = new THREE.BoxGeometry(open ? 20000 : width + 2, .5, open ? 20000 : length + 2);
   const uv = slab.attributes.uv, position = slab.attributes.position;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 5, position.getZ(i) / 5);
   const baseSlab = new THREE.Mesh(slab, floorMaterial);
   baseSlab.name = 'venue-floor';
   baseSlab.position.set(centerX, floor - .28, centerZ);
   root.add(baseSlab);
-  solid('wall-west', wall, minX - 0.5, floor + height / 2, centerZ, 1, height, length + 2);
-  solid('wall-east', wall, maxX + 0.5, floor + height / 2, centerZ, 1, height, length + 2);
-  for (const [name, z] of [['wall-north', minZ - 0.5], ['wall-south', maxZ + 0.5]] as const) {
-    solid(name, wall, centerX, floor + (height + rise + 1) / 2, z, width + 2, height + rise + 1, 1);
+  if (!open) {
+    solid('wall-west', wall, minX - 0.5, floor + height / 2, centerZ, 1, height, length + 2);
+    solid('wall-east', wall, maxX + 0.5, floor + height / 2, centerZ, 1, height, length + 2);
+    for (const [name, z] of [['wall-north', minZ - 0.5], ['wall-south', maxZ + 0.5]] as const) {
+      solid(name, wall, centerX, floor + (height + rise + 1) / 2, z, width + 2, height + rise + 1, 1);
+    }
   }
-
   // Overlapping panels close the whole roof, including the arched dome profile.
   const roofSegments = rise ? 20 : 1;
   for (let i = 0; i < roofSegments; i++) {
@@ -58,97 +64,110 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
 
   // Spread fixtures across larger halls while keeping decoration geometry bounded.
   const rows = Math.min(24, Math.ceil(length / 34)); const columns = Math.min(16, Math.ceil(width / 36));
-  // A single strip of panes inside the solid walls. The dome uses illuminated fascia instead.
-  const panes: number[] = [], colors: number[] = [], indices: number[] = [];
-  const dome = venue.kind === 'dome';
-  const depot = venue.kind === 'depot';
-  const base = new THREE.Color(dome ? venue.accent : depot ? '#819694' : '#679bc0');
-  const glow = new THREE.Color(venue.light).multiplyScalar(dome ? 1.6 : 2.1);
-  const frame = new THREE.Color(venue.structure).multiplyScalar(.55);
-  const skyline = new THREE.Color(depot ? '#566267' : '#6c8896');
-  const shade = new THREE.Color();
-  const paneHeight = dome ? 1.45 : depot ? 1.8 : 5.2;
-  const sill = floor + height * (dome ? 0.46 : 0.76) - paneHeight / 2;
-  for (const side of [-1, 1]) for (const alongZ of [true, false]) {
-    const bays = alongZ ? rows : columns;
-    const span = (alongZ ? length : width) / bays;
-    const wallOffset = side * ((alongZ ? width : length) / 2 - 0.22);
-    const divisions = dome ? 9 : 6;
-    const pitch = (span - 3) / divisions;
-    // Join adjacent bands at the same edge so the scenery, glazing bars and
-    // illuminated strips share the window draw without overlapping polygons.
-    const band = (left: number, right: number, low: number, high: number,
-      bottom: THREE.Color, top: THREE.Color, lowRise = 0, highRise = 0) => {
-      const start = panes.length / 3;
-      for (const upper of [false, true]) for (const offset of [left, right]) {
-        const rise = offset === left ? 0 : upper ? highRise : lowRise;
-        const y = sill + ((upper ? high : low) + rise) * paneHeight;
-        panes.push(centerX + (alongZ ? wallOffset : offset), y, centerZ + (alongZ ? offset : wallOffset));
-        const color = upper ? top : bottom;
-        colors.push(color.r, color.g, color.b);
+  if (!open) {
+    // A single strip of panes inside the solid walls. The dome uses illuminated fascia instead.
+    const panes: number[] = [], colors: number[] = [], indices: number[] = [];
+    const dome = venue.kind === 'dome';
+    const depot = venue.kind === 'depot';
+    const base = new THREE.Color(dome ? venue.accent : depot ? '#819694' : '#679bc0');
+    const glow = new THREE.Color(venue.light).multiplyScalar(dome ? 1.6 : 2.1);
+    const frame = new THREE.Color(venue.structure).multiplyScalar(.55);
+    const skyline = new THREE.Color(depot ? '#566267' : '#6c8896');
+    const shade = new THREE.Color();
+    const paneHeight = dome ? 1.45 : depot ? 1.8 : 5.2;
+    const sill = floor + height * (dome ? 0.46 : 0.76) - paneHeight / 2;
+    for (const side of [-1, 1]) for (const alongZ of [true, false]) {
+      const bays = alongZ ? rows : columns;
+      const span = (alongZ ? length : width) / bays;
+      const wallOffset = side * ((alongZ ? width : length) / 2 - 0.22);
+      const divisions = dome ? 9 : 6;
+      const pitch = (span - 3) / divisions;
+      // Join adjacent bands at the same edge so the scenery, glazing bars and
+      // illuminated strips share the window draw without overlapping polygons.
+      const band = (left: number, right: number, low: number, high: number,
+        bottom: THREE.Color, top: THREE.Color, lowRise = 0, highRise = 0) => {
+        const start = panes.length / 3;
+        for (const upper of [false, true]) for (const offset of [left, right]) {
+          const rise = offset === left ? 0 : upper ? highRise : lowRise;
+          const y = sill + ((upper ? high : low) + rise) * paneHeight;
+          panes.push(centerX + (alongZ ? wallOffset : offset), y, centerZ + (alongZ ? offset : wallOffset));
+          const color = upper ? top : bottom;
+          colors.push(color.r, color.g, color.b);
+        }
+        indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
+      };
+      for (let bay = 0; bay < bays; bay++) for (let pane = 0; pane < divisions; pane++) {
+        const left = (bay - bays / 2) * span + 1.5 + pane * pitch;
+        const right = left + pitch - (dome ? .06 : .16);
+        const brightness = .88 + .12 * Math.cos(bay * 13 + pane * 7);
+        if (dome) {
+          shade.copy(base).multiplyScalar(brightness * (pane % 3 ? .85 : .36));
+          band(left, right, 0, .09, glow, base);
+          band(left, right, .09, .91, shade, frame);
+          band(left, right, .91, 1, base, glow);
+          continue;
+        }
+        // A cool mountain silhouette outside the hangar, stepped warehouse
+        // roofs outside the depot. Endpoints line up across pane dividers.
+        const crest = (n: number) => .19 + .075 * Math.sin(n * .57 + side) + .04 * Math.cos(1.4 * n);
+        const n = bay * divisions + pane;
+        const low = depot ? crest(2 * Math.floor(n / 2)) : crest(n);
+        const delta = depot ? 0 : crest(n + 1) - low;
+        shade.copy(base).lerp(glow, .33).multiplyScalar(brightness);
+        band(left, right, 0, low, frame, skyline, 0, delta);
+        band(left, right, low, .49, glow, shade, delta);
+        band(left, right, .49, .52, frame, frame);
+        band(left, right, .52, 1, shade, base);
       }
-      indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
-    };
-    for (let bay = 0; bay < bays; bay++) for (let pane = 0; pane < divisions; pane++) {
-      const left = (bay - bays / 2) * span + 1.5 + pane * pitch;
-      const right = left + pitch - (dome ? .06 : .16);
-      const brightness = .88 + .12 * Math.cos(bay * 13 + pane * 7);
-      if (dome) {
-        shade.copy(base).multiplyScalar(brightness * (pane % 3 ? .85 : .36));
-        band(left, right, 0, .09, glow, base);
-        band(left, right, .09, .91, shade, frame);
-        band(left, right, .91, 1, base, glow);
-        continue;
-      }
-      // A cool mountain silhouette outside the hangar, stepped warehouse
-      // roofs outside the depot. Endpoints line up across pane dividers.
-      const crest = (n: number) => .19 + .075 * Math.sin(n * .57 + side) + .04 * Math.cos(1.4 * n);
-      const n = bay * divisions + pane;
-      const low = depot ? crest(2 * Math.floor(n / 2)) : crest(n);
-      const delta = depot ? 0 : crest(n + 1) - low;
-      shade.copy(base).lerp(glow, .33).multiplyScalar(brightness);
-      band(left, right, 0, low, frame, skyline, 0, delta);
-      band(left, right, low, .49, glow, shade, delta);
-      band(left, right, .49, .52, frame, frame);
-      band(left, right, .52, 1, shade, base);
     }
+    const glass = new THREE.BufferGeometry();
+    glass.setAttribute('position', new THREE.Float32BufferAttribute(panes, 3));
+    glass.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); glass.setIndex(indices);
+    const windows = new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    windows.name = 'venue-windows'; root.add(windows);
   }
-  const glass = new THREE.BufferGeometry();
-  glass.setAttribute('position', new THREE.Float32BufferAttribute(panes, 3));
-  glass.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); glass.setIndex(indices);
-  const windows = new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
-  windows.name = 'venue-windows'; root.add(windows);
   for (let row = 0; row <= rows; row++) {
     const z = minZ + length * row / rows;
     for (const x of [minX + 1.2, maxX - 1.2]) {
       box('columns', structure, x, floor + height / 2, z, 0.8, height, 0.8);
       box('column-footings', accent, x, floor + 0.7, z, 1.15, 1.4, 1.15);
     }
-    const segments = rise ? 10 : 1;
-    for (let n = 0; n < segments; n++) {
-      const x1 = minX + width * n / segments; const x2 = minX + width * (n + 1) / segments;
-      box('roof-beams', structure, (x1 + x2) / 2, (roofAt(x1) + roofAt(x2)) / 2 - 0.6, z,
-        Math.hypot(x2 - x1, roofAt(x2) - roofAt(x1)) + 0.2, 0.65, 0.55, 0, Math.atan2(roofAt(x2) - roofAt(x1), x2 - x1));
-    }
-    if (row > 0 && row < rows) for (let column = 0; column < columns; column++) {
-      const x = minX + width * (column + 0.5) / columns; const y = roofAt(x) - 1.4;
-      box('lamp-housings', structure, x, y, z, 7.4, 0.45, 1.1);
-      box('ceiling-lamps', light, x, y - 0.26, z, 6.8, 0.06, 0.8);
+    for (let n = 0; n < columns; n++) {
+      const x1 = minX + width * n / columns, x2 = minX + width * (n + 1) / columns;
+      const x = (x1+x2)/2, y = (roofAt(x1)+roofAt(x2))/2 - .12;
+      const dy = roofAt(x2)-roofAt(x1), angle = Math.atan2(dy, x2-x1);
+      const depth = venue.kind === 'depot' ? .64 : 1;
+      box('roof-beams', structure, x, y, z, Math.hypot(x2-x1, dy)/40, depth, 1, 0, angle);
+      if (row === 0 || row === rows) continue;
+      const drop = 2.41*depth;
+      box('lamp-housings', structure, x+drop*Math.sin(angle), y-drop*Math.cos(angle), z, 1, 1, 1, 0, angle);
+      box('ceiling-lamps', light, x+(drop+.97)*Math.sin(angle), y-(drop+.97)*Math.cos(angle), z, 6.98, 1.04, 1, 0, angle);
     }
   }
 
   const road = material(track.definition.theme.road);
   // Match the pools of light to the rows of ceiling fixtures, including across the road edge.
   const grid = new THREE.Vector4(minX, minZ, columns / width, rows / length);
-  for (const surface of [floorMaterial, road]) {
+  for (const surface of [floorMaterial, road, roofMaterial]) {
     surface.onBeforeCompile = shader => {
       shader.uniforms.lampGrid = { value: grid };
+      shader.uniforms.lampBounce = { value: bounce };
       shader.vertexShader = 'uniform vec4 lampGrid; varying vec2 lampCell;\n' + shader.vertexShader.replace(
         '#include <project_vertex>', `#include <project_vertex>
-          lampCell = ((modelMatrix * vec4(transformed, 1.)).xz - lampGrid.xy) * lampGrid.zw;`);
-      shader.fragmentShader = 'varying vec2 lampCell;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+          vec4 venuePoint = vec4(transformed, 1.);
+          #ifdef USE_INSTANCING
+            venuePoint = instanceMatrix * venuePoint;
+          #endif
+          lampCell = ((modelMatrix * venuePoint).xz - lampGrid.xy) * lampGrid.zw;`);
+      shader.fragmentShader = 'uniform vec3 lampBounce; varying vec2 lampCell;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
         vec2 delta = fract(lampCell + vec2(0., 0.5)) - 0.5;
-        outgoingLight *= 0.78 + 0.52 * (1. - smoothstep(0., 0.38, dot(delta, delta)));
+        float pool = 1. - smoothstep(0., 0.38, dot(delta, delta));
+        ${surface === roofMaterial ? `
+          vec2 halo = delta * vec2(3.4, 6.);
+          outgoingLight *= .58 + .66 * pool;
+          outgoingLight += lampBounce * .48 / (1. + 5. * dot(halo, halo));
+        ` : `
+          outgoingLight *= vec3(.68, .71, .76) + pool * (.43 + .29 * lampBounce);`}
         #include <opaque_fragment>`);
     };
   }
@@ -159,27 +178,31 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
   bindRoadSurface(track, floorMaterial, tile, 'floor');
   wheelWear(track, route.geometry);
   route.name = 'indoor-road'; root.add(route);
-  for (const side of [-1, 1]) {
-    const barrierStart = track.closed ? 0 : 28; const barrierEnd = track.length - (track.closed ? 0 : 15);
-    const barrierCount = Math.ceil((barrierEnd - barrierStart) / 4);
-    for (let i = 0; i < barrierCount; i++) {
-      const d = barrierStart + i * (barrierEnd - barrierStart) / barrierCount;
-      const p = track.position(d, side * (track.boundaryEdge + 0.4)); const frame = track.sample(d);
-      const colored = Math.floor(d / 12) % 2;
-      box(colored ? 'course-barriers-accent' : 'course-barriers-light', colored ? accent : concrete, p.x, floor + 0.45, p.z, 0.8, 0.9, 3.6, frame.heading);
+  if (!open) {
+    const stripe = venueFinish(), base = venueFinish();
+    stripe.color.set({ hangar: '#ffbb32', dome: '#fb5127', depot: '#ffbd26' }[venue.kind]);
+    base.color.set({ hangar: '#315260', dome: '#f3efe2', depot: '#283239' }[venue.kind]);
+    for (const side of [-1, 1]) {
+      const barrierStart = track.closed ? 0 : 28; const barrierEnd = track.length - (track.closed ? 0 : 15);
+      const barrierCount = Math.ceil((barrierEnd - barrierStart) / 4);
+      for (let i = 0; i < barrierCount; i++) {
+        const d = barrierStart + i * (barrierEnd - barrierStart) / barrierCount;
+        const p = track.position(d, side * (track.boundaryEdge + 0.4)); const frame = track.sample(d);
+        const colored = Math.floor(d / 12) % 2;
+        box(colored ? 'course-barriers-accent' : 'course-barriers-light', colored ? stripe : base, p.x, floor + 0.45, p.z, 0.8, 0.9, 3.6, frame.heading);
+      }
     }
-  }
-  // Closed shutter doors, wall bands and service bays make enclosure legible at eye level.
-  for (const z of [minZ + 0.15, maxZ - 0.15]) {
-    box('wall-bands', accent, centerX, floor + 2.7, z, width, 0.45, 0.15);
-    for (const x of [minX + 20, maxX - 20]) {
-      box('closed-shutters', structure, x, floor + 4, z, 18, 8, 0.3);
-      for (let h = 1; h < 8; h++) box('shutter-ribs', dark, x, floor + h, z + (z < centerZ ? 0.2 : -0.2), 18, 0.08, 0.18);
+    // Closed shutter doors, wall bands and service bays make enclosure legible at eye level.
+    for (const z of [minZ + 0.15, maxZ - 0.15]) {
+      box('wall-bands', accent, centerX, floor + 2.7, z, width, 0.45, 0.15);
+      for (const x of [minX + 20, maxX - 20]) {
+        box('closed-shutters', structure, x, floor + 4, z, 18, 8, 0.3);
+        for (let h = 1; h < 8; h++) box('shutter-ribs', dark, x, floor + h, z + (z < centerZ ? 0.2 : -0.2), 18, 0.08, 0.18);
+      }
     }
+    for (const x of [minX + 0.1, maxX - 0.1]) box('wall-bands', accent, x, floor + 2.7, centerZ, 0.15, 0.45, length);
   }
-  for (const x of [minX + 0.1, maxX - 0.1]) box('wall-bands', accent, x, floor + 2.7, centerZ, 0.15, 0.45, length);
-
-  if (venue.kind === 'dome') {
+  if (venue.kind === 'dome' && !open) {
     const seatCount = Math.min(128, Math.ceil((length - 36) / 4));
     for (const side of [-1, 1]) for (let step = 0; step < 5; step++) {
       const x = side < 0 ? minX + 2 + step * 3.4 : maxX - 2 - step * 3.4;
@@ -190,7 +213,7 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
         box('grandstand-seats', accent, x, floor + h + 0.3, z, 1.2, 0.6, 1.6, side > 0 ? Math.PI : 0);
       }
     }
-  } else {
+  } else if (venue.kind !== 'dome') {
     const crate = material(venue.kind === 'depot' ? '#a2845e' : '#7c8a74');
     for (const side of [-1, 1]) for (let z = minZ + 30; z < maxZ - 30; z += 42) {
       const x = side < 0 ? minX + 5 : maxX - 5;
@@ -205,36 +228,52 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
     for (const x of [minX + 9, maxX - 9]) box('overhead-ducts', structure, x, floor + height - 2, centerZ, 1.2, 0.8, length);
   }
 
-  // Wall-mounted planters flank the shutter bays above vehicle height.
-  // Reuse the dark steel batch for the troughs and their raised lips.
-  const plants = new THREE.InstancedMesh(understoryPatch(3), understoryMaterial(180), 24);
-  plants.name = 'venue-planters';
-  let index = 0;
-  for (const side of [-1, 1]) for (const sign of [-1, 1]) {
-    const z = side < 0 ? minZ + 1 : maxZ - 1;
-    const x = sign < 0 ? minX + 36 : maxX - 36;
-    box('shutter-ribs', dark, x, floor + 3.36, z, 9.8, .77, 1.77);
-    box('shutter-ribs', dark, x, floor + 3.75, z, 10, .12, 1.94);
-    for (let j = 0; j < 6; j++) {
-      transform.position.set(x + (j-2.5)*1.53, floor+3.72, z);
-      transform.rotation.set(0, j%2 ? Math.PI : 0, 0);
-      transform.scale.set(.96, .91 + .28*Math.sin(j*2.41), .63);
-      transform.updateMatrix();
-      plants.setMatrixAt(index, transform.matrix);
-      plants.setColorAt(index++, new THREE.Color(j%2 ? '#94ab54' : '#618447'));
+  if (!open) {
+    details.push(...addInfield(root, track, venue.kind));
+    // Wall-mounted planters flank the shutter bays above vehicle height.
+    // Reuse the dark steel batch for the troughs and their raised lips.
+    const plants = new THREE.InstancedMesh(understoryPatch(3), understoryMaterial(180), 24);
+    plants.name = 'venue-planters';
+    let index = 0;
+    for (const side of [-1, 1]) for (const sign of [-1, 1]) {
+      const z = side < 0 ? minZ + 1 : maxZ - 1;
+      const x = sign < 0 ? minX + 36 : maxX - 36;
+      box('shutter-ribs', dark, x, floor + 3.36, z, 9.8, .77, 1.77);
+      box('shutter-ribs', dark, x, floor + 3.75, z, 10, .12, 1.94);
+      for (let j = 0; j < 6; j++) {
+        transform.position.set(x + (j-2.5)*1.53, floor+3.72, z);
+        transform.rotation.set(0, j%2 ? Math.PI : 0, 0);
+        transform.scale.set(.96, .91 + .28*Math.sin(j*2.41), .63);
+        transform.updateMatrix();
+        plants.setMatrixAt(index, transform.matrix);
+        plants.setColorAt(index++, new THREE.Color(j%2 ? '#94ab54' : '#618447'));
+      }
     }
+    root.add(plants);
   }
-  root.add(plants);
 
+  const diffuser = new THREE.PlaneGeometry().rotateX(Math.PI/2);
+  const barrier = open ? undefined : venueGeometry('barrier');
+  const finish = venueFinish();
   for (const [name, batch] of batches) {
     // Reuse the existing rows and batches. Generator panels and seat backs face the course.
     const model = name === 'service-containers' ? 'generator' : name === 'grandstand-seats' ? 'seat'
       : name === 'cargo' ? 'pallet' : undefined;
-    const finish = model ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .81,
-      flatShading: true, side: THREE.DoubleSide }) : batch.material;
-    const mesh = new THREE.InstancedMesh(model ? mapGeometry(model) : cube, finish, batch.matrices.length);
+    const fixture = name === 'roof-beams' ? 'truss' : name === 'lamp-housings' ? 'pendant' : undefined;
+    const geometry = fixture ? venueGeometry(fixture) : model ? mapGeometry(model)
+      : name === 'ceiling-lamps' ? diffuser : name.startsWith('course-barriers-') ? barrier : cube;
+    const mesh = new THREE.InstancedMesh(geometry, model || fixture ? finish : batch.material, batch.matrices.length);
     mesh.name = name;
     batch.matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix)); root.add(mesh);
+    if (model === 'seat') details.push(addSpectators(root, batch.matrices));
   }
-  return root;
+  const fullCounts = details.map(mesh => mesh.count);
+  return Object.assign(root, {
+    setLightweight(low: boolean) {
+      details.forEach((mesh, i) => {
+        mesh.count = low ? Math.ceil(fullCounts[i] / 2) : fullCounts[i];
+        mesh.boundingSphere = null;
+      });
+    },
+  });
 }

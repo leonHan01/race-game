@@ -3,7 +3,7 @@ import { scrapeStrength } from '../simulation/scrapes';
 import type { Race } from '../simulation/race';
 
 const FORWARD = new THREE.Vector3(0, 0, 1);
-type SparkOrigin = { yaw: number; wheelbase: number; width: number } | { side: number; frame: THREE.Object3D };
+type SparkOrigin = { yaw: number; wheelbase: number; width: number } | { frame: THREE.Object3D };
 
 class SparkBatch extends THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.MeshBasicMaterial> {
   protected readonly streak = new THREE.Object3D();
@@ -23,11 +23,11 @@ class SparkBatch extends THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.Mes
   protected emit(time: number, strength: number, forward: number, low: boolean, origin: SparkOrigin) {
     const intensity = Math.sqrt(strength);
     const count = Math.ceil((low ? 12 : 24) * intensity);
-    const contact = 'side' in origin ? origin : undefined;
+    const contact = 'frame' in origin ? origin : undefined;
     const board = 'yaw' in origin ? origin : undefined;
     const brightness = contact ? Math.min(1, 2 * intensity) : 1;
-    const liftRange = !contact ? .17 : contact.side ? .32 : .74;
-    const trail = .32 + (!contact ? 1.16 : contact.side ? 3.3 : 4.8) * strength;
+    const liftRange = contact ? .74 : .17;
+    const trail = .32 + (contact ? 4.8 : 1.16) * strength;
     const yaw = board?.yaw ?? 0;
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const x = board ? -Math.sign(s) * forward * board.width * .45 : 0;
@@ -39,9 +39,8 @@ class SparkBatch extends THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.Mes
       const age = phase % 1;
       const spread = Math.sin(41 * i + 19 * Math.floor(phase));
       const z = i % 2 ? axle : -axle;
-      // Door-to-door sparks fan up and back through the narrow gap. Rail
-      // sparks have room to spread toward the road on just one side.
-      const lateral = contact?.side ? -contact.side * (.64 + spread * .52) : spread * (contact ? .21 : .48);
+      // Door-to-door sparks fan up and back through the narrow gap.
+      const lateral = spread * (contact ? .21 : .48);
       const lift = .08 + liftRange * seed;
       const length = trail * (.38 + seed * .62);
       const streak = this.streak;
@@ -117,12 +116,12 @@ export class GloveSparks extends SparkBatch {
 
 /** One draw call for all rail contacts and every distinct pair of vehicles. */
 export class ContactSparks extends SparkBatch {
-  private readonly origin = { side: 0, frame: new THREE.Object3D() };
+  private readonly origin = { frame: new THREE.Object3D() };
   constructor(vehicles: number) { super('contact-sparks', 96 * vehicles + 24 * vehicles * (vehicles - 1) / 2); }
 
-  private railShower(time: number, strength: number, forward: number, low: boolean) {
-    const { side, frame } = this.origin;
-    // Keep a visible stream as the board slows along the rail.
+  private railShower(time: number, strength: number, forward: number, side: number, low: boolean) {
+    const { frame } = this.origin;
+    // Keep a visible stream as the vehicle slows along the rail.
     const power = strength ** .4;
     const count = Math.ceil((low ? 48 : 96) * power);
     for (let i = 0; i < count; i++) {
@@ -159,8 +158,7 @@ export class ContactSparks extends SparkBatch {
       // The rendered pose interpolates slightly behind the fixed-step contact.
       frame.translateZ(Math.max(0, hit.lastContact - elapsed) * hit.speed);
       frame.updateMatrix();
-      this.origin.side = Math.sign(hit.lane ?? 0);
-      if (hit.railImpact !== undefined) this.railShower(elapsed, strength, hit.speed < -.5 ? -1 : 1, low);
+      if (hit.lane !== undefined) this.railShower(elapsed, strength, hit.speed < -.5 ? -1 : 1, Math.sign(hit.lane), low);
       else this.emit(elapsed, strength, Math.sign(hit.speed), low, this.origin);
     }
     this.upload();

@@ -148,7 +148,7 @@ test('drift chains require forward movement, bank after release, and lose only t
 });
 
 test('normal driving inputs can earn drift points without a rules-only shortcut', () => {
-  const stage = { ...getStage('pinball-ring'), roadWidth: 140 };
+  const stage = { ...getStage('kirisame'), roadWidth: 140 };
   const race = new Race(new Track(stage), getVehicle('falcon'), 'drift'); race.phase = 'racing'; race.placeOnTrack(100); race.speed = 50;
   for (let tick = 0; tick < 120; tick++) race.update(STEP, { ...idleControls(), throttle: true, drift: true, steering: 0.5 });
   assert.ok(race.challenge.combo > 100); assert.equal(race.integrity, 100);
@@ -290,7 +290,7 @@ test('challenge records are isolated by rules and pursuit role, reject failures,
 });
 
 test('the menu groups racing and exploration presets and offers one action per pursuit role', () => {
-  const presets = { race: ['classic', 'downhill', 'flight'], free: ['classic', 'mountain', 'flight'] };
+  const presets = { race: ['classic', 'mtb', 'downhill', 'flight'], free: ['classic', 'mtb', 'downhill', 'mountain', 'flight'] };
   for (const [eventId, modes] of Object.entries(presets)) for (const mode of modes) {
     const menu = competitionDialog('events', { phase: 'menu', mode, eventId } as Race, String)!;
     assert.ok(menu.includes(`data-action="event-${eventId}" data-mode="${mode}" aria-pressed="true"`));

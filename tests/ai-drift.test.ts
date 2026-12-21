@@ -108,15 +108,15 @@ test('AI reduces drift angle before catching traffic in a neighbouring lane', ()
   assert.ok(width + other.halfWidth < Math.abs(car.lane - race.lane));
 });
 
-test('medium AI uses conservative slides while only hard AI gains nitro', () => {
+test('all road levels earn nitro with progressively stronger slides', () => {
   const angles: number[] = [];
   for (const difficulty of ['easy', 'medium', 'hard'] as const) {
     const { race, car } = solo(new Bend(), 'falcon', difficulty);
     for (let tick = 0; tick < 120; tick++) race.opponents.update(STEP, race, tick * STEP);
     angles.push(Math.abs(car.driftAngle));
-    if (difficulty !== 'hard') { assert.equal(car.nitro, 0); assert.equal(car.usingNitro, false); }
+    assert.ok(car.nitro > 0); assert.equal(car.usingNitro, false);
   }
-  assert.equal(angles[0], 0);
+  assert.ok(angles[0] > 0 && angles[0] < angles[1]);
   assert.ok(angles[1] > 0.15 && angles[1] < angles[2] * 0.8, `difficulty angles: ${angles}`);
 });
 

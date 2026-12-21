@@ -11,7 +11,10 @@ type Model = keyof typeof models;
 // vertices so the bark, end grain, snow caps and petals retain distinct colours.
 export function mapGeometry(name: Model) {
   if (weathered(name)) return rockGeometry(name);
-  const { p, i, c, palette } = models[name];
+  return paletteGeometry(name, models[name]);
+}
+
+export function paletteGeometry(name: string, { p, i, c, palette }: typeof models[Model]) {
   const geometry = new THREE.BufferGeometry();
   const swatches = palette.map(hex => new THREE.Color('#' + hex));
   const rgb = new Float32Array(c.length * 3);

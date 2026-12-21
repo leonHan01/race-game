@@ -6,8 +6,9 @@ export function thumbnailImage(src: string, offroad = false) {
 }
 
 export function vehicleThumbnail(vehicle: VehicleDefinition) {
-  if (vehicle.mode === 'bicycle') return thumbnailImage('/vehicles/mtb.png');
+  if (vehicle.mode === 'bicycle') return thumbnailImage(`/vehicles/${vehicle.id}.png`);
   if (vehicle.suspension) return thumbnailImage(`/offroad/${vehicle.id}.png`, true);
+  if (vehicle.edition) return thumbnailImage(`/editions/${vehicle.id}.png`);
   if (roadSpec(vehicle)) return thumbnailImage(`${roadAssetPath(vehicle)}.png`);
   const folder = vehicle.mode === 'longboard' ? 'boards' : 'vehicles';
   return thumbnailImage(`/${folder}/${vehicle.id}.webp`);

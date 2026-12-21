@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { riderKits, type ShirtId } from '../content/rider-kits';
 import { windLoad } from '../longboard-wind';
+import { bakeLegFolds, type LegPanel } from './rider-folds';
 
 type Ring = [y: number, width: number, depth: number, color?: string];
 const navy = '#123344', cream = '#fff3d8', orange = '#fa682f';
@@ -198,8 +199,6 @@ class Fabric extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial
   }
 }
 
-type LegPanel = 'shorts' | 'thigh' | 'shin';
-
 // Keep the same waist, knee and inner cuff anchors at both detail levels.
 function legFreedom(panel: LegPanel, y: number, radius: number, hem: number) {
   const smooth = THREE.MathUtils.smoothstep;
@@ -213,7 +212,6 @@ function legFreedom(panel: LegPanel, y: number, radius: number, hem: number) {
 class RivalLegFabric {
   private readonly flow = new THREE.Vector3();
   private readonly inverse = new THREE.Quaternion();
-  private readonly weights: number[];
   private readonly delay: number;
 
   constructor(private readonly leg: THREE.Mesh, count: number, right: boolean, panel: LegPanel, hem: number) {
@@ -238,24 +236,23 @@ class RivalLegFabric {
     }
     geometry.computeBoundingSphere();
     geometry.boundingSphere!.radius += .06;
-    geometry.morphTargetsRelative = true;
+    // The pose folds are appended after these four wind targets in attachLeg.
     geometry.morphAttributes.position = targets;
-    leg.updateMorphTargets();
-    this.weights = leg.morphTargetInfluences!;
   }
 
   blow(air: THREE.Vector3, pressure: number, phase: number) {
+    const weights = this.leg.morphTargetInfluences!;
     if (!pressure) {
-      this.weights.fill(0);
+      weights.fill(0, 0, 4);
       return;
     }
     const flow = this.flow.copy(air).applyQuaternion(this.inverse.copy(this.leg.quaternion).invert());
     const t = phase + this.delay;
     const gust = pressure * (.82 + .18 * Math.sin(.53 * t));
-    this.weights[0] = pressure * Math.cos(t);
-    this.weights[1] = pressure * Math.sin(t);
-    this.weights[2] = gust * flow.x;
-    this.weights[3] = gust * flow.z;
+    weights[0] = pressure * Math.cos(t);
+    weights[1] = pressure * Math.sin(t);
+    weights[2] = gust * flow.x;
+    weights[3] = gust * flow.z;
   }
 }
 
@@ -389,6 +386,7 @@ export class RiderClothing {
   attachLeg(leg: THREE.Mesh, count: number, right: boolean, panel: LegPanel, hem: number) {
     const Panel = this.compact ? RivalLegFabric : LegFabric;
     this.panels.push(new Panel(leg, count, right, panel, hem));
+    bakeLegFolds(leg, panel, right, { count, hem, compact: this.compact });
   }
 
   update(speed: number, dt: number, yaw: number, steering: number, tuck: number, reduced: boolean,

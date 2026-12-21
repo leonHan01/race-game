@@ -89,6 +89,9 @@ def tail_skin(w,h):
         u=abs(x)/w
         waist=ease((y-.258)/.085)*(1-ease((y-h+.161)/.081))
         z=.019+crease*waist-wrap*u**10-.014*u**4
+        # Rolled step below the weather seal, soft return around spare pad.
+        z-=.009*ease((h-y-.077)/.045)*ease((y-h+.164)/.035)*(1-u**6)
+        z-=.006*waist*ease((abs(x)-split+.055)/.048)*ease((split+.033-abs(x))/.034)
         z+=.011*ease((h-y)/.055)*(1-ease((h-y-.059)/.038))
         if cruiser:
             z-=.046*(1-ease((abs(x)-.265)/.14))*ease((y-.295)/.071)*(1-ease((y-.51)/.055))
@@ -96,9 +99,11 @@ def tail_skin(w,h):
             z+=.012*(1-ease((abs(x)-.31)/.166))*waist
         return b.tail+z
     sections=[]
-    for x in steps(-w+.012,w-.012,36):
+    for x in steps(-w+.012,w-.012,82):
         heights=[.19,.262,.292,.32,.36,.42,.51,.545,.566,h-.168,h-.12,h-.095,h-.059,h-.024,h-.006]
-        row=[(x,y,shape(x,y)) for y in heights]
+        heights=sorted(set(heights))
+        levels=sorted(heights+[(a+c)*.5 for a,c in zip(heights,heights[1:]) if c-a>.023])
+        row=[(x,y,shape(x,y)) for y in levels]
         row += [(x,h-.014,b.tail-wrap-.041),(x,.19,b.tail-wrap-.041)]
         sections.append(row)
     rings(b.paint,sections)
@@ -121,15 +126,22 @@ def rear_bumper(w):
     t=b.tail
     color=b.paint if b.key in ('landcruiser','g63') else skirt
     rows=[]
-    for u in steps(-1,1,32):
+    for u in steps(-1,1,86):
         x=u*(w+.008)
         z=t+.116-wrap*u**8
         bottom=.051+drop*ease((abs(u)-.56)/.411)
         rows.append([(x,y,depth) for y,depth in [
             (bottom+.02,t-wrap-.027),(bottom,z-.071),(bottom+.019,z-.028),
-            (bottom+.044,z-.007),(.178,z), (top-.05,z-.004),(top-.021,z-.012),
+            (bottom+.032,z-.014),(bottom+.044,z-.007),(.178,z), (top-.05,z-.004),
+            (top-.032,z-.007),(top-.021,z-.012),(top-.01,z-.021),
             (top-.004,z-.031),(top,z-.079),(top-.01,t-wrap-.027)]])
     rings(color,rows)
+    # A turned lower edge carries the bumper into the centre guard.
+    for s in (-1,1):
+        b.patch(black,[[(s*u*(w+.008),.051+drop*ease((u-.56)/.411)+dy,t+.116-wrap*u**8+dz)
+                        for dy,dz in ((.047,-.009),(.041,.002),(.028,.002),
+                                      (.014,-.009),(.003,-.026),(-.002,-.065),(.021,-.14))]
+                       for u in steps(.28,.95,34)])
     if b.key!='landcruiser':
         box(black,(0,top+.003,t+.065),(pad*2,.023,.098),.009)
         for x in steps(-pad+.052,pad-.052,14):
@@ -139,7 +151,7 @@ def rear_bumper(w):
         for x in (pad*.687,w-.155):
             z=t+.116-wrap*(x/(w+.008))**8
             tube(black,(s*x,.181,z-.01),(s*x,.181,z+.004),.016,12)
-            tube(color,(s*x,.181,z+.003),(s*x,.181,z+.006),.011,12)
+            tube(color,(s*x,.181,z+.003),(s*x,.181,z+.006),.011,24)
         if b.key in ('landcruiser','bronco','wrangler'):
             # Follow the same plan curve as the bumper, including the black
             # rubber return behind the lens at the outer corner.
@@ -149,11 +161,12 @@ def rear_bumper(w):
             y=.228 if cruiser else .195
             for mat,d,height in [(black,.006,.022),(b.red,.011,.013)]:
                 rows=[]
-                for u in steps(-1,1,8):
+                for u in steps(-1,1,20):
                     x=center+u*width
                     z=t+.116-wrap*(x/(w+.008))**8
                     rows.append([(s*x,y+dy,z+dz) for dy,dz in
-                                 [(-height,-.014),(-height,d),(.82*height,d),(height,-.014)]])
+                                 [(-height,-.014),(-height,d),(-.58*height,d+.003),(0,d+.004),
+                                  (.58*height,d+.003),(.86*height,d),(height,-.014)]])
                 rings(mat,rows)
     if b.key in ('bronco','defender'):
         # Faceted metal bash plate under the recovery eyes.

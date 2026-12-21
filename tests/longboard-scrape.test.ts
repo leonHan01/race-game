@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { RallyAudio } from '../src/audio.ts';
-import { DOWNHILL_STAGE, getStage } from '../src/content/stages.ts';
-import { LONGBOARD, getVehicle, vehicleClearance } from '../src/content/vehicles.ts';
+import { DOWNHILL_STAGE, MTB_STAGE, getStage } from '../src/content/stages.ts';
+import { LONGBOARD, MTB, getVehicle, vehicleClearance } from '../src/content/vehicles.ts';
 import { fallMotion } from '../src/longboard-fall.ts';
 import { LongboardRider } from '../src/render/longboard.ts';
 import { ContactSparks } from '../src/render/scrape-sparks.ts';
@@ -206,7 +206,7 @@ function audioProbe() {
 }
 
 function straight(vehicle = LONGBOARD) {
-  const stage = vehicle.mode === 'longboard' ? DOWNHILL_STAGE : getStage('pine');
+  const stage = vehicle.mode === 'longboard' ? DOWNHILL_STAGE : vehicle.mode === 'bicycle' ? { ...MTB_STAGE, jumps: [] } : getStage('pine');
   const race = new Race(new Track({ ...stage, points: [
     { x: 0, y: 100, z: 0 }, { x: 0, y: 50, z: -1000 }, { x: 0, y: 0, z: -2000 },
   ] }), vehicle);
@@ -305,6 +305,11 @@ test('uphill horn warns twice, then a close pass sweeps down in pitch on the pas
     assert.ok(before.rush > 0 && passing.rush > before.rush && passing.rush > after.rush && after.rush > 0);
     assert.ok(passing.pan > .6 && sample(0, -1.8).pan < -.6);
     assert.equal(sample(0, 6).rush, 0);
+    traffic.car = new OncomingCar(412, 0, 1.8, 18, getVehicle('nomad'));
+    assert.ok(sample(0).rush > passing.rush, 'a wider truck leaves less space at the same lane offset');
+    traffic.car = new OncomingCar(412, 0, 1.8, 18, getVehicle('apex'));
+    assert.ok(sample(0).rush < passing.rush, 'a motorcycle leaves more room than the hatchback');
+    traffic.car = new OncomingCar(412, 0, 1.8, 18, getVehicle('swift'));
     race.speed = 12;
     assert.ok(sample(0).rush < passing.rush);
     assert.equal(sample(-.6).rush, 0);
@@ -347,6 +352,7 @@ for (const vehicle of [LONGBOARD, getVehicle('apex'), getVehicle('falcon')]) {
           const eye = new THREE.Vector3().copy(race.position);
           sparks.update(race, race.elapsed, eye, false);
           assert.ok(sparks.visible && sparks.count > count);
+          if (speed === 60) assert.ok(sparks.count > 48, 'fast rail scrapes use the dense shower');
           count = sparks.count;
           const matrix = new THREE.Matrix4();
           for (let i = 0; i < count; i++) {
@@ -467,6 +473,32 @@ test('vehicle scrapes scale sparks and sound with speed for player and AI, then 
   } finally { settings.sound = sound; disposeObject(sparks); }
 });
 
+test('MTB rail audio strikes once per contact and pans to the struck side', () => {
+  const race = straight(MTB), { audio, playback, pans, gains } = audioProbe();
+  const edge = race.track.boundaryEdge - vehicleClearance(MTB);
+  const tick = () => { race.update(1 / 60, idleControls()); audio.update(race); };
+  const { sound, voice } = settings;
+  try {
+    settings.sound = true;
+    settings.voice = false;
+    for (const side of [-1, 1]) {
+      const before = playback.starts;
+      race.placeOnTrack(100, side * (edge - .01), -side * .3);
+      race.speed = 18;
+      tick();
+      assert.equal(playback.starts, before + 1);
+      assert.ok(gains[2].value > 0 && pans[2].value * side > 0);
+      race.heading = race.travelHeading = 0;
+      for (let i = 0; i < 45; i++) tick();
+      assert.equal(playback.starts, before + 1);
+      assert.ok(gains[3].value > 0);
+      race.heading = race.travelHeading = side * .3;
+      for (let i = 0; i < 15; i++) tick();
+      assert.equal(gains[3].value, 0);
+    }
+  } finally { Object.assign(settings, { sound, voice }); }
+});
+
 test('rail clang scales with normal speed, while sustained steel squeal follows sliding speed', () => {
   const race = straight(), { audio, gains, filters, tones, pans, buffers, playback } = audioProbe();
   const sound = settings.sound;
@@ -522,17 +554,17 @@ test('rail clang scales with normal speed, while sustained steel squeal follows 
   } finally { settings.sound = sound; }
 });
 
-test('head-on board strikes spray hot sparks inwards even with zero speed along the rail', () => {
+test('head-on rail strikes spray hot sparks inwards even with zero speed along the rail', () => {
   const sparks = new ContactSparks(6), matrix = new THREE.Matrix4();
   try {
-    for (const side of [-1, 1]) {
-      const race = straight();
-      const edge = race.track.boundaryEdge - vehicleClearance(LONGBOARD);
+    for (const vehicle of [LONGBOARD, getVehicle('apex'), getVehicle('falcon')]) for (const side of [-1, 1]) {
+      const race = straight(vehicle);
+      const edge = race.track.boundaryEdge - vehicleClearance(vehicle);
       race.placeOnTrack(100, side * (edge - .01), -side * Math.PI / 2);
       race.speed = 80;
       race.update(1 / 60, idleControls());
       const hit = race.scrapes.get('player')!;
-      assert.ok(hit && Math.abs(hit.speed) < .01 && !race.downhillTraffic!.fall);
+      assert.ok(hit && Math.abs(hit.speed) < .01 && !race.downhillTraffic?.fall);
       const eye = new THREE.Vector3().copy(race.position);
       sparks.update(race, race.elapsed, eye, false);
       const count = sparks.count;

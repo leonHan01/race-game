@@ -1,3 +1,4 @@
+import { CITY_CLEARANCE } from '../content/city-maps';
 import type { FlightCue } from '../render/flight-view';
 import type { Race } from '../simulation/race';
 import { flightGates, FLIGHT_SPEED_MULTIPLIER, FLIGHT_NITRO_SPEED_BONUS_KMH, FLIGHT_MISSED_GATE_PENALTY } from '../simulation/flight';
@@ -61,9 +62,9 @@ export function updateFlightHUD(race: Race, cue?: FlightCue) {
   if (!race.isAircraft) return;
   set('#gear', 'FLY');
   const danger = race.airHeight < Math.max(9, 4 - race.flight.verticalSpeed * 0.85);
-  const state = race.isMixedJet ? (race.missedCheckpoint ? '漏过检查点 · R 救援' : `离地 ${race.airHeight.toFixed(1)} m · 空格 / Q 升降`)
-    : race.track.definition.freeRoam && race.airHeight <= 18.1 ? '低空保护 · 自动抬升' : danger ? (race.isFlyingRider ? '贴地危险 · 按 E 拉升' : '贴地危险 · 按 SPACE 拉升')
-    : race.position.y >= race.track.definition.flight!.ceiling - 1 ? (race.isFlyingRider ? '已达飞行高度上限 · Z 下降' : '已达飞行高度上限 · Q 下降')
+  const state = race.isMixedJet ? (race.missedCheckpoint ? '漏过检查点 · R 救援' : `离地 ${race.airHeight.toFixed(1)} m · ${race.isFlyingRider ? 'E / Z' : '空格 / Q'} 升降`)
+    : race.track.definition.freeRoam && race.airHeight <= (race.track.definition.city ? CITY_CLEARANCE + .1 : 18.1) ? '低空保护 · 自动抬升' : danger ? (race.isFlyingRider ? '贴地危险 · 按 E 拉升' : '贴地危险 · 按 SPACE 拉升')
+    : race.position.y >= race.flightCeiling - 1 ? (race.isFlyingRider ? '已达飞行高度上限 · Z 下降' : '已达飞行高度上限 · Q 下降')
     : `离地 ${Math.round(race.airHeight)} m · ${race.flight.verticalSpeed >= 0 ? '↑' : '↓'} ${Math.abs(race.flight.verticalSpeed).toFixed(1)} m/s${race.missedFlightGates ? ` · 漏门 ${race.missedFlightGates} / +${race.missedFlightGates * FLIGHT_MISSED_GATE_PENALTY}s` : ''}`;
   const frame = getAirframe(race.vehicleId);
   set('#drive-state', state + (frame.sweep ? ` · 翼后掠 ${Math.round(airframeWingSweep(frame, race.speed) * 180 / Math.PI)}°` : ''));

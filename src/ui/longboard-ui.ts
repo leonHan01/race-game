@@ -1,8 +1,9 @@
 import { PUSH_SPEED_LIMIT } from '../simulation/longboard';
+import { HAND_BRAKE_SPEED_KMH } from '../simulation/longboard-motion';
 import { NITRO_SPEED_BONUS_KMH } from '../simulation/nitro';
 import type { Race } from '../simulation/race';
 import { stageDrop } from '../content/stages';
-import { settings } from '../settings';
+import { settings, supportsDownhillStyle } from '../settings';
 import { longboardCatalog } from './longboard-catalog';
 
 export function downhillStylePicker() {
@@ -61,7 +62,7 @@ export function configureLongboardUI(race: Race) {
   set('#start-label', '开始速降');
   set('#mode-description', `${stageDrop(race.track.definition)} 米落差，六人同场。从山顶沿公路下山，直道收身，回头弯前减速。`);
   set('#car-spec', `${race.vehicle.type} · ${race.vehicle.weight} KG · 重力驱动`);
-  set('#driving-hint', 'W 蹬地　S 脚刹　A / D 压弯　空格 刹滑　Q 换脚　Shift 收身喷氮　G 仅喷氮');
+  set('#driving-hint', 'W 蹬地　S 脚刹　A / D 压弯　空格 刹滑　Q 换脚　F 俯冲　Shift 收身喷氮　G 仅喷氮');
   document.querySelector('#world')?.setAttribute('aria-label', `${race.track.definition.name} 3D 长板竞速场景`);
 }
 
@@ -78,9 +79,11 @@ export function longboardDriveState(race: Race) {
   if (race.longboard.switching) return '180° 滑转 · 重心切换';
   if (race.handbrake) return race.longboard.label || '刹滑减速';
   if (race.footbraking) return '脚刹制动';
+  if (race.longboard.pose.dive > .5) return race.boosting ? '俯冲 · 氮气加速' : '俯冲滑行';
   if (race.boosting) return race.tucking ? '收身 · 氮气加速' : '氮气加速中';
   if (race.pushing && !race.tucking) return '蹬地起步';
   if (race.isMixed) return race.tucking ? '收身加速' : '动力滑行';
+  if (race.isFree) return race.tucking ? '收身滑行' : '自由滑行';
   const grade = Math.abs(race.track.grade(race.distance) * 100).toFixed(1);
   return `${race.tucking ? '收身速降' : '重力滑行'} · 下坡 ${grade}%`;
 }
@@ -109,9 +112,10 @@ export function comicLettering() {
 }
 
 export function comicAction(race: Race) {
-  if (race.mode !== 'downhill' || race.phase !== 'racing' || race.spectating ||
+  if (!supportsDownhillStyle(race.mode) || race.phase !== 'racing' || race.spectating ||
       race.downhillTraffic?.fall || race.wrongWay || race.missedCheckpoint) return '';
-  if (race.longboard.switching) return 'switch';
+  // Reuse the three lettering plates for a jump, a rush of air and a skid.
+  if (race.mode === 'mtb' ? race.airborne : race.longboard.switching) return 'switch';
   if (race.boosting) return 'boost';
   return race.handbrake && race.driftIntensity > .22 ? 'slide' : '';
 }
@@ -130,7 +134,7 @@ export function updateLongboardHUD(race: Race) {
     : switchStance ? '右脚在前' : '左脚在前'));
   const standup = document.querySelector<HTMLButtonElement>('#standup-button');
   const switchButton = document.querySelector<HTMLButtonElement>('#switch-button');
-  if (standup) { standup.disabled = race.phase !== 'racing'; standup.setAttribute('aria-pressed', String(race.longboard.style === 'standup')); }
+  if (standup) { standup.disabled = race.phase !== 'racing'; standup.setAttribute('aria-pressed', String(race.longboard.speedChecking)); }
   if (switchButton) switchButton.disabled = race.phase !== 'racing' || race.longboard.switching || race.speed < 3;
   if (race.isFlyingRider) return;
   set('#gear', switchStance ? 'SW' : race.tucking ? '↓' : 'DH');
@@ -140,15 +144,15 @@ export function updateLongboardHUD(race: Race) {
     : race.boosting ? '加速中 · 松开停止'
     : race.footbraking || race.handbrake ? '制动或换脚优先'
     : '按住持续加速';
-  set('#nitro-status', `${status}　↓ ${Math.round(race.descent)} M`);
+  set('#nitro-status', race.isFree ? status : `${status}　↓ ${Math.round(race.descent)} M`);
 }
 
 export function longboardDialog(type: string, race: Race, formatTime: (time: number | null) => string): string | null {
   if (!race.isLongboard) return null;
   const back = '<button class="primary-button dialog-primary" data-action="close">返回速降</button>';
   if (type === 'controls') return `<span class="eyebrow">LONGBOARD / RIDER BRIEFING</span><h2>迎风收身，入弯减速。</h2><p class="dialog-intro">坡度提供动力，双脚控制节奏。六位滑手争夺冲线名次。</p><div class="controls-list">${[
-    ['W / ↑', '蹬地起步 · 低速时有效'], ['S / ↓', '脚刹减速 · 按住可停下'], ['A / D · ← / →', '重心压弯 · 深压弯时内手撑地、外手抓板沿'], ['SPACE', '刹车 · 每次随机选手刹或横刹'], ['X', '站立式 Speed Check · 按住减速'], ['Q', '180° 换脚'], ['SHIFT', '收身减阻并喷射氮气'], ['G', '只喷射氮气'], ['C', '跟随 / 近距 / 贴身 / 低位'], ['R', '救援回赛道 · 罚时 5 秒'], ['ESC / P', '暂停 / 继续'],
-  ].map(([key, action]) => `<div><kbd>${key}</kbd><strong>${action}</strong></div>`).join('')}</div><p class="driver-tip">下坡时松开按键也会自然加速；蹬地只在约 ${Math.round(PUSH_SPEED_LIMIT * 3.6)} km/h 以下有效。直道按住 Shift 收身并喷射氮气。只想加速时按住 G。长板有无限氮气，脚刹、刹滑和换脚时暂停加速。每次按空格随机选定手刹或横刹，按住持续减速，松开收板。手刹时内手撑地，外手抓板，低速时逐渐抬手。横刹时屈膝推出板尾，双手离地。反打方向可以减小板角。X 为站立刹滑，减速较轻。约 11 km/h 以上按 Q 可滑转 180°，前后脚互换，继续沿原方向下坡。<br>脚刹优先于刹滑；两种刹滑及 180° 滑转均优先于蹬地、收身。必须按顺序通过 5 个计时点。沿路肩滑行不会额外减速，撞上护栏才会减速并损失耐久。触屏可组合使用转向、刹车、站立刹滑、收身和氮气按钮，点击「180°」切换站姿。<br>当前板型常规速度上限 ${race.vehicle.topSpeed} km/h，氮气加速时上限提高 ${NITRO_SPEED_BONUS_KMH} km/h。成绩按地图、板型和速降模式单独保存。</p>${back}`;
+    ['W / ↑', '蹬地起步 · 低速时有效'], ['S / ↓', '脚刹减速 · 按住可停下'], ['A / D · ← / →', '重心压弯 · 深压弯时内手撑地、外手抓板沿'], ['SPACE', '低速站立横刹，高速手刹'], ['X', '站立式 Speed Check · 按住减速'], ['Q', '180° 换脚'], ['F', '按住俯冲，双臂自然后摆'], ['SHIFT', '收身减阻并喷射氮气'], ['G', '只喷射氮气'], ['C', '跟随 / 近距 / 贴身 / 低位'], ['R', '救援回赛道 · 罚时 5 秒'], ['ESC / P', '暂停 / 继续'],
+  ].map(([key, action]) => `<div><kbd>${key}</kbd><strong>${action}</strong></div>`).join('')}</div><p class="driver-tip">下坡时松开按键也会自然加速；蹬地只在约 ${Math.round(PUSH_SPEED_LIMIT * 3.6)} km/h 以下有效。直道按住 Shift 收身并喷射氮气。只想加速时按住 G。长板有无限氮气，脚刹、刹滑和换脚时暂停加速。按住空格持续减速，松开收板。时速达到 ${HAND_BRAKE_SPEED_KMH} km/h 时用手刹，内手撑地、外手抓板。低于该速度时自动转为站立横刹，双手离地、板尾横摆。反打方向可以减小板角。X 为站立刹滑，减速较轻。约 11 km/h 以上按 Q 可滑转 180°，前后脚互换，继续沿原方向下坡。<br>脚刹优先于刹滑；两种刹滑及 180° 滑转均优先于蹬地、收身。必须按顺序通过 5 个计时点。沿路肩滑行不会额外减速，撞上护栏才会减速并损失耐久。触屏可组合使用转向、刹车、站立刹滑、收身和氮气按钮，点击「180°」切换站姿。<br>当前板型常规速度上限 ${race.vehicle.topSpeed} km/h，氮气加速时上限提高 ${NITRO_SPEED_BONUS_KMH} km/h。成绩按地图、板型和速降模式单独保存。</p>${back}`;
   if (type === 'garage' || type === 'stage') return longboardCatalog(type, race, formatTime);
   return null;
 }

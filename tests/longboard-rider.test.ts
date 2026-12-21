@@ -454,6 +454,127 @@ test('footbrake setup finishes the support-foot pivot before the rear foot desce
   disposeObject(rider.group);
 });
 
+test('a dive lowers the helmet and trails loose, wind-driven hands behind both hips', () => {
+  const rider = new LongboardRider();
+  for (const stanceYaw of [0, Math.PI]) {
+    pose(rider, { stanceYaw, tuck: 1 });
+    const tuckedHeight = point(rider, 'full-face-helmet').y;
+    const state = { ...idleLongboardPose(), stanceYaw, tuck: 1, dive: 1 };
+    const sample = (speed: number, reduced = false) => {
+      rider.update(speed, 0, 0, false, false, 1 / 60, false, false, state, reduced);
+      return ['left', 'right'].map(side => {
+        const glove = rider.group.getObjectByName(side + '-slide-glove')!;
+        const rotation = glove.getWorldQuaternion(new THREE.Quaternion());
+        assert.ok(new THREE.Vector3(0, -1, 0).applyQuaternion(rotation).y > .99, side + ' palm faces up');
+        assert.ok(new THREE.Vector3(0, 0, -1).applyQuaternion(rotation).z > .99, side + ' fingers trail behind');
+        const wrist = glove.localToWorld(new THREE.Vector3(0, .004, .049));
+        const span = wrist.distanceTo(point(rider, side + '-upper-arm'));
+        assert.ok(span > .558 && span < .569, side + ' arm reaches back without locking the elbow');
+        return glove.getWorldPosition(new THREE.Vector3());
+      });
+    };
+    const still = sample(0);
+    assert.deepEqual(sample(0), still);
+    assert.ok(point(rider, 'full-face-helmet').y < tuckedHeight - .025);
+    const hip = point(rider, 'rider-pelvis');
+    const frames = Array.from({ length: 480 }, () => sample(55));
+    for (const i of [0, 1]) {
+      const heights = frames.map(hands => hands[i].y);
+      const widths = frames.map(hands => (i ? 1 : -1) * (hands[i].x - hip.x));
+      const rise = Math.max(...heights) - Math.min(...heights);
+      const sway = Math.max(...widths) - Math.min(...widths);
+      assert.ok(rise > .06 && rise < .085);
+      assert.ok(sway > .025 && sway < .045);
+      assert.ok(Math.min(...widths) > .27 && Math.max(...widths) < .34);
+      // Time successive upstrokes to catch a rigid loop or rapid wrist flutter.
+      const middle = (Math.min(...heights) + Math.max(...heights)) / 2;
+      const crossings = heights.flatMap((y, t) => heights[t - 1] < middle && y >= middle ? [t] : []);
+      const periods = crossings.slice(1).map((t, j) => (t - crossings[j]) / 60);
+      assert.ok(periods.length >= 3 && periods.every(seconds => seconds > 1 && seconds < 2.3));
+      assert.ok(Math.max(...periods) - Math.min(...periods) > .15);
+      for (const hands of frames) {
+        assert.ok(hands[i].z > hip.z + .25);
+        assert.ok(hands[i].y > hip.y + .025 && hands[i].y < hip.y + .12);
+      }
+    }
+    assert.deepEqual(sample(55, true), sample(55, true));
+  }
+  disposeObject(rider.group);
+});
+
+test('dive wind ripples through the fingertips relative to a rigid palm and stops on release', () => {
+  const rider = new LongboardRider();
+  const state = { ...idleLongboardPose(), tuck: 1, dive: 1 };
+  const step = (speed: number, reduced = false) =>
+    rider.update(speed, 0, 0, false, false, 1 / 60, false, false, state, reduced);
+  try {
+    const hands = ['left', 'right'].map(side => {
+      const glove = rider.group.getObjectByName(side + '-slide-glove') as THREE.Mesh;
+      const p = glove.geometry.attributes.position;
+      const v = new THREE.Vector3();
+      // Sample the tip centres in glove space, independent of the wrist's motion.
+      const tips = [[60,-23,-61], [39,-13,-108], [13,-16,-116], [-14,-20,-109], [-42,-23,-92]].map(([x,y,z]) => {
+        const tip = new THREE.Vector3(side === 'left' ? x : -x, y, z).multiplyScalar(.001);
+        for (let j = 0; j < p.count; j++) if (v.fromBufferAttribute(p, j).distanceTo(tip) < .001) return j;
+        assert.fail('missing fingertip');
+      });
+      for (let j = 0; j < p.count; j++) {
+        if (p.getY(j) > -.044 && p.getZ(j) < .04) continue;
+        for (const shape of glove.geometry.morphAttributes.position!) {
+          assert.equal(shape.getY(j), p.getY(j), 'puck and cuff stay rigid');
+          assert.equal(shape.getZ(j), p.getZ(j), 'puck and cuff stay rigid');
+        }
+      }
+      return () => tips.map(j => glove.getVertexPosition(j, v).y - p.getY(j));
+    });
+    const frames = Array.from({ length: 120 }, () => {
+      step(55);
+      return hands.map(sample => sample());
+    });
+    for (const side of [0, 1]) {
+      let previousCrossing = -1;
+      for (let digit = 0; digit < 5; digit++) {
+        const heights = frames.map(frame => frame[side][digit]);
+        const peak = Math.max(...heights);
+        assert.ok(peak > .001 && peak < .007 && Math.min(...heights) < -.001);
+        const crossing = heights.findIndex((y, i) => y > 0 && heights[i - 1] <= 0);
+        assert.ok(crossing > previousCrossing, 'each finger follows its neighbour');
+        previousCrossing = crossing;
+      }
+    }
+    for (const [speed, reduced] of [[55, true], [0, false]] as const) {
+      step(55);
+      step(speed, reduced);
+      assert.ok(hands.every(sample => sample().every(y => y === 0)));
+    }
+    step(55);
+    state.dive = 0;
+    step(55);
+    assert.ok(hands.every(sample => sample().every(y => y === 0)));
+  } finally { disposeObject(rider.group); }
+});
+
+test('each player glove has five separate digits, staggered fingertips and a clear palm puck', () => {
+  const rider = new LongboardRider();
+  try {
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, 1, 0);
+    for (const side of ['left', 'right']) {
+      const glove = rider.group.getObjectByName(side + '-slide-glove') as THREE.Mesh;
+      // Inspect the silhouette from the palm side in glove-local millimetres.
+      const hits = (x: number, length: number) => {
+        ray.ray.origin.set((side === 'left' ? x : -x) / 1000, -.06, -length / 1000);
+        return ray.intersectObject(glove)[0]?.point.y;
+      };
+      for (const x of [-34, -11, 11, 33, 62]) assert.ok(hits(x, 58)! > -.045);
+      for (const x of [-23, 0, 22, 49]) assert.equal(hits(x, 58), undefined);
+      assert.equal(hits(-42, 96), undefined, 'pinky ends first');
+      assert.ok(hits(-14, 102)! < hits(38, 102)!, 'ring finger curls more than the index');
+      assert.ok(hits(13, 113)! > -.045, 'middle fingertip extends furthest');
+    }
+  } finally { disposeObject(rider.group); }
+});
+
 test('tucked hands stay beside one another at the lower back with elbows close to the body', () => {
   const rider = new LongboardRider();
   for (const stanceYaw of [0, Math.PI]) {
@@ -466,6 +587,12 @@ test('tucked hands stay beside one another at the lower back with elbows close t
       assert.ok(Math.abs(elbow.x) < .28, 'elbows do not flare sideways in the tuck');
       assert.ok(point(rider, `${side}-elbow`).y < point(rider, 'rider-pelvis').y + .07, 'elbows hang beside the waist instead of rising behind the helmet');
       const glove = rider.group.getObjectByName(`${side}-slide-glove`)!;
+      const vertices = (glove as THREE.Mesh).geometry.getAttribute('position');
+      const vertex = new THREE.Vector3();
+      for (let i = 0; i < vertices.count; i++) {
+        const local = torso.worldToLocal(glove.localToWorld(vertex.fromBufferAttribute(vertices, i)));
+        assert.ok(local.x * Math.sign(hand.x) > 0, 'fingers stay on their own side of the spine');
+      }
       const palm = new THREE.Vector3(0, -1, 0).applyQuaternion(glove.getWorldQuaternion(new THREE.Quaternion()));
       const back = new THREE.Vector3(0, 0, -1).applyQuaternion(torso.getWorldQuaternion(new THREE.Quaternion()));
       assert.ok(palm.dot(back) > .97, 'the palms rest toward the back');
@@ -720,7 +847,7 @@ test('elbows, sleeves and wrists move continuously through turns, pushing, tuck 
     const part = rider.group.getObjectByName(name)!;
     return { position: part.getWorldPosition(new THREE.Vector3()), rotation: part.getWorldQuaternion(new THREE.Quaternion()) };
   });
-  for (const switched of [false, true]) for (const action of ['turn', 'push', 'tuck', 'switch']) {
+  for (const switched of [false, true]) for (const action of ['turn', 'push', 'tuck', 'dive', 'switch']) {
     const motion = new LongboardMotion(() => 'cross');
     if (switched) {
       motion.requestSwitch(25, 0);
@@ -734,7 +861,8 @@ test('elbows, sleeves and wrists move continuously through turns, pushing, tuck 
     if (action === 'switch') motion.requestSwitch(25, 1);
     for (let frame = 0; frame < 150; frame++) {
       const steering = action === 'turn' ? -1 : 0;
-      motion.update(1 / 60, { ...input, steering, push: action === 'push' && frame < 90, tuck: action === 'tuck' && frame < 90 });
+      motion.update(1 / 60, { ...input, steering, push: action === 'push' && frame < 90,
+        tuck: action === 'tuck' && frame < 90, dive: action === 'dive' && frame < 90 });
       pose(rider, motion.pose, motion.angle, steering);
       const current = sample();
       current.forEach((part, i) => {

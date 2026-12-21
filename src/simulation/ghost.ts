@@ -1,4 +1,5 @@
 import type { Race } from './race';
+import { BIKE_TRICKS, blendBikeTrick, type BikeTrickPose } from './mountain-bike';
 import type { LongboardAppearance } from '../settings';
 import type { Track, TrackPoint } from './track';
 import { longboardPoseKeys, type LongboardPose } from './longboard-motion';
@@ -9,15 +10,16 @@ export const MAX_GHOST_FRAMES = 12000;
 const scalarKeys = ['time', 'speed', 'steering', 'driftAngle', 'pitch', 'airHeight', 'distance'] as const;
 const axes = ['x', 'y', 'z'] as const;
 
-export interface GhostFrame {
+export interface GhostFrame extends BikeTrickPose {
   time: number; position: TrackPoint; yaw: number; speed: number; steering: number;
   driftAngle: number; pitch: number; airHeight: number; distance: number;
   airborne: boolean; braking: boolean; handbrake: boolean; cut: boolean;
   /** Version 1 trajectories predate boost recording. */
   boosting?: boolean;
-  pedalling?: boolean; tucked?: boolean;
+  pedalling?: boolean; tucked?: boolean; standingPedal?: boolean;
   /** Optional for older recordings; unwrapped so full rolls survive interpolation. */
   flightRoll?: number;
+  crashRoll?: number;
   longboardPose?: LongboardPose;
 }
 export interface GhostRun {
@@ -29,7 +31,8 @@ export interface GhostRun {
 /** A changed layout must never replay a trajectory from the old road. */
 export function ghostTrackSignature(track: Track) {
   return JSON.stringify([track.definition.id, track.length, track.roadWidth, track.closed,
-    track.definition.points, track.definition.jumps ?? [], ...(track.definition.flight ? [track.definition.flight] : [])]);
+    track.definition.points, track.definition.jumps ?? [], ...(track.definition.flight ? [track.definition.flight] : []),
+    ...(track.definition.trailRoughness ? [track.definition.trailRoughness] : [])]);
 }
 
 function capture(race: Race, braking: boolean, cut: boolean): GhostFrame {
@@ -38,7 +41,9 @@ function capture(race: Race, braking: boolean, cut: boolean): GhostFrame {
     speed: race.speed, steering: race.steerVisual, driftAngle: race.driftAngle,
     pitch: race.pitch, airHeight: race.airHeight, distance: race.distance,
     airborne: race.airborne, braking, handbrake: race.handbrake, cut, boosting: race.boosting,
-    ...(race.isMTB ? { pedalling: race.pushing, tucked: race.tucking } : {}),
+    ...(race.isMTB ? { pedalling: race.pushing, tucked: race.tucking, standingPedal: race.standingPedal } : {}),
+    ...(race.airborne && race.bikeTrick ? { bikeTrick: race.bikeTrick, trickAmount: race.trickAmount } : {}),
+    ...(race.crashRoll ? { crashRoll: race.crashRoll } : {}),
     ...(race.isFlying ? { flightRoll: race.flightRoll } : {}),
     ...(race.isBoard ? { longboardPose: { ...race.longboardPose } } : {}) };
 }
@@ -126,9 +131,12 @@ export class RaceGhost {
     const angle = b.yaw - a.yaw;
     pose.yaw = a.yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * alpha;
     pose.airborne = a.airborne || (alpha > 0 && b.airborne);
+    pose.bikeTrick = a.bikeTrick ?? (alpha > 0 ? b.bikeTrick : undefined);
+    pose.trickAmount = blendBikeTrick(a, b, alpha);
     pose.braking = a.braking; pose.handbrake = a.handbrake; pose.cut = a.cut;
     pose.boosting = a.boosting ?? false;
-    if (a.pedalling !== undefined) { pose.pedalling = a.pedalling; pose.tucked = a.tucked; }
+    if (a.pedalling !== undefined) { pose.pedalling = a.pedalling; pose.tucked = a.tucked; pose.standingPedal = a.standingPedal; }
+    pose.crashRoll = (a.crashRoll ?? 0) + ((b.crashRoll ?? 0) - (a.crashRoll ?? 0)) * alpha;
     pose.flightRoll = (a.flightRoll ?? 0) + ((b.flightRoll ?? 0) - (a.flightRoll ?? 0)) * alpha;
     if (pose.longboardPose && a.longboardPose && b.longboardPose) {
       for (const key of longboardPoseKeys) {
@@ -156,7 +164,11 @@ export function validGhostRun(value: unknown): value is GhostRun {
       || typeof frame.handbrake !== 'boolean' || typeof frame.cut !== 'boolean'
       || ((run.version === 2 || frame.boosting !== undefined) && typeof frame.boosting !== 'boolean')
       || (frame.pedalling !== undefined && typeof frame.pedalling !== 'boolean')
+      || (frame.standingPedal !== undefined && typeof frame.standingPedal !== 'boolean')
+      || (frame.bikeTrick !== undefined && !BIKE_TRICKS.includes(frame.bikeTrick))
+      || (frame.trickAmount !== undefined && (!Number.isFinite(frame.trickAmount) || frame.trickAmount < 0 || frame.trickAmount > 1))
       || (frame.tucked !== undefined && typeof frame.tucked !== 'boolean')
+      || (frame.crashRoll !== undefined && (!Number.isFinite(frame.crashRoll) || Math.abs(frame.crashRoll) > Math.PI))
       || (frame.flightRoll !== undefined && !Number.isFinite(frame.flightRoll))
       || frame.time < previousTime || frame.time < 0 || frame.time > run.duration!) return false;
     for (const key of scalarKeys) if (!Number.isFinite(frame[key])) return false;
@@ -164,8 +176,8 @@ export function validGhostRun(value: unknown): value is GhostRun {
     if (run.frames[0].longboardPose) {
       if (!frame.longboardPose) return false;
       for (const key of longboardPoseKeys) {
-        // Older runs predate the two scrape response channels.
-        if ((key === 'railSway' || key === 'railBrace') && frame.longboardPose[key] === undefined) continue;
+        // Older runs predate the scrape response and dive channels.
+        if ((key === 'railSway' || key === 'railBrace' || key === 'dive') && frame.longboardPose[key] === undefined) continue;
         if (!Number.isFinite(frame.longboardPose[key])) return false;
       }
     }

@@ -16,14 +16,18 @@ export function roadTread(casing: number[][], id: VehicleId) {
     const [x, radius] = casing[i % casing.length];
     const ring = Math.floor(i / casing.length), phase = ring % phases.length;
     const shoulder = THREE.MathUtils.smoothstep(Math.abs(x), 0.075, 0.106);
-    const angle = (Math.floor(ring / phases.length) + phases[phase]) * step + sweep * Math.abs(x) / 0.109;
+    const width = Math.abs(x) / .109;
+    const angle = (Math.floor(ring / phases.length) + phases[phase]) * step + sweep * width * (1.35 - .35*width);
     const depth = phase === 1 ? 1 - shoulder : 0;
     const sin = Math.sin(angle), cos = Math.cos(angle), r = radius - 0.006 * depth;
     position.setXYZ(i, x, cos * r, sin * r);
-    // Keep smooth casing normals and darken the floor of each channel.
+    // Tilt both lips into the channel. Fade into the continuous sidewall
+    // as the groove runs out, without pinching the circular bead.
     const radial = Math.hypot(normal.getX(i), normal.getZ(i));
-    normal.setXYZ(i, normal.getY(i), cos * radial, sin * radial);
-    colors.fill(1 - 0.94 * depth, i * 3, i * 3 + 3);
+    const tilt = (phase === 0 ? .23 : phase === 2 ? -.23 : 0) * (1 - shoulder);
+    normal.setXYZ(i, normal.getY(i), cos * radial - sin * tilt, sin * radial + cos * tilt);
+    const shade = .46 + .54 * THREE.MathUtils.smoothstep(radius, .261, .395);
+    colors.fill(shade * (1 - .94 * depth), i * 3, i * 3 + 3);
   }
   tyre.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   tyre.normalizeNormals();

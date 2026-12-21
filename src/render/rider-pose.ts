@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import type { RiderModel } from './longboard-rider-model';
+import type { FinishGesture } from './longboard-celebration';
 
 const v = () => new THREE.Vector3();
 const clamp = THREE.MathUtils.clamp;
 
 /** The rider meshes share one skeleton. Each discipline supplies its own contact targets. */
 export abstract class RiderPose {
+  celebration?: FinishGesture;
   protected readonly joint = v();
   protected readonly end = v();
   protected readonly axis = v();
@@ -40,6 +42,45 @@ export abstract class RiderPose {
   protected placeArm(i: number, shoulder: THREE.Vector3, wrist: THREE.Vector3, pole: THREE.Vector3) {
     this.solve(shoulder, wrist, pole, .29, .28);
     this.placeLimb(shoulder, this.model.arms[2*i], this.model.arms[2*i+1], this.model.elbows[i]);
+  }
+
+  /** Blend from the sport's hand contact into the same shoulder arc and elbow guide. */
+  protected celebrateArm(i: number, shoulder: THREE.Vector3, wrist: THREE.Vector3, guide: THREE.Vector3) {
+    if (!this.celebration?.cheer) return;
+    const { time, trick, pump, cheer } = this.celebration;
+    const sign = i ? 1 : -1;
+    const lift = THREE.MathUtils.smoothstep(time, .48, i ? 1.18 : 1.29);
+    let raised = i ? 1.11 : .98;
+    let reach = .54 - (i ? .225 * pump : 0);
+    if (trick === 'carve') raised = .1 + sign * .16;
+    if (trick === 'switch') raised = i ? 1.32 : -.4;
+    if (trick === 'slide') {
+      raised = .91;
+      reach -= .22 * THREE.MathUtils.smoothstep(time, .85, 1.32);
+    }
+    const angle = THREE.MathUtils.lerp(-.98, raised, lift);
+    const torso = this.model.torso.quaternion;
+    this.x.set(sign * Math.cos(angle) * reach, Math.sin(angle) * reach, -.075).applyQuaternion(torso).add(shoulder);
+    wrist.lerp(this.x, cheer);
+    guide.lerp(this.x.set(sign * .65, -.9, .55).applyQuaternion(torso), cheer);
+  }
+
+  protected orientGlove(i: number, spread: number) {
+    const torso = this.model.torso.quaternion;
+    this.z.subVectors(this.joint, this.end).normalize();
+    // Hanging palms face the thighs. Raised balancing hands turn toward the road.
+    this.y.set(i ? 1 : -1, 0, 0).applyQuaternion(torso);
+    this.y.lerp(this.x.set(0, 1, 0), spread);
+    if (this.celebration?.cheer) this.y.lerp(this.x.set(0, 0, 1).applyQuaternion(torso), this.celebration.cheer);
+    this.x.crossVectors(this.y, this.z);
+    if (this.x.lengthSq() < 1e-8) this.x.crossVectors(this.axis, this.bend);
+    this.x.normalize(); this.y.crossVectors(this.z, this.x);
+    this.model.gloves[i].quaternion.setFromRotationMatrix(this.matrix.makeBasis(this.x, this.y, this.z));
+  }
+
+  protected positionGlove(i: number) {
+    const glove = this.model.gloves[i];
+    glove.position.copy(this.end).sub(this.x.set(0, .004, .049).applyQuaternion(glove.quaternion));
   }
 
   private placeLimb(root: THREE.Vector3, upper: THREE.Mesh, lower: THREE.Mesh, joint?: THREE.Mesh) {

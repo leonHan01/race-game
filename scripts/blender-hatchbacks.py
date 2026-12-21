@@ -70,6 +70,18 @@ def build(model, spec, draft):
                 'coast': [(.063,.039,low,.059),(.048,.045,low,.059),(.044,.16,low,.079)]
             }[model][bay]
             window(skin,margins,side>0)
+            if compact and bay == 1:
+                # Concealed rear handle in the black sail at the end of the glass.
+                # Use the same curved C-pillar for the panel, grip and gasket.
+                def sail(u,v):
+                    return skin(lerp(.786,.978-.076*v,u),lerp(low+.012,.895,v),-.009)
+                patch('trim',sail,[0,1] if draft else [0,.5,1],
+                      [0,.5,1] if draft else [0,.25,.5,.75,1],side>0)
+                if not draft:
+                    def grip(u,v):
+                        inset = .014+.026*sin(pi*u)*sin(pi*v)
+                        return skin(.819+.046*u+.017*v,.33+.362*v,-inset)
+                    patch('trim',grip,[0,.25,.75,1],[0,.14,.86,1],side>0)
             if bay < len(posts)-2:
                 # Dark B/C pillars separate the roll-down panes.
                 def post(u,v):

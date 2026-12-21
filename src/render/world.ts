@@ -14,6 +14,7 @@ import { buildHillside } from './hillside';
 import { buildVerges } from './verge';
 import { isMesa } from './horizon';
 import { buildSlopeScrub, buildTreeline, roadsideCanopy, treeTrunk, usesSpruce } from './vegetation';
+import { courseEdge } from './course-edge';
 import { buildFreeWorld } from './free-world';
 import { freeGrassGround, meadow as buildMeadow } from './meadow';
 import * as THREE from 'three';
@@ -23,17 +24,26 @@ import { terrainNoise as noise, terrainOffset as terrainHeight, shoulderBlend } 
 import { startingGrid } from '../simulation/opponents';
 import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
 import { bindRoadSurface, surfaceTile, wheelWear } from './road-surface';
+import { buildTrailFeatures } from './trail-features';
+import { roadProfile } from '../simulation/road-profile';
 import { ribbon, ribbonGeometry } from './road';
 import { buildIndoorVenue } from './venue';
+import { buildGrandstands } from './grandstands';
+import { buildCircuitFurniture } from './circuit-furniture';
+import { CircuitLighting } from './circuit-lighting';
 import { buildTrackBarriers } from './track-barriers';
 import { buildCoasterPark } from './coaster-park';
 import { SegmentIndex, type SegmentHit } from '../simulation/segment-index';
+import { buildCity } from './city';
+import { buildVelocityMap, levelClearing } from './velocity-maps';
 import { SceneryChunks } from './scenery-chunks';
 import { buildFlightWorld } from './flight-world';
 
 export interface WorldScenery {
+  setVenueLightweight?: (low: boolean) => void;
   grass?: ReturnType<typeof buildMeadow>;
   free?: ReturnType<typeof buildFreeWorld>;
+  extend?: (x: number, z: number) => void;
   crowns?: THREE.InstancedMesh;
   trunks?: THREE.InstancedMesh;
   rocks?: THREE.InstancedMesh;
@@ -41,6 +51,11 @@ export interface WorldScenery {
   verges?: ReturnType<typeof buildVerges>;
   cover?: ReturnType<typeof buildGroundCover>;
   forest?: ReturnType<typeof buildTreeline>;
+  crowd?: { mesh: THREE.InstancedMesh; count: number };
+  gridLights?: (seconds: number) => void;
+  circuitLighting?: CircuitLighting;
+  standClock?: { value: number };
+  confetti?: NonNullable<ReturnType<typeof buildGrandstands>>['confetti'];
   detailCount?: number;
   treeCount: number;
   chunks?: SceneryChunks;
@@ -70,18 +85,36 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   // near trees keep the normal scene fog and visibility budget.
   const passRange = downhill ? (stage.id === 'mist-descent' && !landscape ? 1.55 : 2.2) : 1;
   const terrainKind = landscape ?? (isMesa(stage) ? 'wasteland' : downhill || stage.surfaceCode === 'SNOW' ? 'mountains' : undefined);
-  if (track.definition.freeRoam) {
+  if (stage.city) {
+    buildCity(scene, stage.city);
+    return { treeCount: 0, chunks: new SceneryChunks(scene) };
+  }
+  if (stage.freeRoam && !stage.freeCourse) {
     return { treeCount: 0, free: buildFreeWorld(scene, stage), grass: buildMeadow(scene, stage, freeGrassGround(stage)) };
   }
   if (track.definition.flight) return buildFlightWorld(scene, track);
-  if (track.definition.venue) { buildIndoorVenue(scene, track); buildCourseFurniture(scene, track); return { treeCount: 0 }; }
+  if (stage.venue) {
+    const hall = buildIndoorVenue(scene, track);
+    if (!stage.freeCourse) buildCourseFurniture(scene, track);
+    const floor = hall.getObjectByName('venue-floor')!;
+    return { treeCount: 0, setVenueLightweight: hall.setLightweight, extend: stage.freeCourse ? (x, z) => {
+      // Move in whole texture tiles so the concrete stays still under the wheels.
+      floor.position.x = 5000 * Math.round(x / 5000);
+      floor.position.z = 5000 * Math.round(z / 5000);
+    } : undefined };
+  }
   const random = randomSource(734);
   const theme = stage.theme;
   const sites = downhill ? passSites(track) : undefined;
+  const circuitLighting = stage.grandstands ? new CircuitLighting(scene, track) : undefined;
+  const stands = buildGrandstands(scene, track, circuitLighting);
+  const occupied = stands && circuitLighting ? (x: number, z: number) =>
+    stands.reserved(x, z) || circuitLighting.reserved(x, z) : sites?.reserved;
   const shadows = sites ? roadShade(track, sites) : undefined;
   const edge = track.shoulderEdge;
   if (sites && shadows) buildPavement(scene, track, sites, shadows);
   buildTrackBarriers(scene, track);
+  track.courseGround = undefined;
 
   // A single heightfield avoids overlapping terrain ribbons covering winding roads.
   const spacing = trail ? 4 : 18;
@@ -156,6 +189,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
     }
   }
   softenTerrain(positions, slopeMask, columns, rows, !!downhill);
+  if (stage.velocity) levelClearing(stage, positions);
   if (sites) {
     for (let i = 0; i < positions.length; i += 3) {
       positions[i + 1] = sites.carve(positions[i], positions[i + 2], positions[i + 1], cell * .91);
@@ -179,9 +213,17 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   const banks = sites ? buildDownhillRoad(scene, track, stage, baseHeight, sites) : undefined;
   const sampleTerrain = banks?.height ?? ((x: number, z: number, slope?: THREE.Vector2) =>
     baseHeight(x, z, undefined, undefined, slope));
+  const reserved = stage.velocity || stands ? buildVelocityMap(scene, track, sampleTerrain, occupied, circuitLighting) : occupied;
+  circuitLighting?.finish();
   const plantHeight = (x: number, z: number, slope?: THREE.Vector2) =>
-    sites?.reserved(x, z) ? NaN : sampleTerrain(x, z, slope);
-  buildCourseFurniture(scene, track);
+    reserved?.(x, z) ? NaN : sampleTerrain(x, z, slope);
+  let gridLights: WorldScenery['gridLights'];
+  if (stage.freeCourse) {
+    // The surrounding mesh continues the nearest edge without a drop.
+    track.courseGround = (x, z) => sampleTerrain(
+      THREE.MathUtils.clamp(x, minX, maxX - .0001), THREE.MathUtils.clamp(z, minZ + .0001, maxZ));
+  } else if (stands) gridLights = buildCircuitFurniture(scene, track);
+  else buildCourseFurniture(scene, track);
   buildCoasterPark(scene, track);
   const woodland = downhill && usesSpruce(stage);
   const treeCount = Math.round((woodland ? 2920 : 2400) * theme.density);
@@ -223,11 +265,14 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   }
   const grass = buildMeadow(scene, stage, (x, z, slope) =>
     roadDistance(x, z) < edge + 1.1 ? NaN : plantHeight(x, z, slope));
-  const scenery = { treeCount, cover, forest, verges, details, detailCount: details?.count, grass };
+  const scenery = { treeCount, cover, forest, crowd: stands?.crowd, standClock: stands?.clock,
+    confetti: stands?.confetti, gridLights, circuitLighting,
+    verges, details, detailCount: details?.count, grass,
+    extend: stage.freeCourse ? courseEdge(scene, terrain, columns, rows) : undefined };
   // Sample the final undergrowth and rock shadows, including on treeless stages.
   function finishGround() {
     if (banks) banks.blendEdges();
-    else buildRallySurface(scene, track, stage, baseHeight);
+    else buildRallySurface(scene, track, stage, baseHeight, circuitLighting);
     return new SceneryChunks(scene);
   }
   if (!treeCount) return { ...scenery, chunks: finishGround() };
@@ -288,7 +333,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
     const floorHeight = sampleTerrain(p.x, p.z);
     transform.position.set(p.x, (Number.isFinite(floorHeight) ? floorHeight : ground.height) - .25, p.z);
     const clearance = young ? edge + 5 : woodland ? edge + (ground.side > 0 ? 9 : 5.4) : downhill ? edge + 15 : edge + 6;
-    const growth = ground.distance < clearance || sites?.reserved(p.x, p.z) ? 0 : woodland ? .54 + random() ** 1.35 * 1.13 : .7 + random() * 1.35;
+    const growth = ground.distance < clearance || reserved?.(p.x, p.z) ? 0 : woodland ? .54 + random() ** 1.35 * 1.13 : .7 + random() * 1.35;
     const size = young ? growth * .42 : woodland ? growth * (.52 + .48 * THREE.MathUtils.smoothstep(ground.distance - edge, 6, 16)) : growth;
     shadeGround(p.x, p.z, 12, size * (dry ? .15 : .29));
     if (ground.distance < edge + 48 && size) {
@@ -333,7 +378,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
     const p = placement;
     track.positionInto(p, random() * track.length, lane);
     const ground = groundAt(p.x, p.z);
-    const size = (trail && ground.distance < edge + 5) || (downhill && (ground.distance < edge + 5 || sites?.reserved(p.x, p.z))) ? 0 : 0.35 + random() ** 2 * 3;
+    const size = ((trail || downhill || stands) && ground.distance < edge + 5) || reserved?.(p.x, p.z) ? 0 : 0.35 + random() ** 2 * 3;
     const y = sampleTerrain(p.x, p.z, slope);
     if (!Number.isFinite(y)) { rocks.setMatrixAt(i, transform.matrix.makeScale(0, 0, 0)); continue; }
     // Keep the weathered crown facing up and the broad axis near the slope.
@@ -357,7 +402,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
 }
 
 function buildRallySurface(scene: THREE.Object3D, track: Track, stage: Track['definition'],
-  sample: ReturnType<typeof terrainSampler>) {
+  sample: ReturnType<typeof terrainSampler>, lighting?: CircuitLighting) {
   const theme = stage.theme;
   const edge = track.shoulderEdge;
   const width = track.roadWidth;
@@ -367,6 +412,8 @@ function buildRallySurface(scene: THREE.Object3D, track: Track, stage: Track['de
   bindRoadSurface(track, surface, tile, 'road');
   shoulderMaterial.userData.bedding = groundCoverFor(stage);
   bindRoadSurface(track, shoulderMaterial, tile, 'shoulder');
+  lighting?.pavement(surface);
+  lighting?.pavement(shoulderMaterial);
   // Meet the road at its exact edge instead of shading a second surface under it.
   const apronParts = [];
   const edgeHeight = (offset: number) => Math.abs(offset) <= width / 2 ? .04 : -.07 - 1.03 * shoulderBlend(offset, edge);
@@ -394,9 +441,11 @@ function buildRallySurface(scene: THREE.Object3D, track: Track, stage: Track['de
   shoulderMaterial.vertexColors = true;
   const shoulders = new THREE.Mesh(apronGeometry, shoulderMaterial);
   shoulders.name = 'rally-shoulders';
-  const road = ribbon(track, -width / 2, width / 2, 0.04, surface);
+  const road = new THREE.Mesh(ribbonGeometry(track, [-width / 2, width / 2], .04), surface);
   road.name = 'rally-road';
   wheelWear(track, road.geometry);
+  const features = roadProfile(track).features;
+  if (features?.sections.length) scene.add(buildTrailFeatures(road, features, theme.rock));
   scene.add(road, shoulders);
 }
 
@@ -455,8 +504,8 @@ function buildCourseFurniture(scene: THREE.Object3D, track: Track) {
   if (trail) {
     // Mark the actual timing planes. Leave the centre of each split open.
     for (let i = 0; i <= SECTORS; i++) {
-      const d = i * track.length / SECTORS;
-      if (!i || i === SECTORS) arch(d, i ? 'FINISH' : 'START', 'FIR RIDGE / DOWNHILL MTB');
+      const d = i * track.sectorLength;
+      if (!i || i === SECTORS) arch(d, i ? 'FINISH' : 'START', `${track.definition.english} / DOWNHILL MTB`);
       else {
         const panel = new THREE.PlaneGeometry(1.25, .6);
         const material = new THREE.MeshBasicMaterial({ map: signTexture('0' + i, 'SPLIT', '#ff9356'), side: THREE.DoubleSide });

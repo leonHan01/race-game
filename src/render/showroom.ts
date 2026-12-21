@@ -1,10 +1,19 @@
+import type { SprayPattern } from '../content/spray-patterns';
+import { bindSprayPicker } from '../ui/spray-picker';
+import { motorSpecs } from '../ui/motor-specs';
+import { applyTeamWrap } from './team-wrap';
 import * as THREE from 'three';
-import { showroomModels } from '../ui/showroom-ui';
+import { showroomFinish, showroomModels, showroomPaths, type ShowroomFinish } from '../ui/showroom-catalog';
+import { bindShowroomPicker } from '../ui/showroom-picker';
+import { photoPanel, showroomPhotos } from '../ui/showroom-photos';
 import { createPlayerVehicle } from './car';
 import { disposeObject } from './dispose';
 import { Offroader } from './offroader';
-import { createVehicleEnvironment } from './vehicle-environment';
+import { createShowroomEnvironment } from './vehicle-environment';
 import { returnProgress } from './camera-return';
+import { hasDoors, showroomDoors } from './showroom-doors';
+import { showroomLights } from './showroom-lights';
+import { prepareShowroomGlass, polishShowroomPaint } from './showroom-surfaces';
 
 const clamp = THREE.MathUtils.clamp;
 const initialAngle = -.76;
@@ -13,7 +22,7 @@ const initialPitch = .24;
 // Fit an upright cylinder around the body. Turning through a full revolution
 // never pumps the focal length or includes the wide contact shadow in the fit.
 export function frameShowroom(camera: THREE.PerspectiveCamera, bounds: THREE.Box3, angle: number,
-  pitch: number, zoom: number, width: number, height: number, stage: Pick<DOMRect, 'top' | 'height'>) {
+  pitch: number, zoom: number, width: number, height: number, stage: Pick<DOMRect, 'top' | 'width' | 'height'>) {
   const center = bounds.getCenter(new THREE.Vector3());
   const size = bounds.getSize(new THREE.Vector3());
   const radius = Math.hypot(size.x, size.z) / 2, half = size.y / 2;
@@ -26,9 +35,9 @@ export function frameShowroom(camera: THREE.PerspectiveCamera, bounds: THREE.Box
     (half * c + radius * s) / (distance - Math.abs(radius * c - half * s)),
     Math.abs(half * c - radius * s) / (distance - radius * c - half * s),
   );
-  const tangent = Math.max(horizontal * stage.height / width, vertical) / (.87 * zoom);
+  const tangent = Math.max(horizontal * stage.height / stage.width, vertical) / (.87 * zoom);
   camera.fov = 2 * Math.atan(tangent) * 180 / Math.PI;
-  camera.setViewOffset(width, stage.height, 0, -stage.top, width, height);
+  camera.setViewOffset(stage.width, stage.height, 0, -stage.top, width, height);
 }
 
 // A soft backlight fixed to the viewport keeps dark paint legible even
@@ -39,10 +48,10 @@ function studioBackdrop() {
   canvas.height = 192;
   const ctx = canvas.getContext('2d')!;
   const light = ctx.createRadialGradient(184, 103, 2, 190, 106, 176);
-  light.addColorStop(0, '#71868d');
-  light.addColorStop(.32, '#3a505a');
-  light.addColorStop(.7, '#192831');
-  light.addColorStop(1, '#0e171c');
+  light.addColorStop(0, '#67696a');
+  light.addColorStop(.32, '#393c3f');
+  light.addColorStop(.7, '#1a1d20');
+  light.addColorStop(1, '#101113');
   ctx.fillStyle = light;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const map = new THREE.CanvasTexture(canvas);
@@ -55,15 +64,15 @@ function studioFloor() {
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
   const gradient = ctx.createRadialGradient(512, 512, 0, 512, 512, 510);
-  gradient.addColorStop(0, '#87989b');
-  gradient.addColorStop(.36, '#52616a');
-  gradient.addColorStop(.388, '#38464d');
-  gradient.addColorStop(.396, '#172329');
-  gradient.addColorStop(.402, '#48565c');
-  gradient.addColorStop(.46, '#35434b');
-  gradient.addColorStop(.475, '#1b272c');
-  gradient.addColorStop(.53, '#243339');
-  gradient.addColorStop(1, '#15242b00');
+  gradient.addColorStop(0, '#717375');
+  gradient.addColorStop(.36, '#515457');
+  gradient.addColorStop(.388, '#393c3f');
+  gradient.addColorStop(.396, '#191b1d');
+  gradient.addColorStop(.402, '#494b4d');
+  gradient.addColorStop(.46, '#333639');
+  gradient.addColorStop(.475, '#1d1f21');
+  gradient.addColorStop(.53, '#252729');
+  gradient.addColorStop(1, '#181a1c00');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 1024, 1024);
   ctx.translate(512, 512);
@@ -89,10 +98,9 @@ export class VehicleShowroom {
   private readonly floor = studioFloor();
   private readonly bounds = new THREE.Box3();
   private readonly stage: HTMLElement;
-  private readonly picker: HTMLElement;
-  private readonly current: HTMLButtonElement;
-  private readonly choices: HTMLButtonElement[];
-  private index = -1;
+  private readonly picker: ReturnType<typeof bindShowroomPicker>;
+  private readonly defaultPaint: ShowroomFinish['paint'];
+  private finish!: ShowroomFinish;
   private readonly status: HTMLElement;
   private readonly abort = new AbortController();
   private model?: ReturnType<typeof createPlayerVehicle>;
@@ -104,61 +112,113 @@ export class VehicleShowroom {
   private spinning = false;
   private demo = false;
   private demoTime = 0;
+  private lights?: ReturnType<typeof showroomLights>;
+  private setGlassView?: (closeUp: boolean) => void;
+  private lightsOn = true;
+  private hazards = false;
+  private flash = false;
+  private nextFlash = 0;
+  private doors?: ReturnType<typeof showroomDoors>;
+  private doorsOpen = false;
+  private doorProgress = 0;
+  private doorStart?: number;
   private closeUp = false;
   private readonly cockpit = new THREE.Box3();
   private dirty = true;
   private lastPaint = 0;
   private loading = false;
 
-  constructor(private readonly root: HTMLDialogElement, id: string, private readonly livery: number) {
+  constructor(private readonly root: HTMLDialogElement, id: string, livery: number, teamWrap = false,
+    private spray: SprayPattern = 'none', private sprayPhoto = true) {
     this.stage = root.querySelector('.showroom-stage')!;
     this.status = this.stage.querySelector('[role=status]')!;
-    this.picker = root.querySelector('#showroom-list')!;
-    this.current = root.querySelector('.showroom-current')!;
-    this.choices = Array.from(this.picker.querySelectorAll<HTMLButtonElement>('[data-model]'));
+    this.defaultPaint = teamWrap && livery === 0 ? 'team' : livery;
+    this.picker = bindShowroomPicker(root, this.abort.signal,
+      finish => this.select(finish), () => { this.dirty = true; });
     this.scene.background = studioBackdrop();
-    this.scene.environment = createVehicleEnvironment('#b0c8dc', '#fff1dc', '#77878c', true);
-    const key = new THREE.DirectionalLight('#fff4df', 2.6);
-    const rim = new THREE.DirectionalLight('#d1eaff', 3.2);
-    key.position.set(-4, 6, 3); rim.position.set(3, 3, -4);
-    this.scene.add(this.floor, new THREE.HemisphereLight('#f1f8ff', '#a1a2a7', 1.65), key, rim);
+    this.scene.environment = createShowroomEnvironment();
+    const key = new THREE.DirectionalLight('#fff8ed', 1.62);
+    const rim = new THREE.DirectionalLight('#e5efff', 1.42);
+    key.position.set(-3, 6, -4); rim.position.set(4, 2, 6);
+    this.scene.add(this.floor, new THREE.HemisphereLight('#fcfcff', '#b6b5b4', .63), key, rim);
+    bindSprayPicker(root, (id, photo) => {
+      this.sprayPhoto = photo;
+      this.spray = id;
+      if (this.model?.group.visible) this.applyFinish();
+      this.dirty = true;
+    }, this.abort.signal);
     this.bindControls();
     const index = showroomModels.findIndex(v => v.id === id);
-    this.select(index >= 0 ? index : showroomModels.findIndex(v => v.id === 'falcon'));
+    this.select(showroomFinish(index >= 0 ? index : showroomModels.findIndex(v => v.id === 'falcon'), this.defaultPaint));
   }
 
-  private select(index: number) {
-    if (index < 0 || index >= showroomModels.length) return;
+  private select(finish: ShowroomFinish) {
+    const { index } = finish;
+    const vehicle = showroomModels[index];
+    const sameModel = this.finish && showroomPaths[this.finish.index].model === showroomPaths[index].model;
+    this.finish = finish;
+    this.picker.update(finish);
+    if (!sameModel) this.root.querySelector('.showroom-photos')!.innerHTML = photoPanel(showroomPhotos(vehicle));
+    this.root.querySelector('[data-index]')!.textContent = `${String(index + 1).padStart(2, '0')} / ${showroomModels.length}`;
+    this.root.querySelector('.showroom-specs')!.textContent =
+      vehicle.mode === 'bicycle' ? `${vehicle.type} · ${vehicle.weight} KG · 重力驱动`
+        : `${vehicle.type} · ${vehicle.drive} · ${vehicle.engineSound!.name} · ${motorSpecs(vehicle)}`;
+    if (!vehicle.edition || vehicle.velocity || finish.paint !== 0) this.root.querySelector('.showroom-specs')!.textContent += ' · ' + finish.name;
+    this.dirty = true;
+    if (this.model?.vehicle === vehicle) {
+      if (this.model.group.visible) this.applyFinish();
+      return;
+    }
+    if (!sameModel) {
+      this.lightsOn = true;
+      this.hazards = this.doorsOpen = false;
+    }
+    this.lights = undefined;
+    this.setGlassView = undefined;
+    this.doors = undefined;
+    this.nextFlash = 0;
+    this.doorProgress = 0;
+    this.doorStart = undefined;
+    this.flash = false;
     if (this.model) {
       this.model.group.removeFromParent();
       disposeObject(this.model.group);
     }
-    this.choices[this.index]?.setAttribute('aria-pressed', 'false');
-    this.index = index;
-    const vehicle = showroomModels[index];
-    const choice = this.choices[index];
-    choice.setAttribute('aria-pressed', 'true');
-    this.current.innerHTML = choice.innerHTML;
-    this.current.setAttribute('aria-label', '选择欣赏车辆，当前为 ' + vehicle.name);
     this.demoTime = 0;
     if (this.closeUp) this.pitch = vehicle.body === 'roadster' ? .5 : .15;
-    this.root.querySelector('[data-index]')!.textContent = `${String(index + 1).padStart(2, '0')} / ${showroomModels.length}`;
-    this.root.querySelector('.showroom-specs')!.textContent =
-      vehicle.mode === 'bicycle' ? `${vehicle.type} · ${vehicle.weight} KG · 重力驱动`
-        : `${vehicle.type} · ${vehicle.drive} · ${vehicle.power} HP · ${vehicle.topSpeed} KM/H`;
     const car = this.model = createPlayerVehicle(vehicle);
     this.scene.add(car.group);
     this.loading = 'loadError' in car;
     this.status.textContent = this.loading ? '正在载入车辆…' : '';
     car.group.visible = !this.loading;
     if (!this.loading) this.prepare();
-    this.dirty = true;
+    else this.updateSwitches();
+  }
+
+  private updateSwitches() {
+    const car = this.model!;
+    for (const [key, pressed] of Object.entries({ lights: this.lightsOn, hazards: this.hazards, doors: this.doorsOpen })) {
+      const button = this.root.querySelector<HTMLButtonElement>('[data-view=' + key + ']')!;
+      button.hidden = key === 'doors' && !hasDoors(car.vehicle);
+      button.disabled = !car.group.visible || (key !== 'doors' && !this.lights);
+      button.setAttribute('aria-pressed', String(pressed));
+    }
+  }
+
+  private applyFinish() {
+    const car = this.model!;
+    const paint = this.finish.paint;
+    car.setLivery(paint === 'team' ? 0 : paint);
+    applyTeamWrap(car.group, car.vehicle, paint === 'team' ? 'team' : 'stock', this.spray, this.sprayPhoto);
+    polishShowroomPaint(car.group);
   }
 
   private prepare() {
     const car = this.model!;
     car.group.visible = true;
-    car.setLivery(this.livery);
+    this.applyFinish();
+    this.setGlassView = prepareShowroomGlass(car.group);
+    this.setGlassView(this.closeUp);
     car.update(0, 0, 0, false, false, 0);
     if (car instanceof Offroader) {
       car.articulate({ position: { x: 0, y: 0, z: 0 }, suspension: { roll: 0, travel: car.hubs.map(() => 0) }, airHeight: 0 }, () => 0);
@@ -177,6 +237,8 @@ export class VehicleShowroom {
       : this.bounds.getCenter(new THREE.Vector3()).add(new THREE.Vector3(0, size.y * .24, -.25));
     this.cockpit.setFromCenterAndSize(focus, new THREE.Vector3(1, .88, 1.28));
     this.floor.scale.setScalar(3 * Math.hypot(size.x, size.z));
+    this.lights = showroomLights(car.group,car.vehicle);
+    this.updateSwitches();
     this.status.textContent = '';
   }
 
@@ -197,7 +259,21 @@ export class VehicleShowroom {
   private action(action: string) {
     const count = showroomModels.length;
     if (action === 'next' || action === 'previous') {
-      this.select((this.index + (action === 'next' ? 1 : -1) + count) % count);
+      const next = (this.finish.index + (action === 'next' ? 1 : -1) + count) % count;
+      this.select(showroomFinish(next, this.defaultPaint));
+    } else if (action === 'lights' || action === 'hazards' || action === 'doors') {
+      if (!this.model?.group.visible) return;
+      if (action === 'lights') this.lightsOn = !this.lightsOn;
+      if (action === 'hazards') {
+        this.hazards = !this.hazards;
+        this.flash = false;
+        this.nextFlash = 0;
+      }
+      if (action === 'doors' && hasDoors(this.model.vehicle)) {
+        this.doorsOpen = !this.doorsOpen;
+        this.doorStart = undefined;
+      }
+      this.updateSwitches();
     } else if (action === 'auto') this.spin(!this.spinning);
     else if (action === 'demo') {
       this.demo = !this.demo;
@@ -208,6 +284,7 @@ export class VehicleShowroom {
     else {
       this.spin(false);
       this.closeUp = action === 'driver' && !this.closeUp;
+      this.setGlassView?.(this.closeUp);
       this.root.querySelector('[data-view=driver]')!.setAttribute('aria-pressed', String(this.closeUp));
       this.angle = this.closeUp ? -1.55 : action === 'rear' ? 0 : action === 'front' ? Math.PI : action === 'side' ? -Math.PI / 2 : initialAngle;
       this.pitch = action === 'reset' || (action === 'driver' && !this.closeUp) ? initialPitch : .07;
@@ -219,26 +296,19 @@ export class VehicleShowroom {
 
   private bindControls() {
     const options = { signal: this.abort.signal };
-    this.picker.addEventListener('toggle', () => {
-      if (this.picker.matches(':popover-open')) this.choices[this.index].focus();
-    }, options);
-    this.choices.forEach((button, index) => button.addEventListener('click', () => {
-      if (index !== this.index) this.select(index);
-      this.picker.hidePopover();
-      this.current.focus();
-    }, options));
     this.root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(button =>
       button.addEventListener('click', () => this.action(button.dataset.view!), options));
     this.root.addEventListener('keydown', e => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (this.picker.matches(':popover-open')) {
-        // Let Escape dismiss only the picker, and keep arrows away from the orbit camera.
+      if ('showPopover' in this.root && this.root.querySelector('.photo-zoom:popover-open')) {
         e.stopPropagation();
-        const i = this.choices.indexOf(e.target as HTMLButtonElement);
-        const last = this.choices.length - 1;
-        const next = e.key === 'Home' ? 0 : e.key === 'End' ? last :
-          e.key === 'ArrowUp' ? Math.max(0, i - 1) : e.key === 'ArrowDown' ? Math.min(last, i + 1) : null;
-        if (next !== null) { e.preventDefault(); this.choices[next].focus(); }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+      if (this.picker.handleKey(e)) return;
+      const previous = e.key === '[' || e.code === 'BracketLeft';
+      if (!e.shiftKey && (previous || e.key === ']' || e.code === 'BracketRight')) {
+        e.preventDefault(); e.stopPropagation();
+        if (!e.repeat) this.action(previous ? 'previous' : 'next');
         return;
       }
       switch (e.key) {
@@ -303,7 +373,11 @@ export class VehicleShowroom {
       this.dirty = true;
     }
     const elapsed = now - this.lastPaint;
-    if (!resized && !this.dirty && (!(this.spinning || this.demo || this.zoomReturn) || !car.group.visible || elapsed < 1000 / 30 - .5)) return;
+    const moving = this.doorProgress !== Number(this.doorsOpen);
+    const animating = this.spinning || this.demo || this.zoomReturn || moving;
+    const blink = this.hazards && now >= this.nextFlash;
+    const due = car.group.visible && (blink || (animating && elapsed >= 1000 / 30 - .5));
+    if (!resized && !this.dirty && !due) return;
     if (this.zoomReturn) {
       const start = this.zoomReturn.start ??= now;
       const t = returnProgress((now - start) / 1000, !!this.reduced?.matches);
@@ -320,8 +394,21 @@ export class VehicleShowroom {
         const steering = this.demoTime < 5 ? Math.sin(this.demoTime * Math.PI * .4) : 0;
         car.update(0, steering, 0, this.demoTime >= 5, false, dt);
       }
+      if (blink) {
+        this.flash = !this.flash;
+        this.nextFlash = now + 400;
+      }
+      this.lights?.(this.lightsOn, this.flash, this.demo && this.demoTime >= 5);
+      if (moving) {
+        this.doors ??= showroomDoors(car.group,car.vehicle,this.bounds);
+        const from = this.doorsOpen ? this.doorProgress : 1-this.doorProgress;
+        const start = this.doorStart ??= now - from*580;
+        const t = this.reduced?.matches ? 1 : clamp((now-start)/580,0,1);
+        this.doorProgress = this.doorsOpen ? t : 1-t;
+        this.doors(THREE.MathUtils.smoothstep(this.doorProgress,0,1));
+      }
       const rect = this.stage.getBoundingClientRect();
-      if (!rect.height) return;
+      if (!rect.width || !rect.height) return;
       frameShowroom(this.camera, this.closeUp ? this.cockpit : this.bounds, this.angle, this.pitch, this.zoom, window.innerWidth, window.innerHeight, rect);
     }
     renderer.render(this.scene, this.camera);

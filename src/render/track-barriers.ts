@@ -5,6 +5,7 @@ import type { Track } from '../simulation/track';
 
 /** Continuous outdoor guardrails share the simulation's inner collision face. */
 export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
+  if (track.definition.freeRoam) return;
   if (track.definition.bikeTrail) return buildTrailTape(scene, track);
   const start = track.closed ? 0 : -130;
   const end = track.length + (track.closed ? 0 : 100);
@@ -79,7 +80,7 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
 }
 
 /** Flexible course tape on timber stakes. The tape follows the collision
- * boundary, with shorter spans over the three earthen rollers. */
+ * boundary, with shorter spans over earthen rollers. */
 function buildTrailTape(scene: THREE.Object3D, track: Track) {
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
   const orange = new THREE.Color('#ff692c'), ivory = new THREE.Color('#fff6cb');

@@ -75,11 +75,11 @@ test('long routes and challenge circuits leave a nearly straight jump approach, 
   }
 });
 
-test('five adventure courses add distinct long layouts, three circuits and a circuit with jumps', () => {
-  assert.equal(ADVENTURE_STAGES.length, 5);
-  assert.equal(ADVENTURE_STAGES.filter(stage => stage.closed).length, 3);
+test('four adventure courses add distinct long layouts, two circuits and a circuit with jumps', () => {
+  assert.equal(ADVENTURE_STAGES.length, 4);
+  assert.equal(ADVENTURE_STAGES.filter(stage => stage.closed).length, 2);
   assert.equal(ADVENTURE_STAGES.filter(stage => stage.closed && stage.jumps?.length === 3).length, 1);
-  assert.equal(new Set(ADVENTURE_STAGES.map(stage => JSON.stringify(stage.points))).size, 5);
+  assert.equal(new Set(ADVENTURE_STAGES.map(stage => JSON.stringify(stage.points))).size, 4);
   for (const stage of ADVENTURE_STAGES) {
     assert.equal(getStage(stage.id), stage);
     assert.ok(STAGES.includes(stage));

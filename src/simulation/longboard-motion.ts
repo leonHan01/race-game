@@ -11,19 +11,21 @@ export function pickFinishTrick(previous?: FinishTrick, random = Math.random): F
   return choices[Math.floor(random() * choices.length)];
 }
 
-type BrakeKind = 'hand' | 'cross';
+export const HAND_BRAKE_SPEED_KMH = 100;
+type BrakeKind = 'hand' | 'cross' | 'standingCross';
+export const pickBrake = (): BrakeKind => Math.random() < .5 ? 'hand' : 'cross';
 export type SlideStyle = 'none' | 'low' | 'standup';
-export interface LongboardPose {
+export interface RailBalance { railSway: number; railBrace: number }
+export interface LongboardPose extends RailBalance {
   stanceYaw: number; switchWeight: number; slide: number;
   // Legacy ghost key for the low slide. The signed carve controls glove contact.
   handsDown: number;
   switchCompression: number; switchLead: number; supportSide: number;
   carve: number;
-  tuck: number; footbrake: number; push: number; pushPhase: number;
-  railSway: number; railBrace: number;
+  tuck: number; dive: number; footbrake: number; push: number; pushPhase: number;
 }
-export const longboardPoseKeys = ['stanceYaw', 'switchWeight', 'switchCompression', 'switchLead', 'supportSide', 'carve', 'slide', 'handsDown', 'tuck', 'footbrake', 'push', 'pushPhase', 'railSway', 'railBrace'] as const;
-export const idleLongboardPose = (): LongboardPose => ({ stanceYaw: 0, switchWeight: 0, switchCompression: 0, switchLead: 0, supportSide: -1, carve: 0, slide: 0, handsDown: 0, tuck: 0, footbrake: 0, push: 0, pushPhase: 0, railSway: 0, railBrace: 0 });
+export const longboardPoseKeys = ['stanceYaw', 'switchWeight', 'switchCompression', 'switchLead', 'supportSide', 'carve', 'slide', 'handsDown', 'tuck', 'dive', 'footbrake', 'push', 'pushPhase', 'railSway', 'railBrace'] as const;
+export const idleLongboardPose = (): LongboardPose => ({ stanceYaw: 0, switchWeight: 0, switchCompression: 0, switchLead: 0, supportSide: -1, carve: 0, slide: 0, handsDown: 0, tuck: 0, dive: 0, footbrake: 0, push: 0, pushPhase: 0, railSway: 0, railBrace: 0 });
 /** A visual weight shift only: ordinary cornering never engages the brake. */
 export const longboardCarve = (speed: number, steering: number) => clamp(steering, -1, 1) * smooth((speed - 4) / 14);
 const smooth = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -47,7 +49,7 @@ export const RAIL_RECOVERY = .68;
 
 /** Signed in travel space. The arms trail the first weight shift and stay
  * open through a smaller counter-motion before settling back into the pose. */
-export function sampleRailBalance(pose: LongboardPose, brush: RailBrush | undefined, time: number) {
+export function sampleRailBalance(pose: RailBalance, brush: RailBrush | undefined, time: number) {
   if (!brush || time <= brush.start || time >= brush.start + RAIL_RECOVERY) {
     pose.railSway = pose.railBrace = 0;
     return;
@@ -78,17 +80,19 @@ export class LongboardMotion {
   private pendingSwitch = false;
   private switchDirection = 1;
 
-  constructor(public chooseBrake: () => BrakeKind = () => Math.random() < .5 ? 'hand' : 'cross') {}
+  constructor(public chooseBrake?: () => BrakeKind) {}
 
   get switching() { return this.pendingSwitch || this.switchTime > 0; }
-  get crossBraking() { return this.style === 'low' && this.brakeKind === 'cross'; }
+  get crossBraking() { return this.style !== 'none' && (this.brakeKind === 'cross' || this.brakeKind === 'standingCross'); }
+  // X is a lighter speed check, even though both it and low-speed Space use the standing pose.
+  get speedChecking() { return this.style === 'standup' && !this.brakeKind; }
   get heelside() { return this.direction * (this.stance === 'regular' ? 1 : -1) > 0; }
-  get brakingStrength() { return this.switching ? 0.55 : this.style === 'standup' ? 0.48 + this.pose.slide * 0.2 : 0.75 + this.pose.slide * 0.4; }
+  get brakingStrength() { return this.switching ? 0.55 : this.speedChecking ? 0.48 + this.pose.slide * 0.2 : 0.75 + this.pose.slide * 0.4; }
   get label() {
     if (this.switching) return this.stance === 'regular' ? '180° → SWITCH' : '180° → REGULAR';
     if (this.style === 'none') return this.pose.slide > 0.08 ? '收板回正' : '';
     if (this.brakeKind === 'hand' && this.pose.carve * this.direction > .72) return this.direction > 0 ? '手刹 · 右手' : '手刹 · 左手';
-    const action = this.style === 'standup' ? '站立刹滑' : this.brakeKind === 'cross' ? '横刹' : '低位刹滑';
+    const action = this.brakeKind === 'standingCross' ? '站立横刹' : this.speedChecking ? '站立刹滑' : this.brakeKind === 'cross' ? '横刹' : '低位刹滑';
     return `${this.heelside ? '脚跟侧' : '脚尖侧'} · ${action}`;
   }
 
@@ -109,12 +113,13 @@ export class LongboardMotion {
     Object.assign(this.pose, idleLongboardPose(), { stanceYaw: this.baseYaw });
   }
 
-  update(dt: number, input: { speed: number; steering: number; slide: boolean; standup: boolean; brake: boolean; tuck: boolean; push: boolean }) {
+  update(dt: number, input: { speed: number; steering: number; slide: boolean; standup: boolean; brake: boolean; tuck: boolean; dive?: boolean; push: boolean }) {
     if (dt <= 0) return;
     const { speed, steering, brake } = input;
-    // Latch one choice per press, even across countersteer, a footbrake or a stop.
+    // Flying riders and scripted poses latch a choice. Ground Space follows speed throughout the slide.
     if (!input.slide || input.standup) this.brakeKind = undefined;
-    else this.brakeKind ??= this.chooseBrake();
+    else if (this.chooseBrake) this.brakeKind ??= this.chooseBrake();
+    else this.brakeKind = speed >= HAND_BRAKE_SPEED_KMH / 3.6 ? 'hand' : 'standingCross';
     const handLoad = this.brakeKind === 'hand' ? smooth((speed - 8) / 6) : 0;
     if (this.pendingSwitch) {
       this.pendingSwitch = false; this.switchTime = 0.001;
@@ -148,14 +153,15 @@ export class LongboardMotion {
           if (this.heldTime < .12) this.direction = Math.sign(steering);
           this.choosingEdge = false;
         }
-        this.style = input.standup ? 'standup' : 'low'; this.heldTime += dt;
+        this.style = input.standup || this.brakeKind === 'standingCross' ? 'standup' : 'low';
+        this.heldTime += dt;
         const countersteer = Math.max(0, -steering * this.direction);
         // A loaded inside glove keeps the board tracking the bend. Only a
         // hands-free speed check swings the tail all the way across the road.
         const bank = this.brakeKind === 'hand' ? 1 : smooth((this.pose.carve * this.direction - .12) / .52);
         // Let the knees compress before the rear truck breaks loose (04:35).
-        const entry = this.brakeKind === 'cross' ? .46 : .30;
-        const amplitude = (this.style === 'standup' ? 0.62 : 1.18 - .78 * bank) * smooth(this.heldTime / entry)
+        const entry = this.crossBraking ? .46 : .30;
+        const amplitude = (this.speedChecking ? 0.62 : 1.18 - .78 * bank) * smooth(this.heldTime / entry)
           * clamp(speed / 12, 0, 1) * (1 - countersteer * 0.5);
         const target = -this.direction * amplitude;
         // Ease the board through centre when re-engaging in the opposite direction.
@@ -185,7 +191,8 @@ export class LongboardMotion {
     if (this.switching) this.pose.handsDown = crouch;
     else updateLowSlide(this.pose, dt, crouch, this.style === 'low' ? support : this.pose.supportSide);
     this.pose.slide += (slide - this.pose.slide) * (1 - Math.exp(-dt * 11));
-    updateStance(this.pose, dt, speed, carve, input.tuck && !busy, brake && !this.switching, input.push && !busy, corner);
+    updateStance(this.pose, dt, speed, carve, input.tuck && !busy, brake && !this.switching, input.push && !busy, corner,
+      input.dive && !busy && !input.push);
   }
 }
 
@@ -212,7 +219,7 @@ export function updateLowSlide(pose: LongboardPose, dt: number, crouch: number, 
 
 /** Shared by recorded player poses and the visual-only opponent rig. */
 export function updateStance(pose: LongboardPose, dt: number, speed: number, carve: number,
-  tucking: boolean, braking: boolean, pushing: boolean, corner = 0) {
+  tucking: boolean, braking: boolean, pushing: boolean, corner = 0, diving = false) {
   // Allow a short steer to bank the deck without immediately planting a glove.
   // Sit into the brake promptly but let the planted arm unload before
   // changing edges or bringing the hips back over the board.
@@ -223,9 +230,13 @@ export function updateStance(pose: LongboardPose, dt: number, speed: number, car
   // Keep arms out while crossing centre. Fold only once steering and body lean both settle.
   // Hold the tuck on sweepers; open the arms only for a deeper lean.
   const turn = Math.max(Math.abs(carve), Math.abs(pose.carve));
-  const tuck = tucking ? 1 - smooth((turn - .30) / .62) : 0;
+  const tuck = tucking || diving ? 1 - smooth((turn - .30) / .62) : 0;
   const step = dt > 0 ? 1 - Math.exp(-dt * 7) : 1;
-  pose.tuck += (tuck - pose.tuck) * (braking || pushing || dt <= 0 ? step : 1 - Math.exp(-dt * 5));
+  // Both styles share the leg setup. Track the dive's share of the fold so
+  // switching between F and Shift never makes the rider stand up midway.
+  const response = braking || pushing || dt <= 0 ? step : 1 - Math.exp(-dt * 5);
+  pose.tuck += (tuck - pose.tuck) * response;
+  pose.dive += ((diving ? tuck : 0) - pose.dive) * response;
   // Transfer weight before swinging the rear foot across the rail. Bound
   // the high initial rate of the exponential, keeping the soft landing.
   const transfer = dt > 0 ? dt * 2.55 : 1;

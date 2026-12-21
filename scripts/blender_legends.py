@@ -11,11 +11,20 @@ def round_light(x,y,z,r,mat,front=False):
     d = -1 if front else 1
     # Rolled bezels, reflector dishes and convex optical elements.
     def ring(scale,h):
-        return [(x+r*scale*cos(a),y+r*scale*sin(a),z+d*h) for a in steps(0,2*pi,24)]
+        return [(x+r*scale*cos(a),y+r*scale*sin(a),z+d*h) for a in steps(0,2*pi,24 if front else 56)]
     patch(black,[ring(1.065,-.089),ring(1.04,-.009)])
     patch(chrome,[ring(1.04,-.009),ring(.978,.004),ring(.88,.006),ring(.821,-.008)])
     patch(b.glass if front else b.ruby,[ring(.826,-.008),ring(.634,-.002),ring(.438,.002)])
-    patch(mat,[ring(.76,0),ring(.712,.004)])
+    if front:
+        patch(mat,[ring(.76,0),ring(.712,.004)])
+    else:
+        patch(mat,[ring(.788,-.002),ring(.76,.004),ring(.723,.006),ring(.672,.004),ring(.649,0)])
+        # Fluted red reflector behind the smooth outer lens.
+        teeth = 18 if b.key=='laurel' else 24
+        patch(b.ruby,[[ (x+r*k*cos(a),y+r*k*sin(a),z+h+.002*cos(a*teeth))
+                        for k,h in ((.805,.002),(.826,.004),(.862,.001))]
+                      for a in steps(0,2*pi,teeth*4)])
+        patch(b.ruby,[ring(.644,0),ring(.586,.005),ring(.526,0),ring(.477,.003)])
     rings(mat,[ring(scale,h)[:-1] for scale,h in [(.489,.001),(.389,.008),(.115,.012)]])
     if front and r>.1:
         for i in range(-3,4):
@@ -28,7 +37,7 @@ def shell(stations, floor, trim, gap=.049):
     """Loft through (z, half-width, deck, shoulder) stations with tangent wheel cuts."""
     arc = b.r+gap
     start,end = stations[0][0], stations[-1][0]
-    samples = set(steps(start,end,47)) | {p[0] for p in stations}
+    samples = set(steps(start,end,47)) | set(steps(b.base,end,24)) | {p[0] for p in stations}
     for axle in [-b.base,b.base]:
         samples.update(axle+arc*sin(t) for t in steps(-pi/2,pi/2,22))
         for s in sides:
@@ -100,7 +109,7 @@ def laurel():
     paint = b.paint
     section,width = shell([(-1.943,.501,.483,.462),(-1.88,.69,.551,.622),(-1.749,.797,.607,.745),
                      (-1.203,.878,.712,.816),(-.617,.835,.791,.73),(.01,.803,.758,.687),
-                     (.571,.834,.758,.741),(1.195,.881,.762,.834),(1.762,.808,.705,.718),
+                     (.571,.834,.758,.756),(1.195,.881,.762,.859),(1.762,.808,.705,.734),
                      (1.997,.69,.617,.573),(2.048,.474,.521,.48)],.165,chrome)
     stripes(section,-1.943,-.608,.029,.092,white)
     stripes(section,.595,2.047,.029,.092,white)
@@ -110,11 +119,11 @@ def laurel():
     patch(paint,[mouth(1.23,-1.927),mouth(1.113,-1.991),mouth(1,-2.004)])
     patch(chrome,[mouth(1,-2.004),mouth(.958,-2.016),mouth(.899,-2.014),mouth(.87,-2.003)])
     strip(dark,lambda u,y,h:(u,y,-2.002+.062*(u/.46)**2),-.409,.409,.337,.126,0,power=2,n=30)
-    for i in range(-8,9):
-        x = i*.046
+    for i in range(-12,13):
+        x = i*.031
         h = .119*sqrt(1-(x/.398)**2)
         z = -2.006+.062*(x/.46)**2
-        tube(alloy,(x,.337-h,z),(x,.337+h,z),.004,6)
+        tube(alloy,(x,.337-h,z),(x,.337+h,z),.0028,6)
     for j in range(-2,3):
         h = .396*sqrt(1-(j/3)**2)
         rail(alloy,[(x,.337+j*.039,-2.007+.062*(x/.46)**2) for x in steps(-h,h,12)],.003,5)
@@ -196,10 +205,77 @@ def laurel():
         rail(chrome,[lid(z,.244) for z in steps(1.141,1.249,6)],.011,8)
         round_light(s*.61,.473,2.054,.082,red)
         round_light(s*.61,.331,2.058,.045,amber)
-        rail(chrome,[(s*.203,.316,2.073),(s*.44,.314,2.068),(s*.719,.299,1.993),
-                     (s*.784,.307,1.82)],.022)
+        rail(chrome,fairing([(s*.203,.316,2.073),(s*.44,.314,2.068),(s*.719,.299,1.993),
+                     (s*.784,.307,1.82)],cuts=8),.022,12)
     box(black,(0,.385,2.054),(.436,.148,.049),.012)
     lettering('L  6 2',.116,white,lambda u,v:(u,.385+v,2.08))
+
+
+def truck_cooling():
+    # The cab leaves the top of the chassis open. A narrow radiator, header
+    # tank and exposed hoses occupy the wall immediately behind the driver.
+    box(black,(0,1.053,-.624),(.824,.87,.167),.037)
+    box(alloy,(0,1.065,-.526),(.728,.788,.041),.012)
+    for y in steps(.711,1.426,29):
+        box(b.nickel,(0,y,-.498),(.665,.008,.017))
+    for s in sides:
+        box(black,(s*.349,1.061,-.496),(.028,.785,.031))
+        tube(alloy,(s*.322,.813,-.485),(s*.48,.636,-.033),.037,8)
+    box(b.nickel,(.696,1.533,-.624),(.238,.326,.154),.026)
+    for x,finish in ((.637,black),(.754,b.glass)):
+        tube(finish,(x,1.627,-.557),(x,1.627,-.522),.031,10)
+    rail(alloy,[(.702,1.394,-.562),(.702,1.319,-.492),(.491,1.303,-.426),
+                (.473,1.206,-.335),(.422,1.044,-.219)],.031,8)
+    tube(black,(-.358,.827,-.161),(.358,.827,-.161),.216,18)
+    for x in (-.284,.284):
+        tube(alloy,(x-.017,.827,-.161),(x+.017,.827,-.161),.224,16)
+    rail(alloy,[(.338,.843,-.161),(.506,.822,-.113),(.544,.745,.094),(.542,.656,.177)],.057)
+    box(b.paint,(0,2.264,-.703),(1.121,.109,.086),.017)
+    for s in sides:
+        x = s*.097
+        tube(black,(x,2.26,-.659),(x,2.26,-.626),.051,14)
+        tube(red,(x,2.26,-.625),(x,2.26,-.612),.037,14)
+    box(black,(0,2.312,-.675),(.079,.055,.092),.007)
+    tube(b.glass,(0,2.312,-.631),(0,2.312,-.62),.017,10)
+
+
+def truck_guard():
+    # Fold the bottom rail up at both corners, clear of the twin outlets.
+    # The centre plate is carried by two uprights, leaving open ends.
+    z = b.tail-.027
+    arc = [(0,.698),(.81,.698),(.876,.694),(.913,.677),(.93,.643),
+           (.93,.488),(.919,.426),(.891,.387),(.748,.284),(.695,.265),(0,.265)]
+    for s in sides:
+        rail(black,[(s*x,y,z) for x,y in arc],.027,9)
+        tube(black,(s*.319,.258,z),(s*.319,.708,z),.023,8)
+        tube(black,(s*.331,.529,z),(s*.931,.529,z),.019,8)
+        for y in (.293,.66):
+            tube(black,(s*.318,y,z),(s*.445,.478,2.091),.028,8)
+            tube(alloy,(s*.32,y,z),(s*.32,y,z+.026),.011,6)
+        # Separate pairs of red LED clusters immediately above the guard.
+        x = s*.225
+        box(black,(x,.761,2.386),(.196,.087,.078),.011)
+        box(b.ruby,(x,.761,2.428),(.164,.057,.013),.004)
+        for i in range(-3,4):
+            for y in (.749,.773):
+                tube(red,(x+i*.022,y,2.434),(x+i*.022,y,2.443),.008,6)
+        tube(alloy,(x,.719,2.371),(s*.413,.583,2.201),.017,7)
+    slab(black,[(x,y,z-.023) for x,y in ((-.304,.675),(.304,.675),(.304,.511),
+         (.127,.334),(-.127,.334),(-.304,.511))],(0,0,.017),.005)
+    for s in sides:
+        slab(dark,[(s*x,y,z-.005) for x,y in ((.101,.49),(.112,.567),(.241,.652),(.214,.571))],
+             (0,0,.006))
+        rail(alloy,[(0,.335,z),(.123*s,.335,z),(.274*s,.473,z)],.006,6)
+    box(black,(0,.472,2.327),(.187,.185,.389),.016)
+    # Compact triangular trestle bridging the air gap to the frame rails.
+    for s in sides:
+        tube(alloy,(s*.399,.499,2.127),(0,.562,2.203),.033,8)
+        tube(black,(s*.392,.627,2.221),(0,.803,2.259),.026,8)
+    box(black,(0,.258,2.478),(.143,.079,.127),.011)
+    tube(alloy,(-.079,.238,2.509),(.079,.238,2.509),.023,10)
+    tube(black,(0,.632,2.183),(0,.896,2.321),.031,8)
+    tube(alloy,(0,.579,2.327),(0,.74,2.236),.019,7)
+    tube(red,(0,.896,2.312),(0,.896,2.344),.026,12)
 
 
 def mammoth():
@@ -214,11 +290,14 @@ def mammoth():
     box(black,(0,.767,1.474),(1.201,.174,1.018),.039)
     tube(alloy,(0,.846,1.56),(0,.912,1.56),.395,24)
     tube(dark,(0,.906,1.56),(0,.926,1.56),.132,16)
-    strip(black,lambda x,y,h:(x,y,-.356+h),-.798,.798,1.874,.181,.002)
-    lettering('M A M M O T H',.177,white,lambda u,v:(u,1.876+v,-.349))
-    box(black,(0,1.044,-.139),(1.575,.832,.421),.033)
-    for j in range(8):
-        box(alloy,(0,.791+j*.08,.085),(1.406,.027,.062),.007)
+    # Front and back lettering sit on opposite sides of the cab.
+    lettering('M A M M O T H',.164,white,lambda u,v:(u,2.024+v,-.696))
+    strip(white,lambda x,y,h:(x,y,-.699+h),.629,.872,2.041,.124,.005,power=10)
+    lettering('16',.18,black,lambda u,v:(.75+u,2.041+v,-.69))
+    truck_cooling()
+    for s in sides:
+        tube(black,(s*.42,.831,.002),(s*.428,.544,.457),.045,9)
+        tube(alloy,(s*.589,1.01,-.704),(s*.478,.821,-.252),.019,7)
     # Each wheel arch has a rounded lip and a finite-width inner surface.
     for axle in [-b.base,b.base]:
         for s in sides:
@@ -239,26 +318,41 @@ def mammoth():
         t = max(0,y-1.31)
         flare = 1-ease((y-.269)/.207)
         w = 1.102+.026*flare-.059*ease((y-1.24)/.27)-.065*t
-        z = f+.069-.046*flare+.069*ease((y-.907)/.448)+.426*t
-        return (u*w,y,z+.092*u*u+.194*u**10-h)
+        z = f+.069-.046*flare+.069*ease((y-.907)/.448)+.219*t
+        # Sink the lower radiator panel behind the tubular crash beam.
+        recess = .055*(1-ease((y-.332)/.215))*(1-ease((abs(u)-.608)/.204))
+        return (u*w,y,z+.092*u*u+.194*u**10+recess-h)
     U = steps(-1,1,32)
     def band(mat,ys,h=0):
         patch(mat,[[face(u,y,h) for u in U] for y in ys])
     shoulder = [.21,.259,.29,.324,.392,.45,.523,.82,.93,1.006,1.083,1.172,1.235,1.28,1.31,1.372]
     band(paint,shoulder)
     band(black,[.179,.221,.252,.258],.023)
-    band(white,[.271,.312,.332],.009)
-    band(white,[1.259,1.271,1.291],.009)
-    strip(dark,face,-.61,.61,.805,.433,.007,power=10,n=32)
-    strip(black,face,-.584,.584,.801,.413,.014,power=10,n=32)
-    for j in range(9):
-        y = .478+j*.082
-        w = .534-.047*((j-4)/4)**4
-        strip(dark,face,-w,w,y,.032,.021,n=24)
-        strip(b.mesh_trim,face,-w,w,y+.025,.009,.028,n=24)
-    strip(b.nickel,face,-.582,.582,1.043,.059,.032,curve=-.093,n=28)
-    strip(black,face,-.166,.166,1.018,.089,.051)
-    lettering('T16',.146,white,lambda u,v:face(-u,1.018+v,.067))
+    for s in sides:
+        patch(white,[[face(s*u,y,.009) for y in (.271,.296,.316)] for u in steps(.677,1,13)])
+    strip(dark,face,-.499,.499,1.297,.049,.013,power=20,n=32)
+    for y in (1.283,1.311):
+        strip(black,face,-.481,.481,y,.005,.021,n=20)
+    # Separate, oppositely tapered openings above and below the crash beam.
+    def mask(u,y,h):
+        return face(u*(1.039+.277*(y-.905)),y,h)
+    def duct(u,y,h):
+        return face(u*(1-.607*(y-.396)),y,h)
+    strip(black,mask,-.62,.62,.892,.325,.008,power=34,n=32)
+    strip(dark,mask,-.597,.597,.896,.295,.015,power=28,n=32)
+    for y in (.696,.775,.856,1.117):
+        strip(black,mask,-.551,.551,y,.011,.022,n=20)
+    # Stepped metallic brow above the trapezoid, with the central badge
+    # dropped between the two little shoulders.
+    def brow(x):
+        return 1.197-.069*(1-ease((abs(x)-.087)/.064))-.035*ease((abs(x)-.518)/.078)
+    patch(b.nickel,[[mask(x,brow(x)+y,h) for y,h in ((-.016,.019),(-.004,.041),(.012,.038),(.016,.024))]
+                    for x in steps(-.597,.597,64)])
+    strip(alloy,mask,-.083,.083,1.168,.028,.029,power=4)
+    lettering('T 1 6',.169,b.nickel,lambda u,v:face(-u,.977+v,.045))
+    strip(dark,duct,-.574,.574,.393,.14,.019,power=10,n=28)
+    rail(black,[duct(x,.295,.048) for x in steps(-.588,.588,24)],.032,8)
+    rail(alloy,[duct(.161-.612*t,.534-.227*t,.032) for t in steps(0,1,14)],.022,7)
     # Glass, seals, visor and roof return.
     roof = [1.372,1.425,1.61,1.901,2.107,2.183,2.264,2.313]
     band(window,roof[::-1])
@@ -274,49 +368,78 @@ def mammoth():
     band(paint,[2.264,2.313],.026)
     lettering('M A M M O T H',.141,white,lambda u,v:face(-u,2.183+v,.036))
     box(black,(0,1.339,-2.266),(1.937,.19,.482),.038)
+    box(black,(0,1.211,-1.611),(1.941,.155,1.704),.02)
+    box(black,(0,1.326,-.861),(1.899,.192,.151),.013)
+    box(black,(0,1.631,-.909),(1.882,.704,.061),.016)
+    for s in sides:
+        tube(black,(s*.748,1.251,-.948),(s*.748,2.264,-.948),.034,8)
+        tube(black,(s*.748,1.28,-.948),(-s*.748,2.221,-.948),.027,8)
+    # Follow the entire upper seal, including the rounded windscreen corners.
+    patch(paint,[[face(u,2.313,.026),(u*.993,2.396-.079*u**6,-2.326+.187*u**6),
+                  (u*.992,2.408-.061*u**6,-2.119)] for u in U])
     rings(paint,[[(w*u,2.425-d-.052*u**6,z) for u in U]+[(w,2.253,z),(-w,2.253,z)]
-                 for z,w,d in [(-2.338,.833,.105),(-2.298,.941,.05),(-2.219,.979,.019),
-                    (-2.096,1.007,.01),(-1.84,1.012,.002),(-1.13,1.007,0),(-.625,.997,.009),
-                    (-.463,.985,.048),(-.402,.919,.14)]])
-    box(paint,(0,1.735,-.491),(1.998,1.261,.244),.092)
+                 for z,w,d in [(-2.336,.83,.107),(-2.298,.933,.069),(-2.219,.977,.03),
+                    (-2.096,1.007,.01),(-1.84,1.012,.002),(-1.192,1.007,0),(-.932,.997,.009),
+                    (-.818,.985,.048),(-.753,.919,.14)]])
+    box(paint,(0,1.735,-.818),(1.998,1.261,.213),.073)
     for s in sides:
         def side(z,y,h=0):
             return (s*(face(1,y)[0]+h),y,z)
         # Split the lower door above the tyre. Keep a full width sill over the arch.
-        for ys,end in [(shoulder[:11],-2.131),(shoulder[10:],-.487)]:
+        for ys,end in [(shoulder[:11],-2.131),(shoulder[10:],-.813)]:
             patch(paint,[[face(s,y),side(end,y)] for y in ys])
-        for lo,hi,end in [(.271,.332,-2.131),(1.259,1.291,-.488)]:
+        for lo,hi,end in [(.271,.332,-2.131),(1.259,1.291,-.816)]:
             patch(white,[[side(face(s,y)[2]-.009,y,.005),side(end,y,.005)] for y in (lo,hi)])
-        patch(window,[[face(s,y),side(-.527,y)] for y in (roof if s<0 else roof[::-1])])
+        patch(window,[[face(s,y),side(-.84,y)] for y in (roof if s<0 else roof[::-1])])
         rail(paint,[face(s,y,.01) for y in roof],.048)
         rail(black,[face(s*.955,y,.009) for y in roof],.022)
-        for z,rad in [(-.951,.027),(-.538,.063)]:
-            rail(black if z<-.6 else paint,[side(z,y) for y in roof],rad)
-        rail(black,[side(z,1.388,.003) for z in steps(-2.315,-.523,10)],.017)
-        strip(black,side,-.937,-.649,1.192,.035,.009)
-        strip(chrome,side,-.906,-.682,1.201,.012,.016)
-        rail(black,[side(-.575,y,.003) for y in shoulder[10:]],.004)
+        def sill(z):
+            return 1.388+.163*(z+2.349)
+        rail(black,[side(-1.086,y) for y in [sill(-1.086),1.92,2.187]],.023)
+        # The lower door skin returns around the curved wheel arch.
+        patch(paint,[[side(z,y) for y in (b.r+sqrt(.593**2-(z+b.base)**2),1.083)]
+                     for z in steps(-b.base-.593,-b.base+.593,44)])
+        patch(paint,[[side(z,y,.017) for y in (sill(z),1.997,2.295)] for z in (-1.067,-.847)])
+        patch(paint,[[side(z,y,.018) for y in (2.185,2.313)]
+                     for z in steps(-2.156,-.844,10)])
+        rail(paint,[side(-.84,y) for y in roof],.063)
+        patch(paint,[[side(z,y,.004) for y in (1.367,sill(z))]
+                     for z in steps(-2.348,-.836,15)])
+        rail(black,[side(z,sill(z),.009) for z in steps(-2.348,-.836,15)],.017)
+        # Tension the net on the inside of the passenger window.
+        if s>0:
+            for z in steps(-2.018,-1.094,10):
+                rail(black,[side(z,y,-.018) for y in (sill(z),1.6,2.188)],.009,4)
+            for y in steps(1.624,2.187,7):
+                tube(black,side(-2.05,y,-.017),side(-1.072,y,-.017),.009,4)
+        strip(black,side,-1.299,-1.055,1.232,.045,.009)
+        strip(chrome,side,-1.259,-1.084,1.241,.012,.016)
+        rail(black,[side(-.935,y,.003) for y in shoulder[10:]],.004)
         # Lamp recesses follow the compound-curved bumper.
         def cheek(u,y,h):
             return face(s*u,y,h)
-        strip(black,cheek,.612,.976,.71,.228,.012,tilt=.084)
-        strip(b.glass,cheek,.636,.949,.753,.118,.019,tilt=.083)
-        strip(led,cheek,.643,.952,.852,.012,.026,tilt=.083)
-        rail(led,[cheek(.941+.009*sin(pi*t),.884-.194*t,.031) for t in steps(0,1,10)],.01,6)
-        rail(b.nickel,[cheek(.634+.288*t,.657+.065*t,.031) for t in steps(0,1,10)],.006,6)
-        strip(amber,cheek,.741,.934,.601,.015,.024,tilt=.043)
-        strip(dark,cheek,.631,.962,.411,.048,.015,tilt=.025)
-        for u in [.717,.849]:
-            round_light(*cheek(u,.744+.23*(u-.795),.061),.067,led,True)
+        strip(black,cheek,.736,.947,.766,.042,.012,tilt=.018)
+        strip(b.glass,cheek,.753,.929,.772,.029,.019,tilt=.015)
+        strip(led,cheek,.769,.883,.774,.012,.029,tilt=.01)
+        strip(amber,cheek,.895,.926,.777,.014,.03)
+        # Hexagonal openings follow the corner of the real truck's lower
+        # radiator panel. Leave a continuous strip of paint between holes.
+        for row in range(6):
+            y = .341+.066*row
+            for col in range(4):
+                u = .722+.061*col+.03*(row%2)+.011*(2-row)
+                if u>.967: continue
+                outline = ((0,-.033),(.026,-.016),(.026,.016),(0,.033),(-.026,.016),(-.026,-.016))
+                rings(dark,[[cheek(u+du,y+dy,h) for du,dy in outline] for h in (.002,.014)])
         for u in [.255,.733]:
             strip(lamp,cheek,u-.063,u+.063,2.263,.01,.053)
         box(black,(s*.488,1.602,-1.013),(.481,.669,.15),.044)
         pod(black,(s*.488,1.964,-.959),(.159,.148,.097))
-        for y in [1.638,1.977]:
-            tube(black,side(-2.055,y),(s*1.231,y,-2.112),.022)
-        pod(black,(s*1.227,1.81,-2.105),(.098,.252,.095))
-        pod(paint,(s*1.227,1.81,-2.135),(.096,.244,.085))
-        pod(chrome,(s*1.227,1.81,-2.048),(.074,.207,.028))
+        for y in [1.766,1.948]:
+            tube(black,side(-2.055,y),(s*1.171,y,-2.137),.019,8)
+        box(paint,(s*1.174,1.861,-2.14),(.169,.295,.159),.043)
+        box(black,(s*1.174,1.861,-2.081),(.166,.29,.066),.024)
+        box(chrome,(s*1.174,1.861,-2.047),(.144,.258,.027),.012)
         for i in range(3):
             y = .411+i*.235
             strip(black,side,-2.422,-2.144,y,.087,.004)
@@ -334,41 +457,18 @@ def mammoth():
         for j in range(6):
             z = .042+.119*j
             rail(alloy,[skirt(z+.091*t,.529+.341*t,.023) for t in steps(0,1,3)],.014,6)
-        tube(alloy,(s*.907,.939,-.212),(s*.907,2.153,-.212),.112,24)
-        tube(black,(s*.907,2.099,-.212),(s*.907,2.184,-.212),.125,24)
-        for i in range(6):
-            y = 1.86+.04*i
-            tube(black,(s*.907,y,-.212),(s*.907,y+.019,-.212),.118,20)
-        tube(white,(s*.704,1.847,-.392),(s*.603,.772,1.202),.041)
-        # Tapered flexible mud flap with clamping strip and reinforcing ribs.
-        rings(black,[[(s*(.917+w*u),y,z+v) for u,v in [(-1,0),(1,0),(1,.022),(-1,.022)]]
-                     for w,y,z in [(.199,.112,2.275),(.221,.148,2.26),(.228,.397,2.21),(.226,.612,2.189)]])
+        # Flat blade above the rear axle. Mudguard returns follow the tyre,
+        # and the flexible flap is inset beneath the trailing edge.
+        box(black,(s*.388,.972,1.467),(.697,.049,.507),.014,-.159)
+        for dz in (-.166,.134):
+            tube(black,(s*.327,.811,1.508+dz),(s*.467,.98,1.431+dz),.023,7)
+        rings(black,[[(s*(.916+w*u),y,z+v) for u,v in ((-1,0),(1,0),(1,.023),(-1,.023))]
+                     for w,y,z in ((.199,.114,2.191),(.221,.154,2.176),(.229,.351,2.134),(.226,.581,2.102))])
         for j in range(-3,4):
-            x = s*(.917+.05*j)
-            rail(b.rubber,[(x,.163,2.28),(x,.399,2.23),(x,.57,2.216)],.006,5)
-        tube(alloy,(s*.721,.472,2.231),(s*1.113,.472,2.231),.014,8)
-        # The rear mudguard sweeps down over a recessed pair of round lights.
-        rings(paint,[[(s*(.864+w*cos(a)),y+h*sin(a),z) for a in steps(0,2*pi,24)[:-1]]
-                     for z,w,y,h in [(2.048,.231,.831,.093),(2.195,.256,.761,.149),
-                                       (2.393,.267,.717,.177),(2.508,.258,.703,.164),(2.551,.232,.695,.133)]])
-        strip(black,lambda x,y,h:(s*x,y,2.551+h),.636,1.091,.704,.108,.005)
-        for x in [.756,.971]:
-            round_light(s*x,.711,2.581,.087,red)
-    box(black,(0,.489,2.343),(2.065,.396,.248),.039)
-    def bumper(u,y,h):
-        return (u,y,2.585-.182*u**10+h)
-    rings(black,[[(u,y,bumper(u,y,h)[2]) for y,h in [(.152,-.109),(.156,-.032),(.179,0),
-                   (.274,0),(.298,-.026),(.312,-.112)]] for u in steps(-1.046,1.046,32)])
-    strip(white,bumper,-1.041,1.041,.225,.036,.01,power=12,n=32)
-    for j in range(4):
-        strip(alloy,lambda x,y,h:(x,y,2.47+h),-.469,.469,.334+j*.069,.009,.008)
-    for sign in sides:
-        for j in range(4):
-            u = sign*(.744+.07*j)
-            strip(red,bumper,u-.018,u+.018,.226,.022,.016,n=6)
-
-    box(black,(0,.728,2.407),(1.241,.302,.16),.019)
-    lettering('T 1 6',.168,white,lambda u,v:(u,.766+v,2.494))
+            x = s*(.916+.05*j)
+            rail(b.rubber,[(x,.163,2.196),(x,.293,2.166),(x,.54,2.133)],.006,5)
+        tube(alloy,(s*.721,.426,2.148),(s*1.113,.426,2.148),.014,8)
+    truck_guard()
 
 
 def body():

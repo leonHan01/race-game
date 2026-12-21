@@ -17,12 +17,12 @@ export function fallGround(track: Track, point: TrackPoint, inset: number) {
 }
 
 /** Recoil away from the rail. Normal speed sets the kick, not speed along it. */
-export function railShake(brush: RailBrush, elapsed: number) {
+export function railShake(brush: RailBrush, elapsed: number, amplitude = 1) {
   const age = elapsed - brush.start;
   const force = railForce(brush);
   const duration = .22 + .38 * force;
   if (age < 0 || age >= duration) return;
-  const gain = force * (1 - age / duration) ** 2;
+  const gain = amplitude * force * (1 - age / duration) ** 2;
   const side = Math.sign(brush.impulse);
   return {
     x: side * gain * (.19 * Math.cos(46 * age) + .05 * Math.sin(89 * age)),

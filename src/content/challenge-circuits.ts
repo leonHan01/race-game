@@ -5,24 +5,7 @@ const points = (values: number[][]) => values.map(([x, y, z]) => ({ x, y, z }));
 /** Compact outdoor circuits with distinct corner rhythms and a shared start/finish. */
 export const CHALLENGE_CIRCUITS: readonly StageDefinition[] = [
   {
-    id: 'windmill-ring', number: '28', name: '四叶风车环', english: 'WINDMILL CIRCUIT', level: '标准', closed: true,
-    description: '四片风车叶瓣连接成完整闭环，外侧长弧收进内侧连续弯，再换向冲向下一片叶瓣。柏油路抓地充足，适合练习连贯漂移和出弯超车。',
-    roadWidth: 24, grip: 1.2, goldSpeed: 30, surface: '细粒柏油', surfaceCode: 'ASPHALT', weather: '23°C 晴',
-    scenery: { trees: 'broadleaf' },
-    theme: { sky: '#8fb8c5', horizon: '#e3e6c4', fog: '#c0d0b3', road: '#727b76', shoulder: '#acb187', ground: '#87a264', rock: '#959f84', trees: '#527d4e', density: 0.45 },
-    points: points([
-      [1000,50,0],[987,55,156],[798,59,259],[536,62,273],[357,64,259],
-      [311,65,311],[321,64,442],[302,62,593],[239,59,736],[140,55,883],
-      [0,50,1000],[-156,45,987],[-259,41,798],[-273,38,536],[-259,36,357],
-      [-311,35,311],[-442,36,321],[-593,38,302],[-736,41,239],[-883,45,140],
-      [-1000,50,0],[-987,55,-156],[-798,59,-259],[-536,62,-273],[-357,64,-259],
-      [-311,65,-311],[-321,64,-442],[-302,62,-593],[-239,59,-736],[-140,55,-883],
-      [0,50,-1000],[156,45,-987],[259,41,-798],[273,38,-536],[259,36,-357],
-      [311,35,-311],[442,36,-321],[593,38,-302],[736,41,-239],[883,45,-140],
-    ]),
-  },
-  {
-    id: 'redstone-ring', number: '29', name: '赤岩折返环', english: 'REDSTONE SWITCHBACKS', level: '进阶', closed: true,
+    id: 'redstone-ring', number: '27', name: '赤岩折返环', english: 'REDSTONE SWITCHBACKS', level: '进阶', closed: true,
     description: '沿红岩台地连续折返爬升，跨过高处长弯，再从外围下坡绕回发车区。内侧发卡弯需要提前刹车，外侧快速弯留出超车与反击空间。',
     roadWidth: 21.6, grip: 0.94, goldSpeed: 28, surface: '红岩碎石', surfaceCode: 'QUARRY GRAVEL', weather: '27°C 干燥',
     scenery: { mountains: 'mesa' },
@@ -38,7 +21,7 @@ export const CHALLENGE_CIRCUITS: readonly StageDefinition[] = [
     ]),
   },
   {
-    id: 'frostwood-ring', number: '30', name: '霜林回旋环', english: 'FROSTWOOD LOOP', level: '专家', closed: true,
+    id: 'frostwood-ring', number: '28', name: '霜林回旋环', english: 'FROSTWOOD LOOP', level: '专家', closed: true,
     description: '两组雪地回旋弯以狭腰 S 弯相接，连续爬坡和下坡改变入弯节奏。低抓地路面要求轻柔反打，绕过两侧林地后回到同一起终点。',
     roadWidth: 21.6, grip: 0.72, goldSpeed: 25, surface: '压实积雪', surfaceCode: 'SNOW', weather: '−5°C 薄云',
     scenery: { trees: 'conifer', mountains: 'peak' },
@@ -51,24 +34,5 @@ export const CHALLENGE_CIRCUITS: readonly StageDefinition[] = [
       [-230,124,790],[-210,115,570],[-80,105,400],[-110,94,200],[-330,85,180],
       [-480,82,330],[-610,82,330],
     ]),
-  },
-  {
-    id: 'twin-jump-ring', number: '31', name: '双跃游乐环', english: 'TWIN CREST PARK', level: '进阶', closed: true,
-    description: '两段宽直路各有一处圆顶跳台，长距离落地区之后才进入连续换向弯。飞跃、落地加速和连弯交替出现，最后沿草坡回到共用起终点。',
-    roadWidth: 26.4, grip: 1.14, goldSpeed: 32, surface: '压实丘陵砂石', surfaceCode: 'ROLLING GRAVEL', weather: '19°C 晴',
-    scenery: { trees: 'broadleaf' },
-    theme: { sky: '#93bccb', horizon: '#eae3c5', fog: '#c6d3b4', road: '#cbb98d', shoulder: '#b1a375', ground: '#8eaa63', rock: '#989e7e', trees: '#63834c', density: 0.3 },
-    points: points([
-      [-700,42,300],[-700,42,0],[-700,42,-300],[-700,42,-600],[-700,42,-900],
-      [-630,46,-1150],[-400,52,-1290],[-170,57,-1190],[-130,62,-980],[80,66,-910],
-      [320,66,-1050],[560,62,-1110],[760,56,-940],[820,50,-650],[820,48,-330],
-      [820,48,0],[820,48,300],[820,48,620],[750,46,870],[550,44,1010],
-      [300,42,990],[130,42,780],[-80,42,780],[-220,42,1010],[-470,42,1060],
-      [-690,42,910],[-730,42,620],
-    ]),
-    jumps: [
-      { distance: 600, height: 6.5, approach: 44, landing: 56 },
-      { distance: 4260, height: 7.5, approach: 48, landing: 60 },
-    ],
   },
 ];

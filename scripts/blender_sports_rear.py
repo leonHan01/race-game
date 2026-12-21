@@ -1,11 +1,76 @@
 """Rear lighting and air outlets, in the same axle frame as the body shell."""
-from math import cos, sin, pi, tau
+from math import cos, sin, pi, tau, hypot, ceil
+from mathutils import Vector
 import __main__ as b
 from __main__ import (patch, piece, steps, mix, ease, black, dark, ruby, red,
                       chrome, nickel, alloy, glass, lettering)
 from blender_coachwork import strip
 from blender_racers import sides
-from blender_sports_front import ribbon
+from blender_sports_wheels import roundel_blue
+from blender_sports_front import curve, ribbon, rounded
+
+
+def light_pipe(surface,path,depth,width,taper=.46):
+    """Lay out the lens in rear elevation. Only depth follows the bumper.
+
+    A UV offset varies with the panel slope. Instead measure the normal to
+    the centreline in the rear view, and sweep a convex diffuser in metres.
+    Use arc length for the fade so it is independent of mesh resolution.
+    """
+    closed = path[0]==path[-1]
+    # Limit the length of straight spans before smoothing the bends. This
+    # keeps a tight corner from pulling a long horizontal segment off line.
+    points = []
+    for a,d in zip(path,path[1:]):
+        n = max(1,ceil(hypot(d[0]-a[0],d[1]-a[1])/.017))
+        for t in steps(0,1,n)[:-1]:
+            points.append(Vector(surface(mix(a[0],d[0],t),mix(a[1],d[1],t),depth)))
+    if not closed:
+        points.append(Vector(surface(*path[-1],depth)))
+    # Corner cutting in physical coordinates, with periodic end conditions
+    # on the Corvette. Preserve open tips and the centre of the Vantage.
+    for _ in range(2):
+        pairs = zip(points,points[1:]+(points[:1] if closed else []))
+        refined = [a.lerp(d,t) for a,d in pairs for t in (.25,.75)]
+        points = refined if closed else [points[0],*refined,points[-1]]
+    if not b.spec.get('gt3') and not closed:
+        # The original lens stations are already dense. Keep the smoothed
+        # path, filtering collinear samples within 0.075 mm in all three axes.
+        # For a full-width lens, choose samples on one half only. A
+        # left-to-right greedy pass can otherwise place the knots unevenly.
+        bridge = path[0][0]<0<path[-1][0]
+        if bridge:
+            half = len(points)//2
+            points = [Vector((0,points[half].y,points[half].z)),*points[half+1:]]
+        keep = [points[0]]
+        for i in range(1,len(points)-1):
+            delta = points[i+1]-keep[-1]
+            if (delta.length>.021 or
+                    (points[i]-keep[-1]).cross(delta).length>.000075*delta.length):
+                keep.append(points[i])
+        points = keep+[points[-1]]
+        if bridge:
+            points = [Vector((-p.x,p.y,p.z)) for p in points[:0:-1]]+points
+    lengths = [0.]
+    for p,q in zip(points,points[1:]):
+        lengths.append(lengths[-1]+(q-p).xy.length)
+    rows = []
+    for i,p in enumerate(points):
+        prev = points[i-1] if i or closed else p
+        nxt = points[(i+1)%len(points)] if i+1<len(points) or closed else p
+        tangent = (p-prev).xy.normalized()+(nxt-p).xy.normalized()
+        if tangent.length < .01:
+            raise ValueError(f'{b.key}: folded light guide at {p}')
+        axis = Vector((-tangent.y,tangent.x,0)).normalized()
+        f = min(lengths[i],lengths[-1]-lengths[i])
+        w = width if closed else width*mix(taper,1,ease(f/.045))
+        rows.append([p+axis*(w*t)+Vector((0,0,h)) for t,h in
+                    ((-1.48,-.004),(-1,0),(-.71,.0017),(0,.0024),
+                     (.71,.0017),(1,0),(1.48,-.004))])
+    if closed:
+        rows.append(rows[0])
+    for lo,hi,material in ((0,2,ruby),(1,6,red),(5,7,ruby)):
+        patch(material,[row[lo:hi] for row in rows])
 
 
 def panel(mat, surface, stations, depth, cuts=2):
@@ -26,32 +91,96 @@ def housing(surface, rows, depth=.022, face=ruby, cuts=2):
     panel(face,surface,[(u,mix(lo,hi,.1),mix(lo,hi,.9)) for u,lo,hi in rows],depth+.002,cuts)
 
 
-def side_return(c,s):
-    # Match the height of the lens wrapping over the rear corner.
-    reach,low,high,guide = {'m4':(.361,.765,.911,.861),
-                            'amggt':(.318,.682,.803,.766),
-                            'p911':(.241,.766,.851,.824)}[c.key]
-    def section(t,v,h):
-        z = c.z-t*reach
-        return c.side(s,z,mix(c.sill,c.fender(z),v),h)
-    rows = []
-    for t in steps(0,1,9):
-        h = mix(guide,high+.016,t)
-        rows.append((t,h-(guide-low)*(1-.96*t),h+(high-guide)*(1-.96*t)))
-    panel(ruby,section,rows,.008)
-    patch(red, [[section(t,mix(guide,high+.016,t)+k*.011*(1-.73*t),.012) for k in sides]
-                for t,_,_ in rows])
-    if c.key!='p911':
-        ribbon(black,section,[(t,lo) for t,lo,_ in rows],.009,.004)
+def gt911_apron(c,s):
+    # Use one continuous surface for the black apron, from the wheel vane
+    # around the bumper corner. Rotate the offset around the weld itself.
+    side = [(1.665,.242),(1.79,.255),(1.95,.272),(2.05,.289),
+            (2.112,.329),(2.166,.482),(2.207,.529),(2.262,.548),(c.z,.562)]
+    def point(t,y,h):
+        if t<=c.z:
+            return c.side(s,t,y,h)
+        v = (y-c.sill)/(c.tail-c.sill)
+        if t<c.z+.04:
+            angle = (t-c.z)*pi/.08
+            x,y,z = c.side(s,c.z,y,h*cos(angle))
+            return x,y,z+h*sin(angle)
+        u = 1-(t-c.z-.04)
+        return c.bumper(1,s*u,v,h)
+    stations = side+[(c.z+d,.562) for d in (.01,.02,.03,.04)]
+    stations += [(c.z+.04+d, .562-.179*ease(d/.28)) for d in steps(.015,.28,16)]
+    patch(black,[[point(z,mix(.147,top,t),.017+.006*sin(pi*t)) for t in steps(0,1,14)]
+                 for z,top in stations])
+    def reflector(z,y,h):
+        return point(z,y-.065*ease((z-c.z-.04)/.23),h)
+    strip(dark,reflector,2.169,c.z+.251,.435,.049,.031,n=34)
+    strip(ruby,reflector,2.188,c.z+.24,.432,.014,.037,n=34)
+
+
+def gt911_lights(c):
+    # A single horizontal guide runs from one quarter to the other. Use
+    # road heights so the camber of the deck cannot pull the ends into a V.
+    span = c.tail-c.sill
+    def back(u,y,h):
+        v = (y-c.sill)/span
+        x,level,z = c.bumper(1,u,v,h)
+        x,_,z = c.bumper(1,u,v-(level-y)/span,h)
+        return x,y,z
+
+    # Walk out from the centre, rotate the lens normal around the bumper
+    # corner, then taper over the haunch. All layers use the very same path.
+    stations = steps(0,1,48)+steps(1,1.04,6)[1:]+steps(1.04,1.665,32)[1:]
+    for s in sides:
+        def point(t,dy,h):
+            along = max(0,t-1.04)
+            rise = ease((along-.14)/.485)
+            y = .739+.042*rise+dy*(1-.955*rise**2)
+            if t<=1:
+                return back(s*t,y,h)
+            angle = min(1,(t-1)/.04)*pi/2
+            x,_,z = c.side(s,c.z-along,y,h*sin(angle))
+            return x,y,z+h*cos(angle)
+        for mat,profile in [
+                (black,[(-.041,-.002),(-.039,.012),(-.026,.016),(.035,.016),(.039,.003)]),
+                (glass,[(-.031,.017),(.004,.018),(.03,.017)]),
+                (ruby,[(-.021,.019),(.014,.02)]),
+                (red,[(-.0055,.021),(0,.024),(.0055,.021)]),
+                (nickel,[(-.028,.019),(-.023,.02)])]:
+            patch(mat,[[point(t,y,h) for y,h in profile] for t in stations])
+        # Recessed lower name panel, flush with the smoked outer housing.
+        patch(black,[[back(s*u,lo,.003)]+
+                     [back(s*u,y,.014) for y in steps(lo+.006,.722,12)]
+                     for u in steps(0,.79,34)
+                     for lo in [.623+.072*ease((u-.414)/.376)]])
+        gt911_apron(c,s)
+    lettering('P O R S C H E',.06,nickel,lambda x,y:back(x/c.w,.673+y,.022))
+
+
+def carrera_return(c,s):
+    # Carry the bridge around the corner at its actual elevation. Rotate
+    # the offset through the seam before running along the quarter panel.
+    level = c.bumper(1,s,.792)[1]
+    path = steps(-1,0,8)[:-1]+steps(0,1,26)
+    def sweep(t,k,h):
+        along = max(0,t)
+        angle = min(1,1+t)*pi/2
+        y = level+.006*ease(along)+k*(1-.87*along**4)
+        depth = h*(1-.48*along**2)
+        x,y,z = c.side(s,c.z-.379*along,y,depth*sin(angle))
+        return x,y,z+depth*cos(angle)
+    for mat,profile in [
+            (black,[(-.039,0),(-.037,.012),(.031,.012),(.033,0)]),
+            (ruby,[(-.032,.016),(0,.018),(.028,.016)]),
+            (red,[(-.007,.021),(0,.025),(.007,.021)])]:
+        patch(mat,[[sweep(t,k,h) for k,h in profile] for t in path])
 
 
 def round_lamp(c,s,u,v,r,tilt,inner=False):
     # A circular lens in a rigid lamp carrier. Only the socket follows the
     # curved rear skin. Projecting a circle in bumper UVs stretches it vertically.
     x,y,z = c.bumper(1,s*u,v)
-    count = {'veyron':22,'gtr':24}.get(c.key,32)
+    count = 56 if c.road_r35 or c.key!='gtr' else 72 if b.spec.get('gt3') else 64
     angles = steps(0,tau,count)
-    reach = .046 if c.key=='f458' else .029
+    reach = .046 if c.key=='f458' else .02815 if c.road_r35 else .029
     def polar(t,k,h):
         a,bv = r*k*cos(t),r*k*sin(t)
         return x+s*a*cos(tilt),y+bv,z+reach+h-a*sin(tilt)
@@ -67,8 +196,29 @@ def round_lamp(c,s,u,v,r,tilt,inner=False):
         shell(black,[(1.057,-.009),(1.018,.003)])
     shell(nickel if c.key=='veyron' else ruby,[(1.019,.003),(.973,.009)])
     shell(ruby,[(.973,.009),(.84,.014),(.57,.008),(.29,-.002)])
+    if not b.spec.get('gt3'):
+        # The lens crown is separate from the flat ring of reflector cells.
+        if c.key=='f458':
+            shell(ruby,[(.968,.01),(.943,.016),(.899,.015)])
+            shell(nickel,[(.415,.008),(.383,.012),(.344,.011)])
+        elif c.key=='veyron':
+            shell(chrome,[(.985,.008),(.958,.014),(.929,.014),(.888,.01)])
+            shell(red,[(.88,.014),(.842,.0155),(.767,.016),(.695,.015)])
+        else:
+            shell(ruby,[(.979,.009),(.94,.015),(.902,.014)])
+            shell(alloy,[(.51,.008),(.473,.011),(.411,.008)])
     if c.key=='gtr':
         shell(red,[(.906,.013),(.85,.018),(.723,.018),(.685,.012)])
+        if b.spec.get('gt3'):
+            shell(black,[(1.055,-.007),(1.049,.005),(.977,.01)])
+            shell(ruby,[(.962,.01),(.919,.016)])
+            shell(alloy,[(.672,.012),(.646,.015),(.607,.014)])
+            shell(black,[(.565,.013),(.452,.008),(.37,.006)])
+            shell(red,[(.945,.015),(.936,.017),(.918,.017)])
+            # The clear inner reflector and the garnet outer hub catch
+            # separate rings of light behind the main annulus.
+            shell(black,[(.53,.016),(.434,.016),(.389,.009)])
+            shell(nickel,[(.398,.011),(.369,.015),(.346,.012)])
         shell(dark,[(.65,.012),(.54,.008)])
         shell(nickel,[(.368,.003),(.296,.006)])
         shell(chrome if inner else ruby,[(.296,.006),(.01,.012)])
@@ -79,11 +229,10 @@ def round_lamp(c,s,u,v,r,tilt,inner=False):
         shell(glass,[(.433,.007),(.211,.013),(.01,.014)])
         shell(chrome,[(.298,.014),(.24,.017)])
     else:
-        shell(red,[(.88,.015),(.695,.016)])
         shell(nickel,[(.58,.011),(.468,.013)])
         shell(chrome if inner else ruby,[(.466,.013),(.01,.017)])
     # Individual facets on the inside of the luminous annulus.
-    n = 16 if c.key in ('veyron','gtr') else 24
+    n = 32 if c.key=='gtr' else 28
     for i in range(n):
         a = i*tau/n
         piece(red,[polar(a+t*tau/n,k,.0187) for k,t in
@@ -99,9 +248,8 @@ def roundel(c,end):
     patch(nickel,[circle(1,-.012),circle(1,0),circle(.877,.004)])
     patch(black,[circle(.877,.004),circle(.01,.005)])
     if c.key=='m4':
-        blue = b.material("Roundel blue","147ccf",.26,.21)
         for i in range(4):
-            patch(chrome if i%2 else blue,[circle(k,.007,i*pi/2,(i+1)*pi/2,4) for k in (.01,.644)])
+            patch(chrome if i%2 else roundel_blue,[circle(k,.007,i*pi/2,(i+1)*pi/2,4) for k in (.01,.644)])
     elif c.key=='amggt':
         for t in (0,tau/3,2*tau/3):
             piece(chrome,[(x+a*sin(t)+w*cos(t),y+a*cos(t)-w*sin(t),z+h) for a,w,h in
@@ -113,35 +261,109 @@ def roundel(c,end):
 
 
 def m4(lamp):
-    rows = [(.254,.861,.883),(.312,.803,.879),(.421,.731,.864),(.518,.698,.859),
-            (.669,.686,.866),(.799,.699,.889),(.901,.743,.913),(.958,.778,.914),
-            (.997,.765,.911)]
-    housing(lamp,rows)
-    # Upper eyebrow and a single folded L, with the clear reversing strip beneath.
-    ribbon(red,lamp,[(.292,.849),(.418,.827),(.56,.821),(.713,.827),
-                     (.82,.848),(.922,.865),(.994,.861)],.03,.012)
-    ribbon(red,lamp,[(.349,.803),(.474,.788),(.543,.745),(.58,.733),
-                     (.774,.747),(.852,.778),(.931,.818)],.031,.017)
-    ribbon(dark,lamp,[(.522,.798),(.68,.785),(.79,.804),(.89,.836)],.027,.015)
-    ribbon(nickel,lamp,[(.53,.797),(.68,.785),(.79,.804),(.879,.833)],.03,.007)
-    ribbon(black,lamp,[(.462,.856),(.523,.711)],.033,.003)
-    def shut_line(u,v,h):
-        return lamp(u,v,h+.032*ease((.421-u)/.115))
-    ribbon(black,shut_line,[(.523,.711),(.506,.655),(.495,.611),(.409,.59),(.344,.587),
-                            (.285,.582),(.204,.578),(.1,.578),(0,.578)],.015,.0028)
-
-
-def amg(lamp):
-    rows = [(.304,.798,.829),(.326,.746,.86),(.405,.711,.868),(.52,.694,.86),
-            (.687,.68,.842),(.844,.67,.82),(.934,.676,.808),(.997,.682,.803)]
-    housing(lamp,rows)
-    ribbon(red,lamp,[(.97,.767),(.825,.786),(.66,.802),(.491,.813),(.381,.813),
-                     (.362,.793),(.387,.768),(.501,.749),(.68,.725),(.84,.711),(.926,.709)],.031,.013)
-    ribbon(black,lamp,[(.445,.783),(.6,.769),(.74,.755),(.928,.739)],.028,.016)
+    rows = [(.237,.843,.85),(.312,.781,.854),(.421,.753,.862),(.518,.75,.865),
+            (.619,.723,.878),(.715,.701,.897),(.82,.698,.919),(.901,.701,.933),
+            (.958,.718,.927),(1,.757,.914)]
+    # Continue the very same lens across the corner onto the quarter.
+    # Past u=1 the horizontal coordinate is distance along the side in metres.
+    reach = .417
+    # The quarter is already sampled along a smooth curve. Subdivide only
+    # the corners on the boot, keeping the seam at exactly u=1.
+    if not b.spec.get('gt3'):
+        rows = rounded(rows,.21)
+    rows.extend((1+t*reach,.757+.037*t+.094*t**5,.914-.012*t**4)
+                for t in steps(0,1,16)[1:])
+    housing(lamp,rows,face=glass,cuts=5 if b.editions else 3)
+    for off in (-.026,0,.026):
+        # Carry the three blades round the black corner without a gap.
+        path = curve((.947,.865+off),(.966,.867+off),(.987,.864+off),
+                     (1,.864+off),12)
+        path += [(1+t*reach,.864+off*(1-t**3)+.025*t**5) for t in steps(0,1,24)[1:]]
+        ribbon(red,lamp,path,.036,.0046)
+    # Three nested light guides curve up and hook back down at the shoulder.
     for i in range(3):
-        u = .486+.124*i
-        v = .779-.094*(u-.486)
-        ribbon(nickel,lamp,[(u,v),(u+.099,v-.009)],.031,.006)
+        u = .862+.044*i
+        # Each hook has a common horizontal tangent at the shoulder.
+        # Space the three bends independently so the tips never cross.
+        h = .781+.024*i
+        crest = .842+.029*i
+        path = curve((.315-.016*i,h+.005),(.445,h),(.551,h),(.602,h),12)
+        path += curve((.602,h),(.74,h),(u-.115,crest),(u-.043,crest),15)[1:]
+        path += curve((u-.043,crest),(u-.009,crest),(u,crest-.031),(u,.789+.014*i),12)[1:]
+        path += curve((u,.789+.014*i),(u,.752+.014*i),(u-.006,.737+.012*i),
+                      (u-.032,.73+.012*i),10)[1:]
+        light_pipe(lamp,path,.034 if b.spec.get('gt3') else .027,.0052,.63)
+    panel(ruby,lamp,[(.546,.753,.773),(.645,.726,.766),(.738,.716,.765),(.835,.726,.774)],.025)
+    light_pipe(lamp,curve((.578,.754),(.651,.731),(.727,.716),(.799,.731),16),
+               .03 if b.spec.get('gt3') else .024,.0058,.42)
+    if not b.spec.get('gt3'):
+        # Clear inner reversing segment and the ruby edge below the hooks.
+        panel(nickel,lamp,[(.388,.772,.776),(.432,.761,.778),(.494,.76,.772)],.03)
+        ribbon(ruby,lamp,curve((.574,.742),(.662,.707),(.719,.694),(.824,.71),24),.029,.005)
+    ribbon(nickel,lamp,[(.394,.771),(.464,.771),(.498,.767)],.03,.006)
+    ribbon(black,lamp,[(.533,.989),(.531,.93),(.525,.869)],.008,.0026)
+    ribbon(black,lamp,[(.525,.869),(.493,.749)],.033,.003)
+    ribbon(black,lamp,[(.493,.749),(.47,.657),(.443,.57),(.41,.515),
+                       (.377,.481),(.356,.471),(.332,.466),(.303,.463),(.281,.462),
+                       (.154,.462),(0,.462)],.012,.003)
+    # Stagger the chevrons on the bumper and tuck the reflector behind them.
+    for i in range(0 if b.spec.get('gt3') else 8):
+        u = .403+.051*i
+        ribbon(dark,lamp,[(u,.383+.007*i),(u+.049,.492+.005*i)],.009,.012)
+    ribbon(black,lamp,[(.906,.184),(.886,.358),(.858,.526)],.018,.016)
+    ribbon(ruby,lamp,[(.906,.195),(.886,.358),(.858,.516)],.022,.009)
+
+
+def amg(lamp,span):
+    # Both rails and the housing cross the seam at u=1. Keep a broad
+    # shoulder, then roll the lower edge up into a short radiused end.
+    reach = .296
+    lower = curve((.314,.773),(.347,.651),(.591,.655),(1,.687),24)
+    upper = curve((.314,.779),(.347,.868),(.591,.855),(1,.835),24)
+    rows = [(x,lo,hi) for (x,lo),(_,hi) in zip(lower,upper)]
+    rows.extend((1+reach*t,.687+.008*t+.101*t**5,.835-.004*t-.021*t**10)
+                for t in steps(0,1,24)[1:])
+    housing(lamp,rows)
+    guide = (curve((1,.795),(.846,.785),(.559,.817),(.417,.808),48)
+             +curve((.417,.808),(.353,.804),(.353,.737),(.417,.729),12)[1:]
+             +curve((.417,.729),(.553,.712),(.808,.702),(1,.722),48)[1:])
+    depth = .033 if b.spec.get('gt3') else .0286
+    # Carry the upper and lower rails separately. The end cap turns back
+    # inside the red lens instead of pinching both guides to a single point.
+    def flank(u,v):
+        return 1+reach*u,v
+    path = [flank(t,.795-.003*t) for t in steps(0,.88,20)]
+    path += curve(path[-1],flank(.94,.792),flank(.922,.774),flank(.855,.758),10)[1:]
+    path += curve(path[-1],flank(.72,.726),flank(.35,.728),flank(0,.722),20)[1:]
+    # Sweep a single closed loop, including both corner seams. Use the
+    # same cross section on the bumper and wing to avoid a gap in profile.
+    loop = guide[:-1]+path[::-1][:-1]
+    rails = []
+    for i,(u,v) in enumerate(loop):
+        a,d = loop[i-1],loop[(i+1)%len(loop)]
+        du,dv = d[0]-a[0],(d[1]-a[1])*span
+        scale = .0073/hypot(du,dv)
+        rails.append([lamp(u+dv*scale*k,v-du*scale*k/span,depth+h)
+                      for k,h in [(-1,0),(-.65,.0017),(0,.0024),(.65,.0017),(1,0)]])
+    patch(red,rails+[rails[0]])
+    # Short clear insert between the rails, with a dark separator.
+    ribbon(black,lamp,[(1+.18*t,.758+.002*t) for t in steps(0,1,14)],.025,.017)
+    for a,d in ((.014,.077),(.085,.159)):
+        panel(nickel,lamp,[(1+t,.749,.766) for t in steps(a,d,6)],.028)
+    for i in range(14):
+        x = .454+.033*i
+        v = .769-.051*(x-.454)-.035*(x-.454)**2
+        patch(red,[[lamp(x+k+.009*t,v-.012+.024*t,h) for k,h in
+                     ((-.004,.038),(.004,.041),(.012,.038))] for t in (0,.5,1)])
+    ribbon(black,lamp,curve((.425,.769),(.586,.765),(.745,.757),(.938,.739),14),.028,.018)
+    # Individual prism facets between the two red light guides.
+    for i in range(14):
+        u = .454+.033*i
+        v = .769-.051*(u-.454)-.035*(u-.454)**2
+        patch(ruby,[[lamp(u+x,v+y,d) for y,d in [(-.013,.029),(.004,.036),(.013,.03)]]
+                    for x in (0,.024)])
+    if not b.spec.get('gt3'):
+        ribbon(nickel,lamp,curve((.418,.699),(.596,.674),(.74,.68),(.889,.686),20),.027,.004)
     # Vertical air curtain in the bumper, just ahead of the tip surround.
     rows = [(.829,.298,.32),(.876,.279,.526),(.932,.305,.589),(.962,.389,.602)]
     housing(lamp,rows,.018,dark)
@@ -151,13 +373,50 @@ def amg(lamp):
 
 
 def carrera(c,end):
+    # A painted kick behind the engine grille bridges the haunches.
+    if b.editions:
+        # Thin trailing lip sweeping out of the engine cover. Taper both
+        # its projection and height into the tops of the rear wings.
+        rows = []
+        for u in steps(-.91,.91,48):
+            fade = 1-.965*(u/.91)**6
+            row = []
+            for d,h,reach in [(.115,-.006,0),(.069,.01,.005),(.032,.035,.036),
+                              (.014,.053,.068),(.009,.046,.069),(.003,.012,.035),
+                              (.001,-.011,-.004)]:
+                x,y,z = c.deck(c.z-d,u,h*fade)
+                row.append((x,y,z+reach*fade))
+            rows.append(row)
+        patch(b.paint,rows)
+        for i in range(-9,10):
+            b.rail(red if abs(i)==1 else black,[c.deck(z,i*.045,.006)
+                   for z in steps(2.017,2.192,7)],.008,5)
+        return gt911_lights(c)
+    patch(b.paint,[[c.deck(c.z-d-.044*u*u,u,h*(1-.95*(u/.854)**6))
+                    for d,h in ((.11,-.003),(.092,.016),(.06,.064),
+                                (.034,.096),(.022,.089),(.033,.059),(.053,-.005))]
+                   for u in steps(-.854,.854,36)])
     # The central light bridge sits above recessed, lettered black trim.
     rows = [(u,.636+.075*ease((abs(u)-.423)/.24),.872-.023*abs(u)**4)
             for u in steps(-1,1,40)]
     housing(end,rows,.015,black)
     xs = steps(-1,1,40)
     patch(ruby,[[end(u,v,.021) for v in (.787,.851)] for u in xs])
-    patch(red,[[end(u,v,.025) for v in (.812,.836)] for u in xs])
+    # The light bar is level across the lid even where the rear crown rises.
+    height = end(0,.824,.028)[1]
+    def bridge(u,v,h):
+        x,y,z = end(u,v,h)
+        return x,mix(height,y,ease((abs(u)-.75)/.25)),z
+    light_pipe(bridge,[(u,.824-.032*ease((abs(u)-.84)/.16))
+                       for u in steps(-1,1,120)],.029 if b.spec.get('gt3') else .023,.0073,.91)
+    for s in sides if b.spec.get('gt3') else ():
+        for i in range(7):
+            u = .592+.053*i
+            cut = .032*ease((u+.026-.84)/.16)
+            # End the prism under the bridge. Its two ends need their
+            # own elevations, unlike the constant-height centre guide.
+            ribbon(red,end,[(s*u,.759+.012*ease(i/6)-cut),
+                            (s*(u+.026),.818-cut)],.032,.0056)
     lettering('P O R S C H E',.07,nickel,lambda u,v:end(u/c.w,.713+v/.63,.025))
     for i in range(-9,10):
         b.rail(red if abs(i)==1 else black,[c.deck(z,i*.045,.011)
@@ -165,7 +424,14 @@ def carrera(c,end):
     for s in sides:
         def lamp(u,v,h):
             return end(s*u,v,h)
-        ribbon(red,lamp,[(.542,.812),(.651,.786),(.76,.783),(.884,.783),(.979,.801)],.028,.012)
+        if b.spec.get('gt3'):
+            ribbon(ruby,lamp,curve((.564,.797),(.716,.776),(.852,.754),(.986,.786),18),.027,.009)
+        else:
+            light_pipe(lamp,curve((.542,.812),(.663,.776),(.871,.77),(.979,.801),24),.0256,.0062)
+        if not b.spec.get('gt3'):
+            for u in steps(.589,.919,12):
+                patch(ruby,[[lamp(u+.012*t+du,.755+.023*t,h) for du,h in
+                            ((0,.022),(.007,.027),(.014,.022))] for t in (0,.5,1)])
         for i in range(4):
             u = .674+.063*i
             ribbon(nickel,lamp,[(u,.746),(u+.046,.75)],.023,.007)
@@ -200,33 +466,37 @@ def italia(c,lamp,s):
 
 
 def aventador(lamp):
-    # Deep hexagonal exhaust-air opening with an angular lamp shelf above it.
-    rows = [(.014,.563,.903),(.148,.562,.91),(.283,.552,.914),(.41,.547,.918),
-            (.583,.55,.908),(.728,.556,.888),(.849,.568,.868),(.927,.59,.849),
-            (.988,.683,.745)]
-    housing(lamp,rows,.018,dark,6)
-    lattice(lamp,.057,.353,.599,.86,.027,7,6)
-    lattice(lamp,.354,.915,.601,.689,.027,14,2)
-    ribbon(alloy,lamp,[(.05,.592),(.241,.584),(.464,.574),(.719,.578),(.879,.598),
-                      (.95,.64)],.027,.004)
+    # LP 700-4: two deep trapezoidal outlets flank the painted plate recess.
+    # The lattice follows the sloping inner jamb and leaves a painted brow.
+    housing(lamp,[(.372,.345,.382),(.428,.347,.593),(.577,.339,.642),
+                  (.764,.345,.651),(.922,.373,.659),(.956,.399,.595)],.019,dark,6)
+    def vent(u,v,h):
+        x = mix(.412+.063*v,.924-.016*v,u)
+        return lamp(x,mix(.369+.022*u*u,.582+.043*u,v),h)
+    lattice(vent,0,1,0,1,.026,13,5)
+    ribbon(alloy,lamp,[(.386,.349),(.581,.343),(.764,.35),(.918,.377)],.026,.005)
     housing(lamp,[(.329,.816,.877),(.375,.714,.888),(.519,.704,.887),(.683,.695,.872),
                   (.832,.686,.851),(.923,.711,.824),(.96,.76,.799)],.028,ruby)
     for i in range(3):
         u = .367+.181*i
         v = .797-.012*i
-        ribbon(red,lamp,[(u,v+.061),(u+.056,v),(u,v-.061)],.037,.012)
-        ribbon(red,lamp,[(u+.05,v),(u+.168,v-.007)],.038,.013)
+        light_pipe(lamp,rounded([(u,v+.061),(u+.056,v),(u,v-.061)],.22),.0338,.0068,.74)
+        light_pipe(lamp,[(u+.05,v),(u+.168,v-.007)],.034,.007,.83)
+        for dv in (-.038,.038):
+            ribbon(black,lamp,[(u+.064,v+dv),(u+.11,v+dv*.58),(u+.162,v+dv*.51)],.032,.004)
     ribbon(nickel,lamp,[(.418,.717),(.573,.709),(.788,.701)],.034,.005)
 
 
 def mclaren(lamp):
     # Light blade continues down around the hollow edge of the flying buttress.
-    path = [(.202,.812),(.345,.821),(.497,.841),(.65,.869),(.762,.89),(.829,.896),
-            (.876,.876),(.912,.836),(.934,.783),(.941,.712),(.934,.65),(.911,.579),
-            (.877,.514),(.828,.464),(.761,.423),(.667,.386),(.553,.348),(.465,.319)]
+    path = (curve((.202,.812),(.447,.812),(.746,.897),(.817,.897),12)
+            +curve((.817,.897),(.889,.897),(.941,.823),(.941,.712),10)[1:]
+            +curve((.941,.712),(.941,.464),(.679,.39),(.465,.319),14)[1:])
+    patch(black,[[lamp(u,v+h,d) for h,d in ((-.033,.017),(-.027,.028),(.023,.028),(.03,.017))]
+                 for u,v in path[:13]])
     ribbon(black,lamp,path,.026,.032)
     ribbon(ruby,lamp,path,.031,.021)
-    ribbon(red,lamp,path,.036,.011)
+    light_pipe(lamp,path,.0335,.0067,.68)
     lattice(lamp,.226,.782,.459,.788,.025,18,9)
     lattice(lamp,.783,.862,.539,.787,.025,3,7)
     # The orange lower haunch sweeps forward into the diffuser tunnel.
@@ -274,8 +544,8 @@ def supercar_trim(c,end):
                    (-13,6),(-14,0),(-17,8),(-12,10),(-4,7),(-3,13),(-11,10)]
         piece(chrome,[end(x*.0023,.727+y*.0035,.021) for x,y in outline],[tuple(range(len(outline)))])
     elif c.key=='aventador':
-        strip(black,end,-.258,.258,.759,.087,.028,n=12)
-        lettering('Lamborghini',.064,nickel,lambda u,v:end(u+.32*v,.76+v/.74,.035))
+        ribbon(black,end,[(u,.894) for u in steps(-.381,.381,16)],.014,.008)
+        lettering('Lamborghini',.052,black,lambda u,v:end(u+.32*v,.768+v/.74,.035))
     else:
         lettering('McLaren',.045,nickel,lambda u,v:end(u+.22*v,.892+v/.67,.027))
     for s in sides:
@@ -287,7 +557,9 @@ def supercar_trim(c,end):
             mclaren(lamp)
         elif c.key=='f458':
             italia(c,lamp,s)
-        if c.key!='p1':
+        if c.key=='aventador':
+            strip(ruby,lamp,.78,.919,.296,.009,.017,tilt=.02,n=9)
+        elif c.key!='p1':
             strip(ruby,lamp,.702,.938,.39,.014,.017,tilt=.02,n=9)
 
 
@@ -298,22 +570,30 @@ def coupe_trim(c,end):
         roundel(c,end)
     for s in sides:
         def lamp(u,v,h):
+            if c.key in ('m4','amggt') and u>1:
+                # v is relative to the fixed bumper seam. Reusing it on
+                # a taller wheel arch would lift the whole lens a second time.
+                station = c.z-(u-1)
+                y = mix(c.sill,c.fender(c.z),v)
+                scale = 1-.41*ease((u-1)/.32)
+                x,y,z = c.side(s,station,y,h*.52*scale)
+                return x,y,z+h*.23*scale
             x,y,z = end(s*u,v,h)
             # Taper the depth into the quarter extension at the body corner.
             bend = ease((u-.942)/.058)
             return x+s*h*bend*.52,y,z-h*bend*.77
-        if c.key!='gtr':
-            side_return(c,s)
+        if c.key=='p911' and not b.editions:
+            carrera_return(c,s)
         if c.key=='m4':
             m4(lamp)
         elif c.key=='amggt':
-            amg(lamp)
+            amg(lamp,c.fender(c.z)-c.sill)
         elif c.key=='gtr':
             # Rear bumper ridge above the extraction slot.
             ribbon(alloy,lamp,[(.291,.402),(.413,.43),(.609,.433),(.754,.43),(.812,.392)],.023,.007)
             round_lamp(c,s,.503,.78,.087,.137,True)
             round_lamp(c,s,.763,.78,.107,.294)
-        if c.key in ('m4','gtr'):
+        if c.key=='gtr':
             rows = [(.792,.27,.305),(.854,.237,.49),(.909,.234,.553),(.945,.273,.566),(.96,.327,.543)]
             housing(lamp,rows,.017,dark)
             ribbon(ruby,lamp,[(.829,.302),(.867,.378),(.924,.524)],.025,.012)
@@ -344,15 +624,21 @@ def diffuser_fences(c,end):
             rise -= .096*ease((.35-abs(t))/.16)
         return rise
     rows = []
-    for t in steps(-1,1,20):
+    # Rounded grooves between the fences. Taper the stamp to zero at
+    # the channel perimeter and keep the outlet aperture unchanged.
+    stations = steps(-1,1,86)
+    for t in stations:
         u = span*t
         top = shoulder(t)
-        rows.append([end(u,v,h) for v,h in [(.019,.022),(top-.018,.024),(top,.032)]])
+        ridge = .009*(1-t*t)**2*cos(pi*t*(len(offsets)*2+1))**2
+        rows.append([end(u,v,h) for v,h in [(.015,.022),(.28*top,.017+ridge),
+                     (.48*top,.017+ridge),(.74*top,.018+ridge),(.86*top,.021),
+                     (.92*top,.026),(.97*top,.031),(top,.032)]])
     patch(dark,rows)
     # A folded metal lip along the kick of the diffuser, broad on the R35.
     lip = .017 if c.key=='gtr' else .006
     patch(nickel if c.key=='gtr' else alloy,
-          [[end(span*t,shoulder(t)+v,.033) for v in (0,lip)] for t in steps(-1,1,20)])
+          [[end(span*t,shoulder(t)+v,h) for v,h in ((0,.032),(lip*.41,.035),(lip,.031),(lip+.006,.013))] for t in stations])
     for s in sides:
         for dx in offsets:
             z = c.z-.016-.19*dx**2
@@ -363,7 +649,10 @@ def diffuser_fences(c,end):
             # Narrow exposed edge; the leading end of each wall runs under the car.
             def wall(y,t,d):
                 return x+s*(d+lean*(y-bottom)/(top-bottom)),y,z+t
-            b.slab(black,[wall(y,t,0) for y,t in [(top,-.188),(top,-.021),
-                   (bottom+.033,.004),(bottom,-.017),(bottom+.006,-.251)]],(s*.016,0,0))
-            patch(alloy,[[wall(y,t,v) for v in (.003,.013)] for y,t in
-                         [(top,-.019),(bottom+.033,.006),(bottom+.002,-.014)]])
+            edge = [(top,-.021),(mix(top,bottom,.42),-.005),
+                    (bottom+.045,.003),(bottom+.029,.004),
+                    (bottom+.013,-.002),(bottom,-.017)]
+            b.slab(black,[wall(y,t,0) for y,t in [(top,-.188),*edge,
+                   (bottom+.006,-.251)]],(s*.016,0,0),.0025)
+            patch(alloy,[[wall(y,t+h,v) for v,h in ((.002,0),(.005,.0025),
+                         (.011,.0025),(.014,0))] for y,t in edge])

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MudSplash } from './mud-stains';
+import { tyreColour } from './tyre-surface';
 
 const TAU = 2*Math.PI;
 
@@ -108,14 +109,14 @@ export class TyreMud {
           '#include <begin_vertex>', '#include <begin_vertex>\n treadPoint = position * mudScale;');
         shader.fragmentShader = 'uniform vec3 mudLoad; uniform vec2 mudPatch; varying vec3 treadPoint;\n' +
           shader.fragmentShader.replace('#include <color_fragment>', `
-            #include <color_fragment>
+            ${tyreColour}
             float coating = 0.0;
             if (mudLoad.x + mudLoad.y > 0.0) {
               float radius = length(treadPoint.yz);
               float casing = smoothstep(.76, .95, radius);
               float recess = 1.0 - smoothstep(.94, .996, radius);
               #ifdef USE_NORMALMAP
-                recess = max(recess, texture2D(normalMap, vNormalMapUv).a);
+                recess = max(recess, treadDepth);
               #endif
               vec3 cell = fract(floor(treadPoint * 62.0) * vec3(.1031, .11369, .13787));
               cell += dot(cell, cell.yzx + 19.19);

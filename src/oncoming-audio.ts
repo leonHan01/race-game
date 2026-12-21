@@ -1,4 +1,4 @@
-import { ONCOMING_VEHICLE, type OncomingCar } from './simulation/downhill-traffic';
+import type { OncomingCar } from './simulation/downhill-traffic';
 import { vehicleBody } from './simulation/vehicle-collision';
 import type { Race } from './simulation/race';
 
@@ -72,7 +72,7 @@ export class OncomingAudio {
 
     // Measure clearance at the body edges. The leading hiss sweeps down to
     // a lower, longer wake behind the car, with a wide enough peak at low FPS.
-    const clearance = Math.abs(offset) - vehicleBody(ONCOMING_VEHICLE).halfWidth - vehicleBody(race.vehicle).halfWidth;
+    const clearance = Math.abs(offset) - vehicleBody(car.vehicle).halfWidth - vehicleBody(race.vehicle).halfWidth;
     const near = Math.max(0, 1 - Math.max(0, clearance) / 3.5) ** 2;
     const pulse = eta > .4 ? 0 : Math.exp(-((eta / (eta > 0 ? .135 : .25)) ** 2));
     const rush = near * pulse * (1.9 + 3.6 * speed);

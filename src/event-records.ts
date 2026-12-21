@@ -2,7 +2,7 @@ import { recordKey } from './settings';
 import type { Race } from './simulation/race';
 
 export interface EventRecord { score: number; time: number }
-export const eventRecordKey = (race: Race) => `dustline-event-v1-${race.eventId}-${race.eventId === 'pursuit' ? race.challenge.role : 'solo'}-${recordKey(race)}`;
+export const eventRecordKey = (race: Race) => `dustline-event-v1-${race.eventId}-${race.eventId === 'pursuit' ? race.challenge.role : 'solo'}-${recordKey(race)}${race.mixedVehicleId?.startsWith('flight:') ? '-flight' : ''}`;
 export function bestEventRecord(race: Race): EventRecord | null {
   try {
     const record = JSON.parse(localStorage.getItem(eventRecordKey(race)) ?? 'null');

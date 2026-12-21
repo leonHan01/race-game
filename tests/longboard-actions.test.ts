@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
-import { LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
-import { DOWNHILL_STAGE } from '../src/content/stages.ts';
+import { LONGBOARD, MTB, getVehicle } from '../src/content/vehicles.ts';
+import { DOWNHILL_STAGE, MTB_STAGE } from '../src/content/stages.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { LongboardRider } from '../src/render/longboard.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { finishTricks, LongboardMotion, pickFinishTrick } from '../src/simulation/longboard-motion.ts';
 
 const step = 1 / 60;
-function raceAt(speed = 22) { const race = new Race(new Track(DOWNHILL_STAGE), LONGBOARD); race.phase = 'racing'; race.speed = speed; race.longboard.chooseBrake = () => 'cross'; return race; }
+function raceAt(speed = 22) { const race = new Race(new Track(DOWNHILL_STAGE), LONGBOARD); race.phase = 'racing'; race.speed = speed; return race; }
 function switchOnce(race: Race) {
   assert.equal(race.switchLongboardStance(), true);
   for (let i = 0; i < 60; i++) race.update(step, idleControls());
@@ -24,12 +24,13 @@ function animate(rider: LongboardRider, race: Race, dt = step) {
 }
 const point = (rider: LongboardRider, name: string) => rider.group.getObjectByName(name)!.getWorldPosition(new THREE.Vector3());
 
-test('each longboard finish draws one trick and retries exclude the last one', () => {
+for (const [stage, vehicle] of [[DOWNHILL_STAGE, LONGBOARD], [MTB_STAGE, MTB]] as const)
+test(`each ${vehicle.mode} finish draws one trick and retries exclude the last one`, () => {
   for (const previous of [undefined, ...finishTricks]) {
     const pool = finishTricks.filter(trick => trick !== previous);
     assert.deepEqual(pool.map((_, i) => pickFinishTrick(previous, () => (i + .5) / pool.length)), pool);
   }
-  const race = raceAt();
+  const race = new Race(new Track(stage), vehicle);
   let previous;
   for (let i = 0; i < 5; i++) {
     race.start();
@@ -43,12 +44,45 @@ test('each longboard finish draws one trick and retries exclude the last one', (
     const selected = race.finishTrick;
     assert.ok(selected && finishTricks.includes(selected));
     assert.notEqual(selected, previous);
+    const time = race.totalTime, splits = [...race.splits], rank = race.rank;
     for (let frame = 0; frame < 160; frame++) {
       race.update(step, idleControls());
       assert.equal(race.finishTrick, selected);
     }
+    assert.equal(race.totalTime, time);
+    assert.equal(race.rank, rank);
+    assert.deepEqual(race.splits, splits);
+    assert.ok(race.distance > race.track.length && race.distance < race.track.length + 36);
+    race.spectating = true;
+    assert.equal(race.celebrating, false);
+    race.spectating = false;
     previous = selected;
   }
+});
+
+test('the dive is visual only and yields to braking, deep turns and stance changes', () => {
+  const race = raceAt(35), coast = raceAt(35);
+  const input = { ...idleControls(), dive: true };
+  for (let i = 0; i < 60; i++) {
+    race.update(step, input);
+    coast.update(step, idleControls());
+  }
+  assert.ok(race.longboardPose.dive > .99);
+  assert.equal(race.speed, coast.speed);
+  assert.equal(race.tucking, false);
+  assert.equal(race.boosting, false);
+
+  const motion = race.longboard;
+  const glide = { speed: 35, steering: 0, brake: false, slide: false, standup: false, push: false, tuck: false, dive: true };
+  for (const action of [{ brake: true }, { slide: true }, { steering: 1 }, { push: true }, { dive: false }]) {
+    for (let i = 0; i < 60; i++) motion.update(step, { ...glide, ...action });
+    assert.ok(motion.pose.dive < .01);
+    for (let i = 0; i < 90; i++) motion.update(step, glide);
+    assert.ok(motion.pose.dive > .99);
+  }
+  motion.requestSwitch(35, 0);
+  for (let i = 0; i < 40; i++) motion.update(step, glide);
+  assert.ok(motion.pose.dive < .05);
 });
 
 test('ordinary turns build a speed-sensitive carve pose without engaging slide braking', () => {
@@ -68,8 +102,49 @@ test('ordinary turns build a speed-sensitive carve pose without engaging slide b
   race.start(); assert.equal(race.longboardPose.carve, 0);
 });
 
+test('holding Space through 100 km/h changes from a hand brake to a standing cross slide without reloading', () => {
+  const motion = new LongboardMotion();
+  const press = { speed: 100 / 3.6, steering: -1, slide: true, standup: false, brake: false, tuck: false, push: false };
+  for (let i = 0; i < 60; i++) motion.update(step, press);
+  assert.match(motion.label, /手刹 · 左手/);
+  assert.equal(motion.crossBraking, false);
+  assert.ok(motion.pose.handsDown > .99 && motion.angle < .41);
+  const before = motion.angle;
+  press.speed = 99.9 / 3.6;
+  motion.update(step, { ...press, steering: 1 });
+  assert.equal(motion.direction, -1);
+  assert.ok(motion.heldTime > 1 && Math.abs(motion.angle - before) < .05);
+  assert.equal(motion.style, 'standup');
+  assert.equal(motion.crossBraking, true);
+  assert.match(motion.label, /站立横刹/);
+  for (let i = 0; i < 60; i++) motion.update(step, press);
+  assert.ok(motion.pose.handsDown < .01 && Math.abs(motion.pose.carve) < .05);
+  assert.ok(motion.angle > 1);
+  motion.update(step, { ...press, slide: false });
+  assert.equal(motion.crossBraking, false);
+});
+
+test('low-speed Space uses the standing pose with more yaw and braking than X', () => {
+  const space = new LongboardMotion(), x = new LongboardMotion();
+  const press = { speed: 9, steering: 0, slide: true, standup: false, brake: false, tuck: false, push: false };
+  for (let i = 0; i < 60; i++) {
+    space.update(step, press);
+    x.update(step, { ...press, standup: true });
+  }
+  assert.equal(space.style, 'standup');
+  assert.equal(space.pose.handsDown, 0);
+  assert.equal(space.crossBraking, true);
+  assert.equal(x.crossBraking, false);
+  assert.ok(space.brakingStrength > x.brakingStrength);
+  assert.ok(Math.abs(space.angle) > Math.abs(x.angle) * 1.5);
+  space.update(step, { ...press, brake: true });
+  assert.equal(space.style, 'none');
+  assert.equal(space.crossBraking, false);
+});
+
 test('low and standing slides have distinct braking, angles and knee compression', () => {
   const crouch = raceAt(); const stand = raceAt();
+  crouch.longboard.chooseBrake = () => 'cross';
   for (let i = 0; i < 45; i++) {
     crouch.update(step, { ...idleControls(), drift: true, steering: 0.5 });
     stand.update(step, { ...idleControls(), standupSlide: true, steering: 0.5 });
@@ -173,7 +248,7 @@ test('brake wins over both slide inputs and tuck, while Space wins over standing
   race.update(step, { throttle: true, brake: true, drift: true, steering: 1, nitro: true, tuck: true, standupSlide: true });
   assert.equal(race.footbraking, true); assert.equal(race.longboard.style, 'none'); assert.equal(race.tucking, false);
   race.update(step, { ...idleControls(), drift: true, standupSlide: true });
-  assert.equal(race.longboard.style, 'low');
+  assert.equal(race.longboard.crossBraking, true);
 });
 
 test('fixed-step trick state is deterministic across paint rates and model pose holds on pause', () => {
@@ -205,7 +280,7 @@ test('pushing in either stance keeps the supporting foot on the deck and return 
   disposeObject(rider.group);
 });
 
-test('each brake press selects one slide, with no reroll during a hold, countersteer or footbrake', () => {
+test('an explicit slide selector latches its choice across a hold, countersteer or footbrake', () => {
   const race = raceAt(28);
   let picks = 0;
   race.longboard.chooseBrake = () => ++picks === 1 ? 'hand' : 'cross';

@@ -13,9 +13,9 @@ export interface GhostStorage {
 }
 
 const candidates = (value: unknown): unknown[] => Array.isArray(value) ? value : [value];
-type Category = Pick<Race, 'track' | 'stageId' | 'vehicleId' | 'isLongboard' | 'difficulty' | 'autoThrottle' | 'mode'>;
+type Category = Pick<Race, 'track' | 'stageId' | 'vehicleId' | 'isLongboard' | 'difficulty' | 'aiDifficulty' | 'autoThrottle' | 'mode'>;
 const snapshot = (race: Category): Category => ({ track: race.track, stageId: race.stageId, vehicleId: race.vehicleId,
-  isLongboard: race.isLongboard, difficulty: race.difficulty, autoThrottle: race.autoThrottle, mode: race.mode });
+  isLongboard: race.isLongboard, difficulty: race.difficulty, aiDifficulty: race.aiDifficulty, autoThrottle: race.autoThrottle, mode: race.mode });
 const history = (value: unknown, category: Category) => candidates(value).filter((run): run is GhostRun => validGhost(run, category));
 
 /** Large replays use asynchronous storage, leaving localStorage for small scores. */

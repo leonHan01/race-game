@@ -5,25 +5,31 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { AIRCRAFT } from '../src/content/aircraft.ts';
-import { getVehicle } from '../src/content/vehicles.ts';
+import { getVehicle, LONGBOARDS, MOUNTAIN_BIKES, OFFROAD_VEHICLES, VEHICLES } from '../src/content/vehicles.ts';
 import { parseEvent } from '../src/content/events.ts';
 import { settings } from '../src/settings.ts';
 import { updateFlightHUD } from '../src/ui/flight-ui.ts';
 import { eventSelection } from '../src/content/modes.ts';
-import { freeStage } from '../src/content/free-roam.ts';
+import { FREE_MAPS, getFreeMap } from '../src/content/free-maps.ts';
+import { STAGES, DOWNHILL_STAGES, MTB_STAGES, getStage } from '../src/content/stages.ts';
+import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
+import { FREE_STAGES, freeStage } from '../src/content/free-roam.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { RaceTimeline } from '../src/presentation.ts';
+import { courseEdge } from '../src/render/course-edge.ts';
+import { buildIndoorVenue } from '../src/render/venue.ts';
+import { buildTrackBarriers } from '../src/render/track-barriers.ts';
 import { buildFreeWorld } from '../src/render/free-world.ts';
 import { terrainHeight, terrainSurface, marshSurface } from '../src/simulation/free-roam.ts';
 import { marshHeight } from '../src/simulation/mud-flats.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { competitionDialog } from '../src/ui/competition-ui.ts';
-import { freeHeading } from '../src/ui/free-ui.ts';
+import { bindFreeGarage, bindFreeMaps, freeHeading } from '../src/ui/free-ui.ts';
 import { saveEventRecord } from '../src/event-records.ts';
 
 function explore(flying: boolean, vehicle: string) {
-  const choice = eventSelection('free', flying ? 'flight' : 'classic', flying ? 'cloud-gates' : 'hangar', vehicle);
+  const choice = eventSelection('free', flying ? 'flight' : 'classic', flying ? 'open-sky' : 'open-range', vehicle);
   return new Race(new Track(choice.stage), choice.vehicle, 'free');
 }
 
@@ -151,24 +157,480 @@ test('terrain buffers are bounded, deterministic and match physics across tile s
   }
 });
 
-test('free mode switches between air and ground while keeping both race routes, and never loads ghosts', () => {
+test('free riders can cross both sides of the road without rail contact or race penalties', () => {
+  for (const mode of ['mtb', 'downhill'] as const) for (const direction of [-1, 1]) {
+    const choice = eventSelection('free', mode, undefined, undefined);
+    const race = new Race(new Track(choice.stage), choice.vehicle, 'free');
+    assert.equal(race.mode, mode);
+    assert.equal(race.stageId, 'open-range');
+    assert.equal(race.downhillTraffic, undefined);
+    const guide = competitionDialog('controls', race, String)!;
+    assert.match(guide, mode === 'mtb' ? /站姿蹬车/ : /蹬地起步/);
+    assert.doesNotMatch(guide, /罚时|名次|倒计时|undefined/);
+    race.start();
+    race.heading = race.travelHeading = -direction * Math.PI / 2;
+    const drive = { ...idleControls(), throttle: true, nitro: true };
+    for (let i = 0; i < 480; i++) {
+      race.update(1 / 60, drive);
+      assert.equal(race.scrapes.size, 0);
+    }
+    assert.ok(race.position.x * direction > 100);
+    assert.equal(race.integrity, 100);
+    assert.equal(race.phase, 'racing');
+    const distance = race.distance;
+    race.recover();
+    assert.equal(race.position.x, 0);
+    assert.equal(race.distance, distance);
+    assert.equal(race.penalty, 0);
+  }
+});
+
+function selectionContext() {
   const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const track = new Track();
   const context = vm.createContext({
     Track, Race, RaceTimeline, eventSelection, getVehicle, AIRCRAFT, parseEvent, race: new Race(track), track,
     settings: { ...settings, stageId: 'depot', flightStageId: 'canyon-wings' },
-    ui: { closeDialog() {}, setSelection() {}, toast() {} },
+    ui: {
+      dialog: { open: false, dataset: { page: '' } },
+      openDialog(page: string) { this.dialog.open = true; this.dialog.dataset.page = page; },
+      closeDialog() { this.dialog.open = false; }, setSelection() {}, toast() {},
+    },
     view: { contextAvailable: true, setStage() {}, setVehicle() {}, reset() {} },
-    saveSettings() {}, audio: { reset() {}, unlock() {} }, input: { clear() {} },
+    saveSettings() {}, audio: { reset() {}, unlock() {}, silence() {} }, input: { clear() {} },
     performance: { now: () => 1000 }, generation: 0, lastFrame: 0, dirty: false, wasPausedForDialog: false,
-    recording: { stop() {} },
+    recording: { paused: false, setPaused(value: boolean) { this.paused = value; }, stop() {} },
     ghostRecords: { load() { assert.fail('free exploration should skip ghost loading'); } },
   });
-  vm.runInContext(ts.transpile(source.slice(source.indexOf('function start('), source.indexOf('input.onCommand =')), { target: ts.ScriptTarget.ES2022 }), context);
+  vm.runInContext(ts.transpile(source.slice(source.indexOf('function closeDialog('), source.indexOf('input.onResetView =')), { target: ts.ScriptTarget.ES2022 }), context);
+  return context;
+}
+
+test('all race layouts retain their routes and allow leaving either side in free exploration', () => {
+  const courses = [...STAGES, ...MTB_STAGES, ...DOWNHILL_STAGES, ...FLIGHT_STAGES];
+  assert.equal(new Set(FREE_MAPS.map(map => map.id)).size, courses.length + FREE_STAGES.length);
+  const vehicle = getVehicle('falcon');
+  for (const original of courses) {
+    const stage = getFreeMap(original.id);
+    assert.equal(stage.id, original.id);
+    assert.equal(stage.freeCourse, true);
+    assert.equal(stage.points, original.points);
+    assert.equal(getStage(stage.id), original);
+    assert.ok(!original.freeRoam);
+    const track = new Track(stage);
+    const guards = new THREE.Group();
+    buildTrackBarriers(guards, track);
+    assert.equal(guards.children.length, 0);
+    const race = new Race(track, vehicle, 'free');
+    assert.equal(race.vehicle, vehicle);
+    assert.equal(race.opponents.cars.length, 0);
+    assert.equal(race.checkpointCount, 0);
+    assert.equal(race.downhillTraffic, undefined);
+    for (const side of [-1, 1]) {
+      race.start();
+      const start = { ...race.position };
+      const heading = race.heading + side * Math.PI / 2;
+      race.heading = race.travelHeading = heading;
+      race.speed = 22;
+      const drive = { ...idleControls(), throttle: true };
+      for (let i = 0; i < 120; i++) race.update(1 / 60, drive);
+      assert.ok(Math.hypot(race.position.x - start.x, race.position.z - start.z) > track.boundaryEdge, stage.id);
+      assert.ok(Number.isFinite(race.position.y));
+      assert.equal(race.integrity, 100);
+      assert.equal(race.phase, 'racing');
+      assert.equal(race.scrapes.size, 0);
+      assert.equal(race.railImpact, 0);
+      assert.equal(race.penalty, 0);
+      race.recover();
+      assert.deepEqual(race.position, start);
+    }
+    if (track.venueBounds) {
+      const outside = { x: track.venueBounds.maxX + 100, z: track.venueBounds.minZ - 100, y: 0 };
+      assert.equal(track.confine(outside, 1), false);
+      assert.equal(track.surfaceHeight(outside.x, outside.z), track.venueBounds.floor);
+    }
+    const flight = new Race(track, AIRCRAFT[0], 'free');
+    assert.ok(flight.isFlying && flight.airHeight >= 129.99);
+    assert.equal(flight.flightCeiling, 900);
+    flight.start();
+    flight.update(1 / 60, { ...idleControls(), throttle: true });
+    assert.ok(flight.airHeight >= 18 && !flight.crashed);
+  }
+});
+
+test('free map search combines categories with names and numbers without changing the selected map', () => {
+  function field() {
+    return { value: '', update() {}, addEventListener(_: string, fn: () => void) { this.update = fn; } };
+  }
+  function visibility() {
+    return { hidden: false, toggle(_: string, hide: boolean) { this.hidden = hide; } };
+  }
+  const group = field(), search = field(), empty = { classList: visibility() };
+  const cards = [
+    { dataset: { group: '公路', stage: 'pine' }, textContent: '02 / Pine', classList: visibility() },
+    { dataset: { group: '山地车', stage: 'fir-trail' }, textContent: 'MTB01 / 杉岭林道', classList: visibility() },
+  ];
+  const grid = { scrollTop: 10, querySelectorAll: () => cards };
+  const nodes: Record<string, unknown> = { '[data-map-group]': group, '[data-map-search]': search, '.free-map-grid': grid, '[data-map-empty]': empty };
+  bindFreeMaps({ querySelector: (s: string) => nodes[s] } as unknown as HTMLDialogElement);
+  search.value = ' mtb01 '; search.update();
+  assert.deepEqual(cards.map(c => c.classList.hidden), [true, false]);
+  assert.equal(grid.scrollTop, 0);
+  group.value = '公路'; group.update();
+  assert.equal(empty.classList.hidden, false);
+  search.value = 'PINE'; search.update();
+  assert.deepEqual(cards.map(c => c.classList.hidden), [false, true]);
+  assert.equal(empty.classList.hidden, true);
+});
+
+test('free halls retain the route and roof but remove the course barriers and wall panels', () => {
+  for (const stage of STAGES.filter(map => map.venue)) {
+    const track = new Track(getFreeMap(stage.id));
+    const root = buildIndoorVenue(new THREE.Group(), track);
+    try {
+      assert.ok(root.getObjectByName('indoor-road') && root.getObjectByName('venue-roof'));
+      root.traverse(object => assert.doesNotMatch(object.name, /course-barriers|wall-|venue-windows|closed-shutters|shutter-ribs/));
+    } finally { disposeObject(root); }
+  }
+});
+
+test('the free terrain perimeter continues each slope through distant sides and corners', () => {
+  const root = new THREE.Group();
+  const terrain = new THREE.BufferGeometry();
+  terrain.setAttribute('position', new THREE.Float32BufferAttribute([-1, 1, 1, 1, 3, 1, -1, 5, -1, 1, 7, -1], 3));
+  terrain.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+  const extend = courseEdge(root, terrain, 1, 1);
+  try {
+    extend(-42000, 50000);
+    const ray = new THREE.Raycaster();
+    for (const [x, z, y] of [[0, 50000, 2], [0, -50000, 6], [-42000, 0, 3], [100, 0, 5], [-42000, 50000, 1], [99, -99, 7]]) {
+      ray.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0));
+      assert.ok(Math.abs(ray.intersectObject(root)[0].point.y - y) < 1e-6);
+    }
+  } finally { disposeObject(root); terrain.dispose(); }
+});
+
+test('switching between free exploration and racing on the same route restores course rules', () => {
+  const context = selectionContext();
+  const { onAction, onSelect } = context.ui;
+  onAction('event-free', 'classic');
+  onSelect('stage', 'depot');
+  const free = context.race.track;
+  assert.equal(free.definition.freeCourse, true);
+  onAction('event-race', 'classic');
+  assert.notEqual(context.race.track, free);
+  assert.equal(context.race.track.definition, getStage('depot'));
+  assert.ok(context.race.opponents.cars.length > 0);
+  onAction('event-free', 'downhill');
+  assert.equal(context.race.track.definition, getFreeMap('depot'));
+  onSelect('stage', 'mist-descent');
+  assert.equal(context.race.downhillTraffic, undefined);
+  onSelect('vehicle', 'falcon', 'flight');
+  assert.equal(context.race.stageId, 'mist-descent');
+  assert.equal(context.race.isFlying, true);
+  onSelect('stage', 'fir-trail');
+  assert.equal(context.race.isFlying, true);
+  onSelect('vehicle', 'falcon', 'classic');
+  assert.equal(context.race.vehicle, getVehicle('falcon'));
+  assert.equal(context.race.stageId, 'fir-trail');
+  assert.equal(context.settings.stageId, 'depot');
+});
+
+test('live free vehicle changes preserve the current course, position, heading and trip across all categories', () => {
+  const context = selectionContext();
+  const { onAction, onSelect, dialog } = context.ui;
+  onAction('event-free', 'classic');
+  onSelect('stage', 'mist-descent');
+  onSelect('vehicle', 'falcon', 'classic');
+  onAction('start');
+  const { track } = context;
+  context.view.setStage = () => assert.fail('switching vehicles must keep the loaded world');
+  const x = 134.2, z = -56.7, heading = 1.42;
+  const floor = track.surfaceHeight(x, z);
+  Object.assign(context.race, { position: { x, y: floor, z }, heading, speed: 7, distance: 4832, elapsed: 270 });
+  context.race.orbitCamera(82, 11);
+  context.race.zoomCamera(30);
+  const { cameraOrbit, cameraDistanceScale } = context.race;
+  for (const [mode, vehicle] of [
+    ['flight', AIRCRAFT.find(v => v.id === 'falcon')!], ['flight', AIRCRAFT.find(v => v.id === 'tomcat')!],
+    ['mtb', MOUNTAIN_BIKES[0]], ['mountain', OFFROAD_VEHICLES[0]], ['downhill', LONGBOARDS[0]],
+    ['classic', VEHICLES.find(v => v.mode === 'motorcycle')!], ['classic', getVehicle('falcon')],
+  ] as const) {
+    context.input.onCommand('KeyB');
+    assert.equal(dialog.dataset.page, 'garage');
+    assert.equal(context.race.phase, 'paused');
+    assert.equal(context.recording.paused, true);
+    const garage = competitionDialog('garage', context.race, String)!;
+    assert.match(garage, /原地切换载具/);
+    assert.doesNotMatch(garage, /disabled/);
+    onSelect('stage', 'open-range');
+    assert.equal(context.race.stageId, 'mist-descent');
+    onSelect('vehicle', vehicle.id, mode);
+    const current: Race = context.race;
+    assert.equal(current.track, track);
+    assert.equal(current.vehicle, vehicle);
+    assert.equal(current.phase, 'racing');
+    assert.equal(dialog.open, false);
+    assert.equal(context.recording.paused, false);
+    assert.equal(current.position.x, x);
+    assert.equal(current.position.z, z);
+    assert.equal(current.heading, heading);
+    assert.deepEqual(current.cameraOrbit, cameraOrbit);
+    assert.equal(current.cameraDistanceScale, cameraDistanceScale);
+    assert.equal(current.speed, 7);
+    assert.equal(current.distance, 4832);
+    assert.equal(current.elapsed, 270);
+    assert.deepEqual(context.timeline.pose.position, current.position);
+    assert.equal(context.timeline.pose.heading, heading);
+    if (mode === 'flight') {
+      assert.equal(current.position.y, floor + (vehicle.id === 'falcon' ? 18 : 105));
+      current.position.y = floor + 105;
+    } else assert.equal(current.position.y, current.suspension?.height ?? floor);
+  }
+});
+
+test('live free garage cancels to the originating screen and resumes after a selection from pause', () => {
+  const context = selectionContext();
+  const { onAction, onSelect, dialog } = context.ui;
+  onAction('event-free', 'classic');
+  onAction('start');
+  const original = context.race;
+  onAction('garage');
+  context.input.onCommand('Escape');
+  assert.equal(original.phase, 'racing');
+  assert.equal(dialog.open, false);
+  onAction('pause');
+  assert.match(competitionDialog('pause', original, String)!, /data-action="garage"/);
+  onAction('garage');
+  onAction('close');
+  assert.equal(original.phase, 'paused');
+  assert.equal(dialog.dataset.page, 'pause');
+  onAction('garage');
+  onSelect('vehicle', original.vehicleId, 'classic');
+  assert.equal(context.race, original);
+  assert.equal(context.race.phase, 'racing');
+  onAction('pause');
+  onAction('garage');
+  onSelect('vehicle', MOUNTAIN_BIKES[0].id, 'mtb');
+  assert.equal(context.race.isMTB, true);
+  assert.equal(context.race.phase, 'racing');
+  assert.equal(dialog.open, false);
+});
+
+test('live free map switches keep every vehicle category, trip totals and the recording across worlds and courses', () => {
+  const context = selectionContext();
+  const { onAction, onSelect, dialog } = context.ui;
+  onAction('event-free', 'classic');
+  onSelect('stage', 'open-range');
+  onAction('start');
+  const stages: Track[] = [];
+  context.view.setStage = (track: Track) => stages.push(track);
+  context.recording.stop = () => assert.fail('changing maps must not stop the recording');
+  for (const [mode, vehicle, destination] of [
+    ['classic', getVehicle('falcon'), 'open-sky'],
+    ['flight', AIRCRAFT.find(v => v.id === 'falcon')!, 'mist-descent'],
+    ['mtb', MOUNTAIN_BIKES[0], 'canyon-wings'],
+    ['mountain', OFFROAD_VEHICLES[0], 'mud-flats'],
+    ['downhill', LONGBOARDS[0], 'fir-trail'],
+    ['classic', VEHICLES.find(v => v.mode === 'motorcycle')!, 'depot'],
+  ] as const) {
+    onAction('garage');
+    onSelect('vehicle', vehicle.id, mode);
+    Object.assign(context.race, { speed: 11, elapsed: 42, distance: 395, nitro: 7 });
+    context.input.onCommand('KeyM');
+    assert.equal(dialog.dataset.page, 'stage');
+    assert.equal(context.race.phase, 'paused');
+    assert.equal(context.recording.paused, true);
+    const picker = competitionDialog('stage', context.race, String)!;
+    assert.doesNotMatch(picker, /disabled/);
+    assert.deepEqual([...picker.matchAll(/data-stage="([^"]+)"/g)].map(m => m[1]), FREE_MAPS.map(m => m.id));
+    const before = stages.length;
+    context.view.setVehicle = () => assert.fail('a map change must keep the existing vehicle model');
+    onSelect('stage', destination);
+    context.view.setVehicle = () => {};
+    const current: Race = context.race;
+    assert.equal(stages.length, before + 1);
+    assert.equal(stages.at(-1), current.track);
+    assert.equal(current.track.definition, getFreeMap(destination));
+    assert.equal(current.isFree, true);
+    assert.equal(current.vehicle, vehicle);
+    assert.equal(current.mode, mode);
+    assert.equal(current.phase, 'racing');
+    assert.equal(current.speed, 0);
+    assert.equal(current.elapsed, 42);
+    assert.equal(current.distance, 395);
+    assert.equal(current.nitro, 7);
+    const spawn = new Race(current.track, vehicle, 'free');
+    assert.deepEqual(current.position, spawn.position);
+    assert.equal(current.heading, spawn.heading);
+    assert.deepEqual(context.timeline.pose.position, spawn.position);
+    assert.equal(context.settings.freeStageId, destination);
+    assert.equal(context.settings.stageId, 'depot');
+    assert.equal(context.settings.flightStageId, 'canyon-wings');
+    assert.equal(dialog.open, false);
+    assert.equal(context.recording.paused, false);
+  }
+});
+
+test('live free map picker handles cancel, same map and selections from pause', () => {
+  const context = selectionContext();
+  const { onAction, onSelect, dialog } = context.ui;
+  onAction('event-free', 'mtb');
+  onSelect('stage', 'fir-trail');
+  onAction('start');
+  const original = context.race;
+  original.speed = 9;
+  original.position.x = 67;
+  onAction('stage');
+  context.input.onCommand('Escape');
+  assert.equal(dialog.open, false);
+  assert.equal(original.phase, 'racing');
+  onAction('stage');
+  onSelect('stage', 'fir-trail');
+  assert.equal(context.race, original);
+  assert.equal(original.speed, 9);
+  assert.equal(original.position.x, 67);
+  assert.equal(original.phase, 'racing');
+  onAction('pause');
+  assert.match(competitionDialog('pause', original, String)!, /data-action="stage"/);
+  onAction('stage');
+  onAction('close');
+  assert.equal(original.phase, 'paused');
+  assert.equal(dialog.dataset.page, 'pause');
+  onAction('stage');
+  onSelect('stage', 'granite-pass');
+  assert.equal(context.race.stageId, 'granite-pass');
+  assert.equal(context.race.vehicle, original.vehicle);
+  assert.equal(context.race.phase, 'racing');
+  assert.equal(dialog.open, false);
+});
+
+test('live free garage and map shortcuts leave competitive races and existing dialogs alone', () => {
+  const context = selectionContext();
+  const { onAction, onSelect, dialog } = context.ui;
+  onAction('event-race', 'classic');
+  context.race.phase = 'racing';
+  const original = context.race;
+  context.input.onCommand('KeyB');
+  context.input.onCommand('KeyM');
+  assert.equal(dialog.open, false);
+  assert.equal(original.phase, 'racing');
+  onAction('pause');
+  context.input.onCommand('KeyB');
+  context.input.onCommand('KeyM');
+  assert.equal(dialog.dataset.page, 'pause');
+  onSelect('stage', 'open-sky');
+  onSelect('vehicle', MOUNTAIN_BIKES[0].id, 'mtb');
+  assert.equal(context.race, original);
+});
+
+test('live free vehicle changes preserve a jump and limit speed for the new vehicle', () => {
+  const car = explore(false, 'falcon');
+  car.start();
+  car.speed = 90;
+  car.vertical.launch(3);
+  car.position.y += 5;
+  car.vertical.height = car.position.y;
+  const bike = new Race(car.track, MOUNTAIN_BIKES[0], 'free');
+  bike.continueFreeRoam(car);
+  assert.deepEqual(bike.position, car.position);
+  assert.equal(bike.airborne, true);
+  assert.equal(bike.vertical.velocity, 3);
+  assert.equal(bike.speed, bike.vehicle.topSpeed / 3.6);
+  bike.update(1 / 60, idleControls());
+  assert.ok(bike.position.y > car.position.y);
+});
+
+test('one free garage selects every catalog model on the four open worlds, including shared aircraft and car IDs', () => {
+  const context = selectionContext();
+  const { onAction, onSelect } = context.ui;
+  onAction('event-free', 'mountain');
+  onSelect('stage', 'mud-flats');
+  const race = context.race;
+  const html = competitionDialog('garage', race, String)!;
+  const tabs = [...html.matchAll(/data-free-category="/g)].map(() => ({
+    click() {}, setAttribute() {},
+    addEventListener(_: string, fn: () => void) { this.click = fn; },
+  }));
+  const grid = { innerHTML: '' };
+  bindFreeGarage({ querySelectorAll: () => tabs, querySelector: (selector: string) => selector === '.catalog-grid' ? grid : null } as unknown as HTMLDialogElement, race);
+  const catalogs = [VEHICLES.filter(v => v.mode === 'car'), VEHICLES.filter(v => v.mode === 'motorcycle'),
+    MOUNTAIN_BIKES, LONGBOARDS, OFFROAD_VEHICLES, AIRCRAFT];
+  assert.equal(tabs.length, catalogs.length);
+  tabs.forEach((tab, i) => {
+    tab.click();
+    const cards = [...grid.innerHTML.matchAll(/data-vehicle="([^"]+)" data-mode="([^"]+)"/g)];
+    assert.deepEqual(cards.map(m => m[1]).sort(), catalogs[i].map(v => v.id).sort());
+    for (const [, id, mode] of cards) {
+      const previousMap = context.race.stageId;
+      onSelect('vehicle', id, mode);
+      assert.equal(context.race.stageId, previousMap);
+      const maps = competitionDialog('stage', context.race, String)!;
+      assert.deepEqual([...maps.matchAll(/data-stage="([^"]+)"/g)].map(m => m[1]), FREE_MAPS.map(s => s.id));
+      assert.equal(maps.match(/aria-pressed="true"/g)?.length, 1);
+      assert.doesNotMatch(maps, /undefined|NaN| disabled/);
+      for (const map of FREE_MAPS) {
+        const choice = eventSelection('free', mode as Race['mode'], map.id, id);
+        assert.equal(choice.stage, map);
+        assert.equal(choice.vehicle, context.race.vehicle);
+      }
+      for (const map of FREE_STAGES) {
+        onSelect('stage', map.id);
+        const selected: Race = context.race;
+        assert.equal(selected.stageId, map.id);
+        assert.equal(context.settings.freeStageId, map.id);
+        assert.equal(selected.vehicle, catalogs[i].find(v => v.id === id));
+        assert.equal(selected.isFree, true);
+        assert.equal(selected.isFlying, mode === 'flight');
+        assert.equal(selected.isMountain, mode === 'mountain');
+        assert.equal(selected.opponents.cars.length, 0);
+        assert.equal(selected.checkpointCount, 0);
+        const start = { ...selected.position };
+        if (selected.isFlying) assert.equal(selected.airHeight, 130);
+        else if (map.id === 'open-sky') assert.ok(start.y > 0);
+        selected.phase = 'racing';
+        const drive = { ...idleControls(), throttle: true, nitro: true, lift: -1 };
+        for (let n = 0; n < 12; n++) selected.update(1 / 60, drive);
+        assert.ok(selected.distance > 0 && Object.values(selected.position).every(Number.isFinite), map.id + ' ' + id);
+        if (selected.isFlying) assert.ok(selected.airHeight >= 18);
+        selected.recover();
+        assert.deepEqual(selected.position, start);
+        selected.phase = 'menu';
+      }
+    }
+  });
+  onSelect('vehicle', 'falcon', 'classic');
+  assert.equal(context.race.vehicle, getVehicle('falcon'));
+  for (const [mode, stage] of [['mtb', settings.mtbStageId], ['downhill', settings.downhillStageId]]) {
+    onAction('event-race', mode);
+    assert.equal(context.race.stageId, stage);
+  }
+});
+
+test('off-road vehicles keep suspension without invisible rocks, winch anchors or trial gates on other maps', () => {
+  for (const map of FREE_STAGES.filter(stage => !stage.offroad)) {
+    const { stage, vehicle } = eventSelection('free', 'mountain', map.id, 'bison');
+    const race = new Race(new Track(stage), vehicle, 'free');
+    race.start();
+    assert.ok(race.suspension);
+    race.suspension.rocks.collide = () => assert.fail('no rock field on ' + map.id);
+    assert.equal(race.mountainAction('climb-trail'), undefined);
+    assert.equal(race.mountainAction('winch'), undefined);
+    assert.equal(race.lowRange, false);
+    assert.equal(race.mudLevel, 0);
+    assert.equal(race.waterDepth, 0);
+    race.update(1 / 60, { ...idleControls(), throttle: true });
+  }
+});
+
+test('free mode switches between air and ground while keeping both race routes, and never loads ghosts', () => {
+  const context = selectionContext();
   const { onAction, onSelect } = context.ui;
   onAction('event-free'); onSelect('vehicle', 'apex');
   assert.equal(context.race.stageId, 'open-range');
   onAction('mode-flight'); onSelect('vehicle', 'tomcat');
+  assert.equal(context.race.stageId, 'open-range');
+  onSelect('stage', 'open-sky');
   assert.equal(context.race.stageId, 'open-sky');
   onAction('spectate'); assert.equal(context.race.phase, 'menu');
   onAction('start'); assert.equal(context.race.phase, 'racing');
@@ -177,6 +639,8 @@ test('free mode switches between air and ground while keeping both race routes, 
   onAction('mode-classic');
   assert.equal(context.race.stageId, 'depot'); assert.equal(context.race.vehicleId, 'apex');
   onAction('mode-mountain'); onSelect('vehicle', 'bison');
+  assert.equal(context.race.stageId, 'open-sky');
+  onSelect('stage', 'granite-pass');
   assert.equal(context.race.stageId, 'granite-pass');
   assert.equal(context.settings.mountainVehicleId, 'bison');
   assert.equal(context.settings.vehicleId, 'apex');
@@ -185,7 +649,8 @@ test('free mode switches between air and ground while keeping both race routes, 
   onAction('mode-mountain');
   assert.equal(context.race.vehicleId, 'bison');
   onAction('event-free'); onAction('mode-downhill');
-  assert.equal(context.race.isLongboard, true); assert.equal(context.race.eventId, 'race');
+  assert.equal(context.race.isLongboard, true); assert.equal(context.race.eventId, 'free');
+  assert.equal(context.race.stageId, 'granite-pass');
 });
 
 test('free flight updates instruments and touch controls without looking up a target gate', () => {
@@ -197,12 +662,20 @@ test('free flight updates instruments and touch controls without looking up a ta
     querySelectorAll() { return controls; },
   } as unknown as Document;
   try {
-    const race = explore(true, 'tomcat');
-    race.start(); updateFlightHUD(race);
-    assert.match(instrument.textContent, /离地 130 m/);
-    assert.ok(controls.every(button => !button.disabled));
-    race.pause(); updateFlightHUD(race);
-    assert.ok(controls.every(button => button.disabled));
+    for (const map of FREE_STAGES) {
+      const { stage, vehicle } = eventSelection('free', 'flight', map.id, 'tomcat');
+      const race = new Race(new Track(stage), vehicle, 'free');
+      race.start(); updateFlightHUD(race);
+      assert.match(instrument.textContent, /离地 130 m/);
+      assert.ok(controls.every(button => !button.disabled));
+      const descend = { ...idleControls(), lift: -1 };
+      for (let i = 0; i < 600; i++) race.update(1 / 60, descend);
+      updateFlightHUD(race);
+      assert.match(instrument.textContent, /低空保护/);
+      assert.equal(race.crashed, false);
+      race.pause(); updateFlightHUD(race);
+      assert.ok(controls.every(button => button.disabled));
+    }
   } finally {
     if (previous) globalThis.document = previous;
     else Reflect.deleteProperty(globalThis, 'document');

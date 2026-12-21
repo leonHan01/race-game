@@ -1,22 +1,40 @@
+import { isSprayPattern, type SprayPattern } from './content/spray-patterns';
 import { isPantsColor, type PantsColor, type PantsLength } from './content/rider-kits';
 import { defaultHelmet, readHelmet, type HelmetChoice } from './content/helmets';
-import { mixedVehicle } from './content/mixed';
+import { mixedVehicle, type MixedVehicleId } from './content/mixed';
 import { offroadStage } from './content/free-roam';
 import { parseLandscape, type LandscapeSetting } from './content/landscapes';
 import type { Difficulty } from './simulation/race';
-import { parseDifficulty } from './content/difficulties';
-import { getStage, DOWNHILL_STAGE, type StageDefinition, type StageId } from './content/stages';
-import { getVehicle, LONGBOARD, type VehicleId, type VehicleMode } from './content/vehicles';
+import { parseAIDifficulty, parseDifficulty, type AIDifficulty } from './content/difficulties';
+import { getStage, getMountainBikeStage, MTB_STAGE, DOWNHILL_STAGE, type StageDefinition, type StageId } from './content/stages';
+import { getMountainBike, getVehicle, LONGBOARD, MTB, type VehicleId, type VehicleMode } from './content/vehicles';
 import { getAircraft } from './content/aircraft';
 import type { RaceMode } from './content/modes';
 import { FLIGHT_STAGES } from './content/flight-stages';
 import { eventStageAllowed, parseEvent, type EventId, type PursuitRole } from './content/events';
 
-export const LIVERIES = [
+export type PaintFinish = 'matte' | 'gloss' | 'metallic' | 'sage' | 'burgundy';
+interface Livery {
+  name: string;
+  color: string;
+  accent: string;
+  finish?: PaintFinish;
+}
+// Saved games store the index. Keep the original three entries in place.
+export const LIVERIES: Livery[] = [
   { name: '砂岩白', color: '#dedbd0', accent: '#d77c35' },
   { name: '森林绿', color: '#52675a', accent: '#e8c25b' },
   { name: '竞赛红', color: '#ae4133', accent: '#efebe0' },
+  { name: '哑光黑', color: '#202226', accent: '#555a60', finish: 'matte' },
+  { name: '哑光灰', color: '#777b80', accent: '#35383d', finish: 'matte' },
+  { name: '白色', color: '#f8f9fa', accent: '#454d56', finish: 'gloss' },
+  { name: '银色', color: '#bfc6ce', accent: '#505963', finish: 'metallic' },
+  { name: '深绿', color: '#516054', accent: '#141718', finish: 'sage' },
+  { name: '深红色', color: '#81112c', accent: '#19191d', finish: 'burgundy' },
 ];
+export function isBasicPaint(index: number | 'team') {
+  return typeof index === 'number' && !!LIVERIES[index]?.finish;
+}
 export const RIDER_OUTFITS = {
   alpine: '山岚 T 恤', varsity: '27 号球衫', breaker: '蓝潮 T 恤', voltage: '闪电 T 恤',
   bloom: '野花 T 恤', checkers: '方格旗 T 恤', orbit: '星环 T 恤',
@@ -41,11 +59,17 @@ function readSmoke(saved?: SmokeSettings | boolean, oldColor?: string): SmokeSet
   };
 }
 export type DownhillStyle = 'original' | 'comic' | 'manga';
-export const longboardCameras = { follow: '跟随视角', near: '近距跟随', close: '贴身跟随', low: '低位视角' } as const;
-export type LongboardCamera = keyof typeof longboardCameras;
-export const isLongboardCamera = (id: unknown): id is LongboardCamera => typeof id === 'string' && Object.hasOwn(longboardCameras, id);
-export function nextLongboardCamera(current: LongboardCamera) {
-  const views = Object.keys(longboardCameras) as LongboardCamera[];
+
+export function supportsDownhillStyle(mode: RaceMode) {
+  return mode === 'downhill' || mode === 'mtb';
+}
+
+// Ground vehicles and downhill riders share the preset order, with separate saved choices.
+export const followCameras = { follow: '跟随视角', near: '近距跟随', close: '贴身跟随', low: '低位视角' } as const;
+export type FollowCamera = keyof typeof followCameras;
+export const isFollowCamera = (id: unknown): id is FollowCamera => typeof id === 'string' && Object.hasOwn(followCameras, id);
+export function nextFollowCamera(current: FollowCamera) {
+  const views = Object.keys(followCameras) as FollowCamera[];
   return views[(views.indexOf(current) + 1) % views.length];
 }
 
@@ -53,8 +77,8 @@ export function isDownhillStyle(value: unknown): value is DownhillStyle {
   return value === 'original' || value === 'comic' || value === 'manga';
 }
 export type ToggleSetting = typeof toggles[number];
-export interface Settings extends Record<ToggleSetting, boolean> { mixedStageId: StageId; mixedVehicleId: VehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; riderOutfit: RiderOutfit; helmetSmoke: Record<'longboard' | 'motorcycle', SmokeSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; longboardCamera: LongboardCamera; stageId: StageId; vehicleId: VehicleId; downhillStyle: DownhillStyle; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; mountainStageId: StageId; mountainVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
-export const settings: Settings = { mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, downhillPaceNotes: false, downhillVoice: false, autoThrottle: false, difficulty: 'medium', riderOutfit: 'alpine', riderTattoos: true, speedFire: true, showGhosts: true, recordHUD: false, helmetSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, longboardCamera: 'follow', stageId: 'pine', vehicleId: 'falcon', downhillStyle: 'original', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
+export interface Settings extends Record<ToggleSetting, boolean> { spray: SprayPattern; sprayPhoto: boolean; teamWrap: boolean; mixedStageId: StageId; mixedVehicleId: MixedVehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; aiDifficulty: AIDifficulty; riderOutfit: RiderOutfit; helmetSmoke: Record<'longboard' | 'motorcycle', SmokeSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; vehicleCamera: FollowCamera; longboardCamera: FollowCamera; stageId: StageId; vehicleId: VehicleId; downhillStyle: DownhillStyle; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; freeStageId: StageId; mountainStageId: StageId; mountainVehicleId: VehicleId; mtbStageId: StageId; mtbVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
+export const settings: Settings = { spray: 'none', sprayPhoto: true, teamWrap: true, mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, downhillPaceNotes: false, downhillVoice: false, autoThrottle: false, difficulty: 'medium', aiDifficulty: 'auto', riderOutfit: 'alpine', riderTattoos: true, speedFire: true, showGhosts: true, recordHUD: false, helmetSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, vehicleCamera: 'follow', longboardCamera: 'follow', stageId: 'pine', vehicleId: 'falcon', downhillStyle: 'original', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', freeStageId: 'open-range', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mtbStageId: MTB_STAGE.id, mtbVehicleId: MTB.id, mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
 try {
   const saved: unknown = JSON.parse(localStorage.getItem('dustline-settings') ?? 'null');
   if (saved && typeof saved === 'object') {
@@ -66,15 +90,22 @@ try {
     if (s.quality === 'low' || s.quality === 'standard') settings.quality = s.quality;
     for (const key of toggles) if (typeof s[key] === 'boolean') settings[key] = s[key];
     settings.difficulty = parseDifficulty(s.difficulty);
-    settings.mixedVehicleId = mixedVehicle(s.mixedVehicleId).id;
+    settings.aiDifficulty = parseAIDifficulty(s.aiDifficulty);
+    settings.mixedVehicleId = mixedVehicle(s.mixedVehicleId).mixedId;
     const mixedStage = getStage(s.mixedStageId);
     if (s.mixedStageId && eventStageAllowed('mixed', mixedStage)) settings.mixedStageId = mixedStage.id;
     settings.eventId = parseEvent(s.eventId); settings.pursuitRole = s.pursuitRole === 'chase' ? 'chase' : 'escape';
+    settings.mtbStageId = getMountainBikeStage(s.mtbStageId).id;
+    settings.mtbVehicleId = getMountainBike(s.mtbVehicleId).id;
     settings.mountainStageId = offroadStage(s.mountainStageId).id;
+    const freeMap = getStage(s.freeStageId);
+    // Migrate saves from before the shared free map picker.
+    settings.freeStageId = freeMap.id === s.freeStageId ? freeMap.id : s.mode === 'mountain' ? settings.mountainStageId
+      : s.eventId === 'free' && s.mode === 'flight' ? 'open-sky' : 'open-range';
     const mountainVehicle = getVehicle(s.mountainVehicleId);
     if (mountainVehicle.suspension) settings.mountainVehicleId = mountainVehicle.id;
     if (s.mode === 'mountain') settings.eventId = 'free';
-    if (s.mode === 'mtb') settings.eventId = 'race';
+    if (s.mode === 'mtb' && settings.eventId !== 'free') settings.eventId = 'race';
     if (s.mode === 'mtb' || s.mode === 'mountain' || s.mode === 'classic' || s.mode === 'downhill' || s.mode === 'flight') settings.mode = s.mode;
     if (isRiderOutfit(s.riderOutfit)) settings.riderOutfit = s.riderOutfit;
     settings.helmets.longboard = readHelmet(s.helmets?.longboard);
@@ -86,8 +117,14 @@ try {
     const pantsColor = s.riderPantsColor ?? ('riderShorts' in s ? s.riderShorts : undefined);
     if (isPantsColor(pantsColor)) settings.riderPantsColor = pantsColor;
     if (Number.isInteger(s.livery) && s.livery! >= 0 && s.livery! < LIVERIES.length) settings.livery = s.livery!;
+    if (typeof s.sprayPhoto === 'boolean') settings.sprayPhoto = s.sprayPhoto;
+    if (isSprayPattern(s.spray)) settings.spray = s.spray;
+    if (typeof s.teamWrap === 'boolean') settings.teamWrap = s.teamWrap;
     if (s.camera === 0 || s.camera === 1) settings.camera = s.camera;
-    settings.longboardCamera = isLongboardCamera(s.longboardCamera) ? s.longboardCamera : settings.camera === 1 ? 'low' : 'follow';
+    // Older saves used the numeric aircraft camera for all motor vehicles.
+    const legacy = settings.camera === 1 ? 'low' : 'follow';
+    settings.vehicleCamera = isFollowCamera(s.vehicleCamera) ? s.vehicleCamera : legacy;
+    settings.longboardCamera = isFollowCamera(s.longboardCamera) ? s.longboardCamera : legacy;
     const stage = getStage(s.stageId); const vehicle = getVehicle(s.vehicleId);
     const downhillStage = getStage(s.downhillStageId); const downhillVehicle = getVehicle(s.downhillVehicleId);
     settings.stageId = stage.bikeTrail || stage.downhill || stage.flight || stage.freeRoam ? 'pine' : stage.id;
@@ -124,7 +161,7 @@ export function longboardAppearance(saved?: LongboardAppearance): LongboardAppea
 
 export type Weather = Pick<Settings, 'night' | 'rain'>;
 export function stageWeather(stage: StageDefinition, preferences: Weather = settings): Weather {
-  return { night: !stage.venue && preferences.night, rain: !stage.venue && preferences.rain };
+  return { night: stage.city === 'gotham' || (!stage.venue && preferences.night), rain: !stage.venue && preferences.rain };
 }
 export function weatherLabel(stage: StageDefinition, preferences: Weather = settings) {
   const { night, rain } = stageWeather(stage, preferences);
@@ -132,14 +169,17 @@ export function weatherLabel(stage: StageDefinition, preferences: Weather = sett
   return rain ? '下雨' : stage.weather;
 }
 export function saveSettings() { try { localStorage.setItem('dustline-settings', JSON.stringify(settings)); } catch { /* Keep session settings. */ } }
-export type RecordCategory = Pick<Settings, 'difficulty' | 'autoThrottle'> & Partial<Pick<Settings, 'stageId' | 'vehicleId' | 'mode'>>;
+export type RecordCategory = Pick<Settings, 'difficulty' | 'autoThrottle'> & Partial<Pick<Settings, 'stageId' | 'vehicleId' | 'mode' | 'aiDifficulty'>>;
 export const RECORD_PREFIX = 'dustline-best-v3-';
 export const stageRecordPrefix = (stageId: string) => `${RECORD_PREFIX}${stageId}-`;
-export const recordKey = (category: RecordCategory, difficulty: string = category.difficulty) => `${stageRecordPrefix(category.stageId ?? 'pine')}${category.vehicleId ?? 'falcon'}-${difficulty}-${category.autoThrottle ? 'auto' : 'manual'}${category.mode && category.mode !== 'classic' ? `-${category.mode}` : ''}`;
+// Following the game level and explicitly choosing that same level share the original records.
+const aiSuffix = ({ aiDifficulty, difficulty, mode }: RecordCategory) =>
+  (!mode || mode === 'classic') && aiDifficulty && aiDifficulty !== 'auto' && aiDifficulty !== difficulty ? `-ai-${aiDifficulty}` : '';
+export const recordKey = (category: RecordCategory, difficulty: string = category.difficulty) => `${stageRecordPrefix(category.stageId ?? 'pine')}${category.vehicleId ?? 'falcon'}-${difficulty}-${category.autoThrottle ? 'auto' : 'manual'}${category.mode && category.mode !== 'classic' ? `-${category.mode}` : ''}${aiSuffix(category)}`;
 export function bestTime(category: RecordCategory = settings): number | null {
   try {
     const current = localStorage.getItem(recordKey(category));
-    const oldDifficulty = category.difficulty === 'medium' ? 'club' : category.difficulty === 'hard' ? 'pro' : null;
+    const oldDifficulty = aiSuffix(category) ? null : category.difficulty === 'medium' ? 'club' : category.difficulty === 'hard' ? 'pro' : null;
     const previous = oldDifficulty ? localStorage.getItem(recordKey(category, oldDifficulty)) : null;
     const legacy = oldDifficulty && (!category.mode || category.mode === 'classic') && (category.stageId ?? 'pine') === 'pine' && (category.vehicleId ?? 'falcon') === 'falcon'
       ? localStorage.getItem(`dustline-best-v2-${oldDifficulty}-${category.autoThrottle ? 'auto' : 'manual'}`) : null;

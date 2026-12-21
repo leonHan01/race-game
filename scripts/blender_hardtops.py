@@ -68,9 +68,19 @@ def fenders(w, h, shape, flare_material):
             section.append((.425,h-.001))
             skin.append([(s*x,dy,z) for x,dy in section])
         rings(b.paint,skin)
-        box(skirt,(s*w,.102,0),(.166,.088,2*sill-.014),.024)
-        for z in steps(-sill+.1,sill-.1,13):
-            box(alloy,(s*(w+.045),.146,z),(.068,.007,.014))
+        # Tucked rock rails on the two US hardtops. The wagon steps have
+        # a broad tread, and the short Suzuki carries a narrow moulded sill.
+        if b.key in ('bronco','wrangler'):
+            span = sill-.081
+            tube(skirt,(s*(w+.048),.103,-span),(s*(w+.048),.103,span),.042,12)
+            box(black,(s*w,.127,0),(.113,.045,2*span+.047),.009)
+            for z in (-span*.81,0,span*.81):
+                box(alloy,(s*(w-.024),.096,z),(.133,.046,.065),.008)
+        else:
+            width = .109 if b.key=='jimny' else .183
+            box(skirt,(s*w,.102,0),(width,.088,2*sill-.014),.021)
+            for z in steps(-sill+.1,sill-.1,13):
+                box(alloy,(s*(w+width*.24),.146,z),(width*.414,.007,.014))
         for end in sides:
             center = end*b.base
             flares, liner = [], []
@@ -161,7 +171,7 @@ def mirror(s,w,h,mz,anchor):
     # Die-cast pedestal, curved shell, separate glass and a narrow repeater.
     square = b.key in ('wrangler','g63','jimny')
     x = w+.131
-    height = .099 if square else .078
+    height = .108 if b.key=='wrangler' else .093 if square else .078
     y=h+.181
     rail(black,[anchor,(s*(w+.021),h+.077,mz),(s*(x-.046),y-.059,mz)],.028,10)
     def section(z,r,dy):
@@ -172,7 +182,8 @@ def mirror(s,w,h,mz,anchor):
                  [(-.082,.41,0),(-.051,.818,.006),(.019,1,0),(.062,.93,0)]])
     rings(nickel,[section(.061,.83,0),section(.066,.812,0)])
     if b.key in ('g63','landcruiser','defender'):
-        rings(b.paint,[[(s*(x+.122*u),y+height*v,mz+z) for v,z in
+        cap = nickel if b.key=='landcruiser' else black if b.key=='defender' else b.paint
+        rings(cap,[[(s*(x+.122*u),y+height*v,mz+z) for v,z in
               [(.018,-depth),(.49,-depth*.84),(.82,-depth*.54),(.946,.008),(.04,.022)]]
               for u,depth in [(-.83,.039),(-.4,.086),(.235,.092),(.762,.066),(.914,.028)]])
         rail(amber,[(s*(x+.122*u),y+.003,mz-z) for u,z in
@@ -260,6 +271,12 @@ def greenhouse(w,h,roof,front,top,posts,*,cap,rake,taper,ribs=True):
                            (.81,.046,.81),(.883,.067,.944),(.925,.114,.98)]
                 for t,pad,outer in (corners if d>0 else reversed(corners)):
                     outline.append(side(mix(*edge,outer),outer,-.002))
+                    if b.key=='jimny' and left==edges[-2]:
+                        # Rounded fixed rear pane, separate from the door glass.
+                        pad += .048*(2*t-1)**4
+                        t = .035+.93*t
+                    elif b.key=='bronco' and left==edges[-2]:
+                        t = .019+.964*t
                     if b.key=='landcruiser' and edge==edges[-1]:
                         # The D-pillar sweeps forward into the roof spoiler.
                         t += .224*(1-t)**4
@@ -301,6 +318,9 @@ def greenhouse(w,h,roof,front,top,posts,*,cap,rake,taper,ribs=True):
                         tube(alloy,(s*w,y,z+dz),(s*(w+.025),y,z+dz),.008,6)
         if compact:
             box(skirt,(s*w,.208,0),(.041,.095,b.base*2-2*b.r-.26),.016)
+            # Offset turn repeater and the exposed clamshell latch.
+            box(black,(s*(w+.016),h-.129,-.583),(.024,.052,.083),.009)
+            box(amber,(s*(w+.031),h-.129,-.583),(.014,.031,.062),.006)
             for i in range(3):
                 box(black,(s*(w+.003),h-.106,-.813+i*.046),(.012,.089,.021),.004,-.21)
         elif jeep:
@@ -312,7 +332,8 @@ def greenhouse(w,h,roof,front,top,posts,*,cap,rake,taper,ribs=True):
                 for start,end in [(-b.nose+.18,front+.127),(front+.145,posts[0]-.009),
                                   (posts[0]+.009,b.tail-.132)]:
                     box(white,(s*(w+.014),h-dy,(start+end)/2),(.007,thick,end-start),.002)
-        mz = front+.225
+        # The Bronco mirror is mounted on the cowl ahead of the removable door.
+        mz = front+.058 if b.key=='bronco' else front+.225
         mirror(s,w,h,mz,side(mz,.03))
     screen(h,roof,width,front,top,-1)
     screen(h,roof,width,back,rear,1)
@@ -387,18 +408,20 @@ def nose(w,h,front,jeep,compact):
         def crown(u,t):
             if compact:
                 # A flat centre rolls over both shoulders of the clamshell.
-                return .009*(1-u*u)-.058*u**10+.016*b.ease((u-.56)/.13)
+                return .007*(1-u*u)-.065*u**10+.022*b.ease((u-.61)/.115)
             # The Bronco sight ridges stand proud of the recessed hood.
-            return .053*b.ease((u-.596)/.173)-.076*u**12-.012*(1-u*u)
+            return .062*b.ease((u-.62)/.142)-.078*u**12-.017*(1-u*u)
         panels.bonnet(w,h,front,crown,[
             (-.032,.063,-.006),(-.017,.041,.023),(.026,.021,.041),
             (.17,.012,.051),(.51,.019,.068),(.854,.026,.077),(1,.039,.051)])
     y = h-.211
     panels.front_panel(.687 if jeep else w-.015,h,.023 if jeep else .062)
     if jeep:
+        # Black surround joins the seven recessed slots on the Rubicon.
+        box(skirt,(0,y-.023,f-.032),(.812,.364,.018),.009)
         for i in range(-3,4):
             x = i*.112
-            panels.grille_pocket(x,y-.023,f-.062,.096,.357,.047,alloy,.026)
+            panels.grille_pocket(x,y-.023,f-.068,.094,.339,.047,black,.032)
             for j in range(-5,6):
                 cy=y-.023+j*.026
                 box(black,(x,cy,f-.041),(.068,.007,.007))
@@ -411,9 +434,9 @@ def nose(w,h,front,jeep,compact):
     elif compact:
         box(skirt,(0,y,f-.012),(w*1.93,.302,.072),.031)
         for i in range(-2,3):
-            panels.grille_pocket(i*.116,y,f-.076,.094,.225,.027,alloy,.022)
+            panels.grille_pocket(i*.116,y,f-.076,.094,.218,.027,alloy,.026)
             for dy in steps(-.076,.076,6):
-                box(black,(i*.116,y+dy,f-.059),(.065,.007,.006))
+                box(black,(i*.116,y+dy,f-.059),(.067,.007,.006))
         for sign in sides:
             b.slab(nickel,[(sign*x,y+sign*dy,f-.094) for x,dy in
                    [(-.079,.027),(-.014,.078),(.076,.035),(.043,.01),(-.013,.041),
@@ -434,7 +457,7 @@ def nose(w,h,front,jeep,compact):
                         for a in steps(-1.45,1.45,14)],.016)
     for s in sides:
         x = s*(.551 if jeep else .512 if compact else .682)
-        radius = .133 if jeep else .123 if compact else .149
+        radius = .133 if jeep else .127 if compact else .149
         lights.circle(x,y,f-.096 if not jeep else f-.063,radius)
         if compact:
             tube(black,(s*.666,y,f-.04),(s*.666,y,f-.076),.047,20)
@@ -575,7 +598,7 @@ def tailgate(w,h,jeep,compact):
     top = h-.051+b.r
     box(black,(0,top-.164,t+.084),(.106,.348,.086),.011)
     box(black,(0,top,t+.096),(.287,.063,.112),.018)
-    box(red,(0,top,t+.153),(.242,.032,.013),.005)
+    lights.blade(0,top,t+.154,.242,.032)
     for s in sides:
         x = s*(w-.156)
         if compact:
@@ -584,7 +607,7 @@ def tailgate(w,h,jeep,compact):
                 cx=x+s*(i-1)*.078
                 box(ruby if i==1 else alloy,(cx,.181,t+.129),(.074,.089,.016),.006)
                 for k in range(4):
-                    box(mat,(cx,.153+k*.019,t+.14),(.067,.016,.012),.003)
+                    lights.blade(cx,.153+k*.019,t+.141,.067,.016,mat=mat)
         else:
             y = .569
             a,c = (.105,.121) if jeep else (.083,.188)
@@ -593,15 +616,19 @@ def tailgate(w,h,jeep,compact):
             if jeep:
                 lights.outline(x,y,t+.138,.162,.19,.031,.014)
                 for sign in sides:
-                    rail(red,[(x+u*a*.603,y+sign*u*c*.59,t+.143) for u in [-1,1]],.009,6)
+                    lights.blade(x,y,t+.146,.207,.018,sign*.846)
             else:
                 # Tall open guide around two banks of horizontal red prisms.
-                rail(red,[(x+s*u*a,y+v*c,t+.141) for u,v in
-                     [(-.66,-.46),(-.66,-.73),(-.44,-.829),(.47,-.829),(.78,-.671),
-                      (.78,.671),(.47,.829),(-.44,.829),(-.66,.73),(-.66,.46)]],.014)
+                # Analytic quarter arcs joining the long vertical blade.
+                path = [(x-s*.66*a,y-.46*c,t+.141)]
+                for i,(dx,dy) in enumerate(((-1,-1),(1,-1),(1,1),(-1,1))):
+                    for angle in steps(pi+i*pi/2,pi+(i+1)*pi/2,10):
+                        path.append((x+s*(.06*a+dx*(.72*a-.031)+.031*cos(angle)),
+                                     y+dy*(.829*c-.031)+.031*sin(angle),t+.141))
+                rail(red,path+[(x-s*.66*a,y+.46*c,t+.141)],.014,12)
                 for offset in [-.077,.077]:
                     for dy in [-.023,0,.023]:
-                        box(red,(x,y+offset+dy,t+.141),(.074,.014,.011),.004)
+                        lights.blade(x,y+offset+dy,t+.141,.074,.014)
             box(white,(x,y,t+.149),(a*.96,.026,.012),.005)
     # Side-mounted plates leave the spare and hitch accessible.
     px=0 if compact else -.418 if jeep else -.413

@@ -1,9 +1,11 @@
 import { BIKE_WHEEL_RADIUS, BIKE_AXLES } from '../content/wheel-layout';
 export { BIKE_WHEEL_RADIUS, BIKE_AXLES } from '../content/wheel-layout';
+import { coatPart, wheelMaterial, wheelSurface } from './wheel-material';
 import { contactShadow } from './ground-shadow';
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import { LIVERIES } from '../settings';
+import { applyVehiclePaint } from './vehicle-paint';
 import { createVehicleMaterials, packNormals, shadePaint, type VehicleMaterials } from './vehicle-model';
 import { bikePart, blenderPart } from './blender-parts';
 import { addRoadBody, roadBike } from './road-bikes';
@@ -13,7 +15,7 @@ import { ExhaustFlames } from './exhaust-flames';
 import { HelmetRibbons, mirrorVisor } from './helmet-ribbons';
 import { ribbonPrint } from './ribbon-print';
 import { defaultHelmet, helmets, type HelmetChoice } from '../content/helmets';
-import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
+import { mergeVehicleGeometry, tintGeometry, treadBlock, wheelProfile } from './vehicle-geometry';
 
 type Point = [number, number, number];
 type Detail = 'player' | 'rival' | 'ghost';
@@ -165,13 +167,12 @@ function motorcycleWheels(id: VehicleDefinition['id'], detailed: boolean) {
   const enduro = id === 'trail';
   const segments = detailed ? 28 : 16;
   const crown = enduro ? 0.398 : BIKE_WHEEL_RADIUS;
-  const lathe = (points: number[][]) => new THREE.LatheGeometry(
-    points.map(([x, r]) => new THREE.Vector2(r, x)), segments).rotateZ(-Math.PI / 2);
   const casing = detailed
     ? [[-0.068, 0.261], [-0.103, 0.296], [-0.109, 0.346], [-0.078, crown - 0.019],
        [0, crown], [0.078, crown - 0.019], [0.109, 0.346], [0.103, 0.296], [0.068, 0.261]]
     : [[-0.066, 0.261], [-0.108, 0.342], [0, crown], [0.108, 0.342], [0.066, 0.261]];
-  const tyreParts: THREE.BufferGeometry[] = [detailed && !enduro ? roadTread(casing, id) : lathe(casing)];
+  const tyreParts: THREE.BufferGeometry[] = [detailed && !enduro ? roadTread(casing, id)
+    : wheelProfile(casing.map(([x,r]) => [x, r, r < .29 ? '#aaa' : enduro ? '#cfcfcf' : x ? '#e6e6e6' : '#fff']), segments)];
   if (enduro) {
     // Alternating shoulder blocks. The outer corners sit exactly on the rolling radius.
     const count = detailed ? 28 : 16, depth = detailed ? 0.064 : 0.096;
@@ -179,11 +180,11 @@ function motorcycleWheels(id: VehicleDefinition['id'], detailed: boolean) {
     const thickness = detailed ? 0.071 : 0.099;
     const phase = Math.atan2(depth / 2, height);
     for (let i = 0; i < count; i++) {
-      const block = new THREE.BoxGeometry(0.135, thickness, depth);
+      const block = treadBlock(0.135, thickness, depth);
       // The inward face is embedded in the casing.
       block.setIndex(Array.from(block.index!.array).filter((_, j) => j < 18 || j >= 24));
       if (detailed) {
-        const shoulder = new THREE.BoxGeometry(0.051, 0.042, 0.06);
+        const shoulder = treadBlock(0.051, 0.042, 0.06);
         shoulder.setIndex(Array.from(shoulder.index!.array).filter((_, j) => j < 18 || j >= 24));
         const side = i % 2 ? -1 : 1;
         tyreParts.push(shoulder.rotateZ(-side * 0.42).translate(side * 0.082, 0.371, 0)
@@ -192,22 +193,30 @@ function motorcycleWheels(id: VehicleDefinition['id'], detailed: boolean) {
       tyreParts.push(block.translate(i % 2 ? 0.03 : -0.03, height - thickness / 2, 0).rotateX(i / count * 2 * Math.PI + phase));
     }
   }
-  const rimParts: THREE.BufferGeometry[] = [
-    lathe([[0.091, 0.281], [0.077, 0.245], [-0.077, 0.245], [-0.091, 0.281]]),
-    new THREE.CylinderGeometry(0.065, 0.065, 0.3, detailed ? 12 : 6).rotateZ(Math.PI / 2),
-  ];
+  const lip = enduro || id === 'ember' ? '#e7bc71' : id === 'apex' ? '#ec693b' : '#e2e8ed';
+  const rimParts: THREE.BufferGeometry[] = [wheelProfile([[.091,.281,lip],[.077,.245,'#354252'],
+    [-.077,.245,'#354252'],[-.091,.281,lip]], segments)];
+  const barrel = rimParts[0];
+  const polish = wheelSurface(barrel);
+  for (let i = 0; i < polish.count; i++) {
+    polish.setXY(i, Math.abs(barrel.attributes.position.getX(i)) > .08 ? .19 : .43, .68);
+  }
   if (detailed) {
-    const lip = id === 'trail' || id === 'ember' ? '#e7bc71' : id === 'apex' ? '#ec693b' : '#e2e8ed';
-    const barrel = tintGeometry(rimParts[0], '#576475');
-    const colors = barrel.getAttribute('color'), edge = new THREE.Color(lip);
-    for (let j = 0; j < colors.count; j++) {
-      if (j % 4 === 0 || j % 4 === 3) colors.setXYZ(j, edge.r, edge.g, edge.b);
+    // Return the outer flanges into dark recessed axle ends on both sides.
+    rimParts.push(coatPart(wheelProfile([[-.144,.034,'#56616e'],[-.15,.065,'#d6dce1'],
+      [.15,.065,'#d6dce1'],[.144,.034,'#56616e']], 12), .28, .78));
+    for (const side of [-1, 1]) {
+      rimParts.push(coatPart(tintGeometry(new THREE.CircleGeometry(.034,12)
+        .rotateY(side * Math.PI / 2).translate(side * .144,0,0), '#252e38'), .5, .19));
     }
+  } else {
+    rimParts.push(coatPart(new THREE.CylinderGeometry(.065,.065,.3,6).rotateZ(Math.PI / 2), .28, .78));
   }
   if (id === 'iron') {
-    rimParts.push(tintGeometry(new THREE.CylinderGeometry(0.25, 0.25, 0.089, segments).rotateZ(Math.PI / 2), '#49515a'));
+    rimParts.push(coatPart(tintGeometry(new THREE.CylinderGeometry(.25,.25,.089,segments).rotateZ(Math.PI / 2), '#49515a'), .35, .61));
     if (detailed) for (const side of [-1, 1]) {
-      rimParts.push(new THREE.RingGeometry(0.213, 0.227, segments).rotateY(side * Math.PI / 2).translate(side * 0.047, 0, 0));
+      rimParts.push(coatPart(new THREE.RingGeometry(.213,.227,segments).rotateY(side * Math.PI / 2)
+        .translate(side * .047,0,0), .17, .92));
     }
   } else if (enduro || id === 'ember') {
     const count = detailed ? 20 : 12;
@@ -217,31 +226,43 @@ function motorcycleWheels(id: VehicleDefinition['id'], detailed: boolean) {
       const root = new THREE.Vector3(sign * 0.045, 0.06 * Math.cos(angle + sign * 0.64), 0.06 * Math.sin(angle + sign * 0.64));
       const outer = new THREE.Vector3(-sign * 0.035, 0.25 * Math.cos(angle), 0.25 * Math.sin(angle));
       const dir = outer.clone().sub(root);
-      rimParts.push(new THREE.CylinderGeometry(0.006, 0.006, dir.length(), 4, 1, true)
+      const spoke = new THREE.CylinderGeometry(.0045, .006, dir.length(), 4, 1, true)
         .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()))
-        .translate(...root.lerp(outer, 0.5).toArray()));
+        .translate(...root.lerp(outer, .5).toArray());
+      rimParts.push(coatPart(tintGeometry(spoke, sign > 0 ? '#f1f4f6' : '#9faeb9'), .22, .82));
     }
   } else {
-    for (let i = 0; i < 6; i++) rimParts.push(tintGeometry(bikePart('spoke').rotateX(i * Math.PI / 3), '#aeb9c3'));
+    for (let i = 0; i < 6; i++) {
+      const spoke = tintGeometry(bikePart('spoke').rotateX(i * Math.PI / 3), id === 'apex' ? '#919da9' : '#d3dbe0');
+      const { normal, color } = spoke.attributes;
+      const finish = wheelSurface(spoke);
+      for (let j = 0; j < color.count; j++) {
+        const flank = Math.abs(normal.getX(j)) < .6;
+        if (flank) color.setXYZ(j, .052, .07, .092);
+        finish.setXY(j, flank ? .4 : .22, .79);
+      }
+      rimParts.push(spoke);
+    }
   }
   for (const side of [-1, 1]) {
     const disc = new THREE.RingGeometry(detailed ? 0.115 : 0.062, 0.179, detailed ? segments : 12).rotateY(side * Math.PI / 2).translate(side * 0.065, 0, 0);
-    rimParts.push(tintGeometry(disc, '#889396'));
+    rimParts.push(coatPart(tintGeometry(disc, '#889396'), .39, .73));
     if (detailed) {
       const track = new THREE.RingGeometry(.126,.134,segments)
         .rotateY(side * Math.PI / 2).translate(side*.066,0,0);
-      rimParts.push(tintGeometry(track, '#d2d5d4'));
+      rimParts.push(coatPart(tintGeometry(track, '#d2d5d4'), .23, .73));
     }
     if (detailed) for (let i = 0; i < 5; i++) {
       // The spoke ends disappear inside the hub and rotor.
       const web = new THREE.BoxGeometry(.015, .082, .023);
       web.setIndex(Array.from(web.index!.array).filter((_, n) => n < 12 || n >= 24));
-      rimParts.push(tintGeometry(web.translate(side * .058, .089, 0).rotateX(i * 2 * Math.PI / 5), '#646b71'));
+      rimParts.push(coatPart(tintGeometry(web.translate(side * .058, .089, 0).rotateX(i * 2 * Math.PI / 5), '#646b71'), .41, .64));
     }
     if (detailed) for (let i = 0; i < 14; i++) {
       const angle = i * Math.PI / 7;
-      rimParts.push(tintGeometry(new THREE.CircleGeometry(0.009, 4).rotateY(side * Math.PI / 2)
-        .translate(side * 0.067, Math.cos(angle) * 0.157, Math.sin(angle) * 0.157), '#222d34'));
+      // Use two triangles for each diamond instead of a four-triangle fan.
+      rimParts.push(coatPart(tintGeometry(new THREE.PlaneGeometry(.0127,.0127).rotateZ(Math.PI / 4)
+        .rotateY(side * Math.PI / 2).translate(side * .067, Math.cos(angle) * .157, Math.sin(angle) * .157), '#222d34'), .59, .18));
     }
   }
   return { tyre: merge(tyreParts), rim: merge(rimParts) };
@@ -642,12 +663,13 @@ export class Motorcycle {
     this.steer = steeringSleeves(this.frontAxle, steeringAxis, weights);
 
     const { tyre, rim } = motorcycleWheels(vehicle.id, detailed);
+    const rimFinish = wheelMaterial({ color: this.materials.alloy.color, roughness: .3 });
     this.materials.rubber.vertexColors = tyre.hasAttribute('color');
     for (const z of BIKE_AXLES) {
       const wheel = new THREE.Group(); wheel.name = z < 0 ? 'front-wheel' : 'rear-wheel';
       const tyreMesh = new THREE.Mesh(tyre, this.materials.rubber);
       tyreMesh.scale.x = cruiser ? (z < 0 ? 1 : 1.28) : z < 0 ? 0.84 : enduro || vehicle.id === 'ember' ? 1.06 : 1.22;
-      const rimMesh = new THREE.Mesh(rim, this.materials.alloy);
+      const rimMesh = new THREE.Mesh(rim, rimFinish);
       tyreMesh.name = 'Tyre'; rimMesh.name = 'Rim';
       wheel.add(tyreMesh, rimMesh);
       if (z < 0) this.frontAxle.add(wheel);
@@ -664,7 +686,7 @@ export class Motorcycle {
   }
 
   setLivery(index: number) {
-    this.materials.paint.color.set(LIVERIES[index].color);
+    applyVehiclePaint(this.materials.paint, index);
     if (this.ribbons) this.ribbons.setColors(LIVERIES[index].color, LIVERIES[index].accent);
     else this.materials.accent.color.set(LIVERIES[index].accent);
   }

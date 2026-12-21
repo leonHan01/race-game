@@ -83,7 +83,7 @@ test('cross slide emits dense white smoke from four wheel contacts, then leaves 
   assert.ok(trail(false) > trail(true));
 });
 
-test('fast longboard braking lays down black smoke and slowing only changes fresh puffs', () => {
+test('longboard wheel and foot braking keep white smoke across the high-speed threshold', () => {
   for (const low of [false, true]) {
     const { dust, mesh, race, pose, left, right, camera, instance } = fixture('ASPHALT');
     const frame = { x: 0, y: 0, z: 0, rx: 1, rz: 0, tx: 0, tz: -1, heading: 0 };
@@ -95,9 +95,9 @@ test('fast longboard braking lays down black smoke and slowing only changes fres
     const step = (contacts?: THREE.Vector3[], dt = .001, reduced = false) =>
       dust.update(race, pose, frame, left, right, camera, dt, low, undefined, undefined, undefined, undefined, undefined, reduced, contacts);
     const color = mesh.geometry.getAttribute('color');
-    const black = (i: number) => {
+    const checkWhite = (i: number) => {
       assert.ok(instance(i).cell & SMOKE_FLAG);
-      assert.ok(Math.max(color.getX(i), color.getY(i), color.getZ(i)) < .03);
+      assert.equal(new THREE.Color().fromBufferAttribute(color, i).getHex(), 0xffffff);
     };
     step();
     step(wheels, .01, true);
@@ -105,14 +105,17 @@ test('fast longboard braking lays down black smoke and slowing only changes fres
     step(wheels);
     assert.equal(mesh.count, 4);
     for (let i = 0; i < 4; i++) {
-      black(i);
+      checkWhite(i);
       assert.ok(instance(i).opacity > .95 && instance(i).size > .48);
     }
-    pose.speed = 24;
-    for (const wheel of wheels) wheel.z -= 2;
-    step(wheels, .08);
-    black(0);
-    assert.equal(color.getX(mesh.count - 1), 1, 'lower-speed cross slide returns to white');
+    for (const speed of [110 / 3.6, 24]) {
+      pose.speed = speed;
+      for (const wheel of wheels) wheel.z -= 2;
+      const previous = mesh.count;
+      step(wheels, .08);
+      assert.ok(mesh.count > previous);
+      for (let i = 0; i < mesh.count; i++) checkWhite(i);
+    }
     motion.crossBraking = false;
     dust.reset();
     step(wheels);
@@ -122,11 +125,11 @@ test('fast longboard braking lays down black smoke and slowing only changes fres
     pose.driftAngle = .4;
     step(wheels);
     assert.equal(mesh.count, 4);
-    black(0);
+    checkWhite(0);
     pose.driftAngle = 0;
     step(shoe);
     assert.equal(mesh.count, 5);
-    black(4);
+    checkWhite(4);
     assert.ok(Math.abs(instance(4).x - shoe[0].x) < .01);
     step(undefined, 1.3);
     assert.equal(mesh.count, 0);

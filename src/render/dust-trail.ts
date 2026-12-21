@@ -16,7 +16,7 @@ import { bindDustAtlas, dustAtlas, DustCell, SMOKE_FLAG } from './dust-atlas';
 import { FRAGMENT_COUNT, TyreFragments, type ImpactEffect } from './tyre-fragments';
 import { TyreMud } from './tyre-mud';
 import { BodyMud, PANEL_FLIGHT } from './body-mud';
-import type { VehicleDefinition } from '../content/vehicles';
+import { bikeGeometry, type VehicleDefinition } from '../content/vehicles';
 import { AXLES, BIKE_AXLES, halfTrack } from '../content/wheel-layout';
 
 const CAPACITY = 500 - FRAGMENT_COUNT;
@@ -181,8 +181,8 @@ export class DustTrail {
   // one wheel in the rut. The same soil samples drive the rear particle fan.
   sprayAxle(race: Race, wheel: number, x: number, z: number, speed: number, dt: number) {
     if (!dt || Math.abs(speed) <= .6) return;
-    const mud = race.isMarsh ? marshMud(x, z) : race.isMountain ? trailWear(x, z, true) : 0;
-    if (mud <= .15 && (race.isMountain || race.isMarsh || Math.abs(speed) <= 3 ||
+    const mud = race.isMarsh ? marshMud(x, z) : race.isPass ? trailWear(x, z, true) : 0;
+    if (mud <= .15 && (race.isPass || race.isMarsh || Math.abs(speed) <= 3 ||
       landscapeFor(race.track.definition, 'auto') === 'desert' && race.track.definition.surfaceCode === 'LOOSE DIRT')) return;
     const rate = mud > .15 ? 2 + 4*mud : 1.25;
     this.bodyMud.splash(wheel, dt*rate*Math.min(1, Math.abs(speed)/15), true, speed < 0);
@@ -277,11 +277,11 @@ export class DustTrail {
       const load = race.ride?.load[race.vehicleMode === 'motorcycle' || race.isMTB ? 1 : i + 2] ?? 1;
       const lifted = load <= .01 || (pose.suspension && pose.suspension.travel[i + 2] <= -race.vehicle.suspension!.droop);
       const mud = race.isMarsh ? marshMud(point.x + offsetX, point.z + offsetZ)
-        : race.isMountain ? trailWear(point.x + offsetX, point.z + offsetZ, true) : 0;
+        : race.isPass ? trailWear(point.x + offsetX, point.z + offsetZ, true) : 0;
       const muddy = mud > .15;
-      const spin = muddy && race.isMarsh ? race.suspension!.wheelSpin(i + 2, race.crawl.rearLock) : 0;
+      const spin = muddy && race.isMarsh && race.suspension ? race.suspension.wheelSpin(i + 2, race.crawl.rearLock) : 0;
       const treadSpeed = pose.speed + spin;
-      const depth = race.isMountain && !race.isMarsh ? creekDepth(point.x + offsetX, point.z + offsetZ) : 0;
+      const depth = race.isPass ? creekDepth(point.x + offsetX, point.z + offsetZ) : 0;
       const wading = depth > .01;
       const wet = muddy || wading || weather?.rain;
       const smoke = !wet && paved && !shoulder;
@@ -564,7 +564,7 @@ export class DustTrail {
   // Use the existing cloud atlas and instance buffer. Interpolate in world space
   // so a turn changes new smoke without dragging the old trail around the rider.
   private emitSmoke(source: ReturnType<typeof plumeSource>, point: THREE.Vector3, sign: number,
-    dt: number, low: boolean, sin: number, cos: number, strength: number, jet?: HelmetSmoke, soot = 0) {
+    dt: number, low: boolean, sin: number, cos: number, strength: number, jet?: HelmetSmoke, density = 0) {
     let distance = point.distanceTo(source.previous);
     if (!source.connected || distance > 2 + 120 * dt) {
       source.previous.copy(point);
@@ -599,15 +599,12 @@ export class DustTrail {
         // Dense at the contact patch, widening low and outwards clear of the rider.
         const spread = sign * (1.7 + strength * (wisp ? 4.2 : 2.6) + .7 * curl);
         p.origin.y += .045;
-        // Tint at birth so braking through the threshold leaves a dark wake
-        // behind the fresh white smoke. Keep the existing particle budget.
-        const charcoal = wisp ? .026 : .006 + .003 * curl;
-        p.tint.setScalar((1 - soot) ** 2 + soot * charcoal);
-        p.velocity.set(sin + spread*cos, (wisp ? 1.25 : .45) + .38*soot, cos - spread*sin);
-        p.size = (low ? .37 : .28) + .22*soot;
-        p.spread = (.78 + 1.66 * strength + .56*soot) * (wisp ? 1.2 : 1);
+        p.tint.setScalar(1);
+        p.velocity.set(sin + spread*cos, (wisp ? 1.25 : .45) + .38*density, cos - spread*sin);
+        p.size = (low ? .37 : .28) + .22*density;
+        p.spread = (.78 + 1.66 * strength + .56*density) * (wisp ? 1.2 : 1);
         p.aspect = wisp ? .85 : .68;
-        p.opacity = strength * (low ? 1 : .83 + .17*soot) * (wisp ? .68 + .16*soot : 1);
+        p.opacity = strength * (low ? 1 : .83 + .17*density) * (wisp ? .68 + .16*density : 1);
         continue;
       }
       p.tint.copy(jet.color);
@@ -710,7 +707,7 @@ export class DustTrail {
       if (rival.ride && rival.ride.load[bike ? 1 : side < 0 ? 2 : 3] <= .01) continue;
       const yaw = car.heading + car.driftAngle, c = Math.cos(yaw), s = Math.sin(yaw);
       const arm = bike ? 0 : halfTrack(vehicle) * vehicle.scale[0] * side;
-      const reach = vehicle.mode === 'bicycle' ? .62 : (bike ? BIKE_AXLES : AXLES)[1] * vehicle.scale[2];
+      const reach = vehicle.mode === 'bicycle' ? bikeGeometry(vehicle).halfBase : (bike ? BIKE_AXLES : AXLES)[1] * vehicle.scale[2];
       const p = this.particles[PLUMES + CHIPS + this.rivals++ % TRAFFIC];
       p.origin.set(car.position.x + arm*c + reach*s, car.position.y + .23, car.position.z - arm*s + reach*c);
       p.velocity.set(1.6*side*c + 2*s, 1.4 + Math.random(), 2*c - 1.6*side*s);

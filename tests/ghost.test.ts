@@ -149,19 +149,23 @@ test('longboard pose samples are independent snapshots and replay stance transit
   assert.equal(race.ghost.sample(1.5)!.longboardPose!.tuck, 0.5);
 });
 
-test('longboard replay interpolates rail recovery and accepts runs recorded before it existed', () => {
+test('longboard replay interpolates rail recovery and dive and accepts older recordings', () => {
   const race = new Race(shortTrack(), LONGBOARD);
   const run = finishRun(race);
   run.frames[2].longboardPose!.railSway = -.8;
+  run.frames[2].longboardPose!.dive = 1;
   race.ghost.setReplays([run]);
   assert.equal(race.ghost.sample(1.5)!.longboardPose!.railSway, -.4);
+  assert.equal(race.ghost.sample(1.5)!.longboardPose!.dive, .5);
   for (const frame of run.frames) {
+    Reflect.deleteProperty(frame.longboardPose!, 'dive');
     Reflect.deleteProperty(frame.longboardPose!, 'railSway');
     Reflect.deleteProperty(frame.longboardPose!, 'railBrace');
   }
   assert.ok(validGhost(run, race));
   race.ghost.setReplays([run]);
   assert.equal(race.ghost.sample(1.5)!.longboardPose!.railSway, 0);
+  assert.equal(race.ghost.sample(1.5)!.longboardPose!.dive, 0);
 });
 
 test('endurance recordings stay bounded while preserving the start, finish and rescue cuts', () => {

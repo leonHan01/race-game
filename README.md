@@ -4,7 +4,7 @@
 
 A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly fighter jets through low-altitude gates.
 
-**50 routes · 9 event types · 35 race cars · 24 mountain off-roaders · 5 motorcycles · 1 mountain bike · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
+**66 routes · 9 event types · 51 base race cars · 25 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
 
 Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver speech are in Chinese. Races run locally against AI; preferences, records and replays are stored in your browser.
 
@@ -46,39 +46,92 @@ Start with the current setup or open **选择玩法** to choose a race, free exp
 
 | Driving mode | Content | Driving style |
 | --- | --- | --- |
-| Classic racing / 经典竞速 | 38 routes, 35 cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
-| Mountain biking / 山地自行车 | Fir Ridge, RIDGE DH 29 | Six-rider downhill race with pedalling, tucking, braking and jumps |
+| Classic racing / 经典竞速 | 49 routes, 51 base cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Mountain biking / 山地自行车 | 6 trails, 22 bicycles | Six-rider downhill race with pedalling, tucking, braking and jumps |
 | Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, nitro, tucking, foot braking and slides |
 | Flight races / 低空飞行竞速 | 3 air courses, 16 fighter jets, a skyboard, a flying carpet, a somersault cloud and a flying sword | Manual steering and altitude control; missed gates add 5 seconds automatically |
 
 ### Mountain biking
 
-Choose **选择玩法 → 山地自行车 → 开始下山**. Race five AI riders from a two-row grid. Follow the orange tape down Fir Ridge from 405 m to 45 m over 2.40 km. Pass four timing posts and the finish in order. Race your recorded ghosts to beat your best time.
+Choose **选择玩法 → 山地自行车 → 选择山地赛道**, pick a trail and press **开始下山**. Race five AI riders from a two-row grid. They stand on the pedals at the start and use nitro on clear straights, cutting boost for tight bends, slower traffic and jumps. They use speed and slope to time hops over rocks, roots and potholes in their path. Braking for other riders takes priority. Follow the orange tape to the valley. Pass four timing posts and the finish in order. Race your recorded ghosts to beat your best time.
 
-Gravity accelerates the bike downhill. Pedal with `W` up to 54 km/h, hold `Shift` to tuck, and lean with `A` / `D`. Use `S` for both brakes or Space for the rear brake. Line up before the three dirt jumps. Steering and braking resume on landing. Press `R` to recover with a five-second penalty.
+Rolling ground changes speed and takeoff timing. Look for rock clusters, branching roots and dark hollows with raised rims. Each wheel responds separately, and the obstacles stay in place between runs. The game remembers your last trail.
 
-The [Blender source](art/mtb.blend) contains the bike and rider. To regenerate the source, GLB and thumbnail, run `blender -b --factory-startup -t 1 -P scripts/blender-mtb.py -- --thumbnail`.
+| Trail | Distance | Drop | Terrain |
+| --- | --- | --- | --- |
+| Fir Ridge | 2.40 km | 360 m | Forest bends, ruts and three jumps |
+| Windmill Run | 1.65 km | 165 m | Wide, gentle curves for beginners |
+| Red Bluff | 2.15 km | 335 m | Rough gravel and tight switchbacks |
+| Dune Air | 2.30 km | 310 m | Seven jumps including a final pair |
+| Harvest XC | 2.19 km | 168 m | Three short climbs for standing efforts |
+| Frost Pines | 3.80 km | 525 m | Long, low-grip snow descent |
+
+Gravity accelerates the bike downhill. Hold `W` to pedal seated or `F` to stand and pedal harder. Release `F` to sit down. Pedal power cuts out at 54 km/h. Hold `Shift` to tuck and boost with unlimited nitro. Boost pauses while braking or airborne. Lean with `A` / `D`. Use `S` for both brakes or Space for the rear brake. Line up and press `J` or tap 跳跃 to hop over rocks, roots and potholes. Jump earlier at higher speeds. Land before jumping again. Tap `K` for a front flip or `L` for a backflip. Tap `G` to spin 360° left or `H` to spin 360° right. Each of these four keys launches a jump from the ground or starts the trick in midair if there is enough time to land. In the air, press `U` for a whip, `I` for a tabletop or `O` for a no-footer, or tap the corresponding button below the speedometer. Pick one trick per jump. The rider returns to a landing stance automatically. Steering and braking resume on landing. Press `R` to recover with a five-second penalty.
+
+Choose a bike in **山地车与装备**. All bikes are capped at 200 km/h, including during nitro boosts. SWIFT XC 29 accelerates and steers quickly, BLAZE EN 29 has the strongest brakes, and TUNDRA FAT keeps more speed on the shoulder. The game remembers your bike separately from other modes. Your choice also changes the five AI bikes. All six riders use different models.
+
+| Bike and Blender source | Distinctive features | Handling |
+| --- | --- | --- |
+| [FORGE TRUSS](art/mtb-truss.blend) | Orange open truss, inverted dual-crown fork and horizontal coil | Durable and steady at speed |
+| [MANTA Y](art/mtb-beam.blend) | Cantilevered Y frame, single-sided fork and three-blade wheels | Low rolling resistance and quick steering |
+| [CEDAR ARC](art/mtb-arc.blend) | Lime arch from hub to headset, black rims and gold fork stanchions | Responsive hardtail with a quick start |
+| [GIANT REIGN ADVANCED](art/mtb-reign.blend) | Turquoise frame, twin links and upright air shock | Stable in rough, fast turns |
+| [MERIDA BIG.NINE 10K](art/mtb-big-nine.blend) | Sloping top tube, slim seat stays and an open front triangle | Lightweight XC hardtail with quick acceleration |
+| [DAHON SPEED P8](art/mtb-p8.blend) | 20-inch wheels, low folding beam and tall handlepost | Quick steering, rigid fork and rear triangle |
+| [DAHON K3](art/mtb-k3.blend) | 14-inch wheels, compact straight beam and three sprockets | Fast steering on tight turns |
+| [DAHON MU P9](art/mtb-mu-p9.blend) | Low dolphin frame and deep-section 349 rims | Quick changes of direction |
+| [DAHON MU P10](art/mtb-mu-p10.blend) | Sweeping cantilevered stays, tension cable and 20-inch wheels | Longest wheelbase of the four folders |
+| [Specialized Stumpjumper](art/mtb-stumpjumper.blend) | 1982-style steel frame, level top tube and biplane fork | Rigid front and rear |
+| [GT Zaskar](art/mtb-zaskar.blend) | 1995-style triple triangle and silver tubing | Quick hardtail with front suspension |
+| [Cannondale Super V 1000](art/mtb-super-v.blend) | Deep V frame, black swingarm and HeadShok-style fork | Full suspension for rough descents |
+| [Klein Attitude](art/mtb-attitude.blend) | Oversized tubes, three-colour fade and box crown | Rigid fork and quick acceleration |
+| [Trek Y33](art/mtb-y33.blend) | Blue Y frame and unified rear triangle carrying the cranks | Quick direction changes over rollers |
+| [ProFlex 857](art/mtb-857.blend) | Girvin linkage fork and exposed front and rear springs | Stable over successive bumps |
+| [Mountain Cycle San Andreas](art/mtb-san-andreas.blend) | Silver monocoque, red coil and dual-crown fork | Steady landings and slower turn-in |
+| [Giant ATX 770](art/mtb-atx770.blend) | Low black and red hardtail with a reinforced head tube | Agile in linked turns |
+| [Merida Duke 600](art/mtb-duke600.blend) | White and green hardtail, straight top tube and bar ends | Strong braking into hairpins |
+
+Use the same menu to choose a shirt, pants, helmet, tattoos and ribbons. Your choices carry over to longboard downhill. Both modes use the same wind animation for hems, sleeves, pant legs and helmet ribbons.
+
+Press `C` or tap the camera button to cycle through follow, near follow, close follow and low view. You can also choose a view in **驾驶偏好 → 山地车视角**. The three follow distances in landscape are about 4.6 m, 3.1 m and 2.35 m. Scroll to zoom and press `Enter` to restore the selected view. Mountain biking and longboard downhill share this preference.
+
+Choose **原版** (original), **热血漫画** (color comic) or **黑白日漫** (black-and-white manga) under **画面风格** before the start or in **游戏设置** during a race. Mountain biking and longboard downhill share this preference. Both comic styles outline bikes and riders and show sound effects for boosts, rear-brake skids and jumps. Manga adds ink strokes at the tire contact points during skids. They disappear on takeoff.
+
+Mountain biking and longboarding share the same speed effects. As you accelerate, the field of view widens and wind trails grow longer and brighter at the edges of the screen. The trails bend as you turn and continue through jumps while ground vibration stops. The system's reduced motion setting disables these effects.
+
+After the finish, the camera tracks the rider from the front for 2.5 seconds. The game picks one of four longboard celebrations at random and avoids repeating it on a retry. Riders raise both arms and pump a fist, carve and spread their arms, swap the leading pedal with a half turn and raise one hand, or skid and flex both arms. Time and rank are fixed at the line.
+
+The [original Blender file](art/mtb.blend) retains the posed rider. Garage thumbnails show each bike on its own. Run `blender -b --factory-startup -t 1 -P scripts/blender-mtb.py -- --model mtb-beam --thumbnail` for MANTA Y. For the other models above, use the Blender filename without the `.blend` extension as the model ID. The four other IDs are `mtb`, `mtb-xc`, `mtb-enduro` and `mtb-fat`. Replace `--thumbnail` with `--thumbnail-only` to refresh the image alone.
 
 ### Mixed racing
 
-Open **选择玩法 → 混合竞速 → 选择参赛载具**. Pick one of two cars, two motorcycles, a longboard and a jet. Five AI racers fill the remaining slots. All six entrants follow the same checkpoints on 24 outdoor roads. Finish order determines position. Recovery penalties count toward personal times.
+Open **选择玩法 → 混合竞速 → 选择参赛载具**. Pick any car, motorcycle, mountain bike, longboard, off-roader or aircraft to race against five AI drivers. Each start or restart draws five distinct vehicles from the full catalog, excluding your selection. All six entrants follow the same checkpoints on 34 outdoor roads. Finish order determines position. Recovery penalties count toward personal times.
 
-The shared speed limit before boost is 216 km/h. Hold `W` for continuous power on the assisted board, `Shift` to tuck and boost, or `G` for nitro alone. The jet flies 9–18 m above the road. Steer with `A` / `D`, climb with Space, descend with `Q` and double-tap Space to roll. Fly over each checkpoint to register it.
+The shared speed limit before boost is 216 km/h. Hold `W` for continuous power on the assisted board or bike and `Shift` to tuck and boost. On a longboard, `G` activates nitro alone. The jet flies 9–18 m above the road. Steer with `A` / `D`, climb with Space, descend with `Q` and double-tap Space to roll. On the skyboard, carpet, cloud or sword, use `E` / `Z` for altitude and `F` to roll. Fly over each checkpoint to register it.
 
 ### Free exploration
 
-- **Electric cars** appear first in the car garage for classic racing and ground exploration. [View all four models](docs/previews/electric.png). They use a single forward ratio and a speed-dependent motor sound.
-- [Audi A6L and A7 Sportback](docs/audi.md) follow the four EVs. The A6L has steadier handling and the A7 turns in more quickly.
+Press `M`, tap **换图** in the top right, or choose **切换地图** in the pause menu. You keep your vehicle and trip mileage and start at rest at the new map’s starting point. Selecting the current map or cancelling keeps your position and speed.
+
+While exploring, press `B`, tap **换车** in the top right, or choose **切换载具** in the pause menu. The world pauses while you browse. Selecting a vehicle resumes the trip at the same location and heading, with your mileage intact. Switching to an aircraft gives you at least 18 m of ground clearance. Switching back places you on the ground directly below.
+
+Choose any preset under **选择玩法 → 自由探索**, then open **选择载具**. The shared garage lets you switch between cars, motorcycles, mountain bikes, longboards, off-road vehicles and aircraft. Open **选择地图** to explore any race course or any of the six open worlds with your selected vehicle. Filter by category or search by map name or number. Switching vehicles keeps your map and switching maps keeps your vehicle. Your free exploration map is saved separately from race routes. In cities, follow the road network and use the district picker to change your starting point.
+
+- **Free cycling (自由骑行) and free skating (自由滑行)** work on every map. Press `W` to pedal or push off, steer with `A` / `D` and hold `Shift` to tuck and use unlimited nitro. Hold `F` to pedal standing up on a mountain bike or press `Q` to switch stance on a longboard.
+- **Electric cars** appear first in the car garage for classic racing and ground exploration. [View all six models](docs/electric.md). They use a single forward ratio and a speed-dependent motor sound.
+- [Audi A6L and A7 Sportback](docs/audi.md) follow the six EVs. The A6L has steadier handling and the A7 turns in more quickly.
 - [Four sports cars](docs/sports.md) follow the Audis. Choose the BMW M4 for drifting, the Mercedes-AMG GT for fast straights, the Porsche 911 Carrera S for tight turns or the Nissan GT-R R35 for all-wheel-drive launches.
 - [Four mid-engine supercars](docs/sports.md) follow the GT-R. The Ferrari 458 Italia suits controlled slides, the Lamborghini Aventador holds the line on corner exits, the McLaren P1 brakes hard and the Bugatti Veyron excels on straights.
+- [Seven more sports cars and supercars](docs/exotics.md) follow the Veyron. Try the Jesko Absolut on long straights, the Jesko or 918 Spyder on winding roads, and the RX-7 FD for drifting.
+- [Seven imported sports cars](docs/exotics-imports.md) include the Gallardo, Sesto Elemento, Agera RS, original NSX, 300 SL, Z Proto and RX-7 FC.
 - [Four original race cars](docs/racers.md) include a single-seater, a wide-body GT, a short-wheelbase rally hatch and a drift pickup.
 - [The second set of race cars](docs/legends.md) adds a vintage roadster, a longtail endurance car, a hillclimb special and a cab-over racing truck.
-- **Mountain off-road (山地越野)** offers two maps and [24 off-road vehicles, including the Mercedes-AMG G 63, Land Rover Defender 110, Toyota Land Cruiser 300, Jeep Wrangler, Ford Bronco, Suzuki Jimny and six crawlers](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
-- **山地越野 → 选择越野地图 → 芦湾泥地** opens Reed Marsh. Follow the cyan flags or use `G` to switch between shallow mud, a deep trench and staggered ridges. Each wheel sinks independently. Deep mud, slow travel and wheelspin increase the risk of getting stuck. The HUD shows the deepest wheel in centimetres. Each tyre leaves a groove in the mud with raised edges that grow as the wheel sinks. Recent tracks survive recovery and lane switches. Restarting clears them. Try low range (`L`), front and rear differential locks (`Z` and `X`) or the winch (`H`) near a flagpole. The game remembers your off-road map and vehicle.
+- **Mountain off-road (山地越野)** offers [25 off-road vehicles, including the Mercedes-AMG G 63, Land Rover Defender 110, Toyota Land Cruiser 300, Jeep Wrangler and Wrangler 318, Ford Bronco, Suzuki Jimny and six crawlers](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
+- **山地越野 → 选择地图 → 芦湾泥地** opens Reed Marsh. Follow the cyan flags or use `G` to switch between shallow mud, a deep trench and staggered ridges. Each wheel sinks independently. Deep mud, slow travel and wheelspin increase the risk of getting stuck. The HUD shows the deepest wheel in centimetres. Each tyre leaves a groove in the mud with raised edges that grow as the wheel sinks. Recent tracks survive recovery and lane switches. Restarting clears them. Try low range (`L`), front and rear differential locks (`Z` and `X`) or the winch (`H`) near a flagpole. The game remembers your off-road map and vehicle.
 - **Free roam (自由驰骋)** lets cars and motorcycles jump the rolling crests of the Open Range. Hold `W` straight from the start for a first jump at about 145 m. Approach slowly to stay grounded, or line up your landing before takeoff.
-- **Free flight (自由飞行)** opens the Sky Islands. Fly and roll in any direction with automatic terrain clearance and a 900 m altitude ceiling.
+- **Free flight (自由飞行)** works over every map. Fly and roll in any direction with automatic terrain clearance and a 900 m altitude ceiling.
 
-All four maps extend indefinitely in every horizontal direction. Start immediately with no opponents, timer, checkpoints or finish line. The compass and odometer appear at the top left. Press `R` to return to the starting point while keeping your mileage. Press `Esc` or `P` to pause. Pick the corresponding mode under **选择玩法 → 标准竞速** to restore your previous course.
+On the Sky Islands, ground vehicles start on land and can cross the water at sea level. Race maps retain the route and scenery. Venues have open sides and flight routes have no gates. The ground continues beyond the original scenery. Start immediately with no opponents, timer, checkpoints or finish line. The compass and odometer appear at the top left. Press `R` to return to the starting point while keeping your mileage. Press `Esc` or `P` to pause. Pick the corresponding mode under **选择玩法 → 标准竞速** to restore your previous course.
 
 ### Events
 
@@ -87,7 +140,7 @@ Changing the event automatically selects compatible content when needed. Standar
 | Event | Compatible content | Objective |
 | --- | --- | --- |
 | Standard race / 标准竞速 | All driving modes | Race five AI opponents for finishing position |
-| Mixed racing / 混合竞速 | 24 outdoor roads and four vehicle classes | Cross the same checkpoints and finish line as five AI racers |
+| Mixed racing / 混合竞速 | 34 outdoor roads and six vehicle classes | Cross the same checkpoints and finish line as five AI racers |
 | Elimination / 末位淘汰赛 | Closed ground or air courses; no longboards | Last place is eliminated every 30 seconds; keep lapping until one racer remains |
 | Time survival / 极限续时赛 | All driving modes; solo | Reach checkpoints for progressively smaller time extensions and finish before time expires |
 | Drift score / 漂移积分赛 | Cars on ground circuits; solo | Score forward-moving drifts for 90 seconds, build up to ×5 and bank a combo after 1.2 seconds without scoring a drift |
@@ -113,7 +166,7 @@ Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% conditio
 | `W` / `↑` | Accelerate | Push at low speed | Accelerate |
 | `S` / `↓` | Brake; keep holding after stopping to reverse | Foot brake | Slow to a hover |
 | `A` / `D`, `←` / `→` | Steer | Lean and steer | Turn |
-| Hold `Space` | Handbrake / rear-wheel slide | Brake with a random hand-down or hands-free slide | Ascend |
+| Hold `Space` | Handbrake / rear-wheel slide | Stand-up slide at low speed, hand-down slide at high speed | Ascend |
 | Double-tap `Space` | — | Two brake presses | 360° roll |
 | Hold `Shift` | Nitro | Tuck and boost | Boost |
 | Hold `G` | — | Unlimited nitro | — |
@@ -121,16 +174,18 @@ Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% conditio
 | `E` | Hold for right profile (cars) | — | — |
 | `J` / `K` | — | — | Air combat only · hold to fire pulses / launch a locked missile |
 | Hold `X` | — | Stand-up speed check | — |
-| `C` | Switch chase / low camera | Cycle four longboard views | Switch air camera |
+| `C` | Cycle four vehicle views | Cycle four longboard views | Switch air camera |
 | `R` | Recover to the route, with a 5-second penalty | Same | Recover before the next gate |
 | `V` | Start recording / stop and download | Same | Same |
 | `Esc` / `P` | Pause / resume | Pause / resume | Pause / resume |
+
+For cars and motorcycles, press `C` or tap the camera button to cycle through **follow, near follow, close follow and low view**. Choose a preset directly in **驾驶偏好 → 车辆视角**. Cars and motorcycles share this preference independently of downhill and flight cameras. Off-road vehicles retain their follow, right wheel, left wheel and low views.
 
 In every mode, **scroll up to zoom in or down to zoom out**. Hold the middle mouse button and drag horizontally to orbit 360° or vertically to tilt. Press **`Enter`** to ease back to the original angle and distance while the camera keeps following the racer. This also works in spectator mode.
 
 Touch controls provide the corresponding driving buttons. Automatic throttle or automatic pushing assists acceleration; steering stays manual. Recovery also deducts 5 seconds from timed challenges.
 
-Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop reversing before moving ahead. On a longboard, each press of `Space` selects one brake style until release. Use `Q` or the 180° button above roughly 11 km/h to change stance. See the [longboard action guide](docs/longboard-actions.md) for the slide and stance system.
+Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop reversing before moving ahead. On a longboard, hold `Space` to brake. The rider uses a hand-down slide at 100 km/h or above and automatically switches to a stand-up slide below 100 km/h. Use `Q` or the 180° button above roughly 11 km/h to change stance. See the [longboard action guide](docs/longboard-actions.md) for the slide and stance system.
 
 ### Video recording
 
@@ -144,50 +199,68 @@ Videos stay on your device. Recordings use **MP4** when supported and fall back 
 
 ### Cars and motorcycles
 
-| Vehicle | Type | Ground top speed |
-| --- | --- | --- |
-| SWIFT F2 | FWD hatchback | 220 km/h |
-| FALCON R4 | AWD rally car | 250 km/h |
-| COMET RS | RWD rally coupe | 250 km/h |
-| NOMAD T4 | AWD off-road pickup | 210 km/h |
-| THUNDER V8 | RWD muscle car | 245 km/h |
-| VORTEX GT | RWD mid-engine supercar | 250 km/h |
-| SUMMIT X4 | AWD expedition SUV | 200 km/h |
-| NEON RX | RWD retro coupe with pop-up lights | 235 km/h |
-| COAST W6 | AWD performance wagon | 240 km/h |
-| DUNE XR | AWD desert racer | 215 km/h |
-| SOLAR S2 | RWD two-seat roadster | 225 km/h |
-| RELAY V5 | FWD high-roof racing van | 195 km/h |
-| PULSE P1 | RWD endurance prototype | 250 km/h |
-| Tesla Model 3 | RWD electric sedan | 200 km/h |
-| Xiaomi SU7 | AWD electric sports sedan | 250 km/h |
-| XPENG G6 | AWD electric SUV | 202 km/h |
-| Li MEGA | AWD electric MPV | 180 km/h |
-| Audi A6L | AWD long-wheelbase sedan | 250 km/h |
-| Audi A7 Sportback | AWD fastback | 250 km/h |
-| BMW M4 | RWD inline-six coupe | 250 km/h |
-| Mercedes-AMG GT | RWD front-mid-engine V8 coupe | 250 km/h |
-| Porsche 911 Carrera S | RWD rear-engine coupe | 250 km/h |
-| Nissan GT-R R35 | AWD twin-turbo coupe | 250 km/h |
-| Ferrari 458 Italia | RWD mid-engine V8 supercar | 250 km/h |
-| Lamborghini Aventador | AWD mid-engine V12 supercar | 250 km/h |
-| McLaren P1 | RWD hybrid supercar | 250 km/h |
-| Bugatti Veyron | AWD W16 supercar | 250 km/h |
-| KITE F9 | RWD single-seater | 250 km/h |
-| CHISEL GT3 | RWD mid-engine GT | 250 km/h |
-| QUARTZ 4R | AWD short-wheelbase rally hatch | 218 km/h |
-| ANVIL 88 | RWD drift pickup | 238 km/h |
-| LAUREL 62 | RWD vintage roadster | 222 km/h |
-| CLIPPER LM | RWD longtail endurance racer | 250 km/h |
-| SPIRE HX | AWD hillclimb special | 232 km/h |
-| MAMMOTH T16 | RWD cab-over racing truck | 176 km/h |
-| APEX R600 | Sport motorcycle | 250 km/h |
-| TRAIL X450 | Enduro motorcycle | 215 km/h |
-| EMBER 750 | Café racer | 232 km/h |
-| IRON V1200 | Cruiser | 220 km/h |
-| NORTH GT | Touring motorcycle | 242 km/h |
+The first ten car slots feature the [Velocity series](docs/velocity.md). Search for `Velocity` in the 360° showroom to see all ten. Each has its own tune, records and ghosts.
 
-These are normal limits for undamaged vehicles. Nitro on cars and motorcycles adds **70 km/h**, up to **320 km/h**. Flight uses a **4× speed multiplier (+300%)**. With the expanded fleet, normal limits range from **800–1100 km/h**; boost adds **280 km/h**, reaching **1380 km/h** in the LANCER F104. Longboards have their own speed limits.
+| Vehicle | Type | Ground top speed | Power (HP) | Torque (N·m) |
+| --- | --- | --- | --- | --- |
+| SWIFT F2 | FWD hatchback | 220 km/h | 210 | 290 |
+| FALCON R4 | AWD rally car | 250 km/h | 300 | 410 |
+| COMET RS | RWD rally coupe | 264 km/h | 380 | 455 |
+| NOMAD T4 | AWD off-road pickup | 210 km/h | 340 | 560 |
+| THUNDER V8 | RWD muscle car | 245 km/h | 460 | 650 |
+| VORTEX GT | RWD mid-engine supercar | 307 km/h | 540 | 585 |
+| SUMMIT X4 | AWD expedition SUV | 200 km/h | 320 | 610 |
+| NEON RX | RWD retro coupe with pop-up lights | 235 km/h | 275 | 350 |
+| COAST W6 | AWD performance wagon | 240 km/h | 395 | 520 |
+| DUNE XR | AWD desert racer | 215 km/h | 430 | 590 |
+| SOLAR S2 | RWD two-seat roadster | 225 km/h | 235 | 270 |
+| RELAY V5 | FWD high-roof racing van | 195 km/h | 310 | 490 |
+| PULSE P1 | RWD endurance prototype | 333 km/h | 620 | 690 |
+| Tesla Model 3 | RWD electric sedan | 201 km/h | 283 | 420 |
+| Xiaomi SU7 | AWD electric sports sedan | 265 km/h | 673 | 838 |
+| XPENG G6 | AWD electric SUV | 202 km/h | 487 | 660 |
+| Li MEGA | AWD electric MPV | 180 km/h | 544 | 542 |
+| XPENG P7 (second generation) | AWD electric fastback | 230 km/h | 594 | 695 |
+| AVATR 12 | AWD electric grand tourer | 228 km/h | 578 | 650 |
+| Audi A6L | AWD long-wheelbase sedan | 249 km/h | 340 | 500 |
+| Audi A7 Sportback | AWD fastback | 257 km/h | 340 | 510 |
+| BMW M4 | RWD inline-six coupe | 290 km/h | 510 | 650 |
+| Mercedes-AMG GT | RWD front-mid-engine V8 coupe | 318 km/h | 557 | 680 |
+| Porsche 911 Carrera S | RWD rear-engine coupe | 308 km/h | 450 | 530 |
+| Nissan GT-R R35 | AWD twin-turbo coupe | 315 km/h | 570 | 637 |
+| Ferrari 458 Italia | RWD mid-engine V8 supercar | 325 km/h | 570 | 540 |
+| Lamborghini Aventador | AWD mid-engine V12 supercar | 350 km/h | 700 | 690 |
+| McLaren P1 | RWD hybrid supercar | 355 km/h | 916 | 900 |
+| Bugatti Veyron | AWD W16 supercar | 407 km/h | 1001 | 1250 |
+| Koenigsegg Jesko Absolut | Long-tail RWD supercar | 482 km/h | 1600 | 1500 |
+| Koenigsegg Jesko | High-downforce RWD supercar | 438 km/h | 1600 | 1500 |
+| Bugatti Chiron | AWD W16 supercar | 419 km/h | 1500 | 1600 |
+| Pagani Huayra | Twin-turbo RWD V12 | 370 km/h | 730 | 1000 |
+| Porsche 918 Spyder | AWD hybrid supercar | 345 km/h | 887 | 1280 |
+| Ferrari F40 | Classic RWD supercar | 324 km/h | 478 | 577 |
+| Mazda RX-7 FD | Twin-rotor RWD coupe | 252 km/h | 280 | 314 |
+| Lamborghini Gallardo | AWD V10 supercar | 313 km/h | 500 | 510 |
+| Lamborghini Sesto Elemento | Lightweight AWD V10 | 349 km/h | 570 | 540 |
+| Koenigsegg Agera RS | Twin-turbo RWD V8 | 447 km/h | 1160 | 1280 |
+| Honda NSX 1990 | Mid-engine RWD V6 | 271 km/h | 280 | 294 |
+| Mercedes-Benz 300 SL Gullwing | Classic RWD straight-six | 260 km/h | 215 | 275 |
+| Nissan Z Proto | Twin-turbo RWD coupe | 254 km/h | 405 | 475 |
+| Mazda RX-7 FC | Classic twin-rotor coupe | 239 km/h | 205 | 265 |
+| KITE F9 | RWD single-seater | 342 km/h | 718 | 515 |
+| CHISEL GT3 | RWD mid-engine GT | 288 km/h | 585 | 635 |
+| QUARTZ 4R | AWD short-wheelbase rally hatch | 218 km/h | 325 | 465 |
+| ANVIL 88 | RWD drift pickup | 238 km/h | 528 | 725 |
+| LAUREL 62 | RWD vintage roadster | 222 km/h | 254 | 302 |
+| CLIPPER LM | RWD longtail endurance racer | 338 km/h | 598 | 660 |
+| SPIRE HX | AWD hillclimb special | 236 km/h | 661 | 815 |
+| MAMMOTH T16 | RWD cab-over racing truck | 176 km/h | 1120 | 4750 |
+| APEX R600 | Sport motorcycle | 255 km/h | 128 | 68 |
+| TRAIL X450 | Enduro motorcycle | 214 km/h | 62 | 51 |
+| EMBER 750 | Café racer | 232 km/h | 94 | 78 |
+| IRON V1200 | Cruiser | 221 km/h | 108 | 142 |
+| NORTH GT | Touring motorcycle | 242 km/h | 141 | 128 |
+
+The garage shows in-game ratings. Torque relative to weight affects launch, while power relative to weight matters more at speed. Each chassis has its own [speed limit and synthesised engine sound](src/content/powertrains.ts), shared across paint schemes. Nitro raises the limit by **70 km/h** on an undamaged car or motorcycle. Flight uses a **4× speed multiplier (+300%)**. With the expanded fleet, normal limits range from **800–1100 km/h**; boost adds **280 km/h**, reaching **1380 km/h** in the LANCER F104. Longboards have their own speed limits.
 
 In a car or on a motorcycle, steer while holding `Space` to drift and build nitro. Longer holds deepen the slide; countersteer to control it, then release to recover grip. The handbrake continues slowing the vehicle even with throttle held. Nitro drains at **25% per second**, so a full tank lasts about 4 seconds. Brake and handbrake inputs take priority over boost.
 
@@ -240,7 +313,7 @@ They start with full boost energy and recharge **12% per second** when boost is 
 
 ### Longboards
 
-Press `C` or tap the camera button to cycle through follow, near follow, close follow and low view. In landscape, the three follow distances are about 4.15 m, 3.1 m and 2.35 m. Scroll up to move closer and press `Enter` to reset the selected view. **驾驶偏好 → 长板视角** saves this choice separately from other vehicles.
+Press `C` or tap the camera button to cycle through follow, near follow, close follow and low view. In landscape, the three follow distances are about 4.15 m, 3.1 m and 2.35 m. Scroll up to move closer and press `Enter` to reset the selected view. Your choice in **驾驶偏好 → 长板视角** also applies to mountain biking.
 
 On the **长板速降** start screen, use **画面风格** to preview **原版** (original, the default), **热血漫画** (color comic), or **黑白日漫** (black-and-white manga). You can also switch in **游戏设置** during a descent. The game remembers your choice. All three styles share the same handling and records.
 
@@ -263,10 +336,13 @@ All six undamaged boards top out at **297 km/h** normally and **367 km/h** with 
 
 ## Course guide
 
-The **50 routes** comprise 38 car/motorcycle routes, 1 mountain bike trail, 8 longboard descents and 3 air courses. Route lengths below are approximate, measured along the route.
+Select **Velocity** in Classic Racing to see eight circuits. Search for `Velocity` in Free Roam to find those courses plus Hikari City and Gotham City. See the [map guide and route diagrams](docs/velocity-maps.md).
 
-The 38 ground routes include **35 outdoor routes and 3 indoor venues**. Overlapping catalog tags cover **22 circuits**, **11 jump courses** and **4 coaster-park courses**. The in-game catalog shows route previews, surface, difficulty, length, medal targets and elevation where applicable.
+The **66 routes** comprise 49 car/motorcycle routes, 6 mountain bike trails, 8 longboard descents and 3 air courses. Route lengths below are approximate, measured along the route.
 
+The 49 ground routes include **46 outdoor routes and 3 indoor venues**. Overlapping catalog tags cover **33 circuits**, **12 jump courses** and **4 coaster-park courses**. The in-game catalog shows route previews, surface, difficulty, length, medal targets and elevation where applicable.
+
+- **Grandstand circuits** — In Classic Racing, select **超跑看台** for arcade adaptations of Silverstone, Spa, Fuji, Monza, Tsukuba and Bahrain. Try Fuji for top speed, Silverstone for fast direction changes and Spa for braking on hills.
 - **Learn the controls:** Green Valley and the enclosed Hangar Run.
 - **Mountain and endurance driving:** Pine Ridge, Jade Serpent, Highland Crest and Canyon Staircase.
 - **Indoor racing:** Hangar Run, Rally Dome and Depot Sprint, with roofs, walls and a shared start/finish.
@@ -306,7 +382,9 @@ The field of view and wind noise increase with airspeed. High quality adds wingt
 
 ## Opponents, records and spectating
 
-Six-racer standard events include **five AI opponents**. Easy, medium and hard settings change grip and opponent pace. Ground AI brakes for corners, follows traffic and overtakes; medium and hard opponents can drift, and hard opponents charge nitro through valid drifts and boost on safe exits. Ground vehicles use collision response and course boundaries, including on jump routes.
+Six-racer standard events include **five AI opponents**. In **游戏设置 → 驾驶偏好 → AI 难度**, car and motorcycle rivals can follow the game difficulty (default) or use Easy, Medium, Hard or Master. The choice takes effect at the next start, leaves player grip unchanged and keeps separate records for each difficulty combination.
+
+All four levels build nitro by drifting and boost on clear straights and corner exits. Easy leaves more space, Medium looks for overtakes, Hard clips apexes and uses shorter straights, and Master starts with a full tank and brakes later. Traffic, braking, jumps and impacts interrupt boosts.
 
 Standard-race best times are separated by **driving mode, route, vehicle, difficulty and throttle setting**. Challenge records also distinguish the event and pursuit role; scored events favour points, then lower time. Preferences and result records use local storage. Complete historical trajectories use IndexedDB, with a session fallback when persistent storage is unavailable.
 
@@ -324,10 +402,11 @@ Saves stay in the current browser and site origin. There is no account or cloud 
 
 ## Settings and performance
 
-- **选择地图 → 赛道背景** defaults to following the route. Try Quarry Run for rusting oil derricks, Green Valley for prairie wind turbines, Pine Ridge for snowy peaks, Meadow Hills for farms, and Crescent Dunes for sandstone pillars. Choose any of the five landscapes or the original scenery for outdoor racing, longboarding and free driving. In free driving, open **地图与背景**. The preference is saved. Indoor venues, flight and both off-road maps keep their own scenery.
-- Under **游戏设置 → 驾驶偏好**, toggle **夜晚模式** (night) and **下雨模式** (rain) independently or together. Both preferences are saved. Indoor venues stay dry with their original lighting. Weather changes visuals only and leaves grip and record categories unchanged. Lightweight quality draws fewer raindrops.
+- **选择地图 → 赛道背景** defaults to following the route. Try Quarry Run for rusting oil derricks, Green Valley for prairie wind turbines, Pine Ridge for snowy peaks, Meadow Hills for farms, and Crescent Dunes for sandstone pillars. Choose any of the five landscapes or the original scenery for outdoor racing, longboarding and free driving. In free exploration, select the Open Range and reopen **选择地图** to change its scenery. The preference is saved. Indoor venues, flight courses, the Sky Islands and both off-road maps keep their own scenery.
+- Under **游戏设置 → 驾驶偏好**, toggle **夜晚模式** (night) and **下雨模式** (rain) independently or together. Both preferences are saved. Indoor venues stay dry with their original lighting. On outdoor roads, rain reduces grip for cars and motorcycles. Allow more room to brake and slow down earlier for corners. Wet and dry runs share record categories. Lightweight quality draws fewer raindrops.
+- [Driving feedback](docs/driving-feedback.md) includes front and rear grip estimates, directional kerb bumps and audio, side-impact rollovers and downshift afterfire. Press `N` to cycle low beams. Brake and reverse lights operate independently. In Hikari City and Gotham City, hold `1` for gentle cruising and steer manually.
 - **Graphics** default to high quality at a target of 60 fps. Ground courses feature real-time soft shadows near the camera. Paint and glass reflect the current lighting, and raindrops ripple across puddles on outdoor roads without snow. Lightweight mode disables real-time shadows, reduces pixel density and vegetation, and targets 30 fps. Actual frame rates depend on the device.
-- **Driving:** three difficulty levels, optional automatic throttle/pushing, three liveries and four longboard camera views. Driving mode selections are remembered separately.
+- **Driving:** three difficulty levels, optional automatic throttle/pushing, six new finishes for every vehicle (matte black, matte gray, white, silver, dark green and dark red), [model-specific team liveries](docs/previews/team-wraps.png) and four camera views each for road vehicles and longboards. Driving mode selections are remembered separately.
 - **Audio** includes engine and road sounds, plus stereo wind that builds with speed and recedes as you slow down in every driving and flight mode. Chinese pace-note speech is optional on supported browsers.
 - **Pause:** losing focus or hiding the tab pauses an active race. Menu and paused scenes render on demand.
 

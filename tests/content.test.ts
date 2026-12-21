@@ -14,7 +14,8 @@ test('all maps have continuous roads, useful pace notes and smoothly joined shou
   const lengths = new Set<number>();
   for (const stage of STAGES) {
     const track = new Track(stage); lengths.add(track.length);
-    assert.ok(track.length > (stage.venue ? 1200 : 3000) && track.length < 18000);
+    if (stage.id === 'tsukuba') assert.ok(Math.abs(track.length - 2045) < .01);
+    else assert.ok(track.length > (stage.venue ? 1200 : 3000) && track.length < 18000);
     assert.ok(track.notes.length >= 2);
     for (let d = 30; d < track.length - 30; d += 37) {
       const p = track.position(d); const projection = track.project(p.x, p.z);
@@ -52,13 +53,13 @@ test('every map and vehicle combination keeps manual steering, handbraking and r
   }
 });
 
-test('all vehicle speed limits are attainable, remain within 250 km/h and agree with top gear', () => {
+test('each vehicle reaches its own top speed in top gear without exceeding it', () => {
   for (const vehicle of VEHICLES) {
     const race = new Race(new Track(getStage('valley')), vehicle);
-    race.phase = 'racing'; race.placeOnTrack(-3000);
-    for (let i = 0; i < 30 / STEP; i++) { race.update(STEP, throttle); assert.ok(race.speed * 3.6 <= 250 + 1e-9); }
+    race.phase = 'racing'; race.placeOnTrack(-5000);
+    for (let i = 0; i < 30 / STEP; i++) { race.update(STEP, throttle); assert.ok(race.speed * 3.6 <= vehicle.topSpeed + 1e-9, vehicle.id); }
     assert.ok(Math.abs(race.speed * 3.6 - vehicle.topSpeed) < 1e-8, vehicle.id);
-    assert.equal(race.gear, vehicle.electric ? 1 : 6); assert.ok(Math.abs(race.engineRevs - 1) < 1e-8);
+    assert.equal(race.gear, vehicle.electric ? 1 : vehicle.gears ?? vehicle.velocity?.gears ?? 6); assert.ok(Math.abs(race.engineRevs - 1) < 1e-8);
   }
 });
 

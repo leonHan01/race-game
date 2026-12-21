@@ -1,10 +1,11 @@
 import { boardOutline, type Deck } from '../content/board-outline';
 import { motionCurve } from '../content/longboard-curves';
+import { windLoad } from '../longboard-wind';
 import * as THREE from 'three';
 import { idleLongboardPose, longboardCarve, updateLowSlide, updateStance, type LongboardPose } from '../simulation/longboard-motion';
 import type { RiderModel } from './longboard-rider-model';
 import { RiderPose } from './rider-pose';
-import type { FinishGesture } from './longboard-celebration';
+import { flutterFingers } from './rider-fingers';
 
 const v = () => new THREE.Vector3();
 const clamp = THREE.MathUtils.clamp;
@@ -12,7 +13,6 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** Board stance, foot placement and hand contacts for downhill and flight. */
 export class RiderRig extends RiderPose {
-  celebration?: FinishGesture;
   fallExtension = 0;
   fallTuck = 0;
   fallBrace = 0;
@@ -139,6 +139,12 @@ export class RiderRig extends RiderPose {
     // without multiplying the tuck release by every overlapping slide weight.
     const folding = Math.min(pose.tuck, 1 - Math.max(low, oneFoot, switchWeight));
     const fold = motionCurve('fold', folding), armPush = smooth(push);
+    const diveStyle = pose.dive > .001 ? clamp(pose.dive / pose.tuck, 0, 1) : 0;
+    const wind = diveStyle ? windLoad(speed) : 0;
+    const flutter = reduced ? 0 : wind;
+    // Both hands ride the same gust, with a gently changing lag between them.
+    const gust = flutter ? glideTime * 4.15 + .72 * Math.sin(glideTime * 1.31) + .32 * Math.sin(glideTime * .57) : 0;
+    const lag = flutter ? .5 + .29 * Math.sin(glideTime * 1.73) : 0;
     // Carry the forward fold through the weight transfer, before the inside shoulder drops.
     const tuckTurn = Math.min(1, 10.5 * tuck * (1 - tuck) * edge);
     // The inside hand drops first, while the outside arm arcs into balance.
@@ -155,11 +161,8 @@ export class RiderRig extends RiderPose {
     const rail = THREE.MathUtils.lerp(leadingRail, this.midWidth, midGrip);
     // 01:40.43: load the rear leg without hanging the hips over the tail.
     const seat = corner * toeEdge;
-    const finish = this.celebration?.time ?? 0;
-    const trick = this.celebration?.trick;
-    const riseUp = THREE.MathUtils.smoothstep(finish, .12, .84) * (1 - switchWeight);
-    const pump = !reduced && trick === 'victory'
-      ? THREE.MathUtils.smoothstep(finish, 1.38, 1.68) - THREE.MathUtils.smoothstep(finish, 1.68, 1.98) : 0;
+    const riseUp = this.celebration?.riseUp ?? 0;
+    const pump = this.celebration?.pump ?? 0;
     const cruise = THREE.MathUtils.smoothstep(speed, 6, 42) * (1 - Math.max(low, pose.slide, tuck, oneFoot, switchWeight, riseUp));
     // 11:32–11:37. Knees absorb the load first. The shoulder line and loose
     // gloves follow a little later, without steering or moving either shoe.
@@ -284,7 +287,8 @@ export class RiderRig extends RiderPose {
     const shoulderRoll = (.105 + .12 * cruise) * (1 - oneFoot) * THREE.MathUtils.lerp(1, forward, sweep);
     model.torso.rotation.set(-pitch - sweep * .28 - .027 * flex, yaw + sweep * .32 * forward + .105 * stride - .046 * shoulders * forward,
       shoulderRoll + .04 * shoulders + .078 * stride + lean * .30 - pose.carve * sweep * .49, 'YXZ');
-    this.targetRotation.setFromEuler(this.euler.set(-1.365, -Math.PI / 2 + forward * 1.38, .045 * forward - pose.carve * .42, 'YXZ'));
+    this.targetRotation.setFromEuler(this.euler.set(-1.365 - .105 * diveStyle,
+      -Math.PI / 2 + forward * (1.38 + .14 * diveStyle), .045 * forward - pose.carve * .42, 'YXZ'));
     model.torso.quaternion.slerp(this.targetRotation, Math.min(1, tuck + .38 * tuckTurn));
     const bankYaw = -Math.PI / 2 + 1.27 * THREE.MathUtils.lerp(forward, supportForward, .54) + side * .11;
     // Turn the chest across the deck for the mid-rail grip, keeping the
@@ -495,11 +499,21 @@ export class RiderRig extends RiderPose {
         .applyQuaternion(model.torso.quaternion).add(this.shoulder);
       this.target.y = this.shoulder.y - .50 + .095 * pushSwing ** 2;
       this.hand.lerp(this.target, armPush);
-      // Rest the hands behind the lumbar panel instead of raising fists behind the shoulders.
+      // Sweep past the hips rather than clasping the lower back in a dive.
+      // Work in torso space so the arms bank with the rider in either stance.
       this.target.set(sign * .095, .085, .15).applyQuaternion(model.torso.quaternion).add(this.hip);
+      const beat = gust + sign * lag;
+      if (diveStyle) {
+        const lift = flutter * (.038 * Math.sin(beat) + .009 * Math.sin(glideTime * 6.79 - sign));
+        const width = .13 + flutter * .021 * Math.sin(beat - .7);
+        // Swing on a shoulder-centred arc so the elbows stay soft at peak lift.
+        this.wrist.set(sign * width, -.495, -.025 + .115 * wind + lift).setLength(.516)
+          .applyQuaternion(model.torso.quaternion).add(this.shoulder);
+        this.target.lerp(this.wrist, diveStyle);
+      }
       this.hand.lerp(this.target, armTuck);
       this.target.set(sign * .068, -.135, .035).applyQuaternion(model.torso.quaternion);
-      this.hand.addScaledVector(this.target, reachAround);
+      this.hand.addScaledVector(this.target, reachAround * (1 - diveStyle));
       this.hand.x += sign * forward * reachAround * openingTurn * outside * .32;
       this.hand.y += outside * reachAround * openingTurn * .27;
       this.target.set(sign * (.59 - switchWeight * .16), .13 + sign * (forward * .085 + switchLead * .15), -.19)
@@ -584,27 +598,10 @@ export class RiderRig extends RiderPose {
         glove.quaternion.slerp(this.gripRotation, grip);
       }
       this.wrist.set(0, .004, .049).applyQuaternion(glove.quaternion).add(this.hand);
-      // Open the arms along a shoulder arc, keeping both wrists on their
-      // two-bone chains as the rider strikes the trick's finishing pose.
-      const cheer = THREE.MathUtils.smoothstep(finish, .28, .72) * (1 - switchWeight);
-      if (cheer) {
-        const lift = THREE.MathUtils.smoothstep(finish, .48, i ? 1.18 : 1.29);
-        let raised = i ? 1.11 : .98;
-        let reach = .54 - (i ? .225 * pump : 0);
-        if (trick === 'carve') raised = .1 + sign * .16;
-        if (trick === 'switch') raised = i ? 1.32 : -.4;
-        if (trick === 'slide') {
-          raised = .91;
-          reach -= .22 * THREE.MathUtils.smoothstep(finish, .85, 1.32);
-        }
-        const angle = THREE.MathUtils.lerp(-.98, raised, lift);
-        this.target.set(sign * Math.cos(angle) * reach, Math.sin(angle) * reach, -.075)
-          .applyQuaternion(model.torso.quaternion).add(this.shoulder);
-        this.wrist.lerp(this.target, cheer);
-      }
       // Shoulder-relative directions keep the elbow plane continuous as the hand moves past it.
       this.armGuide.set(sign * .28, -.15, 1).applyQuaternion(model.torso.quaternion);
-      this.target.set(sign * .1, -1, -.15).applyQuaternion(model.torso.quaternion);
+      this.target.set(sign * (.1 + .4 * diveStyle), -1 + .65 * diveStyle, -.15 + .95 * diveStyle)
+        .applyQuaternion(model.torso.quaternion);
       this.armGuide.lerp(this.target, armTuck);
       // Guide the elbows around the flanks on the way to the lower back.
       this.target.set(sign, 0, 0).applyQuaternion(model.torso.quaternion);
@@ -623,7 +620,7 @@ export class RiderRig extends RiderPose {
       this.armGuide.lerp(this.target.set(plantSide * (.65 - 1.5 * midGrip), .12, (.94 * midGrip - .53) * stance), grip);
       // Trail the planted elbow behind the arm instead of bowing out to the side.
       this.armGuide.lerp(this.target.set(plantSide * .15, .1, .6 * forward), contact);
-      if (cheer) this.armGuide.lerp(this.target.set(sign * .65, -.9, .55).applyQuaternion(model.torso.quaternion), cheer);
+      this.celebrateArm(i, this.shoulder, this.wrist, this.armGuide);
       this.pole.copy(this.shoulder).add(this.armGuide);
       // Only glide the shoulder when the palm would otherwise lock the elbow.
       // A 55.8 cm reach leaves about 24 degrees of flexion in the 57 cm arm.
@@ -643,25 +640,26 @@ export class RiderRig extends RiderPose {
       }
       this.placeArm(i, this.shoulder, this.wrist, this.pole);
       this.targetRotation.copy(glove.quaternion);
-      this.z.subVectors(this.joint, this.end).normalize();
-      // Hanging palms face the thighs; raised balancing hands turn gradually toward the road.
-      this.y.set(sign, 0, 0).applyQuaternion(model.torso.quaternion);
-      this.y.lerp(this.target.set(0, 1, 0), Math.max(spread, armOpen * .8));
-      if (cheer) this.y.lerp(this.target.set(0, 0, 1).applyQuaternion(model.torso.quaternion), cheer);
-      this.x.crossVectors(this.y, this.z);
-      if (this.x.lengthSq() < 1e-8) this.x.crossVectors(this.axis, this.bend);
-      this.x.normalize(); this.y.crossVectors(this.z, this.x);
-      this.matrix.makeBasis(this.x, this.y, this.z);
-      glove.quaternion.setFromRotationMatrix(this.matrix).slerp(this.targetRotation, Math.max(contact, grip));
-      // In the tuck the palms rest toward the back and the fingers point inward, with relaxed wrists.
-      this.matrix.makeBasis(this.x.set(0, sign, 0), this.y.set(0, 0, 1), this.z.set(sign, 0, 0));
+      this.orientGlove(i, Math.max(spread, armOpen * .8));
+      glove.quaternion.slerp(this.targetRotation, Math.max(contact, grip));
+      // Lay the fingers side by side down the back, angled slightly inward.
+      this.z.set(sign * .22, 1, 0).normalize();
+      this.y.set(0, 0, 1);
+      this.matrix.makeBasis(this.x.crossVectors(this.y, this.z), this.y, this.z);
       this.targetRotation.setFromRotationMatrix(this.matrix).premultiply(model.torso.quaternion);
       // Let go of the lumbar panel before the forearm passes through the
       // opposite orientation, where the shortest rotation reverses sign.
       const wristFold = THREE.MathUtils.smoothstep(armTuck, .16, 1);
-      glove.quaternion.slerp(this.targetRotation, wristFold);
-      this.hand.set(0, .004, .049).applyQuaternion(glove.quaternion);
-      glove.position.copy(this.end).sub(this.hand);
+      glove.quaternion.slerp(this.targetRotation, wristFold * (1 - diveStyle));
+      const diveHand = wristFold * diveStyle * (1 - reaching);
+      if (diveHand) {
+        // The palm is local -Y and the fingers point along -Z. Turn both
+        // palms skyward with the fingers trailing the direction of travel.
+        this.targetRotation.setFromEuler(this.euler.set(Math.PI, heading, 0, 'YXZ'));
+        glove.quaternion.slerp(this.targetRotation, diveHand);
+      }
+      flutterFingers(glove, flutter * diveHand, beat, glideTime * 8.3 - sign);
+      this.positionGlove(i);
     }
   }
 }

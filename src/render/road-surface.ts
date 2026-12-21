@@ -1,3 +1,4 @@
+import { hasKerbs } from '../simulation/kerbs';
 import { landscapeFor } from '../content/landscapes';
 import { groundCoverShader, groundDrift, type Floor } from './ground-cover';
 import { roadProfile } from '../simulation/road-profile';
@@ -40,6 +41,29 @@ export function wheelWear(track: Track, geometry: THREE.BufferGeometry) {
   const wear = new Float32Array(geometry.attributes.uv.count * 4);
   roadProfile(track).writeWear(wear);
   geometry.setAttribute('wheelWear', new THREE.BufferAttribute(wear, 4));
+  const layout = track.definition.grandstands;
+  if (!layout) return;
+  // Bake the rubbered-in line at the ribbon cross sections, not per fragment.
+  // Move out under braking, clip the apex, then unwind on the exit.
+  const uv = geometry.attributes.uv;
+  const rubber = new THREE.BufferAttribute(new Float32Array(uv.count * 3), 3);
+  for (let i = 0; i < uv.count; i += 2) {
+    const d = i === uv.count - 2 ? 0 : uv.getY(i) * 5;
+    const bend = track.curvature(d - 22) + 2 * track.curvature(d) + track.curvature(d + 22);
+    const strength = THREE.MathUtils.smoothstep(Math.abs(bend), .003, .028);
+    let lane = -Math.sign(bend) * strength * .61, braking = 0;
+    for (const [turn, side] of layout.braking) {
+      const toTurn = turn - d;
+      if (toTurn < -80 || toTurn > 190) continue;
+      const approach = 1 - THREE.MathUtils.smoothstep(toTurn, 90, 190);
+      const apex = 1 - THREE.MathUtils.smoothstep(toTurn, -55, 15);
+      const path = THREE.MathUtils.lerp(.54, -.69, apex) * side;
+      lane = THREE.MathUtils.lerp(lane, path, approach * THREE.MathUtils.smoothstep(toTurn, -80, -45));
+      braking = (1 - THREE.MathUtils.smoothstep(toTurn, 60, 135)) * (1 - apex);
+    }
+    for (const j of [i, i + 1]) rubber.setXYZ(j, lane * track.roadWidth / 2, braking, strength);
+  }
+  geometry.setAttribute('raceLine', rubber);
 }
 
 const grain = (road: boolean) => `
@@ -275,6 +299,29 @@ const bendBars = `
   }
 `;
 
+const circuitRubber = `
+  float pathDistance = abs(metres.x - lineWear.x + drift * .13);
+  float raceBand = (1. - smoothstep(.9, 2.65, pathDistance)) * (.11 + .16 * lineWear.z);
+  float lockup = (1. - smoothstep(.09, .27 + footprint, abs(pathDistance - .84)))
+                 * lineWear.y * (1. - smoothstep(.18, .8, footprint));
+  float rubber = (raceBand + .47 * lockup) * clamp(.86 + .6 * chips + .38 * drift, .27, 1.);
+  diffuseColor.rgb *= 1. - rubber;
+  surfaceFinish -= .18 * rubber;
+`;
+
+// Filter the red/white kerbs along the road and across the white edge line.
+// The pattern repeats a whole number of times around the lap.
+const circuitPaint = `
+  float block = abs(fract(metres.y * kerbRate) - .5);
+  float red = clamp(.5 + (.25 - block) / (span * kerbRate), 0., 1.);
+  red = mix(red, .5, smoothstep(.25, 1., span * kerbRate));
+  float kerb = clamp(.5 + (border + .94) / footprint, 0., 1.);
+  float edgeLine = clamp(.5 + (.09 - abs(border + 1.1)) / footprint, 0., min(1., .18 / footprint));
+  vec3 chalk = vec3(.84,.85,.79);
+  vec3 paintColor = mix(chalk, vec3(.77,.036,.022), red * kerb);
+  diffuseColor.rgb = mix(diffuseColor.rgb, paintColor, max(kerb, edgeLine) * clamp(.89 + .3 * aggregate - .6 * pit, .1, 1.));
+`;
+
 const paint = (pass: boolean, venue: boolean) => `
   float chip = .021 * chips + .012 * aggregate;
   float intact = clamp(.89 + aggregate * .41 + .26 * drift - .94 * pit
@@ -300,7 +347,10 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
   tile: ReturnType<typeof surfaceTile>, part: 'road' | 'shoulder' | 'floor') {
   const { downhill, venue, surfaceCode } = track.definition;
   const road = part === 'road', floor = part === 'floor';
+  const circuit = road && hasKerbs(track);
+  const raceLine = road && !!track.definition.grandstands;
   const pass = !!downhill;
+  const inkRoad = road && (pass || !!track.definition.bikeTrail);
   const snow = surfaceCode === 'SNOW';
   const paved = road && (surfaceCode === 'ASPHALT' || surfaceCode === 'CONCRETE');
   const unsealed = !venue && !floor && !pass && surfaceCode !== 'ASPHALT' && surfaceCode !== 'CONCRETE';
@@ -314,7 +364,7 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
   const verge: Floor | undefined = part === 'shoulder' && !pass ? material.userData.bedding : undefined;
   const shade = material.onBeforeCompile;
   material.map = tile.map;
-  material.customProgramCacheKey = () => `surface-${part}-${surfaceCode}-${pass}-${!!venue}-${sand}-${verge}`;
+  material.customProgramCacheKey = () => `surface-${part}-${surfaceCode}-${pass}-${inkRoad}-${!!venue}-${sand}-${verge}-${circuit}-${raceLine}`;
   material.onBeforeCompile = (shader, renderer) => {
     shade.call(material, shader, renderer);
     Object.assign(shader.uniforms, {
@@ -335,11 +385,14 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
       shader.vertexShader = 'attribute vec4 wheelWear; varying vec4 wear;\n' + shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\nwear = wheelWear;');
       if (pass) {
-        // The comic pass reads opaque alpha as rider (0), road (.75) or scenery (1).
-        shader.uniforms.mangaRoad = material.userData.mangaRoad ?? { value: false };
         shader.vertexShader = 'attribute vec2 bend; varying vec2 approach;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\napproach = bend;');
-        shader.fragmentShader = 'uniform bool mangaRoad; varying vec2 approach;\n' + shader.fragmentShader.replace(
+        shader.fragmentShader = 'varying vec2 approach;\n' + shader.fragmentShader;
+      }
+      if (inkRoad) {
+        // Both dirt and asphalt use the same road mask. Only paved passes have bend markings.
+        shader.uniforms.mangaRoad = material.userData.mangaRoad ?? { value: false };
+        shader.fragmentShader = 'uniform bool mangaRoad;\n' + shader.fragmentShader.replace(
           '#include <opaque_fragment>', '#include <opaque_fragment>\nif (mangaRoad) gl_FragColor.a = .75;');
       }
     }
@@ -375,7 +428,17 @@ export function bindRoadSurface(track: Track, material: THREE.MeshStandardMateri
       detail += paved ? asphalt : loose(snow, !road, sand);
       if (surfaceCode === 'CONCRETE') detail += concrete;
       if (road && pass && paved) detail += mangaAsphalt;
-      if (road && (paved || venue)) detail += paint(pass, !!venue);
+      if (raceLine) {
+        shader.vertexShader = 'attribute vec3 raceLine; varying vec3 lineWear;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nlineWear = raceLine;');
+        shader.fragmentShader = 'varying vec3 lineWear;\n' + shader.fragmentShader;
+        detail += circuitRubber;
+      }
+      if (circuit) {
+        shader.uniforms.kerbRate = { value: rate(5) };
+        shader.fragmentShader = 'uniform float kerbRate;\n' + shader.fragmentShader;
+        detail += circuitPaint;
+      } else if (road && (paved || venue)) detail += paint(pass, !!venue);
       if (road && !venue && !snow) {
         const rows = Math.round(track.length / .53);
         shader.uniforms.dropGrid = { value: new THREE.Vector2(1 / .53, rows / track.length) };

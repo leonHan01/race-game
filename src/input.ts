@@ -1,5 +1,12 @@
 import { idleControls, type Controls } from './simulation/race';
 
+const bikeCommands: Record<string, string> = {
+  BikeJump: 'KeyJ', BikeWhip: 'KeyU', BikeTabletop: 'KeyI', BikeNoFooter: 'KeyO',
+  BikeFrontFlip: 'KeyK', BikeBackFlip: 'KeyL',
+  BikeSpinLeft: 'KeyG', BikeSpinRight: 'KeyH',
+};
+const bikeKeys = new Set(['KeyF', ...Object.values(bikeCommands)]);
+
 export const climbKeys: Record<string,string> = {
   KeyZ: 'front-lock', KeyX: 'rear-lock', KeyT: 'steer-mode', KeyH: 'winch', KeyG: 'climb-trail',
 };
@@ -25,6 +32,7 @@ export class Input {
   enabled = false;
   flightMode = false;
   longboardMode = false;
+  mtbMode = false;
   combatMode = false;
   onCommand: (command: string) => void = () => {};
   onResetView: () => boolean = () => false;
@@ -43,7 +51,14 @@ export class Input {
     }, { capture: true });
     window.addEventListener('keydown', event => {
       if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea')) return;
-      if (event.code === 'KeyV') {
+      if (this.enabled && ((this.mtbMode && bikeKeys.has(event.code)) || (this.downhill && event.code === 'KeyF'))) {
+        if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+        event.preventDefault();
+        if (event.code === 'KeyF') this.keys.add(event.code);
+        else if (!event.repeat) this.onCommand(event.code);
+        return;
+      }
+      if (event.code === 'KeyN' || event.code === 'KeyV' || event.code === 'KeyB' || event.code === 'KeyM') {
         if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) this.onCommand(event.code);
         return;
       }
@@ -71,9 +86,14 @@ export class Input {
     });
     window.addEventListener('blur', () => this.clear());
     document.querySelectorAll<HTMLButtonElement>('[data-control]').forEach(button => {
+      const bikeCommand = bikeCommands[button.dataset.control!];
       button.addEventListener('pointerdown', event => {
         if (!this.enabled || button.disabled || event.button !== 0) return;
         event.preventDefault();
+        if (bikeCommand) {
+          if (this.mtbMode) this.onCommand(bikeCommand);
+          return;
+        }
         button.setPointerCapture(event.pointerId);
         this.touches.set(event.pointerId, button.dataset.control!);
         this.pressedControls.add(button.dataset.control!);
@@ -86,11 +106,15 @@ export class Input {
       button.addEventListener('pointercancel', release);
       button.addEventListener('lostpointercapture', release);
       button.addEventListener('keydown', event => {
-        // Let Space bubble to the brake even if a different board control has focus.
-        if (this.longboardMode && event.code === 'Space') return;
+        // Space always brakes when riding, even with a HUD button focused.
+        if ((this.longboardMode || this.mtbMode) && event.code === 'Space') return;
         if (!['Space', 'Enter'].includes(event.code)) return;
         event.preventDefault(); event.stopPropagation();
         if (!this.enabled || button.disabled) return;
+        if (bikeCommand) {
+          if (this.mtbMode && !event.repeat) this.onCommand(bikeCommand);
+          return;
+        }
         if (event.code === 'Space' && (button.dataset.control === 'Space' || (this.flightMode && button.dataset.control === 'Ascend'))) {
           this.pressSpace(event);
         }
@@ -191,6 +215,9 @@ export class Input {
       drift: this.held('Space'),
       nitro: shift || (this.downhill && this.held('KeyG')) || this.held('Nitro'),
     };
+    if (this.held('Digit1') || this.held('Numpad1')) controls.cruise = true;
+    if (this.mtbMode && this.held('KeyF')) controls.standPedal = true;
+    if (this.downhill && this.held('KeyF')) controls.dive = true;
     if (this.downhill && (shift || this.held('Tuck'))) controls.tuck = true;
     if (this.held('KeyX') || this.held('Standup')) controls.standupSlide = true;
     if (this.combatMode && (this.held('KeyJ') || this.held('Fire'))) controls.fire = true;

@@ -1,16 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { STAGES } from '../src/content/stages.ts';
+import { rivalCarLineup } from '../src/content/rival-cars.ts';
 import { Track } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { RivalCars } from '../src/render/rivals.ts';
+import { proceduralRivals } from './procedural-rivals.ts';
 import { disposeObject } from '../src/render/dispose.ts';
+import { NITRO_SPEED_BONUS_KMH } from '../src/simulation/nitro.ts';
 import { DIFFICULTIES } from '../src/content/difficulties.ts';
-import { getVehicle } from '../src/content/vehicles.ts';
+import { getVehicle, roadAssetPath, roadSpec } from '../src/content/vehicles.ts';
 
 const STEP = 1 / 60;
+
+test('race physics, standings and car models use the same garage draw', t => {
+  const load = t.mock.method(GLTFLoader.prototype, 'loadAsync', async () => ({ scene: new THREE.Group() }));
+  const race = new Race(new Track(STAGES[0]), getVehicle('gt3reva'));
+  const cars = race.opponents.cars;
+  const expected = rivalCarLineup(race.vehicleId, race.stageId);
+  const fleet = new RivalCars('car', false, false, cars);
+  try {
+    assert.equal(fleet.group.children.length, expected.length);
+    cars.forEach((car, i) => {
+      assert.equal(car.vehicle, expected[i]);
+      assert.equal(race.standings.find(row => row.id === car.id)?.vehicle, expected[i].name);
+    });
+    assert.deepEqual(load.mock.calls.map(call => call.arguments[0]),
+      expected.filter(roadSpec).map(car => roadAssetPath(car) + '.glb'));
+  } finally {
+    disposeObject(fleet.group);
+    fleet.group.clear();
+  }
+});
 
 test('live rank matches full standings across ties, checkpoints, laps and elimination without sorting', () => {
   for (const event of ['race', 'elimination'] as const) {
@@ -66,6 +90,7 @@ test('acceleration and lane changes ease in and settle smoothly at different upd
   const results: number[] = [];
   for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
     const { race, car } = isolatedRival(); car.speed = 25; car.targetLane = 4.2;
+    car.nitro = 0; // Isolate normal throttle response from the launch boost.
     let laneSpeed = 0;
     for (let tick = 0; tick < 8 / dt; tick++) {
       const previousLane = car.lane; const previousSpeed = car.speed; const previousSteering = car.steering;
@@ -126,7 +151,8 @@ test('five rivals finish every map within their speed limits and keep safe same-
       for (let i = 0; i < 5; i++) {
         const car = race.opponents.cars[i];
         assert.ok(car.distance >= previous[i]);
-        assert.ok(car.speed >= 0 && car.speed * 3.6 <= car.vehicle.topSpeed + 1e-9);
+        const bonus = car.boosting || car.nitroCooldown > 0 || car.airborne ? NITRO_SPEED_BONUS_KMH : 0;
+        assert.ok(car.speed >= 0 && car.speed * 3.6 <= car.vehicle.topSpeed + bonus + 1e-9, stage.id);
         assert.ok(Math.abs(car.lane) + 1.3 * car.vehicle.scale[0] < stage.roadWidth / 2);
         assert.ok(Number.isFinite(car.heading) && Number.isFinite(car.position.y));
         if (car.finishTime !== null) continue;
@@ -226,7 +252,7 @@ test('all five opponent poses interpolate between ticks, freeze on pause, and re
 });
 
 test('five lightweight rival models use interpolated poses and release their resources without WebGL', () => {
-  const models = new RivalCars(); const race = new Race(new Track()); const timeline = new RaceTimeline(race);
+  const models = proceduralRivals(); const race = new Race(new Track()); const timeline = new RaceTimeline(race);
   let meshes = 0; let triangles = 0;
   models.group.traverse(object => {
     if (object instanceof THREE.Mesh) {

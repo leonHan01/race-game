@@ -1,4 +1,5 @@
-import { roadSpec, type VehicleDefinition } from '../content/vehicles';
+import { hasKerbs, Kerbs } from './kerbs';
+import { bikeGeometry, roadRearAxle, roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { AXLES, BIKE_AXLES, halfTrack } from '../content/wheel-layout';
 import { roadProfile, type RoadProfile } from './road-profile';
 import { clamp, type Track } from './track';
@@ -40,25 +41,34 @@ export class RoadRide implements RidePose {
   private readonly damping: number;
   private readonly bump: number;
   private readonly droop: number;
+  private readonly suspendedAxles: number;
   // A shared track dependency, never part of a serialized vehicle snapshot.
   readonly #profile: RoadProfile;
   private readonly free: boolean;
+  readonly #circuit?: Track;
+  readonly kerbs?: Kerbs;
   private flying = false;
   private initialized = false;
 
   constructor(track: Track, vehicle: VehicleDefinition) {
-    this.free = !!track.definition.freeRoam;
+    if (hasKerbs(track)) {
+      this.#circuit = track;
+      this.kerbs = new Kerbs(track);
+    }
+    this.free = !!track.definition.freeRoam && !this.#circuit;
     this.#profile = roadProfile(track);
-    const spec = roadSpec(vehicle), board = vehicle.board, bike = vehicle.mode === 'motorcycle' || vehicle.mode === 'bicycle';
+    const spec = roadSpec(vehicle) ?? vehicle.suspension, board = vehicle.board, bike = vehicle.mode === 'motorcycle' || vehicle.mode === 'bicycle';
     const wideTravel = ['truck', 'raid', 'suv'].includes(vehicle.body) || vehicle.id === 'trail';
     const axles = bike ? BIKE_AXLES : AXLES;
-    const base = vehicle.mode === 'bicycle' ? .62 : spec?.halfBase ?? (board && board.wheelbase / 2);
+    const base = vehicle.mode === 'bicycle' ? bikeGeometry(vehicle).halfBase : spec?.halfBase ?? (board && board.wheelbase / 2);
     const left = spec?.halfTrack ?? (board ? board.width * .45 : halfTrack(vehicle) * vehicle.scale[0]);
     const front = base ?? -axles[0] * vehicle.scale[2], rear = base ?? axles[1] * vehicle.scale[2];
-    this.x = bike ? [0, 0] : [-left, left, -left, left];
+    const rearTrack = roadRearAxle(vehicle)?.halfTrack ?? left;
+    this.x = bike ? [0, 0] : [-left, left, -rearTrack, rearTrack];
     this.forward = bike ? [front, -rear] : [front, front, -rear, -rear];
+    this.suspendedAxles = vehicle.bike?.rigidFork ? 0 : vehicle.bike?.hardtail ? 1 : this.x.length;
     this.pitchInertia = (front * front + rear * rear) * .52;
-    this.rollInertia = bike ? 1 : left * left * (board ? 5 : 1.18);
+    this.rollInertia = bike ? 1 : (left * left + rearTrack * rearTrack) * .5 * (board ? 5 : 1.18);
     const omega = 2 * Math.PI * (board ? 4.8 : wideTravel ? 1.65 : bike ? 2.2 : vehicle.racer ? 2.65 : 2);
     this.spring = omega * omega;
     this.damping = 2 * omega * (board ? .67 : .48);
@@ -80,6 +90,7 @@ export class RoadRide implements RidePose {
     this.initialized = this.flying = false;
     this.height = this.pitch = this.roll = this.velocity = this.pitchRate = this.rollRate = 0;
     this.grip = 1;
+    this.kerbs?.reset();
     this.travel.fill(0);
     this.hub.fill(0);
     this.ground.fill(0);
@@ -92,19 +103,36 @@ export class RoadRide implements RidePose {
     this.load.fill(1);
   }
 
+  private wheelSurface(i: number) {
+    const x = this.lastX[i], d = this.lastD[i];
+    if (!this.#circuit) return this.#profile.height(x, this.free ? -d : d);
+    const kerb = this.kerbs!.sample(i, this.x[i], x, d);
+    // Free exploration has its own terrain sampler. Only add the paint relief there.
+    return kerb + (this.#circuit.definition.freeCourse ? 0 : this.#profile.height(x, d));
+  }
+
   // Coordinates are lateral/forward metres in the local road frame. In the
   // open range they are world X and -Z. Never project a wheel onto a nearby
   // hairpin or allocate a raycaster, mesh or contact point in the inner loop.
   update(dt: number, x: number, d: number, yaw: number, airborne: boolean, landingSpeed = 0) {
     if (dt <= 0) return;
+    if (this.#circuit) {
+      this.kerbs!.decay(dt);
+      if (this.#circuit.definition.freeCourse) {
+        const f = this.#circuit.project(x, -d, this.initialized ? this.lastD[0] : undefined);
+        x = f.lane; d = f.distance; yaw -= f.heading;
+      }
+    }
     const count = this.x.length;
+    const suspended = this.suspendedAxles;
     if (airborne) {
+      this.kerbs?.reset();
       const fade = Math.exp(-dt * 12);
       this.height *= fade; this.pitch *= fade; this.roll *= fade;
       this.velocity = this.pitchRate = this.rollRate = 0;
       this.load.fill(0);
       this.grip = 0;
-      for (let i = 0; i < count; i++) this.travel[i] += (-this.droop - this.travel[i]) * (1 - fade);
+      for (let i = 0; i < suspended; i++) this.travel[i] += (-this.droop - this.travel[i]) * (1 - fade);
       this.flying = true;
       return;
     }
@@ -121,6 +149,10 @@ export class RoadRide implements RidePose {
     // For motion shorter than a contact patch, interpolate between the
     // previous and new support heights while still integrating at 240 Hz.
     const fresh = !this.initialized || this.flying || span > 6;
+    if (this.kerbs) for (let i = 0; i < count; i++) {
+      this.kerbs.sample(i, this.x[i], this.lastX[i] + this.dx[i], this.lastD[i] + this.dd[i],
+        fresh ? 0 : Math.hypot(this.dd[i], this.dx[i]) / dt);
+    }
     const short = !fresh && span > 1e-8 && span <= .12;
     if (fresh || short) {
       // At spawn or after a teleport, fit the chassis to the two axles.
@@ -128,8 +160,7 @@ export class RoadRide implements RidePose {
       let front = 0, rear = 0, side = 0;
       for (let i = 0; i < count; i++) {
         this.lastX[i] += this.dx[i]; this.lastD[i] += this.dd[i];
-        const z = this.free ? -this.lastD[i] : this.lastD[i];
-        const y = this.endHeight[i] = this.#profile.height(this.lastX[i], z);
+        const y = this.endHeight[i] = this.wheelSurface(i);
         if (short) continue;
         this.ground[i] = this.hub[i] = y;
         this.speed[i] = 0;
@@ -140,7 +171,7 @@ export class RoadRide implements RidePose {
       if (fresh && !this.flying) {
         this.pitch = (front - rear) / (this.forward[0] - this.forward[count-1]);
         this.height = front - this.forward[0] * this.pitch;
-        this.roll = count === 2 ? 0 : side / (count * this.x[0] ** 2);
+        this.roll = count === 2 ? 0 : side / (2 * (this.x[0] ** 2 + this.x[2] ** 2));
         this.velocity = this.pitchRate = this.rollRate = 0;
       }
       span = 0;
@@ -161,11 +192,20 @@ export class RoadRide implements RidePose {
         } else if (span > 1e-8) {
           this.lastX[i] += this.dx[i] / steps;
           this.lastD[i] += this.dd[i] / steps;
-          this.ground[i] = this.#profile.height(this.lastX[i], this.free ? -this.lastD[i] : this.lastD[i]);
+          this.ground[i] = this.wheelSurface(i);
         }
         const surface = this.ground[i];
         const body = this.height + reach * this.pitch + arm * this.roll;
         const rate = this.velocity + reach * this.pitchRate + arm * this.rollRate;
+        // A rigid axle transfers tyre forces straight to the frame.
+        if (i >= suspended) {
+          const force = Math.max(-GRAVITY, 920 * (surface - body) - 24 * rate);
+          this.load[i] = 1 + force / GRAVITY;
+          supported += Math.min(1, this.load[i]);
+          lift += force;
+          pitch += force * reach;
+          continue;
+        }
         const compression = this.hub[i] - body;
         const relative = this.speed[i] - rate;
         // Divide all forces by sprung corner mass. A tyre can only push.
@@ -189,14 +229,14 @@ export class RoadRide implements RidePose {
       // A bottomed shock transfers load into the chassis. Clamping only the
       // wheel would let a hard landing push the entire axle under the road.
       let floor = -Infinity;
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < suspended; i++) {
         floor = Math.max(floor, this.hub[i] - this.pitch * this.forward[i] - this.roll * this.x[i] - this.bump);
       }
       if (this.height < floor) {
         this.height = floor;
         this.velocity = Math.max(0, this.velocity);
       }
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < suspended; i++) {
         const body = this.height + this.pitch * this.forward[i] + this.roll * this.x[i];
         const compression = this.hub[i] - body;
         this.travel[i] = clamp(compression, -this.droop, this.bump);

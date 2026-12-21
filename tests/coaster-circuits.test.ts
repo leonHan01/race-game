@@ -16,7 +16,7 @@ const STEP = 1 / 60;
 
 test('coaster circuits have substantial elevation changes, bounded slopes and a calm entry straight', () => {
   for (const stage of COASTER_CIRCUITS) {
-    assert.equal(getStage(stage.id), stage);
+    assert.equal(getStage(stage.id).id, 'pine');
     const track = new Track(stage); const base = new Track({ ...stage, jumps: [] });
     const heights = base.points.map(p => p.y);
     assert.ok(Math.max(...heights) - Math.min(...heights) > (stage.id === 'candy-wave' ? 90 : 290));
@@ -46,7 +46,7 @@ test('cars and motorcycles land inside every coaster jump corridor even at boost
 });
 
 test('the long plunge remains driveable at boosted speed through its descent and valley', () => {
-  const track = new Track(getStage('sky-plunge')); const start = track.distances[13 * 70]; const end = track.distances[17 * 70];
+  const track = new Track(COASTER_CIRCUITS.find(stage => stage.id === 'sky-plunge')!); const start = track.distances[13 * 70]; const end = track.distances[17 * 70];
   for (const vehicle of ['falcon', 'apex']) {
     const race = new Race(track, getVehicle(vehicle)); race.phase = 'racing';
     race.opponents.cars.forEach(car => { car.finishTime = 0; });
@@ -109,15 +109,16 @@ test('coaster roads remain above terrain on steep hills, valleys and jumps witho
   } finally { globalThis.document = original; }
 });
 
-test('coaster routes can be selected from the park, adventure, circuit and jump filters', () => {
-  const race = new Race(new Track(COASTER_CIRCUITS[0]));
-  for (const filter of ['coaster', 'adventure', 'circuit', 'jumps', 'endurance']) {
+test('retired coaster routes and their filter are absent from the stage picker', () => {
+  const race = new Race(new Track(STAGES[0]));
+  for (const filter of ['all', 'adventure', 'circuit', 'jumps', 'endurance']) {
     const content = { innerHTML: '' };
     const ui = { stageFilter: filter, get: () => content, dialog: { dataset: {}, open: true, querySelectorAll: () => [] } };
     UI.prototype.openDialog.call(ui as unknown as UI, 'stage', race);
     const ids = [...content.innerHTML.matchAll(/data-stage="([^"]+)"/g)].map(match => match[1]);
-    for (const stage of COASTER_CIRCUITS) assert.equal(ids.includes(stage.id), filter !== 'endurance');
-    if (filter === 'coaster') assert.deepEqual(ids, STAGES.filter(stage => stage.coaster).map(stage => stage.id));
+    assert.ok(ids.length > 0);
+    for (const stage of COASTER_CIRCUITS) assert.ok(!ids.includes(stage.id));
+    assert.doesNotMatch(content.innerHTML, /data-stage-filter="coaster"|过山车乐园/);
     assert.doesNotMatch(content.innerHTML, /NaN|undefined/);
   }
 });

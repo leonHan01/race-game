@@ -33,6 +33,7 @@ function targetBand(radius: number) {
 export function buildFlightWorld(scene: THREE.Object3D, track: Track): WorldScenery {
   const space = track.definition.flight!;
   const landscape = buildFlightLandscape(scene, track);
+  if (track.definition.freeRoam) return landscape;
   const root = new THREE.Group(); root.name = 'flight-course'; scene.add(root);
   const transform = new THREE.Object3D();
   const gates = flightGates(track);

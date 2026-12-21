@@ -31,11 +31,23 @@
 - [场馆](../src/render/venue.ts)沿用原有设施的位置，分别使用检修机组、折弯座椅和带木框、绑带与标签的货箱。[低空赛道](../src/render/flight-landscape.ts)根据河宽分布沙洲、岩滩和湿地浅滩。水面和苍岩山口共用一张波纹贴图。
 - 路面共用的碎石纹理增加了受光切面和接地暗边。植被和地表纹理只参与显示。越野模式的[可撞碎岩石](mountain.md#撞碎大石头)另有轮胎接触计算。
 
+## 室内场馆
+
+下图是三组内场模型的 Blender 离线预览。比赛中，模型沿环道内侧摆放，避开相邻弯道。轻量画质交错保留约一半内场设施、接地阴影和看台观众。自由驰骋时保留屋架和吊灯，内场留空。
+
+| 机库练习场 | 穹顶拉力馆 | 货运仓储馆 |
+| --- | --- | --- |
+| ![螺旋桨教练机和安全锥](previews/venue-trainer.png) | ![赛事控制台、灯阵和方格旗](previews/venue-race-control.png) | ![门式起重机和集装箱](previews/venue-gantry-crane.png) |
+| 暖色反光，蓝黄护栏 | 冷蓝顶棚，红白护栏和观众看台 | 青绿反光，黄黑护栏 |
+
+[场馆布置](../src/render/venue-details.ts)复用同一组网格和顶点色。吊灯沿钢桁架布置，屋顶反光、地板和路面的光斑共用一套坐标。每座场馆的[网格预算](../tests/venues.test.ts)为 20 万个三角面、25 个绘制批次，按全部实例计数，不含车辆和赛道计时标志。
+
 ## 源文件
 
 | Blender 工程 | 生成脚本 | 游戏资源 |
 | --- | --- | --- |
 | [25 组地物和设施](../art/map-details.blend) | [模型库](../scripts/blender-map-details.py) | [网格与调色板](../src/render/generated/map-details.json) |
+| [室内场馆](../art/venues.blend) | [屋架、吊灯、护栏、观众和内场模型](../scripts/blender-venues.py) | [场馆网格与调色板](../src/render/generated/venues.json) |
 | [风化岩石与林下植被](../art/ecology.blend) | [岩石细分和枝叶烘焙](../scripts/blender-ecology.py) | [岩石网格](../src/render/generated/ecology.json) · [林下植被](../public/scenery/understory.png) |
 | [阔叶枝片与树冠](../art/broadleaf.blend) | [树冠烘焙](../scripts/blender-broadleaf.py) | [树冠网格](../src/render/generated/broadleaf.json) · [透明枝叶贴图](../public/scenery/broadleaf.png) |
 | [针叶树](../art/conifers.blend) | [针叶枝和树冠](../scripts/blender-conifers.py) | [云杉网格](../src/render/generated/spruce.json) · [针叶贴图](../public/scenery/conifers.png) |
@@ -47,6 +59,7 @@
 
 ```sh
 nice -n 15 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-map-details.py
+nice -n 15 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-venues.py
 nice -n 15 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-broadleaf.py
 nice -n 15 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-conifers.py
 nice -n 15 blender -b -t 1 --factory-startup --python-exit-code 1 -P scripts/blender-forest-floor.py

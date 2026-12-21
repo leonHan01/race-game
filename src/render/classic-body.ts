@@ -48,6 +48,15 @@ export function classicSection(z: number, car: Classic, bottom: number, tuck: nu
     [0,crown,z],
   ];
   if (car.body === 'roadster') {
+    // The front arch peaks above the centre of the bonnet. Keep the
+    // curvature through the rear haunch as it rolls back into the deck.
+    const arch = 1-smoothstep(Math.abs(z-AXLES[z<0 ? 0 : 1]),.065,.724);
+    // Keep the shoulder crease continuous below the raised fender lip.
+    points[4][1] += .069*arch;
+    points[5][1] += .075*arch;
+    points[6][1] += .029*arch;
+    points[7][1] -= .027*hood;
+    points[8][1] -= .047*hood;
     // Fold the inner edge into the open tub. The lip stays level along
     // each door and the deck rises behind the two roll hoops.
     const opening = 1-smoothstep(Math.abs(z+.032),.497,.645);

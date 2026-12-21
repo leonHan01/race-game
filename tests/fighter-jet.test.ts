@@ -100,6 +100,7 @@ test('round and flat plumes fit their openings and retain their shape and colour
 test('aircraft selection keeps existing handling and saved IDs without changing ground vehicles', () => {
   const shared = ['swift', 'falcon', 'comet', 'nomad', 'thunder', 'vortex', 'summit'];
   assert.deepEqual(AIRCRAFT.map(jet => jet.id).filter(id => VEHICLES.some(v => v.id === id)), shared);
+  assert.deepEqual(shared.map(id => getAircraft(id).topSpeed), [220, 250, 250, 210, 245, 250, 200]);
   for (const car of VEHICLES.filter(vehicle => vehicle.mode === 'car')) {
     assert.equal(new Race(new Track(getStage('pine')), car).vehicle, car);
     if (!shared.includes(car.id)) {
@@ -108,7 +109,7 @@ test('aircraft selection keeps existing handling and saved IDs without changing 
     }
     const jet = getAircraft(car.id);
     assert.equal(getAircraft(jet.id), jet); assert.notEqual(car.type, jet.type);
-    for (const key of ['topSpeed', 'acceleration', 'braking', 'steering', 'durability'] as const) assert.equal(jet[key], car[key]);
+    for (const key of ['acceleration', 'braking', 'steering', 'durability'] as const) assert.equal(jet[key], car[key]);
   }
   const extra = AIRCRAFT.filter(jet => !VEHICLES.some(vehicle => vehicle.id === jet.id));
   assert.deepEqual(extra.map(jet => jet.id), ['manta', 'kestrel', 'specter', 'lancer', 'tomcat', 'j20', 'su35', 'rafale', 'f35a', 'skyboard', 'carpet', 'cloud', 'sword']);

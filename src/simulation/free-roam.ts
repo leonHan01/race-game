@@ -1,6 +1,7 @@
 import { TRAIL_STEP, trailWear } from './trail-wear';
 import { marshHeight, MUD_STEP } from './mud-flats';
 import { mountainHeight, MOUNTAIN_STEP, SUMMIT_Z, bankDistance, waterLevel } from './mountain';
+import type { Track } from './track';
 import { GRAVITY } from './vertical-motion';
 
 // Both the mesh and contact queries use the same world-aligned triangles, even
@@ -78,9 +79,9 @@ export function creekDepth(x: number, z: number) {
   return Math.max(0, waterLevel(z) - terrainSurface(x, z, false, true));
 }
 
-export function terrainPitch(x: number, z: number, heading: number) {
+export function terrainPitch(track: Track, x: number, z: number, heading: number) {
   const dx = Math.sin(heading) * 1.5, dz = Math.cos(heading) * 1.5;
-  return Math.atan2(terrainSurface(x - dx, z - dz, false) - terrainSurface(x + dx, z + dz, false), 3);
+  return Math.atan2(track.surfaceHeight(x - dx, z - dz) - track.surfaceHeight(x + dx, z + dz), 3);
 }
 
 // The rendered surface is triangulated. Measure curvature over a grid cell

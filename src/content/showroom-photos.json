@@ -1,0 +1,3104 @@
+{
+  "swift": {
+    "subject": "Suzuki Swift Sport",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "swift-f"
+      },
+      "side": {
+        "file": "swift-s"
+      },
+      "rear": {
+        "file": "swift-r"
+      },
+      "top": {
+        "file": "swift-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "falcon": {
+    "subject": "Toyota GR Yaris",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "falcon-f"
+      },
+      "side": {
+        "file": "falcon-s"
+      },
+      "rear": {
+        "file": "falcon-r"
+      },
+      "top": {
+        "file": "falcon-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "comet": {
+    "subject": "Toyota GR Supra A90",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "comet-f"
+      },
+      "side": {
+        "file": "comet-s"
+      },
+      "rear": {
+        "file": "comet-r"
+      },
+      "top": {
+        "file": "comet-t"
+      }
+    }
+  },
+  "nomad": {
+    "subject": "Ford Ranger Raptor",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "nomad-f"
+      },
+      "side": {
+        "file": "nomad-s"
+      },
+      "rear": {
+        "file": "nomad-r"
+      },
+      "top": {
+        "file": "nomad-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "thunder": {
+    "subject": "Dodge Challenger",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "thunder-f"
+      },
+      "side": {
+        "file": "thunder-s"
+      },
+      "rear": {
+        "file": "thunder-r"
+      },
+      "top": {
+        "file": "thunder-t"
+      }
+    }
+  },
+  "vortex": {
+    "subject": "Audi R8 V10",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "vortex-f"
+      },
+      "side": {
+        "file": "vortex-s"
+      },
+      "rear": {
+        "file": "vortex-r"
+      },
+      "top": {
+        "file": "vortex-t"
+      }
+    }
+  },
+  "summit": {
+    "subject": "Toyota Land Cruiser 300",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "summit-f"
+      },
+      "side": {
+        "file": "summit-s"
+      },
+      "rear": {
+        "file": "summit-r"
+      },
+      "top": {
+        "file": "summit-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "neon": {
+    "subject": "Mazda RX7 FC",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "neon-f"
+      },
+      "side": {
+        "file": "neon-s"
+      },
+      "rear": {
+        "file": "neon-r"
+      },
+      "top": {
+        "file": "neon-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "coast": {
+    "subject": "Audi RS6 Avant C8",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "coast-f"
+      },
+      "side": {
+        "file": "coast-s"
+      },
+      "rear": {
+        "file": "coast-r"
+      },
+      "top": {
+        "file": "coast-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "dune": {
+    "subject": "Audi RS Q e-tron Dakar",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "dune-f"
+      },
+      "side": {
+        "file": "dune-s"
+      },
+      "rear": {
+        "file": "dune-r"
+      },
+      "top": {
+        "file": "dune-t",
+        "label": "高位斜后"
+      }
+    }
+  },
+  "solar": {
+    "subject": "Mazda MX-5 ND",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "solar-f"
+      },
+      "side": {
+        "file": "solar-s"
+      },
+      "rear": {
+        "file": "solar-r"
+      },
+      "top": {
+        "file": "solar-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "relay": {
+    "subject": "Ford Transit Custom",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "relay-f"
+      },
+      "side": {
+        "file": "relay-s"
+      },
+      "rear": {
+        "file": "relay-r"
+      },
+      "top": {
+        "file": "relay-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "pulse": {
+    "subject": "Toyota GR010 Hybrid",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "pulse-f"
+      },
+      "side": {
+        "file": "pulse-s"
+      },
+      "rear": {
+        "file": "pulse-r"
+      },
+      "top": {
+        "file": "pulse-t"
+      }
+    }
+  },
+  "model3": {
+    "subject": "Tesla Model 3 Highland",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "model3-f"
+      },
+      "side": {
+        "file": "model3-s"
+      },
+      "rear": {
+        "file": "model3-r"
+      },
+      "top": {
+        "file": "model3-t"
+      }
+    }
+  },
+  "su7": {
+    "subject": "Xiaomi SU7",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "su7-f"
+      },
+      "side": {
+        "file": "su7-s"
+      },
+      "rear": {
+        "file": "su7-r"
+      },
+      "top": {
+        "file": "su7-t"
+      }
+    }
+  },
+  "g6": {
+    "subject": "XPeng G6",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "g6-f"
+      },
+      "side": {
+        "file": "g6-s"
+      },
+      "rear": {
+        "file": "g6-r"
+      },
+      "top": {
+        "file": "g6-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "mega": {
+    "subject": "Li Auto Mega",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mega-f"
+      },
+      "side": {
+        "file": "mega-s"
+      },
+      "rear": {
+        "file": "mega-r"
+      },
+      "top": {
+        "file": "mega-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "p7": {
+    "subject": "小鹏 P7（第二代）",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "p7-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "p7-s"
+      },
+      "rear": {
+        "file": "p7-r"
+      },
+      "top": {
+        "file": "p7-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "avatr12": {
+    "subject": "阿维塔 12",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "avatr12-f"
+      },
+      "side": {
+        "file": "avatr12-s"
+      },
+      "rear": {
+        "file": "avatr12-r"
+      },
+      "top": {
+        "file": "avatr12-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "a6l": {
+    "subject": "Audi A6L C8",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "a6l-f"
+      },
+      "side": {
+        "file": "a6l-s"
+      },
+      "rear": {
+        "file": "a6l-r"
+      },
+      "top": {
+        "file": "a6l-t",
+        "label": "高位斜后"
+      }
+    }
+  },
+  "a7": {
+    "subject": "Audi A7 Sportback C8",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "a7-f"
+      },
+      "side": {
+        "file": "a7-s"
+      },
+      "rear": {
+        "file": "a7-r"
+      },
+      "top": {
+        "file": "a7-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "m4": {
+    "subject": "BMW M4 G82",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "m4-f"
+      },
+      "side": {
+        "file": "m4-s"
+      },
+      "rear": {
+        "file": "m4-r"
+      },
+      "top": {
+        "file": "m4-t"
+      }
+    }
+  },
+  "amggt": {
+    "subject": "Mercedes AMG GT Black Series",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "amggt-f"
+      },
+      "side": {
+        "file": "amggt-s"
+      },
+      "rear": {
+        "file": "amggt-r"
+      },
+      "top": {
+        "file": "amggt-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "p911": {
+    "subject": "Porsche 911 992",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "p911-f"
+      },
+      "side": {
+        "file": "p911-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "p911-r"
+      },
+      "top": {
+        "file": "p911-t",
+        "label": "俯视资料"
+      }
+    }
+  },
+  "gtr": {
+    "subject": "Nissan GT-R R35",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "gtr-f"
+      },
+      "side": {
+        "file": "gtr-s"
+      },
+      "rear": {
+        "file": "gtr-r"
+      },
+      "top": {
+        "file": "gtr-t"
+      }
+    }
+  },
+  "f458": {
+    "subject": "Ferrari 458 Italia",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "f458-f"
+      },
+      "side": {
+        "file": "f458-s"
+      },
+      "rear": {
+        "file": "f458-r"
+      },
+      "top": {
+        "file": "f458-t"
+      }
+    }
+  },
+  "aventador": {
+    "subject": "Lamborghini Aventador LP700",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "aventador-f"
+      },
+      "side": {
+        "file": "aventador-s"
+      },
+      "rear": {
+        "file": "aventador-r"
+      },
+      "top": {
+        "file": "aventador-t"
+      }
+    }
+  },
+  "p1": {
+    "subject": "McLaren P1",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "p1-f"
+      },
+      "side": {
+        "file": "p1-s"
+      },
+      "rear": {
+        "file": "p1-r"
+      },
+      "top": {
+        "file": "p1-t",
+        "label": "俯视资料"
+      }
+    }
+  },
+  "veyron": {
+    "subject": "Bugatti Veyron",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "veyron-f"
+      },
+      "side": {
+        "file": "veyron-s"
+      },
+      "rear": {
+        "file": "veyron-r"
+      },
+      "top": {
+        "file": "veyron-t"
+      }
+    }
+  },
+  "kite": {
+    "subject": "VCARB 01",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "kite-f"
+      },
+      "side": {
+        "file": "kite-s"
+      },
+      "rear": {
+        "file": "kite-r"
+      },
+      "top": {
+        "file": "kite-t"
+      }
+    }
+  },
+  "chisel": {
+    "subject": "Audi R8 V10",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "vortex-f"
+      },
+      "side": {
+        "file": "vortex-s"
+      },
+      "rear": {
+        "file": "vortex-r"
+      },
+      "top": {
+        "file": "vortex-t"
+      }
+    }
+  },
+  "quartz": {
+    "subject": "Toyota GR Yaris",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "falcon-f"
+      },
+      "side": {
+        "file": "falcon-s"
+      },
+      "rear": {
+        "file": "falcon-r"
+      },
+      "top": {
+        "file": "falcon-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "anvil": {
+    "subject": "Hoonitruck Ford F150 Ken Block",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "anvil-f"
+      },
+      "side": {
+        "file": "anvil-s"
+      },
+      "rear": {
+        "file": "anvil-r"
+      },
+      "top": {
+        "file": "anvil-t"
+      }
+    }
+  },
+  "laurel": {
+    "subject": "AC Cobra",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "laurel-f"
+      },
+      "side": {
+        "file": "laurel-s"
+      },
+      "rear": {
+        "file": "laurel-r"
+      },
+      "top": {
+        "file": "laurel-t",
+        "label": "俯视"
+      }
+    }
+  },
+  "clipper": {
+    "subject": "Porsche 917 LH long tail",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "clipper-f"
+      },
+      "side": {
+        "file": "clipper-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "clipper-r"
+      },
+      "top": {
+        "file": "clipper-t"
+      }
+    }
+  },
+  "spire": {
+    "subject": "Peugeot 208 T16 Pikes Peak",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "spire-f"
+      },
+      "side": {
+        "file": "spire-s"
+      },
+      "rear": {
+        "file": "spire-r"
+      },
+      "top": {
+        "file": "spire-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "mammoth": {
+    "subject": "MAN FIA 卡车赛车",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "mammoth-f"
+      },
+      "side": {
+        "file": "mammoth-s"
+      },
+      "rear": {
+        "file": "mammoth-r"
+      },
+      "top": {
+        "file": "mammoth-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "su7ultra": {
+    "subject": "Xiaomi SU7 Ultra",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "su7ultra-f"
+      },
+      "side": {
+        "file": "su7ultra-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "su7ultra-r"
+      },
+      "top": {
+        "file": "su7ultra-t"
+      }
+    }
+  },
+  "gt3rs": {
+    "subject": "Porsche 911 GT3 RS 992",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "gt3rs-f"
+      },
+      "side": {
+        "file": "gt3rs-s"
+      },
+      "rear": {
+        "file": "gt3rs-r"
+      },
+      "top": {
+        "file": "gt3rs-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "ae86": {
+    "subject": "Toyota Sprinter Trueno AE86",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "ae86-f"
+      },
+      "side": {
+        "file": "ae86-s"
+      },
+      "rear": {
+        "file": "ae86-r"
+      },
+      "top": {
+        "file": "ae86-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "m4clubsport": {
+    "subject": "BMW M4 G82",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "m4-f"
+      },
+      "side": {
+        "file": "m4-s"
+      },
+      "rear": {
+        "file": "m4-r"
+      },
+      "top": {
+        "file": "m4-t"
+      }
+    }
+  },
+  "huracan": {
+    "subject": "Lamborghini Huracan",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "huracan-f"
+      },
+      "side": {
+        "file": "huracan-s"
+      },
+      "rear": {
+        "file": "huracan-r"
+      },
+      "top": {
+        "file": "huracan-t"
+      }
+    }
+  },
+  "r35zero": {
+    "subject": "Nissan GT-R R35",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "gtr-f"
+      },
+      "side": {
+        "file": "gtr-s"
+      },
+      "rear": {
+        "file": "gtr-r"
+      },
+      "top": {
+        "file": "gtr-t",
+        "label": "俯视"
+      }
+    }
+  },
+  "senna": {
+    "subject": "McLaren Senna",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "senna-f"
+      },
+      "side": {
+        "file": "senna-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "senna-r"
+      },
+      "top": {
+        "file": "senna-t"
+      }
+    }
+  },
+  "a3sport": {
+    "subject": "Audi A3 Sportback 8Y",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "a3sport-f"
+      },
+      "side": {
+        "file": "a3sport-s"
+      },
+      "rear": {
+        "file": "a3sport-r"
+      },
+      "top": {
+        "file": "a3sport-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "brz": {
+    "subject": "Subaru BRZ ZD8",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "brz-f"
+      },
+      "side": {
+        "file": "brz-s"
+      },
+      "rear": {
+        "file": "brz-r"
+      },
+      "top": {
+        "file": "brz-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "grsupra": {
+    "subject": "Toyota GR Supra A90",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "comet-f"
+      },
+      "side": {
+        "file": "comet-s"
+      },
+      "rear": {
+        "file": "comet-r"
+      },
+      "top": {
+        "file": "comet-t"
+      }
+    }
+  },
+  "supragt500": {
+    "subject": "Toyota GR Supra GT500 Denso",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "supragt500-f"
+      },
+      "side": {
+        "file": "supragt500-s"
+      },
+      "rear": {
+        "file": "supragt500-r"
+      },
+      "top": {
+        "file": "supragt500-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "amggt3": {
+    "subject": "Mercedes AMG GT3 2020",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "amggt3-f"
+      },
+      "side": {
+        "file": "amggt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "amggt3-r"
+      },
+      "top": {
+        "file": "amggt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "gt3r": {
+    "subject": "Porsche 911 GT3 R 992",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "gt3r-f"
+      },
+      "side": {
+        "file": "gt3r-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "gt3r-r"
+      },
+      "top": {
+        "file": "gt3r-t",
+        "label": "俯视资料"
+      }
+    }
+  },
+  "f296": {
+    "subject": "Ferrari 296 GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "f296-f"
+      },
+      "side": {
+        "file": "f296-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "f296-r"
+      },
+      "top": {
+        "file": "f296-t",
+        "label": "俯视资料"
+      }
+    }
+  },
+  "z4gt3": {
+    "subject": "BMW Z4 GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "z4gt3-f"
+      },
+      "side": {
+        "file": "z4gt3-s"
+      },
+      "rear": {
+        "file": "z4gt3-r"
+      },
+      "top": {
+        "file": "z4gt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "mustanggt3": {
+    "subject": "Ford Mustang GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mustanggt3-f"
+      },
+      "side": {
+        "file": "mustanggt3-s"
+      },
+      "rear": {
+        "file": "mustanggt3-r"
+      },
+      "top": {
+        "file": "mustanggt3-t"
+      }
+    }
+  },
+  "r8lms": {
+    "subject": "Audi R8 LMS GT3 Evo II",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "r8lms-f"
+      },
+      "side": {
+        "file": "r8lms-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "r8lms-r"
+      },
+      "top": {
+        "file": "r8lms-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "m4gt3": {
+    "subject": "BMW M4 GT3 EVO",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "m4gt3-f"
+      },
+      "side": {
+        "file": "m4gt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "m4gt3-r"
+      },
+      "top": {
+        "file": "m4gt3-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "hevo2": {
+    "subject": "Lamborghini Huracan GT3 EVO2",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "hevo2-f"
+      },
+      "side": {
+        "file": "hevo2-s"
+      },
+      "rear": {
+        "file": "hevo2-r"
+      },
+      "top": {
+        "file": "hevo2-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "nismogt3": {
+    "subject": "Nissan GT-R Nismo GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "nismogt3-f"
+      },
+      "side": {
+        "file": "nismogt3-s"
+      },
+      "rear": {
+        "file": "nismogt3-r"
+      },
+      "top": {
+        "file": "nismogt3-t",
+        "label": "高位斜后"
+      }
+    }
+  },
+  "z06gt3": {
+    "subject": "Corvette Z06 GT3.R",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "z06gt3-f"
+      },
+      "side": {
+        "file": "z06gt3-s"
+      },
+      "rear": {
+        "file": "z06gt3-r"
+      },
+      "top": {
+        "file": "z06gt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "rcfgt3": {
+    "subject": "Lexus RC F GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "rcfgt3-f"
+      },
+      "side": {
+        "file": "rcfgt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "rcfgt3-r"
+      },
+      "top": {
+        "file": "rcfgt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "m720gt3": {
+    "subject": "McLaren 720S GT3 Evo",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "m720gt3-f"
+      },
+      "side": {
+        "file": "m720gt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "m720gt3-r"
+      },
+      "top": {
+        "file": "m720gt3-t",
+        "label": "斜俯资料"
+      }
+    }
+  },
+  "bentleygt3": {
+    "subject": "Bentley Continental GT3 2018",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "bentleygt3-f"
+      },
+      "side": {
+        "file": "bentleygt3-s"
+      },
+      "rear": {
+        "file": "bentleygt3-r"
+      },
+      "top": {
+        "file": "bentleygt3-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "vantagegt3": {
+    "subject": "Aston Martin Vantage GT3 2024",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "vantagegt3-f"
+      },
+      "side": {
+        "file": "vantagegt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "vantagegt3-r"
+      },
+      "top": {
+        "file": "vantagegt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "bugattivgt": {
+    "subject": "Bugatti Vision Gran Turismo show car",
+    "kind": "概念车资料",
+    "views": {
+      "front": {
+        "file": "bugattivgt-f"
+      },
+      "side": {
+        "file": "bugattivgt-s"
+      },
+      "rear": {
+        "file": "bugattivgt-r"
+      },
+      "top": {
+        "file": "bugattivgt-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "tomahawkx": {
+    "subject": "SRT Tomahawk X",
+    "kind": "虚拟车型",
+    "views": {}
+  },
+  "valkyrie": {
+    "subject": "Aston Martin Valkyrie",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "valkyrie-f"
+      },
+      "side": {
+        "file": "valkyrie-s"
+      },
+      "rear": {
+        "file": "valkyrie-r"
+      },
+      "top": {
+        "file": "valkyrie-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "fvision75": {
+    "subject": "Ferrari Vision Gran Turismo",
+    "kind": "概念车资料",
+    "views": {
+      "front": {
+        "file": "fvision75-f"
+      },
+      "side": {
+        "file": "fvision75-s"
+      },
+      "rear": {
+        "file": "fvision75-r"
+      },
+      "top": {
+        "file": "fvision75-t",
+        "label": "斜俯资料"
+      }
+    }
+  },
+  "jaguarsv": {
+    "subject": "Jaguar Vision GT SV",
+    "kind": "概念车资料",
+    "views": {
+      "front": {
+        "file": "jaguarsv-f"
+      },
+      "side": {
+        "file": "jaguarsv-s"
+      },
+      "rear": {
+        "file": "jaguarsv-r"
+      },
+      "top": {
+        "file": "jaguarsv-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "tomahawkr": {
+    "subject": "SRT Tomahawk GTS-R",
+    "kind": "虚拟车型",
+    "views": {}
+  },
+  "corvettecx": {
+    "subject": "Corvette CX",
+    "kind": "概念车资料",
+    "views": {
+      "front": {
+        "file": "corvettecx-f"
+      },
+      "side": {
+        "file": "corvettecx-s"
+      },
+      "rear": {
+        "file": "corvettecx-r"
+      },
+      "top": {
+        "file": "corvettecx-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "missionx": {
+    "subject": "Porsche Mission X concept",
+    "kind": "概念车资料",
+    "views": {
+      "front": {
+        "file": "missionx-f"
+      },
+      "side": {
+        "file": "missionx-s"
+      },
+      "rear": {
+        "file": "missionx-r"
+      },
+      "top": {
+        "file": "missionx-t"
+      }
+    }
+  },
+  "mclarenvgt": {
+    "subject": "McLaren Solus GT",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "mclarenvgt-f"
+      },
+      "side": {
+        "file": "mclarenvgt-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "mclarenvgt-r"
+      },
+      "top": {
+        "file": "mclarenvgt-t",
+        "label": "俯视资料"
+      }
+    }
+  },
+  "fvision": {
+    "subject": "Ferrari Vision Gran Turismo",
+    "kind": "概念车资料",
+    "views": {
+      "front": {
+        "file": "fvision75-f"
+      },
+      "side": {
+        "file": "fvision75-s"
+      },
+      "rear": {
+        "file": "fvision75-r"
+      },
+      "top": {
+        "file": "fvision75-t",
+        "label": "斜俯资料"
+      }
+    }
+  },
+  "corvettecxr": {
+    "subject": "Corvette CX.R",
+    "kind": "概念车资料",
+    "views": {
+      "front": {
+        "file": "corvettecxr-f"
+      },
+      "side": {
+        "file": "corvettecxr-s"
+      },
+      "rear": {
+        "file": "corvettecxr-r"
+      },
+      "top": {
+        "file": "corvettecxr-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "g63": {
+    "subject": "Mercedes G63 W463",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "g63-f"
+      },
+      "side": {
+        "file": "g63-s"
+      },
+      "rear": {
+        "file": "g63-r"
+      },
+      "top": {
+        "file": "g63-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "defender": {
+    "subject": "Land Rover Defender 110 L663",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "defender-f"
+      },
+      "side": {
+        "file": "defender-s"
+      },
+      "rear": {
+        "file": "defender-r"
+      },
+      "top": {
+        "file": "defender-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "landcruiser": {
+    "subject": "Toyota Land Cruiser 300",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "summit-f"
+      },
+      "side": {
+        "file": "summit-s"
+      },
+      "rear": {
+        "file": "summit-r"
+      },
+      "top": {
+        "file": "summit-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "wrangler318": {
+    "subject": "Jeep 牧马人 318",
+    "kind": "改装模型参考",
+    "views": {
+      "front": {
+        "file": "wrangler318-f"
+      },
+      "side": {
+        "file": "wrangler318-s"
+      },
+      "rear": {
+        "file": "wrangler318-r"
+      }
+    }
+  },
+  "wrangler": {
+    "subject": "Jeep Wrangler JL",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "wrangler-f"
+      },
+      "side": {
+        "file": "wrangler-s"
+      },
+      "rear": {
+        "file": "wrangler-r"
+      },
+      "top": {
+        "file": "wrangler-t"
+      }
+    }
+  },
+  "bronco": {
+    "subject": "Ford Bronco 2 door",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "bronco-f"
+      },
+      "side": {
+        "file": "bronco-s"
+      },
+      "rear": {
+        "file": "bronco-r"
+      },
+      "top": {
+        "file": "bronco-t"
+      }
+    }
+  },
+  "jimny": {
+    "subject": "Suzuki Jimny JB74",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "jimny-f"
+      },
+      "side": {
+        "file": "jimny-s"
+      },
+      "rear": {
+        "file": "jimny-r"
+      },
+      "top": {
+        "file": "jimny-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "oryx": {
+    "subject": "Porsche 911 Dakar",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "oryx-f"
+      },
+      "side": {
+        "file": "oryx-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "oryx-r"
+      },
+      "top": {
+        "file": "oryx-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "aero": {
+    "subject": "BMW X6",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "aero-f"
+      },
+      "side": {
+        "file": "aero-s"
+      },
+      "rear": {
+        "file": "aero-r"
+      },
+      "top": {
+        "file": "aero-t",
+        "label": "高位斜后"
+      }
+    }
+  },
+  "ridge": {
+    "subject": "Ford Ranger Raptor",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "nomad-f"
+      },
+      "side": {
+        "file": "nomad-s"
+      },
+      "rear": {
+        "file": "nomad-r"
+      },
+      "top": {
+        "file": "nomad-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "atlas": {
+    "subject": "Land Rover Defender 110 L663",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "defender-f"
+      },
+      "side": {
+        "file": "defender-s"
+      },
+      "rear": {
+        "file": "defender-r"
+      },
+      "top": {
+        "file": "defender-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "strata": {
+    "subject": "Range Rover Sport",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "strata-f"
+      },
+      "side": {
+        "file": "strata-s"
+      },
+      "rear": {
+        "file": "strata-r"
+      },
+      "top": {
+        "file": "strata-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "titan": {
+    "subject": "Grave Digger monster truck",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "titan-f"
+      },
+      "side": {
+        "file": "titan-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "titan-r"
+      },
+      "top": {
+        "file": "titan-t",
+        "label": "高位侧拍"
+      }
+    }
+  },
+  "ibex": {
+    "subject": "Jeep Wrangler JL",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "wrangler-f"
+      },
+      "side": {
+        "file": "wrangler-s"
+      },
+      "rear": {
+        "file": "wrangler-r"
+      },
+      "top": {
+        "file": "wrangler-t"
+      }
+    }
+  },
+  "bison": {
+    "subject": "Jimco Trophy Truck",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "bison-f"
+      },
+      "side": {
+        "file": "bison-s"
+      },
+      "rear": {
+        "file": "bison-r"
+      },
+      "top": {
+        "file": "bison-t",
+        "label": "车尾俯视"
+      }
+    }
+  },
+  "lynx": {
+    "subject": "Polaris RZR Pro R",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "lynx-f"
+      },
+      "side": {
+        "file": "lynx-s"
+      },
+      "rear": {
+        "file": "lynx-r"
+      },
+      "top": {
+        "file": "lynx-t",
+        "label": "同系俯视"
+      }
+    }
+  },
+  "fennec": {
+    "subject": "Can Am Maverick R",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "fennec-f"
+      },
+      "side": {
+        "file": "fennec-s"
+      },
+      "rear": {
+        "file": "fennec-r"
+      },
+      "top": {
+        "file": "fennec-t"
+      }
+    }
+  },
+  "mantis": {
+    "subject": "Polaris RZR XP rock crawler",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "mantis-f"
+      },
+      "side": {
+        "file": "mantis-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "mantis-r"
+      },
+      "top": {
+        "file": "mantis-t"
+      }
+    }
+  },
+  "viper": {
+    "subject": "Yamaha YXZ1000R",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "viper-f"
+      },
+      "side": {
+        "file": "viper-s"
+      },
+      "rear": {
+        "file": "viper-r"
+      },
+      "top": {
+        "file": "viper-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "scorpion": {
+    "subject": "Wayland Campbell 4400",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "scorpion-f"
+      },
+      "side": {
+        "file": "scorpion-s"
+      },
+      "rear": {
+        "file": "scorpion-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "scorpion-t",
+        "label": "同类斜俯"
+      }
+    }
+  },
+  "raptor": {
+    "subject": "V8 Rock Bouncer",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "raptor-f"
+      },
+      "side": {
+        "file": "raptor-s"
+      },
+      "rear": {
+        "file": "raptor-r"
+      },
+      "top": {
+        "file": "raptor-t",
+        "label": "同类斜俯"
+      }
+    }
+  },
+  "gecko": {
+    "subject": "2011 Campbell 5AZ",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "gecko-f"
+      },
+      "side": {
+        "file": "gecko-s"
+      },
+      "rear": {
+        "file": "gecko-r",
+        "label": "后部细节"
+      },
+      "top": {
+        "file": "gecko-t",
+        "label": "同类斜俯"
+      }
+    }
+  },
+  "behemoth": {
+    "subject": "Can-Am Defender 6×6 XT HD10",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "behemoth-f"
+      },
+      "side": {
+        "file": "behemoth-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "behemoth-r"
+      },
+      "top": {
+        "file": "behemoth-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "cobra": {
+    "subject": "Ultra4 Red Dragon 2.0",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "cobra-f"
+      },
+      "side": {
+        "file": "cobra-s"
+      },
+      "rear": {
+        "file": "cobra-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "cobra-t",
+        "label": "同类斜俯"
+      }
+    }
+  },
+  "wildcat": {
+    "subject": "Arctic Cat Wildcat XX",
+    "kind": "原型参考",
+    "views": {
+      "front": {
+        "file": "wildcat-f"
+      },
+      "side": {
+        "file": "wildcat-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "wildcat-r"
+      },
+      "top": {
+        "file": "wildcat-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "temerario": {
+    "subject": "Lamborghini Temerario GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "temerario-f"
+      },
+      "side": {
+        "file": "temerario-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "temerario-r"
+      },
+      "top": {
+        "file": "temerario-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "grgt3": {
+    "subject": "Toyota GR GT3",
+    "kind": "概念车资料",
+    "views": {
+      "front": {
+        "file": "grgt3-f"
+      },
+      "side": {
+        "file": "grgt3-s"
+      },
+      "rear": {
+        "file": "grgt3-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "grgt3-t",
+        "label": "俯视资料"
+      }
+    }
+  },
+  "nsxgt3": {
+    "subject": "Honda NSX GT3 Evo22",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "nsxgt3-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "nsxgt3-s"
+      },
+      "rear": {
+        "file": "nsxgt3-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "nsxgt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "kz1r": {
+    "subject": "Ascari KZ1R GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "kz1r-f"
+      },
+      "side": {
+        "file": "kz1r-s"
+      },
+      "rear": {
+        "file": "kz1r-r"
+      },
+      "top": {
+        "file": "kz1r-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "exigegt3": {
+    "subject": "Lotus Exige GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "exigegt3-f"
+      },
+      "side": {
+        "file": "exigegt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exigegt3-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "exigegt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "xkrgt3": {
+    "subject": "Jaguar XKR GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "xkrgt3-f"
+      },
+      "side": {
+        "file": "xkrgt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "xkrgt3-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "xkrgt3-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "c7gt3r": {
+    "subject": "Callaway Corvette C7 GT3-R",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "c7gt3r-f"
+      },
+      "side": {
+        "file": "c7gt3r-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "c7gt3r-r"
+      },
+      "top": {
+        "file": "c7gt3r-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "scg003c": {
+    "subject": "SCG 003C",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "scg003c-f"
+      },
+      "side": {
+        "file": "scg003c-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "scg003c-r"
+      },
+      "top": {
+        "file": "scg003c-t",
+        "label": "高位斜后"
+      }
+    }
+  },
+  "venturigt3": {
+    "subject": "Venturi 400 Trophy",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "venturigt3-f"
+      },
+      "side": {
+        "file": "venturigt3-s"
+      },
+      "rear": {
+        "file": "venturigt3-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "venturigt3-t",
+        "label": "高位斜后"
+      }
+    }
+  },
+  "g55gt3": {
+    "subject": "Ginetta G55 GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "g55gt3-f"
+      },
+      "side": {
+        "file": "g55gt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "g55gt3-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "g55gt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "tlxgt": {
+    "subject": "Acura TLX GT race",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "tlxgt-f"
+      },
+      "side": {
+        "file": "tlxgt-s"
+      },
+      "rear": {
+        "file": "tlxgt-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "tlxgt-t",
+        "label": "高位斜后"
+      }
+    }
+  },
+  "atsvr": {
+    "subject": "Cadillac ATS-V.R GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "atsvr-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "atsvr-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "atsvr-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "atsvr-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "b6gt3": {
+    "subject": "Alpina B6 GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "b6gt3-f"
+      },
+      "side": {
+        "file": "b6gt3-s"
+      },
+      "rear": {
+        "file": "b6gt3-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "b6gt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "mcgt3": {
+    "subject": "Maserati GranTurismo MC GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mcgt3-f"
+      },
+      "side": {
+        "file": "mcgt3-s"
+      },
+      "rear": {
+        "file": "mcgt3-r",
+        "label": "同系斜后"
+      },
+      "top": {
+        "file": "mcgt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "slsgt3": {
+    "subject": "Mercedes SLS AMG GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "slsgt3-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "slsgt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "slsgt3-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "slsgt3-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "vipergt3r": {
+    "subject": "Dodge SRT Viper GT3-R",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "vipergt3r-f"
+      },
+      "side": {
+        "file": "vipergt3r-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "vipergt3r-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "vipergt3r-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "rs01": {
+    "subject": "Renault RS01 GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "rs01-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "rs01-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "rs01-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "rs01-t"
+      }
+    }
+  },
+  "f488gt3": {
+    "subject": "Ferrari 488 GT3 Evo",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "f488gt3-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "f488gt3-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "f488gt3-r"
+      },
+      "top": {
+        "file": "f488gt3-t"
+      }
+    }
+  },
+  "morgangt3": {
+    "subject": "Morgan Aero Super Sport GT3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "morgangt3-f"
+      },
+      "side": {
+        "file": "morgangt3-s"
+      },
+      "rear": {
+        "file": "morgangt3-r"
+      },
+      "top": {
+        "file": "morgangt3-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "mtb-reign": {
+    "subject": "GIANT REIGN ADVANCED",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-reign-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-reign-s"
+      },
+      "top": {
+        "file": "mtb-reign-t",
+        "label": "车把俯视"
+      }
+    }
+  },
+  "mtb-big-nine": {
+    "subject": "MERIDA BIG.NINE 10K",
+    "kind": "车型参考",
+    "views": {
+      "side": {
+        "file": "mtb-big-nine-s"
+      },
+      "rear": {
+        "file": "mtb-big-nine-r",
+        "label": "斜后"
+      }
+    }
+  },
+  "mtb-p8": {
+    "subject": "DAHON SPEED P8",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-p8-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-p8-s"
+      },
+      "rear": {
+        "file": "mtb-p8-r",
+        "label": "斜后"
+      }
+    }
+  },
+  "mtb-k3": {
+    "subject": "DAHON K3",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-k3-f",
+        "label": "折叠斜前"
+      },
+      "side": {
+        "file": "mtb-k3-s"
+      }
+    }
+  },
+  "mtb-mu-p9": {
+    "subject": "DAHON MU P9",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-mu-p9-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-mu-p9-s"
+      },
+      "top": {
+        "file": "mtb-mu-p9-t",
+        "label": "车身斜俯"
+      }
+    }
+  },
+  "mtb-mu-p10": {
+    "subject": "DAHON MU P10",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-mu-p10-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-mu-p10-s"
+      },
+      "rear": {
+        "file": "mtb-mu-p10-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "mtb-mu-p10-t",
+        "label": "车身斜俯"
+      }
+    }
+  },
+  "mtb-stumpjumper": {
+    "subject": "SPECIALIZED STUMPJUMPER",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-stumpjumper-f",
+        "label": "车头细节"
+      },
+      "side": {
+        "file": "mtb-stumpjumper-s"
+      },
+      "top": {
+        "file": "mtb-stumpjumper-t",
+        "label": "车把俯视"
+      }
+    }
+  },
+  "mtb-zaskar": {
+    "subject": "GT ZASKAR",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-zaskar-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-zaskar-s"
+      }
+    }
+  },
+  "mtb-super-v": {
+    "subject": "CANNONDALE SUPER V 1000",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-super-v-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-super-v-s"
+      }
+    }
+  },
+  "mtb-attitude": {
+    "subject": "KLEIN ATTITUDE",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-attitude-f"
+      },
+      "side": {
+        "file": "mtb-attitude-s"
+      },
+      "rear": {
+        "file": "mtb-attitude-r",
+        "label": "后部细节"
+      }
+    }
+  },
+  "mtb-y33": {
+    "subject": "TREK Y33",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-y33-f",
+        "label": "车头细节"
+      },
+      "side": {
+        "file": "mtb-y33-s"
+      }
+    }
+  },
+  "mtb-857": {
+    "subject": "PROFLEX 857",
+    "kind": "车型参考",
+    "views": {
+      "side": {
+        "file": "mtb-857-s"
+      },
+      "rear": {
+        "file": "mtb-857-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "mtb-857-t",
+        "label": "车头俯视"
+      }
+    }
+  },
+  "mtb-san-andreas": {
+    "subject": "MOUNTAIN CYCLE SAN ANDREAS",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-san-andreas-f",
+        "label": "车头细节"
+      },
+      "side": {
+        "file": "mtb-san-andreas-s"
+      },
+      "rear": {
+        "file": "mtb-san-andreas-r",
+        "label": "后部细节"
+      },
+      "top": {
+        "file": "mtb-san-andreas-t",
+        "label": "车头俯视"
+      }
+    }
+  },
+  "mtb-atx770": {
+    "subject": "GIANT ATX 770",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-atx770-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-atx770-s"
+      },
+      "rear": {
+        "file": "mtb-atx770-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "mtb-atx770-t",
+        "label": "车架俯视"
+      }
+    }
+  },
+  "mtb-duke600": {
+    "subject": "MERIDA DUKE 600",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "mtb-duke600-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-duke600-s"
+      },
+      "rear": {
+        "file": "mtb-duke600-r",
+        "label": "斜后"
+      }
+    }
+  },
+  "f12022": {
+    "subject": "Formula 1 2022",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "f12022-f"
+      },
+      "side": {
+        "file": "f12022-s"
+      },
+      "rear": {
+        "file": "f12022-r",
+        "label": "同系后面"
+      },
+      "top": {
+        "file": "f12022-t",
+        "label": "同系俯视"
+      }
+    }
+  },
+  "jetv8": {
+    "subject": "Batmobile 2022",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "jetv8-f"
+      },
+      "side": {
+        "file": "jetv8-s",
+        "label": "侧面展车"
+      },
+      "rear": {
+        "file": "jetv8-r",
+        "label": "车尾细节"
+      },
+      "top": {
+        "file": "jetv8-t",
+        "label": "俯视资料"
+      }
+    }
+  },
+  "r35nismo": {
+    "subject": "Nissan GT-R NISMO R35",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "r35nismo-f"
+      },
+      "side": {
+        "file": "r35nismo-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "r35nismo-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "r35nismo-t",
+        "label": "同系俯视"
+      }
+    }
+  },
+  "laferrari": {
+    "subject": "Ferrari LaFerrari",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "laferrari-f"
+      },
+      "side": {
+        "file": "laferrari-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "laferrari-r"
+      },
+      "top": {
+        "file": "laferrari-t"
+      }
+    }
+  },
+  "countach": {
+    "subject": "Lamborghini Countach LPI 800-4",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "countach-f"
+      },
+      "side": {
+        "file": "countach-s"
+      },
+      "rear": {
+        "file": "countach-r"
+      },
+      "top": {
+        "file": "countach-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "svj": {
+    "subject": "Lamborghini Aventador SVJ",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "svj-f"
+      },
+      "side": {
+        "file": "svj-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "svj-r"
+      },
+      "top": {
+        "file": "svj-t"
+      }
+    }
+  },
+  "rs992": {
+    "subject": "Porsche 911 GT3 RS 992",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "gt3rs-f"
+      },
+      "side": {
+        "file": "gt3rs-s"
+      },
+      "rear": {
+        "file": "gt3rs-r"
+      },
+      "top": {
+        "file": "gt3rs-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "s13drift": {
+    "subject": "Nissan Silvia S13 Drift",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "s13drift-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "s13drift-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "s13drift-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "s13drift-t",
+        "label": "高位斜前"
+      }
+    }
+  },
+  "wrxsti": {
+    "subject": "Subaru Impreza WRX STI",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "wrxsti-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "wrxsti-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "wrxsti-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "wrxsti-t",
+        "label": "高位斜后"
+      }
+    }
+  },
+  "f150raptor": {
+    "subject": "Ford F-150 Raptor",
+    "kind": "车型参考",
+    "views": {
+      "front": {
+        "file": "f150raptor-f"
+      },
+      "side": {
+        "file": "f150raptor-s"
+      },
+      "rear": {
+        "file": "f150raptor-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "f150raptor-t",
+        "label": "同系斜俯"
+      }
+    }
+  },
+  "apex": {
+    "subject": "Yamaha YZF-R6",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "apex-f"
+      },
+      "side": {
+        "file": "apex-s"
+      },
+      "rear": {
+        "file": "apex-r"
+      },
+      "top": {
+        "file": "apex-t"
+      }
+    }
+  },
+  "trail": {
+    "subject": "Honda CRF450",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "trail-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "trail-s"
+      },
+      "rear": {
+        "file": "trail-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "trail-t",
+        "label": "同系俯视"
+      }
+    }
+  },
+  "ember": {
+    "subject": "Honda CB750 Café Racer",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "ember-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "ember-s"
+      },
+      "rear": {
+        "file": "ember-r"
+      },
+      "top": {
+        "file": "ember-t",
+        "label": "斜俯"
+      }
+    }
+  },
+  "iron": {
+    "subject": "Harley-Davidson Sportster 1200",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "iron-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "iron-s"
+      },
+      "rear": {
+        "file": "iron-r",
+        "label": "斜后"
+      },
+      "top": {
+        "file": "iron-t"
+      }
+    }
+  },
+  "north": {
+    "subject": "BMW R 1250 RT",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "north-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "north-s"
+      },
+      "rear": {
+        "file": "north-r"
+      },
+      "top": {
+        "file": "north-t",
+        "label": "同系俯视"
+      }
+    }
+  },
+  "mtb": {
+    "subject": "Santa Cruz V10",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "mtb-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-s"
+      }
+    }
+  },
+  "mtb-xc": {
+    "subject": "Trek Procaliber 29",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "mtb-xc-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-xc-s"
+      }
+    }
+  },
+  "mtb-enduro": {
+    "subject": "Specialized Enduro 29",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "mtb-enduro-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-enduro-s"
+      }
+    }
+  },
+  "mtb-fat": {
+    "subject": "Surly Ice Cream Truck",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "mtb-fat-f"
+      },
+      "side": {
+        "file": "mtb-fat-s"
+      },
+      "rear": {
+        "file": "mtb-fat-r",
+        "label": "斜后"
+      }
+    }
+  },
+  "mtb-truss": {
+    "subject": "桁架山地车",
+    "kind": "同类参考",
+    "views": {
+      "side": {
+        "file": "mtb-truss-s"
+      }
+    }
+  },
+  "mtb-beam": {
+    "subject": "Y 形车架",
+    "kind": "同类参考",
+    "views": {
+      "side": {
+        "file": "mtb-beam-s"
+      }
+    }
+  },
+  "mtb-arc": {
+    "subject": "弧梁硬尾车",
+    "kind": "同类参考",
+    "views": {
+      "front": {
+        "file": "mtb-arc-f",
+        "label": "斜前"
+      },
+      "side": {
+        "file": "mtb-arc-s"
+      },
+      "rear": {
+        "file": "mtb-arc-r",
+        "label": "后部细节"
+      }
+    }
+  },
+  "jeskoabsolut": {
+    "subject": "Koenigsegg Jesko Absolut",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/jeskoabsolut-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "jeskoabsolut-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/jeskoabsolut-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "jesko": {
+    "subject": "Koenigsegg Jesko",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/jesko-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "jesko-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/jesko-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "chiron": {
+    "subject": "Bugatti Chiron",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/chiron-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "chiron-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/chiron-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "huayra": {
+    "subject": "Pagani Huayra",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/huayra-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "huayra-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/huayra-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "p918": {
+    "subject": "Porsche 918 Spyder",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/p918-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "p918-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/p918-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "f40": {
+    "subject": "Ferrari F40",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/f40-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "f40-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/f40-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "rx7fd": {
+    "subject": "Mazda RX-7 FD",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/rx7fd-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "rx7fd-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/rx7fd-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "gallardo": {
+    "subject": "Lamborghini Gallardo",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/gallardo-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "gallardo-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/gallardo-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "sesto": {
+    "subject": "Lamborghini Sesto Elemento",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/sesto-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "sesto-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/sesto-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "agera": {
+    "subject": "Koenigsegg Agera RS",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/agera-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "agera-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/agera-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "nsx90": {
+    "subject": "Honda NSX 1990",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/nsx90-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "nsx90-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/nsx90-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "sl300": {
+    "subject": "Mercedes-Benz 300 SL Gullwing",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/sl300-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "sl300-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/sl300-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "zproto": {
+    "subject": "Nissan Z Proto",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/zproto-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "zproto-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/zproto-rear",
+        "label": "模型后面"
+      }
+    }
+  },
+  "rx7fc": {
+    "subject": "Mazda RX-7 FC",
+    "kind": "实车与模型",
+    "views": {
+      "front": {
+        "file": "exotics/rx7fc-front",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "rx7fc-s",
+        "label": "正侧面"
+      },
+      "rear": {
+        "file": "exotics/rx7fc-rear",
+        "label": "模型后面"
+      }
+    }
+  }
+}

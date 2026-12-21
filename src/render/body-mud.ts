@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bindBodyPaint } from './vehicle-paint';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { AXLES, BIKE_AXLES, BIKE_WHEEL_RADIUS, WHEEL_RADIUS } from '../content/wheel-layout';
 
@@ -51,7 +52,7 @@ export class BodyMud {
   bind(root: THREE.Object3D, vehicle: VehicleDefinition) {
     if (root.id === this.boundId) return;
     const spec = vehicle.suspension ?? roadSpec(vehicle);
-    const body = spec ? root.getObjectByName(vehicle.id + '_body') : root;
+    const body = spec ? root.getObjectByName((vehicle.edition ?? vehicle.id) + '_body') : root;
     if (!body) return;
     this.reset();
     this.boundId = root.id;
@@ -72,6 +73,7 @@ export class BodyMud {
       const original = node.material;
       const material = node.material = original.clone();
       material.color = original.color;
+      if (original.name.startsWith('Paint_') || node.name.endsWith('-paint')) bindBodyPaint(original, material);
       const fork = this.bike && node.parent?.parent?.name === 'Axles';
       const offset = new THREE.Vector2(fork ? BIKE_WHEEL_RADIUS : spec ? body.position.y : 0, fork ? BIKE_AXLES[0] : 0);
       material.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms) => this.shade(shader, offset);

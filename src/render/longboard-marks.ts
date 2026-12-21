@@ -51,7 +51,7 @@ export class LongboardMarks extends SkidMarks {
 
   // Downhill ribbon rows are evenly spaced from -130 m through the 100 m
   // runout. Interpolate on the actual triangle, including the inside of bends.
-  private roadHeight(track: Track, distance: number, point: THREE.Vector3) {
+  private roadHeight(track: Track, distance: number, point: THREE.Vector3, offsetX: number, offsetZ: number) {
     const p = this.pavement;
     if (p && track.definition.downhill) {
       const row = Math.floor((distance + 130) / (track.length + 230) * (p.count / 2 - 1));
@@ -68,10 +68,10 @@ export class LongboardMarks extends SkidMarks {
         }
       }
     }
-    return track.surfaceHeight(point.x, point.z) + .04;
+    return track.surfaceHeight(point.x - offsetX, point.z - offsetZ) + .04;
   }
 
-  updateBoard(rider: LongboardRider, race: Race, pose: VehiclePose) {
+  updateBoard(rider: LongboardRider, race: Race, pose: VehiclePose, offsetX = 0, offsetZ = 0) {
     this.brakeContacts = undefined;
     const { elapsed, speed, longboardPose: state } = pose;
     const sole = this.contacts[0];
@@ -80,7 +80,7 @@ export class LongboardMarks extends SkidMarks {
       && Math.abs(race.lane) < race.track.roadWidth / 2;
     if (braking && race.footbraking) {
       rider.brakeContact(sole, state.stanceYaw);
-      const road = this.roadHeight(race.track, pose.distance, sole);
+      const road = this.roadHeight(race.track, pose.distance, sole, offsetX, offsetZ);
       // Wait for the sole to clear the board and descend to the road.
       if (sole.y < road + .045 && state.footbrake > .5) {
         sole.y = road;
@@ -95,7 +95,7 @@ export class LongboardMarks extends SkidMarks {
         p.copy(wheel.position);
         p.y -= radius;
         wheel.parent!.localToWorld(p);
-        p.y = this.roadHeight(race.track, pose.distance, p);
+        p.y = this.roadHeight(race.track, pose.distance, p, offsetX, offsetZ);
       }
       const slip = Math.abs(Math.sin(pose.driftAngle));
       this.brakeContacts = this.contacts;

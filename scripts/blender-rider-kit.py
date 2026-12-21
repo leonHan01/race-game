@@ -340,16 +340,39 @@ def glove():
              (1,0,0,43,30),(12,0,0,44,28),(24,0,0,43,24),(32,0,0,40,20),
              (38,0,0,34,16),(42,0,0,10,7)], 24,
             lambda j,i: 'accent' if j == 3 else 'rubber' if j < 6 else 'suit')
-    for k, tip in enumerate([75,82,79,69]):
-        x = 30-20*k
-        section([(15,x*.88,6,11,15),(26,x*.95,6,11,16),(32,x,7,10.4,16),
-                 (39,x,6,10,15),(44,x,5,9.7,14),(47,x,4,9.6,13),
-                 (tip-17,x,0,9.7,12),(tip-12,x,-1,9.4,11),(tip-5,x,-3,8.6,10),
-                 (tip-1,x,-4,5,6),(tip,x,-4,.4,.4)], 12,
-                lambda j,i: 'rubber' if j in (4,6) else 'panel' if j<4 and 3<=i<=8 else 'suit')
-    section([(-29,24,0,10,13),(-12,35,0,15,18),(0,41,-3,15,17),(15,45,-6,14,16),
-             (23,45,-7,13,14),(34,43,-9,12,12),(40,41,-10,9,9),(43,40,-10,1,1)], 14,
-            lambda j,i: 'rubber' if j==3 else 'suit')
+    def finger_finish(j, i):
+        # Inset flexion seams, dorsal guards and a wraparound fingertip grip.
+        back = 4 <= i <= 7
+        palm = i < 2 or i >= 10
+        if j in (5, 6, 10, 11):
+            return 'rubber'
+        if j >= 14 or (palm and j >= 3):
+            return 'panel' if palm and j in (8, 13, 14) else 'rubber'
+        if back:
+            return 'accent' if j == 3 else 'panel'
+        return 'suit'
+
+    # Root X, fingertip X, reach, relaxed curl and width scale in thumb-to-pinky order.
+    # The last two phalanges bend progressively toward the palm, clear of the puck.
+    for root, end, tip, curl, size in [(30,39,108,13,1), (10,13,116,16,1.03),
+                                       (-10,-14,109,20,.98), (-30,-42,92,23,.87)]:
+        rows = [(15,root*.86,4,12,15),(26,root*.95,5,11.6,16),(36,root,6,10.6,15)]
+        for t, bend, w, h in [
+                (.09,0,10.4,14),(.15,.01,10,13),(.34,.05,9.7,12),
+                (.38,.07,9,10.8),(.42,.09,9.6,11.6),(.49,.14,9.8,11.4),
+                (.61,.24,9.2,10.5),(.66,.30,9,10),(.70,.35,8.3,9.1),
+                (.74,.41,8.9,9.9),(.83,.57,9,9.8),(.91,.78,8.5,9.2),
+                (.96,.92,6.9,7.2),(.99,.99,3.8,4),(1,1,1.3,1.5)]:
+            rows.append((36+(tip-36)*t, root+(end-root)*t, 6-(curl+6)*bend, w*size, h*size))
+        section(rows, 12, finger_finish)
+
+    # Abduct the thumb from the index, then turn the pad back toward the palm.
+    section([(-30,22,0,10,13),(-17,33,-2,16,17),(-6,41,-4,17,17),
+             (6,49,-6,16,16),(17,57,-9,14,15),(25,62,-11,12.8,13),
+             (28,63,-12,11.7,12),(31,64,-13,12.6,12.7),(38,65,-15,12.5,12.5),
+             (46,65,-18,11.6,11),(52,63,-20,10.5,10),(57,61,-22,8,8),
+             (60,60,-23,4.5,5),(61,60,-23,1.5,1.5)], 14,
+            lambda j,i: 'rubber' if j in (5,6) or j>=10 else 'panel' if 4<=i<=9 else 'suit')
     section([(-17,0,21,26,7),(-13,0,23,36,10),(-6,0,24,38,11),(7,0,24,38,11),
              (13,0,23,35,10),(16,0,20,30,8)], 20, 'accent')
     tailored(hand,[(-45,.4,.4,-12),(-45,37,37,-12),(-44,40,40,-12),(-42,41,41,-12),

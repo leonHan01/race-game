@@ -1,0 +1,37 @@
+Dustline · Sports cars
+The body meshes and their rendered views listed below are adapted under
+Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://creativecommons.org/licenses/by/4.0/
+
+Changes include alignment to the wheelbase, wheel arch clearance, replacement
+wheels and brakes, materials, glazing, cockpit details, lighting and exhausts.
+Original names in parentheses reflect the archived GLB metadata. Current
+display names are listed where different. No endorsement is implied.
+
+Lamborghini Gallardo · sports/gallardo.glb
+ALIEEEN / Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)
+https://sketchfab.com/3d-models/free-lamborghini-gallardo-2004-e6a7d7e98f4c46ca841eb930184b0f09
+
+Lamborghini Sesto Elemento · sports/sesto.glb
+ALIEEEN / Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)
+https://sketchfab.com/3d-models/free-lamborghini-sesto-elemento-d96a03102e744dccae648c381a734d1c
+
+Koenigsegg Agera RS · sports/agera.glb
+RongstadJ (https://sketchfab.com/RongstadJ)
+https://sketchfab.com/3d-models/koenigsegg-agera-rs-a30e098257254fcfa1323f2841e26d13
+
+Honda NSX 1990 · sports/nsx90.glb
+Lexyc16 (https://sketchfab.com/Lexyc16)
+https://sketchfab.com/3d-models/honda-nsx-1990-1cc15628a00a4739a6b6c01128927c8d
+
+Mercedes-Benz 300 SL Gullwing · sports/sl300.glb
+Lexyc16 (https://sketchfab.com/Lexyc16)
+https://sketchfab.com/3d-models/mercedes-benz-300-sl-gullwing-505241c829c540a4921533000736904e
+
+Nissan Z Proto · sports/zproto.glb
+Lexyc16 (https://sketchfab.com/Lexyc16)
+https://sketchfab.com/3d-models/nissan-z-proto-db9a5f7ae9d84a0fb01cac96afe3e69c
+
+Mazda RX-7 FC · sports/rx7fc.glb
+Lexyc16 (https://sketchfab.com/Lexyc16)
+https://sketchfab.com/3d-models/mazda-rx-7-fc-8ac0df459f514950ab83ac37109a06ab

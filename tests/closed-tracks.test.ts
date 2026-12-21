@@ -18,10 +18,10 @@ const circuits = STAGES.filter(stage => stage.closed);
 test('circuit centre lines and both road edges close smoothly and wrap across the finish', () => {
   assert.equal(TOURING_CIRCUITS.length, 4);
   assert.ok(TOURING_CIRCUITS.every(stage => circuits.includes(stage) && !stage.venue && !stage.downhill));
-  assert.equal(CHALLENGE_CIRCUITS.length, 4);
+  assert.equal(CHALLENGE_CIRCUITS.length, 2);
   assert.ok(CHALLENGE_CIRCUITS.every(stage => circuits.includes(stage) && !stage.venue && !stage.downhill));
   assert.equal(COASTER_CIRCUITS.length, 3);
-  assert.ok(COASTER_CIRCUITS.every(stage => circuits.includes(stage) && stage.coaster && !stage.venue && !stage.downhill));
+  assert.ok(COASTER_CIRCUITS.every(stage => !circuits.includes(stage) && stage.coaster && !stage.venue && !stage.downhill));
   for (const stage of circuits) {
     const track = new Track(stage);
     for (const lane of [-track.roadWidth / 2, 0, track.roadWidth / 2]) {
@@ -49,7 +49,8 @@ test('indoor road and painted edges form one ribbon with coincident end vertices
     const venue = buildIndoorVenue(scene, track);
     const ribbons = venue.children.filter((object): object is THREE.Mesh => object instanceof THREE.Mesh && 'uv' in object.geometry.attributes
       && object.geometry.attributes.position.count > 24 && !(object instanceof THREE.InstancedMesh));
-    assert.equal(ribbons.length, 3);
+    // Both edge stripes are shaded on the road itself.
+    assert.deepEqual(ribbons.map(mesh => mesh.name), ['indoor-road']);
     for (const mesh of ribbons) {
       const position = mesh.geometry.getAttribute('position');
       assert.equal(position.count, (Math.ceil(track.length / 2) + 1) * 2, `${stage.id}: overlapping road extensions`);
@@ -68,7 +69,7 @@ test('outdoor circuit road ribbons and map previews close at the shared start an
     const track = new Track(stage);
     const mesh = ribbon(track, -track.roadWidth / 2, track.roadWidth / 2, 0.04, new THREE.MeshBasicMaterial());
     const position = mesh.geometry.getAttribute('position');
-    assert.equal(position.count, (Math.ceil(track.length / (track.hasJumps ? 2 : 5)) + 1) * 2);
+    assert.equal(position.count, (Math.ceil(track.length / (track.hasJumps ? 2 : 5) - 1e-9) + 1) * 2);
     for (const side of [0, 1]) for (const axis of [0, 1, 2]) {
       assert.equal(position.getComponent(side, axis), position.getComponent(position.count - 2 + side, axis), `${stage.id}: open road ribbon`);
     }

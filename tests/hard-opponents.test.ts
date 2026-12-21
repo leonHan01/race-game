@@ -9,6 +9,7 @@ import { STAGES, getStage } from '../src/content/stages.ts';
 import type { Difficulty } from '../src/content/difficulties.ts';
 import { capturePose, RaceTimeline } from '../src/presentation.ts';
 import { RivalCars } from '../src/render/rivals.ts';
+import { proceduralRivals } from './procedural-rivals.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
 const STEP = 1 / 60;
@@ -46,7 +47,7 @@ test('hard AI executes an outside-apex-exit line, earns nitro by drifting, and b
   assert.ok(car.nitro < charged, 'nitro is spent after the drift');
 });
 
-test('car and motorcycle slides turn into either bend; only hard cars and bikes gain nitro abilities', () => {
+test('car and motorcycle slides turn into either bend while longboards do not drift or use a tank', () => {
   const angles: number[] = [];
   for (const direction of [-1, 1]) for (const vehicle of ['falcon', 'apex']) {
     class Bend extends Straight { override curvature() { return direction * 0.008; } }
@@ -58,11 +59,11 @@ test('car and motorcycle slides turn into either bend; only hard cars and bikes 
   }
   assert.ok(angles[1] < angles[0] * 0.6 && angles[3] < angles[2] * 0.6, 'bikes use smaller rear-wheel slides');
   for (const difficulty of ['easy', 'medium', 'hard'] as const) {
-    const { race, car } = solo(new Corner(), difficulty, difficulty === 'hard' ? 'longboard' : 'falcon');
+    const { race, car } = solo(new Corner(), difficulty, 'longboard');
     for (let tick = 0; tick < 600; tick++) {
       race.opponents.update(STEP, race, tick * STEP);
       assert.equal(car.usingNitro, false); assert.equal(car.nitro, 0);
-      if (difficulty !== 'medium') assert.equal(car.drifting, false);
+      assert.equal(car.drifting, false);
     }
   }
 });
@@ -117,7 +118,7 @@ test('rival drift yaw and lazy nitro flames render from the shared pose and rele
   for (const vehicle of ['falcon', 'apex']) {
     const { race, car } = solo(new Straight(), 'hard', vehicle); race.placeOnTrack(10);
     Object.assign(car.position, race.track.position(car.distance));
-    const models = new RivalCars(race.vehicleMode);
+    const models = race.vehicleMode === 'car' ? proceduralRivals() : new RivalCars(race.vehicleMode);
     const pose = capturePose(race).rivals;
     assert.equal(models.group.getObjectByName('nitro-exhaust-flames'), undefined);
     pose[0].driftAngle = 0.3;

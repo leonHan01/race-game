@@ -15,11 +15,11 @@ const suit = '#23394b', stripe = '#f7ab38', ivory = '#f5f2df', rubber = '#121c27
 export function driverSeat(vehicle: VehicleDefinition) {
   const road = roadSpec(vehicle);
   if (road) {
-    const driver = vehicle.racer?.driver ?? vehicle.sports?.driver;
+    const driver = vehicle.racer?.driver ?? vehicle.sports?.driver ?? vehicle.electric?.driver;
     if (driver) return new V(driver.x, driver.y, driver.z);
-    if (vehicle.id === 'kite') return new V(0, .938, .052);
+    if ((vehicle.edition ?? vehicle.id) === 'kite') return new V(0, .938, .052);
     const van = vehicle.id === 'mega';
-    const roof = vehicle.racer?.roofHeight ?? road.height;
+    const roof = vehicle.racer?.roofHeight ?? vehicle.sports?.roofHeight ?? vehicle.electric?.roofHeight ?? road.height;
     return new V(-.372, roof - (van ? .322 : .244), van ? -.36 : -.065);
   }
   if (vehicle.suspension) {
@@ -27,6 +27,7 @@ export function driverSeat(vehicle: VehicleDefinition) {
     const seats: Record<string, [number, number, number]> = {
       g63: [-.382, 1.185, .07], defender: [-.382, 1.207, .07], landcruiser: [-.382, 1.175, .07],
       wrangler: [-.382, 1.182, .01], bronco: [-.382, 1.16, .07], jimny: [-.35, 1.087, .07],
+      wrangler318: [-.368, 1.159, 1.382 - vehicle.suspension.halfBase],
       oryx: [-.39, .89, .044], aero: [-.39, 1.085, -.078], ridge: [-.39, 1.216, -.078],
       ibex: [-.382, 1.17, .07], bison: [-.382, 1.19, .07], titan: [-.382, 1.18, .07],
       atlas: [-.382, 1.15, .01], strata: [-.382, 1.064, .01],

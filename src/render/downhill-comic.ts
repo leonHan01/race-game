@@ -35,7 +35,17 @@ const celLighting = /* glsl */ `
 
 function inkRiders(player: THREE.Group, rivals?: THREE.Group) {
   const restores = new Map<THREE.MeshStandardMaterial, () => void>();
+  // Bikes can finish loading or swap kit without replacing the vehicle root.
+  // Watch the mounts so a stable field doesn't need another traversal each frame.
+  const mounts: THREE.Group[] = [];
+  let dirty = false;
+  const invalidate = () => { dirty = true; };
   function bind(mesh: THREE.Object3D) {
+    if (mesh instanceof THREE.Group) {
+      mounts.push(mesh);
+      mesh.addEventListener('childadded', invalidate);
+      mesh.addEventListener('childremoved', invalidate);
+    }
     if (!(mesh instanceof THREE.Mesh)) return;
     const m = mesh.material;
     if (!(m instanceof THREE.MeshStandardMaterial) || m.transparent || restores.has(m)) return;
@@ -55,7 +65,17 @@ function inkRiders(player: THREE.Group, rivals?: THREE.Group) {
   }
   player.traverse(bind);
   rivals?.traverse(bind);
-  return { player, rivals, restore() { restores.forEach(restore => restore()); } };
+  return {
+    player, rivals,
+    get dirty() { return dirty; },
+    restore() {
+      for (const mount of mounts) {
+        mount.removeEventListener('childadded', invalidate);
+        mount.removeEventListener('childremoved', invalidate);
+      }
+      restores.forEach(restore => restore());
+    },
+  };
 }
 
 // A single pass over the existing scene keeps the ink attached to moving
@@ -229,7 +249,7 @@ export class DownhillComic {
   private readonly screen = new FullScreenQuad(this.material);
 
   bindRiders(player: THREE.Group, rivals?: THREE.Group) {
-    if (this.riders?.player === player && this.riders.rivals === rivals) return;
+    if (this.riders?.player === player && this.riders.rivals === rivals && !this.riders.dirty) return;
     this.riders?.restore();
     this.riders = inkRiders(player, rivals);
   }
@@ -276,9 +296,13 @@ export class DownhillComic {
     }
   }
 
-  dispose() {
+  unbindRiders() {
     this.riders?.restore();
     this.riders = undefined;
+  }
+
+  dispose() {
+    this.unbindRiders();
     this.target.dispose();
     this.material.dispose();
     this.screen.dispose();

@@ -2,8 +2,7 @@ import * as THREE from 'three';
 
 /** Linear HDR panorama, filtered once per lighting change by Three's PMREM.
  * Keep the strip lights and sun above white for smooth clearcoat highlights. */
-export function createVehicleEnvironment(sky: string, horizon: string, ground: string, indoor = false,
-  sun?: THREE.DirectionalLight) {
+function reflectionMap(name: string) {
   const width = 1024, height = width / 2;
   const data = new Uint16Array(width * height * 4);
   const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -11,7 +10,73 @@ export function createVehicleEnvironment(sky: string, horizon: string, ground: s
   texture.colorSpace = THREE.LinearSRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.minFilter = THREE.LinearFilter; texture.magFilter = THREE.LinearFilter;
-  texture.name = 'vehicle-sky-reflections';
+  texture.name = name;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Finite light panels on the ceiling and walls of a dark photo studio.
+ * Project onto planes so the reflected strips taper in perspective instead
+ * of forming a continuous bright belt around the bonnet and windows. */
+export function createShowroomEnvironment() {
+  const texture = reflectionMap('showroom-reflections');
+  const { width, height, data } = texture.image;
+  const { smoothstep } = THREE.MathUtils;
+  const { toHalfFloat } = THREE.DataUtils;
+  const one = toHalfFloat(1);
+  const xDir = new Float32Array(width), zDir = new Float32Array(width);
+  for (let x = 0; x < width; x++) {
+    const angle = ((x + .5) / width - .5) * Math.PI * 2;
+    xDir[x] = Math.cos(angle);
+    zDir[x] = Math.sin(angle);
+  }
+  for (let y = 0; y < height; y++) {
+    const slope = Math.tan(((y + .5) / height - .5) * Math.PI);
+    const row = y * width;
+    if (slope < 0) {
+      // A dark break at the horizon separates the sills from the floor.
+      const floor = toHalfFloat(.012 + .078 * smoothstep(-slope, .04, .68));
+      data.fill(floor, row * 4, (row + width) * 4);
+      for (let x = 0; x < width; x++) data[(row + x) * 4 + 3] = one;
+      continue;
+    }
+    for (let x = 0; x < width; x++) {
+      const dx = xDir[x], dz = zDir[x];
+      const side = Math.abs(dx);
+      const wall = Math.max(side, .62 * Math.abs(dz));
+      let light = .015;
+      if (slope > wall) {
+        const u = dx / slope, v = dz / slope;
+        // Stagger the softboxes and leave the centre of the roof dark.
+        const distance = Math.abs(u - (u < 0 ? -.57 : .72));
+        const end = Math.abs(v + (u < 0 ? .26 : -.32));
+        const length = 1 - smoothstep(end, .92, 1.09);
+        light += length * (.32 * (1 - smoothstep(distance, .05, .23))
+          + (u < 0 ? 5.4 : 3.7) * (1 - smoothstep(distance, .032, .062)));
+      } else if (side === wall) {
+        const h = slope / side, z = dz / side;
+        const centre = dx < 0 ? -.62 : .56;
+        const panel = 1 - smoothstep(Math.abs(z - centre), .69, .87);
+        // Broad, dim bounce on the doors with a narrow bright upper edge.
+        light += panel * (.38 * smoothstep(h, .09, .51) * (1 - smoothstep(h, .51, .6))
+          + 2.2 * (1 - smoothstep(Math.abs(h - .55), .012, .035)));
+        const post = Math.abs(z + centre * 1.55);
+        light += 1.65 * (1 - smoothstep(post, .025, .064)) * smoothstep(h, .08, .14) * (1 - smoothstep(h, .73, .8));
+      }
+      const i = (row + x) * 4;
+      data[i] = toHalfFloat(light * (dx < 0 ? 1 : .9));
+      data[i+1] = toHalfFloat(light * .97);
+      data[i+2] = toHalfFloat(light * (dx < 0 ? .92 : 1));
+      data[i+3] = one;
+    }
+  }
+  return texture;
+}
+
+export function createVehicleEnvironment(sky: string, horizon: string, ground: string, indoor = false,
+  sun?: THREE.DirectionalLight) {
+  const texture = reflectionMap('vehicle-sky-reflections');
+  const { width, height, data } = texture.image;
   const light = sun?.position.clone().sub(sun.target.position).normalize();
   const key = sun ? sun.color.clone().multiplyScalar(sun.intensity) : new THREE.Color(0);
   const { toHalfFloat } = THREE.DataUtils;
@@ -76,6 +141,5 @@ export function createVehicleEnvironment(sky: string, horizon: string, ground: s
     write(row);
     for (let x = 1; x < width; x *= 2) data.copyWithin((row + x) * 4, row * 4, (row + x) * 4);
   }
-  texture.needsUpdate = true;
   return texture;
 }

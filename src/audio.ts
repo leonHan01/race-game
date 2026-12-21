@@ -1,9 +1,11 @@
 import type { Race } from './simulation/race';
+import type { EngineSound } from './content/powertrains';
 import { windLoad } from './longboard-wind';
 import { GloveScrapeVoice, ScrapeVoice, WheelSlideVoice } from './scrape-audio';
 import { crossSlideStrength, railForce } from './simulation/longboard-motion';
 import { OncomingAudio } from './oncoming-audio';
 import { RailAudio } from './rail-audio';
+import { CircuitAudio } from './circuit-audio';
 import type { Camera } from 'three';
 import { settings } from './settings';
 
@@ -13,6 +15,7 @@ export class RallyAudio {
   private engine?: OscillatorNode;
   private overtone?: OscillatorNode;
   private engineGain?: GainNode;
+  private engineFilter?: BiquadFilterNode;
   private noiseGain?: GainNode;
   private noiseFilter?: BiquadFilterNode;
   private roadNoise?: AudioBufferSourceNode;
@@ -21,8 +24,12 @@ export class RallyAudio {
   private wheelSlide?: WheelSlideVoice;
   private oncoming?: OncomingAudio;
   private rail?: RailAudio;
+  private circuit?: CircuitAudio;
   private wind?: { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode };
   private lastVolley = 0;
+  private lastPop = 0;
+  private readonly lastStrike = [0, 0];
+  private readonly nextThump = [0, 0];
   private lastLaunch = 0;
   private lastKills = 0;
   private lastDamage = 0;
@@ -54,7 +61,7 @@ export class RallyAudio {
     this.master = c.createGain();
     this.master.gain.value = 0;
     this.master.connect(c.destination);
-    const filter = c.createBiquadFilter();
+    const filter = this.engineFilter = c.createBiquadFilter();
     filter.type = 'lowpass'; filter.frequency.value = 680;
     this.engineGain = c.createGain(); this.engineGain.gain.value = 0.12;
     filter.connect(this.engineGain); this.engineGain.connect(this.master);
@@ -69,6 +76,13 @@ export class RallyAudio {
     const gravelFilter = this.noiseFilter = c.createBiquadFilter(); gravelFilter.type = 'bandpass'; gravelFilter.frequency.value = 950;
     this.noiseGain = c.createGain(); this.noiseGain.gain.value = 0;
     source.connect(gravelFilter); gravelFilter.connect(this.noiseGain); this.noiseGain.connect(this.master); source.start();
+  }
+  private tuneMotor(sound: EngineSound, revs: number, now: number, boost: number, doppler = 1) {
+    const pitch = (sound.idleHz + (sound.peakHz - sound.idleHz) * revs) * doppler * (1 + .045 * boost);
+    if (this.engine!.type !== sound.wave) this.engine!.type = sound.wave;
+    this.engine!.frequency.setTargetAtTime(pitch, now, .055);
+    this.overtone!.frequency.setTargetAtTime(pitch * sound.harmonic, now, .055);
+    this.engineFilter?.frequency.setTargetAtTime(sound.cutoff * (.68 + .62 * revs + .18 * boost), now, .08);
   }
   private createWind(c: AudioContext) {
     // Independent left and right turbulence. Keep wheel noise in the centre.
@@ -109,8 +123,49 @@ export class RallyAudio {
     wind.pan.pan.setTargetAtTime(-race.steerVisual * (exposed ? .32 : .18), c.currentTime, .15);
     return load;
   }
-  reset() { this.lastVolley = this.lastLaunch = this.lastKills = this.lastDamage = 0; this.lastGate = 0; this.lastNote = -1; this.lastJump = -1; this.lastCountdown = -1; this.silence(); }
+  private drivingSounds(race: Pick<Race, 'feedback' | 'kerbs'>, active: boolean, now: number) {
+    const feedback = race.feedback;
+    if (feedback.pops !== this.lastPop) {
+      this.lastPop = feedback.pops;
+      if (active && feedback.flame > 0) this.burst(0, feedback.flame, true);
+    }
+    const kerbs = race.kerbs;
+    if (kerbs) for (let side = 0; side < 2; side++) {
+      if (kerbs.strikes[side] === this.lastStrike[side]) continue;
+      this.lastStrike[side] = kerbs.strikes[side];
+      const level = side ? kerbs.right : kerbs.left;
+      if (active && level > .04 && now >= this.nextThump[side]) {
+        this.nextThump[side] = now + .045;
+        this.burst(side ? .76 : -.76, level, false);
+      }
+    }
+  }
+
+  // Short filtered bursts share the existing road-noise buffer and master
+  // output, including mute and recording. No permanent extra oscillators.
+  private burst(pan: number, strength: number, pop: boolean) {
+    const c = this.context!;
+    if (!this.roadNoise?.buffer) return;
+    const source = c.createBufferSource(), gain = c.createGain(), filter = c.createBiquadFilter();
+    const start = c.currentTime, duration = pop ? .135 : .068;
+    source.buffer = this.roadNoise.buffer;
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(pop ? 4200 : 820, start);
+    filter.frequency.exponentialRampToValueAtTime(pop ? 160 : 100, start + duration);
+    gain.gain.setValueAtTime(strength * (pop ? 1.6 : 1.05), start);
+    gain.gain.exponentialRampToValueAtTime(.001, start + duration);
+    const stereo = c.createStereoPanner();
+    stereo.pan.value = pan;
+    source.connect(filter).connect(gain).connect(stereo).connect(this.master!);
+    source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); stereo.disconnect(); };
+    source.start(start, 0, duration);
+  }
+
+  reset() {
+    this.lastPop = 0; this.lastStrike.fill(0); this.nextThump.fill(0);
+    this.lastVolley = this.lastLaunch = this.lastKills = this.lastDamage = 0; this.lastGate = 0; this.lastNote = -1; this.lastJump = -1; this.lastCountdown = -1; this.silence(); }
   silence() {
+    this.circuit?.silence();
     if (this.context) this.wind?.gain.gain.setTargetAtTime(0, this.context.currentTime, .025);
     this.rail?.silence();
     if (this.context) this.wheelSlide?.silence(this.context.currentTime);
@@ -124,18 +179,28 @@ export class RallyAudio {
     if (!this.context || !this.master) return;
     const c = this.context;
     const active = (race.phase === 'racing' || race.phase === 'countdown') && settings.sound;
+    if (this.circuit && race.track !== this.circuit.track) {
+      this.circuit.dispose();
+      this.circuit = undefined;
+    }
+    if (active && race.track.definition.grandstands && this.roadNoise && this.engineGain) {
+      this.circuit ??= new CircuitAudio(race.track, c, this.roadNoise, this.engineGain, this.master);
+      this.circuit.update(race.position, race.heading, camera, race.speed, race.phase === 'countdown');
+    } else this.circuit?.silence();
     this.master.gain.setTargetAtTime(active ? 0.5 : 0, c.currentTime, 0.1);
+    if (race.motorized && !race.spectating) this.drivingSounds(race, active, c.currentTime);
     const traffic = race.downhillTraffic;
     const load = this.updateWind(race, c, active);
-    const riding = active && race.phase === 'racing' && race.isLongboard && !race.spectating && !traffic?.fall && !race.airborne;
-    const sliding = riding && race.longboard.crossBraking && !race.longboard.switching && !race.footbraking
+    const riding = active && race.phase === 'racing' && race.isDownhillRider && !race.spectating && !traffic?.fall && !race.airborne;
+    const onBoard = riding && race.isLongboard;
+    const sliding = onBoard && race.longboard.crossBraking && !race.longboard.switching && !race.footbraking
       && race.speed > 1.5 && Math.abs(race.lane) < race.track.roadWidth / 2;
     const friction = sliding ? crossSlideStrength(race.speed, race.driftAngle) : 0;
     if (friction && this.roadNoise) {
       this.wheelSlide ??= new WheelSlideVoice(c, this.roadNoise, this.master);
       this.wheelSlide.update(friction, elapsed, c.currentTime);
     } else this.wheelSlide?.silence(c.currentTime);
-    if (riding && gloveScrape && (gloveScrape[0] || gloveScrape[1])) {
+    if (onBoard && gloveScrape && (gloveScrape[0] || gloveScrape[1])) {
       this.glove ??= new GloveScrapeVoice(c, this.master);
       this.glove.update(gloveScrape[0], gloveScrape[1], c.currentTime);
     } else this.glove?.silence(c.currentTime);
@@ -164,23 +229,20 @@ export class RallyAudio {
       this.noiseGain!.gain.setTargetAtTime(0, c.currentTime, .015);
       return;
     }
-    const electric = !!race.vehicle.electric;
-    const waveform = electric ? 'sine' : 'sawtooth';
-    if (this.engine!.type !== waveform) this.engine!.type = waveform;
     const revs = race.engineRevs;
     const boost = race.boosting ? 1 : 0;
     if (race.isMTB) {
       this.engineGain!.gain.setTargetAtTime(0, c.currentTime, .02);
-      this.noiseFilter!.frequency.setTargetAtTime(420 + load * 560 + race.rearWheelSlip * 800, c.currentTime, .06);
-      this.noiseGain!.gain.setTargetAtTime(race.airborne ? 0 : load * (.36 + race.rearWheelSlip), c.currentTime, .05);
+      this.noiseFilter!.frequency.setTargetAtTime(420 + load * 560 + race.rearWheelSlip * 800 + boost * 950, c.currentTime, .06);
+      this.noiseGain!.gain.setTargetAtTime(race.airborne ? 0 : load * (.36 + race.rearWheelSlip) + boost * .28, c.currentTime, .05);
     } else if (race.isLongboard) {
       // The board leaves the motor voices free for an uphill pass.
       let motor = 0;
-      if (car) {
-        const pitch = (66 + car.speed * 1.8) * (1 + .18 * Math.tanh(gap / 5));
-        this.engine!.frequency.setTargetAtTime(pitch, c.currentTime, .03);
-        this.overtone!.frequency.setTargetAtTime(pitch * 2.01, c.currentTime, .03);
-        motor = .21 / (1 + (gap / 16) ** 2);
+      if (car?.vehicle.engineSound) {
+        const sound = car.vehicle.engineSound;
+        const passingRevs = Math.min(1, .35 + car.speed * 3.6 / car.vehicle.topSpeed);
+        this.tuneMotor(sound, passingRevs, c.currentTime, 0, 1 + .18 * Math.tanh(gap / 5));
+        motor = 2 * sound.gain / (1 + (gap / 16) ** 2);
       }
       this.engineGain!.gain.setTargetAtTime(motor, c.currentTime, .03);
       const slide = race.longboard.pose.slide;
@@ -189,6 +251,8 @@ export class RallyAudio {
       this.noiseGain!.gain.setTargetAtTime(load * (.43 + .61 * slide) + 3 * impact, c.currentTime, impact ? .01 : .08);
     } else if (race.isAircraft) {
       // Reuse the two engine voices and the filtered noise loop for turbine and airflow.
+      if (this.engine!.type !== 'sawtooth') this.engine!.type = 'sawtooth';
+      this.engineFilter?.frequency.setTargetAtTime(680, c.currentTime, .08);
       this.engine!.frequency.setTargetAtTime(38 + revs * 46 + boost * 13, c.currentTime, 0.18);
       this.overtone!.frequency.setTargetAtTime(220 + revs * 285 + boost * 85, c.currentTime, 0.25);
       this.engineGain!.gain.setTargetAtTime(race.isMagicRide ? 0 : 0.026 + revs * 0.017 + boost * 0.012, c.currentTime, 0.1);
@@ -209,10 +273,13 @@ export class RallyAudio {
       }
       this.lastGate = race.splits.length;
     } else {
-      const rpm = electric ? 95 + revs * 415 : race.vehicleMode === 'motorcycle' ? 68 + revs * 128 : 42 + revs * 81.6;
-      this.engine!.frequency.setTargetAtTime(rpm, c.currentTime, 0.08);
-      this.overtone!.frequency.setTargetAtTime(rpm * (electric ? 1.51 : 2.01), c.currentTime, 0.08);
-      this.engineGain!.gain.setTargetAtTime(electric ? Math.min(1, revs * 12) * (.021 + boost * .014) : 0.12, c.currentTime, 0.1);
+      const sound = race.vehicle.engineSound!;
+      // A shift drops back into the power band. Only first gear starts at idle.
+      const rpm = race.gear > 1 ? .55 + .45 * revs : revs;
+      this.tuneMotor(sound, rpm, c.currentTime, boost);
+      const level = race.vehicle.electric ? Math.min(1, rpm * 12) * (1 + .55 * boost)
+        : .72 + .35 * rpm + .12 * boost;
+      this.engineGain!.gain.setTargetAtTime(sound.gain * level, c.currentTime, .08);
       this.noiseFilter!.frequency.setTargetAtTime(950, c.currentTime, 0.1);
       this.noiseGain!.gain.setTargetAtTime(race.airborne ? 0 : Math.min(0.8, Math.abs(race.speed) / 95 + race.rearWheelSlip * 0.38), c.currentTime, 0.1);
     }

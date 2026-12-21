@@ -1,4 +1,5 @@
 import type { Track } from './track';
+import { TrailFeatures } from './trail-features';
 import { trailDistance } from './free-roam';
 import { marshOffset } from './mud-flats';
 
@@ -28,6 +29,7 @@ export function roadProfile(track: Track) {
 /** Wheel-scale relief in metres relative to the existing track/flight datum.
  * Aggregate finer than a tyre's footprint stays in the shader. */
 export class RoadProfile {
+  readonly features?: TrailFeatures;
   readonly pitRate: number;
   readonly lapCells: number;
   readonly originX: number;
@@ -56,12 +58,15 @@ export class RoadProfile {
     this.concrete = code === 'CONCRETE';
     this.paved = code === 'ASPHALT' || this.concrete;
     const packed = code === 'CLAY' || code === 'HARDPACK';
-    this.rutDepth = packed ? .022 : code === 'LOOSE DIRT' || code === 'SNOW' ? .053 : .037;
-    this.roughness = this.paved ? .004 : packed ? .009 : /QUARRY|VOLCANIC|RIDGE/.test(code) ? .021 : .015;
+    // The road shader reads these same values for the visible ridges and ruts.
+    const trail = track.definition.trailRoughness ?? 0;
+    if (track.definition.bikeTrail && trail) this.features = new TrailFeatures(track);
+    this.rutDepth = (packed ? .022 : code === 'LOOSE DIRT' || code === 'SNOW' ? .053 : .037) + .022 * trail;
+    this.roughness = (this.paved ? .004 : packed ? .009 : /QUARRY|VOLCANIC|RIDGE/.test(code) ? .021 : .015) + .014 * trail;
     this.start = track.closed ? 0 : venue ? -24 : -130;
     const span = track.length + (track.closed ? 0 : venue ? 32 : 100) - this.start;
-    const pitch = venue || track.hasJumps ? 2 : 5;
-    this.rows = Math.ceil(span / pitch);
+    const pitch = track.roadStep;
+    this.rows = Math.ceil(span / pitch - 1e-9);
     this.step = downhill ? span / this.rows : pitch;
     this.rates = [.089, .047, .042, .057, .073, .037].map(r => rate(2 * Math.PI / r) * 2 * Math.PI);
     this.wear = new Float32Array(4 * (this.rows + 1));
@@ -126,6 +131,7 @@ export class RoadProfile {
     const damage = w[i+3] + t * (w[j+3] - w[i+3]);
     if (shoulder && (track.definition.downhill || track.definition.venue)) return 0;
     let h = this.pit(x, d, shoulder ? 0 : damage);
+    if (this.features) h += this.features.height(x, d);
     // A longer broken wave survives the tyre footprint at racing speed.
     h += this.roughness * Math.sin(2 * Math.PI * this.jointRate * d + 1.7 * x) * Math.cos(.87 * x + shift);
     if (shoulder) return h;

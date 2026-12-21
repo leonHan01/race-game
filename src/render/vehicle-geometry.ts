@@ -56,6 +56,19 @@ export function tintGeometry(geometry: THREE.BufferGeometry, tint: THREE.ColorRe
   return geometry;
 }
 
+/** Taper across the axle only. The leading and trailing corners keep the
+ * original rolling radius, with the base shaded where it meets the casing. */
+export function treadBlock(width: number, height: number, depth: number) {
+  const block = tintGeometry(new THREE.BoxGeometry(width, height, depth), '#fff');
+  const { position, color } = block.attributes;
+  for (let i = 0; i < position.count; i++) {
+    if (position.getY(i) > 0) position.setX(i, .86 * position.getX(i));
+    else color.setXYZ(i, .43, .43, .43);
+  }
+  block.computeVertexNormals();
+  return block;
+}
+
 /** Static patches share a layout except for optional RGB tint. Write flat
  * triangles and pre-indexed patches into the same final index buffer. */
 export function mergeVehicleGeometry(parts: THREE.BufferGeometry[], layout: 'textured' | 'solid' | 'silhouette' = 'textured') {
@@ -91,4 +104,16 @@ export function mergeVehicleGeometry(parts: THREE.BufferGeometry[], layout: 'tex
   if (colors) result.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   new Set(parts).forEach(part => part.dispose());
   return result;
+}
+
+/** Turn an axial section about the wheel's X axis. Walk the outside from
+ * left to right, then return along the inside. Tint each station separately. */
+export function wheelProfile(stations: [x: number, radius: number, tint: THREE.ColorRepresentation][], segments: number) {
+  const geometry = new THREE.LatheGeometry(stations.map(([x,r]) => new THREE.Vector2(r,x)), segments)
+    .rotateZ(-Math.PI / 2);
+  const palette = stations.map(([,,tint]) => new THREE.Color(tint));
+  const colors = new Float32Array(geometry.attributes.position.count * 3);
+  for (let i = 0; i < colors.length / 3; i++) palette[i % palette.length].toArray(colors, i * 3);
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geometry;
 }

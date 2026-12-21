@@ -13,6 +13,7 @@ export function parseLandscape(value: unknown): LandscapeSetting {
 
 // Preserve the autumn, rainforest, amusement park and polar routes' own art direction.
 const defaults: Partial<Record<StageId, Landscape>> = {
+  'prairie-trail': 'prairie', 'dune-trail': 'desert', 'harvest-trail': 'fields',
   quarry: 'wasteland', 'basalt-run': 'wasteland', 'redstone-ring': 'wasteland', 'caldera-ring': 'wasteland',
   valley: 'prairie', 'windmill-ring': 'prairie', 'open-range': 'prairie', 'clover-garden': 'prairie',
   'twin-jump-ring': 'prairie', 'highland-crest': 'prairie',
@@ -31,7 +32,7 @@ const palettes: Record<Landscape, Omit<StageDefinition['theme'], 'road' | 'shoul
 };
 
 export function supportsLandscape(stage: StageDefinition) {
-  return !stage.venue && !stage.flight && !stage.offroad;
+  return !stage.city && !stage.venue && !stage.flight && !stage.offroad;
 }
 
 export function landscapeFor(stage: StageDefinition, setting: LandscapeSetting) {

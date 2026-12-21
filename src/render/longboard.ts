@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LONGBOARD, type VehicleDefinition } from '../content/vehicles';
-import { type PantsColor, type PantsLength } from '../content/rider-kits';
+import type { PantsColor, PantsLength } from '../content/rider-kits';
 import { boardOutline } from '../content/board-outline';
 import { LIVERIES, longboardAppearance, settings, type RiderOutfit } from '../settings';
 import type { LongboardPose } from '../simulation/longboard-motion';
@@ -10,12 +10,14 @@ import { fallGround, fallMotion } from '../longboard-fall';
 import { BoardSparks, GloveSparks } from './scrape-sparks';
 import { RiderModel } from './longboard-rider-model';
 import { RiderRig } from './longboard-rider-pose';
+import { bakeFingerCurl } from './rider-fingers';
 import type { FinishGesture } from './longboard-celebration';
 import { contactShadow } from './ground-shadow';
 import { ExhaustFlames } from './exhaust-flames';
 import { IGNITION_SPEED, LongboardFire } from './longboard-fire';
 import { defaultHelmet, type HelmetChoice } from '../content/helmets';
-import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
+import { coatPart, wheelMaterial, wheelSurface } from './wheel-material';
+import { mergeVehicleGeometry, tintGeometry, wheelProfile } from './vehicle-geometry';
 
 const DECK_BOTTOM = .13;
 const DECK_THICKNESS = .022;
@@ -57,9 +59,8 @@ export class LongboardRider {
     readonly helmet: HelmetChoice = defaultHelmet, readonly tattoos = true) {
     this.group.name = 'longboard-rider'; this.group.rotation.order = 'YXZ';
     const board = vehicle.board ?? LONGBOARD.board!;
-    const template = detail === 'compact' && shared?.detail === 'compact'
-      && (shared.outfit === 'leathers') === (outfit === 'leathers') ? shared.rider : undefined;
-    this.rider = new RiderModel(color, outfit, detail === 'player', template, pantsLength, helmet, tattoos);
+    this.rider = new RiderModel(color, outfit, detail === 'player', shared?.rider, pantsLength, helmet, tattoos);
+    if (detail === 'player') this.rider.gloves.forEach((glove, i) => bakeFingerCurl(glove, i === 1));
     this.rig = new RiderRig(this.rider, board);
     this.board.name = 'rolling-longboard';
     this.group.add(this.board);
@@ -80,13 +81,47 @@ export class LongboardRider {
     this.suspension.add(deck);
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(board.width * 0.2, 0.006, board.length * 0.65), this.accent);
     stripe.position.y = 0.158; this.suspension.add(stripe);
-    const wheelGeometry = new THREE.CylinderGeometry(board.wheelRadius, board.wheelRadius, 0.065, 10); wheelGeometry.rotateZ(Math.PI / 2);
-    const wheelMaterial = new THREE.MeshStandardMaterial({ color: board.wheelColor, roughness: 0.8 });
+    // Both bearing seats and the radiused urethane shoulders share one draw.
+    const { wheelRadius: r, wheelColor: rubber } = board;
+    const segments = detail === 'player' ? 12 : 8;
+    // A lightly scuffed contact band meets a glossier cast shoulder.
+    const band = new THREE.Color(rubber).lerp(new THREE.Color('#d6d2c9'), .14);
+    const profile: Parameters<typeof wheelProfile>[0] = [[-.026,.019,'#29313a'],[-.0325,r-.006,rubber]];
+    if (detail === 'player') profile.push([-.031,r-.002,rubber]);
+    profile.push([-.026,r,band]);
+    for (let i = profile.length - 1; i >= 0; i--) {
+      const [x, radius, tint] = profile[i];
+      profile.push([-x, radius, tint]);
+    }
+    const shell = wheelProfile(profile, segments);
+    const surface = wheelSurface(shell);
+    const points = shell.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      const radius = Math.hypot(points.getY(i), points.getZ(i));
+      surface.setXY(i, radius > r-.001 ? .76 : .46, 0);
+    }
+    const inserts = [-1, 1].flatMap(side => {
+      const seat = wheelProfile([[.026,.019,'#29313a'],[.027,.015,'#c0cbd0'],
+        [.025,.01,'#727f89']], segments);
+      if (side < 0) seat.rotateY(Math.PI);
+      const seal = tintGeometry(new THREE.CircleGeometry(.01,segments)
+        .rotateY(side * Math.PI / 2).translate(side * .025,0,0), '#202531');
+      coatPart(seat, .21, .81);
+      coatPart(seal, .54, .08);
+      if (detail === 'compact') return [seat, seal];
+      const nut = wheelProfile([[.025,.008,'#545f67'],[.03,.006,'#e5e9e9']], 6);
+      if (side < 0) nut.rotateY(Math.PI);
+      const bolt = tintGeometry(new THREE.CircleGeometry(.006,6)
+        .rotateY(side * Math.PI / 2).translate(side * .03,0,0), '#818d93');
+      return [seat, seal, coatPart(nut, .25, .78), coatPart(bolt, .32, .72)];
+    });
+    const wheelGeometry = mergeVehicleGeometry([shell, ...inserts], 'solid');
+    const finish = wheelMaterial({ roughness: .72 });
     const truckGeometry = new THREE.BoxGeometry(board.width * 0.825, 0.035, 0.055);
     for (const z of [-board.wheelbase / 2, board.wheelbase / 2]) {
       const truck = new THREE.Mesh(truckGeometry, metal); truck.position.set(0, board.wheelRadius + 0.02, z); this.board.add(truck); this.trucks.push(truck);
       for (const side of [-1, 1]) {
-        const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial); wheel.position.set(side * board.width * 0.45, board.wheelRadius, z);
+        const wheel = new THREE.Mesh(wheelGeometry, finish); wheel.position.set(side * board.width * 0.45, board.wheelRadius, z);
         wheel.name = 'urethane-wheel'; this.wheels.push(wheel); this.board.add(wheel);
       }
     }
@@ -288,7 +323,21 @@ export class LongboardRider {
     this.group.rotation.z = Math.atan(grade * Math.sin(delta) * Math.cos(pitch));
     // The asphalt ribbon sits 4 cm above the sampled track.
     this.group.position.y = surfaceY + .045;
-    if (shadow && !this.roadShadow) {
+    if (shadow) this.contactPatch().visible = true;
+  }
+
+  // On the open range the board can cross slopes sideways or switch stance.
+  // Keep the airborne pose supplied by the jump simulation.
+  alignToTerrain(pitch: number, roll: number, airHeight: number) {
+    if (!airHeight) {
+      this.group.rotation.x = pitch;
+      this.group.rotation.z = roll;
+    }
+    this.contactPatch().visible = airHeight < .01;
+  }
+
+  private contactPatch() {
+    if (!this.roadShadow) {
       const board = this.vehicle.board ?? LONGBOARD.board!;
       this.roadShadow = contactShadow(board.width * .65, board.length * .52,
         board.width * .45, board.wheelbase / 2, .065);
@@ -296,6 +345,7 @@ export class LongboardRider {
       this.roadShadow.position.y = .014;
       this.group.add(this.roadShadow);
     }
+    return this.roadShadow;
   }
 
   setTravel(travel: readonly number[]) {

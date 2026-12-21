@@ -17,9 +17,10 @@ class Design(NamedTuple):
 
 
 designs = {
-    'm4':        Design(.255, .190, pi/10, '0864dc', 'M',           .59, 3),
-    'amggt':     Design(.257, .201, pi/10, 'e8ad35', 'AMG',         .61, 3),
+    'm4':        Design(.268, .195, pi/10, 'c11520', 'M',           .59, 3),
+    'amggt':     Design(.266, .201, pi/10, '36383b', 'AMG',         .61, 3),
     'p911':      Design(.257, .175, pi/10, 'ef1215', 'PORSCHE',     .58, 3),
+    'gt3rs':     Design(.254, .203, -.116, 'ffcf00', 'PORSCHE',     .67, 3),
     'gtr':       Design(.258, .195, .122,  'f28a27', 'brembo',      .61, 3),
     'f458':      Design(.256, .199, .036,  'ffcd06', 'Ferrari',     .63, 3),
     'aventador': Design(.261, .200, pi/10, 'a0ed0c', 'Lamborghini', .61, 3),
@@ -27,11 +28,15 @@ designs = {
     'veyron':    Design(.264, .200, pi/12, '1353b0', 'BUGATTI',     .70, 4),
 }
 
+roundel_blue = material('Roundel blue','147ccf',.26,.21)
 satin = material('Satin aluminium', 'c4c8cb', .69, .264)
 smoke = material('Gunmetal', '60646b', .7, .242)
 onyx = material('Black lacquer', '292d33', .57, .19)
 ceramic = material('Ground steel', '777a7c', .54, .43)
 finishes = {key:material("Ceramic caliper", d.paint, .265, .245) for key,d in designs.items()}
+# Give the wrap a stable target independent of Blender's material suffixes.
+finishes['gt3rs'].name = 'Ceramic caliper RS'
+
 
 
 def point(x, radius, angle, offset=0):
@@ -56,8 +61,8 @@ def tyre(rim):
                   for t in steps(0,tau,40)])
 
 
-def rotor(d):
-    w, r = b.tw, d.disc
+def rotor(d,half_width=None):
+    w, r = half_width or b.tw, d.disc
     # A recessed hat, floating bobbins and three staggered bands of drillings.
     coin(dark,-.36*w,0,0,d.lip*.93,40)
     tube(black,(.23*w,0,0),(.523*w,0,0),r*.553,24)
@@ -74,12 +79,12 @@ def rotor(d):
             coin(dark,*point(.474*w,r*(.663+.118*j),a),.0037,6)
 
 
-def barrel(d, finish):
-    w, r = b.tw, d.lip
+def barrel(d, finish,half_width=None):
+    w, r = half_width or b.tw, d.lip
     lathe(black,[(-.92*w,.97*r),(.929*w,.977*r),(.918*w,.915*r),(-.9*w,.915*r)],40)
     lathe(finish,[(.83*w,r),(.954*w,1.007*r),(.992*w,.991*r),(.988*w,.956*r),
                   (.91*w,.932*r),(.803*w,.924*r)],48)
-    if b.key not in ('aventador','p1','gtr'):
+    if b.key not in ('aventador','p1','gtr','m4','gt3rs'):
         face_ring(chrome,.994*w,.978*r,.994*r)
     angle = d.phase + (pi/12 if b.key=='veyron' else pi)
     tube(black,point(.80*w,.94*r,angle),point(.96*w,.874*r,angle),.0048,6)
@@ -96,7 +101,7 @@ def badge(radius):
     if b.key=='m4':
         for i in range(4):
             arc = [point(.821*w,.023,t) for t in steps(i*pi/2,(i+1)*pi/2,5)]
-            piece(b.white if i%2 else finishes[b.key],[(.821*w,0,0)]+arc,[tuple(range(len(arc)+1))])
+            piece(b.white if i%2 else roundel_blue,[(.821*w,0,0)]+arc,[tuple(range(len(arc)+1))])
     elif b.key=='amggt':
         face_ring(chrome,.82*w,.022,.025,24)
         for i in range(3):
@@ -144,25 +149,58 @@ def hub(d, finish):
         coin(alloy,w*.851,y,z,.0047,6)
 
 
-def blade(d, mat, angle, stations, cut=None):
+def blade(d, mat, angle, stations, cut=None,half_width=None):
     """Station = fraction of radius, sweep (rad), half width (mm), axial depth.
     The rear surfaces clear the entire brake envelope, even at full rotation.
     """
     loops, crown = [], []
+    w = half_width or b.tw
     for u, sweep, width, depth in stations:
         a, r, h = angle+sweep, u*d.lip, width*.001
-        loops.append([point(b.tw*(depth+dx),r,a,h*t) for t,dx in
+        loops.append([point(w*(depth+dx),r,a,h*t) for t,dx in
                       [(-1,-.121),(-1,-.036),(-.65,0),(.65,0),(1,-.036),(1,-.121)]])
         if cut:
-            crown.append([point(b.tw*depth+.00055,r,a,h*t) for t in (-.62,.62)])
+            crown.append([point(w*depth+.00055,r,a,h*t) for t in (-.62,.62)])
     rings(mat,loops)
     if cut:
         patch(cut,crown)
 
 
+rs_blue = material('RS blue','113873',.67,.25)
+rs_edge = material('RS blue edge','2b63ab',.56,.23)
+
+
+def rs_wheel(axle):
+    # Five split spokes surround one centre lock. Front and rear barrels
+    # use separate bead diameters, with more dish on the wider rear wheel.
+    w = axle['width']/2
+    d = designs['gt3rs']._replace(lip=axle['rimInches']*.0127)
+    blue,edge = rs_blue,rs_edge
+    barrel(d,blue,w)
+    rotor(d,w)
+    # Rolled outer flange sits proud of the bead. A narrow bright edge
+    # catches the light around the deep blue recessed channel.
+    lathe(blue,[(.968*w,d.lip-.009),(1.007*w,d.lip-.004),
+                (1.013*w,d.lip+.008),(.991*w,d.lip+.014),(.94*w,d.lip+.014)],64)
+    face_ring(edge,1.014*w,d.lip+.003,d.lip+.008,64)
+    face_ring(black,1.003*w,d.lip-.006,d.lip-.003,64)
+    for i in range(5):
+        angle = d.phase+i*tau/5
+        blade(d,blue,angle,[(.17,0,32,.78),(.31,0,22,.852),(.46,0,12,.916)],edge,w)
+        for s in (-1,1):
+            blade(d,blue,angle,[(.314,.046*s,17,.845),(.45,.115*s,12,.923),
+                                 (.73,.244*s,8,.988),(.965,.307*s,8,.968)],edge,w)
+        coin(nickel,*point(.834*w,.052,angle+pi/5),.004,8)
+    tube(blue,(.28*w,0,0),(.83*w,0,0),.062,32)
+    tube(black,(.82*w,0,0),(.986*w,0,0),.042,12)
+    face_ring(alloy,.987*w,.023,.033,24)
+    tube(nickel,(.987*w,0,0),(w,0,0),.016,6)
+    return d.lip
+
+
 def wheel():
     d = designs[b.key]
-    metal = {'m4':onyx, 'amggt':onyx, 'p911':smoke, 'gtr':smoke,
+    metal = {'m4':onyx, 'amggt':onyx, 'p911':smoke, 'gtr':onyx,
              'f458':satin, 'aventador':onyx, 'p1':smoke, 'veyron':chrome}[b.key]
     tyre(d.lip)
     barrel(d,metal)
@@ -190,16 +228,16 @@ def wheel():
                 blade(d,metal,a,[(.416,.061*s,15,.91),(.587,.158*s,13,.966),
                                  (.77,.33*s,12,1),(.967,.37*s,16,.944)],smoke)
         elif b.key=='m4':
-            # Bicolour web. Each half of a double spoke splits again at the knee.
+            # Gloss black web. Each half of a double spoke splits again at the knee.
             for s in (-1,1):
                 blade(d,metal,a,[(.224,.183*s,15,.78),(.43,.207*s,12,.889),
-                                 (.667,.312*s,10,.976),(.967,.429*s,9,.956)],satin)
+                                 (.667,.312*s,10,.976),(.967,.429*s,9,.956)])
                 blade(d,metal,a,[(.585,.284*s,8,.949),(.715,.198*s,7,.987),
-                                 (.967,.149*s,6,.957)],satin)
+                                 (.967,.149*s,6,.957)])
         elif b.key=='amggt':
             for s in (-1,1):
-                blade(d,metal,a,[(.21,.217*s,14,.777),(.43,.163*s,12,.886),
-                                 (.78,.129*s,10,.978),(.968,.118*s,14,.943)])
+                blade(d,metal,a,[(.21,.122*s,13,.777),(.43,.167*s,11,.886),
+                                 (.78,.28*s,9,.978),(.968,.321*s,11,.943)])
         elif b.key=='p911':
             for s in (-1,1):
                 blade(d,metal,a,[(.222,.11*s,13,.778),(.401,.154*s,13,.888),
@@ -253,7 +291,7 @@ def caliper():
                         for t in (.085,.23,.394)])
             a = sign*d.arc*.23
             tube(nickel,at(.294,.958,a),at(.294,1.026,a),.0018,5)
-    ink = b.white if b.key in ('m4','p911','veyron') else dark
+    ink = b.white if b.key in ('m4','p911','veyron','amggt') else dark
     size = min(.037, 1.68*d.arc*r/len(d.mark))
     if b.key=='m4':
         for i,color in enumerate((b.white,dark,b.ruby)):

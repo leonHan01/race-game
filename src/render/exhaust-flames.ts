@@ -165,9 +165,10 @@ export class ExhaustFlames {
     }
   }
 
-  update(boosting: boolean, speed: number, dt: number, reduced = false, driftAngle = 0) {
+  update(boosting: boolean, speed: number, dt: number, reduced = false, driftAngle = 0, afterfire = 0) {
     if (!this.material) return;
     const step = THREE.MathUtils.clamp(dt, 0, .1);
+    if (!boosting && afterfire > 0 && !this.jetScale) this.intensity = Math.max(this.intensity, afterfire * .62);
     if ((!boosting && !this.intensity) || !step) return;
     if (!reduced) this.time += step;
     const decay = this.jetScale ? 11 : 19;
@@ -179,7 +180,7 @@ export class ExhaustFlames {
     u.time.value = this.time;
     u.motion.value = reduced ? 0 : 1;
     u.strength.value = Math.sqrt(this.intensity);
-    u.release.value = boosting ? 0 : 1 - this.intensity;
+    u.release.value = boosting ? 0 : afterfire > 0 ? 1 : 1 - this.intensity;
     u.bend.value = reduced || this.jetScale ? 0 : -.32 * THREE.MathUtils.clamp(driftAngle, -.6, .6) * this.intensity;
     const load = THREE.MathUtils.clamp(speed / (this.jetScale ? 250 : 85), 0, 1);
     for (let i = 0; i < this.group.children.length; i++) {

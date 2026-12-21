@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SceneryChunks } from '../src/render/scenery-chunks.ts';
 import { disposeObject } from '../src/render/dispose.ts';
-import { RivalCars } from '../src/render/rivals.ts';
+import { proceduralRivals } from './procedural-rivals.ts';
 import { Driver } from '../src/render/driver.ts';
 import { Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
@@ -201,7 +201,7 @@ test('fog culling follows camera depth and restores scenery after the camera mov
 
 test('all visible rival cabins retain full detail with shared geometry and independent poses', () => {
   const race = new Race(new Track()); race.phase = 'racing';
-  const fleet = new RivalCars(); const poses = capturePose(race).rivals;
+  const fleet = proceduralRivals(); const poses = capturePose(race).rivals;
   assert.equal(fleet.group.getObjectByName('driver'), undefined);
   fleet.update(race, poses, 1 / 60);
   const drivers = fleet.group.children.map(car => car.getObjectByName('driver') as THREE.SkinnedMesh);
@@ -210,7 +210,7 @@ test('all visible rival cabins retain full detail with shared geometry and indep
   const { geometry, material } = drivers[0];
   assert.ok(drivers.every(driver => driver.geometry === geometry && driver.material === material));
   assert.equal(new Set(drivers.map(driver => driver.skeleton.bones[0])).size, drivers.length);
-  const reference = new Driver(race.opponents.cars[0].vehicle);
+  const reference = new Driver(fleet.lineup![0].vehicle);
   assert.deepEqual(geometry.index!.array, reference.mesh.geometry.index!.array);
   for (const key of ['position', 'normal', 'color', 'skinIndex', 'skinWeight']) {
     assert.deepEqual(geometry.getAttribute(key).array, reference.mesh.geometry.getAttribute(key).array);
@@ -251,9 +251,9 @@ test('all visible rival cabins retain full detail with shared geometry and indep
 
 test('a cabin entering the camera frustum resumes the same pose as a continuously animated driver', () => {
   const race = new Race(new Track()); race.phase = 'racing';
-  const fleet = new RivalCars(), poses = capturePose(race).rivals;
+  const fleet = proceduralRivals(), poses = capturePose(race).rivals;
   const car = fleet.group.children[0], rival = race.opponents.cars[0];
-  const reference = new Driver(rival.vehicle);
+  const reference = new Driver(fleet.lineup![0].vehicle);
   const camera = new THREE.PerspectiveCamera(65, 1, .1, 100);
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4();
   const pose = poses[0];
@@ -287,7 +287,7 @@ test('a cabin entering the camera frustum resumes the same pose as a continuousl
 
 test('hidden rivals skip wheel updates and resume using the current pose when visible', () => {
   const race = new Race(new Track()); race.phase = 'racing';
-  const fleet = new RivalCars(); const poses = capturePose(race).rivals;
+  const fleet = proceduralRivals(); const poses = capturePose(race).rivals;
   const car = fleet.group.children[0];
   const wheels = car.children.filter((object): object is THREE.InstancedMesh => object instanceof THREE.InstancedMesh);
   assert.equal(wheels.length, 2);
@@ -330,7 +330,7 @@ test('representative long-course views submit less than half the scene geometry 
   const triangles = (mesh: THREE.Mesh) => (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3
     * (mesh instanceof THREE.InstancedMesh ? mesh.count : 1);
   try {
-    for (const id of ['pine', 'canyon-staircase', 'cyclone-ring', 'ridge-descent'] as const) {
+    for (const id of ['pine', 'canyon-staircase', 'triple-jump-ring', 'ridge-descent'] as const) {
       const root = new THREE.Group(); const track = new Track(getStage(id)); const scenery = buildWorld(root, track);
       root.updateMatrixWorld(true);
       let total = 0;

@@ -1,0 +1,10 @@
+Mazda RX-7 FD
+Original 3D model by Lexyc16 (https://sketchfab.com/Lexyc16)
+https://sketchfab.com/3d-models/mazda-rx-7-fd-d35ff630df614771b82e7b2f59035b1e
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+The RX-7 FD body in sports/rx7fd.glb and its renders are adapted from the
+model above. Changes include scaling, alignment, new wheel and brake assemblies,
+material replacement, glazing, cockpit fittings, lighting and baked shading.
+The source listing carries a NoAI tag. Do not use it as generative AI input.

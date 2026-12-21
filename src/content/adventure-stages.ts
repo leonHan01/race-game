@@ -5,26 +5,7 @@ const points = (values: number[][]) => values.map(([x, y, z]) => ({ x, y, z }));
 /** Distinct course shapes and driving challenges using the shared road and jump physics. */
 export const ADVENTURE_STAGES: readonly StageDefinition[] = [
   {
-    id: 'clover-garden', number: '23', name: '三叶草环线', english: 'CLOVER GARDEN', level: '标准', closed: true,
-    description: '路线像三片向外展开的叶子，外侧长弧接内侧收紧弯，三组不同的连续 S 弯循环换向。宽阔柏油路留足超车空间，绕满三片叶瓣回到起终点。',
-    roadWidth: 24, grip: 1.22, goldSpeed: 30, surface: '细粒柏油', surfaceCode: 'ASPHALT', weather: '21°C 晴',
-    scenery: { trees: 'broadleaf' },
-    theme: { sky: '#92b7bd', horizon: '#e2e7bf', fog: '#bcd0ad', road: '#717c75', shoulder: '#adb58a', ground: '#819c60', rock: '#929f82', trees: '#507c50', density: 0.62 },
-    points: points([
-      [2445,65,0],[2313,72,243],[2053,78,437],[1881,83,611],[1805,86,804],[1645,87,949],
-      [1326,86,963],[993,83,895],[813,78,903],[756,72,1042],[677,65,1173],[524,58,1177],
-      [376,52,1157],[278,47,1308],[171,44,1630],[0,43,1899],[-207,44,1965],[-411,47,1935],
-      [-648,52,1996],[-946,58,2125],[-1222,65,2118],[-1367,72,1882],[-1404,78,1560],[-1470,83,1324],
-      [-1599,86,1161],[-1645,87,950],[-1497,86,667],[-1271,83,413],[-1189,78,253],[-1281,72,135],
-      [-1354,65,0],[-1281,58,-135],[-1189,52,-253],[-1271,47,-413],[-1497,44,-667],[-1645,43,-949],
-      [-1599,44,-1161],[-1470,47,-1324],[-1404,52,-1560],[-1367,58,-1882],[-1223,65,-2118],[-946,72,-2125],
-      [-648,78,-1996],[-411,83,-1935],[-207,86,-1965],[0,87,-1899],[171,86,-1630],[278,83,-1308],
-      [376,78,-1157],[524,72,-1177],[677,65,-1173],[756,58,-1042],[813,52,-903],[993,47,-895],
-      [1326,44,-963],[1645,43,-949],[1805,44,-804],[1881,47,-611],[2053,52,-437],[2313,58,-243],
-    ]),
-  },
-  {
-    id: 'corkscrew-pass', number: '24', name: '螺旋登云', english: 'CORKSCREW ASCENT', level: '进阶',
+    id: 'corkscrew-pass', number: '23', name: '螺旋登云', english: 'CORKSCREW ASCENT', level: '进阶',
     description: '沿不断内收的螺旋山道盘旋上升，累计爬高 410 米。每一圈都嵌入左右摆动的小弯，长弧与短弯交替，越接近山顶转向越密集。',
     roadWidth: 21.6, grip: 1.07, goldSpeed: 27, surface: '山路碎石', surfaceCode: 'RIDGE GRAVEL', weather: '10°C 高云',
     theme: { sky: '#789aaa', horizon: '#dfe6df', fog: '#bdcfcc', road: '#c3bda3', shoulder: '#a6aa8f', ground: '#7d917c', rock: '#9aa7a0', trees: '#587661', density: 0.36 },
@@ -43,7 +24,7 @@ export const ADVENTURE_STAGES: readonly StageDefinition[] = [
     ]),
   },
   {
-    id: 'crescent-dunes', number: '25', name: '月牙沙丘', english: 'CRESCENT DUNES', level: '进阶', closed: true,
+    id: 'crescent-dunes', number: '24', name: '月牙沙丘', english: 'CRESCENT DUNES', level: '进阶', closed: true,
     description: '沿月牙形沙丘外缘出发，再从内侧反向绕回。外环快慢弯与内环紧密蛇形弯节奏不同，两端大回头弯连接成完整闭环，浮沙路面需要提前制动。',
     roadWidth: 21.6, grip: 0.84, goldSpeed: 25, surface: '浮沙碎石', surfaceCode: 'LOOSE DIRT', weather: '28°C 夕照',
     scenery: { mountains: 'mesa' },
@@ -63,7 +44,7 @@ export const ADVENTURE_STAGES: readonly StageDefinition[] = [
     ]),
   },
   {
-    id: 'canyon-staircase', number: '26', name: '峡谷天梯', english: 'CANYON STAIRCASE', level: '专家',
+    id: 'canyon-staircase', number: '25', name: '峡谷天梯', english: 'CANYON STAIRCASE', level: '专家',
     description: '宽幅横穿台地后连续折返，在阶梯形发卡弯中逐级爬升，再从高处沿弯道下行。高速横穿段与低速回头弯交替，考验整段耐力和刹车点。',
     roadWidth: 21.6, grip: 0.89, goldSpeed: 25, surface: '红岩碎石', surfaceCode: 'QUARRY GRAVEL', weather: '26°C 干燥',
     scenery: { mountains: 'mesa' },
@@ -80,7 +61,7 @@ export const ADVENTURE_STAGES: readonly StageDefinition[] = [
     ]),
   },
   {
-    id: 'triple-jump-ring', number: '27', name: '三峰飞跃环', english: 'TRIPLE CREST CIRCUIT', level: '进阶', closed: true,
+    id: 'triple-jump-ring', number: '26', name: '三峰飞跃环', english: 'TRIPLE CREST CIRCUIT', level: '进阶', closed: true,
     description: '三处圆顶跳台分别设在闭环的三段直路上，落地后再进入技术弯群。飞跃、连续换向、再次加速轮番衔接，通过五个计时点回到共用起终点。',
     roadWidth: 26.4, grip: 1.12, goldSpeed: 31, surface: '高地砂石', surfaceCode: 'ROLLING GRAVEL', weather: '18°C 晴',
     scenery: { trees: 'broadleaf' },

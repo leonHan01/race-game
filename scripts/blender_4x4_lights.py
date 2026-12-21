@@ -56,8 +56,8 @@ def circle(x,y,z,r):
         sign=1 if x>0 else -1
         lens(x,y+.039,z-.012,r*.2,1.41)
         lens(x,y-.039,z-.012,r*.185,1.36)
-        box(black,(x-sign*.117,y,z-.018),(.368,.057,.019),.008)
-        box(led,(x-sign*.117,y,z-.031),(.357,.031,.01),.004)
+        box(black,(x-sign*.086,y,z-.018),(.298,.055,.019),.008)
+        box(led,(x-sign*.086,y,z-.031),(.289,.026,.01),.004)
         box(amber,(x+sign*.152,y,z-.014),(.021,.102,.018),.007)
 
 
@@ -78,13 +78,47 @@ def defender(x,y,f):
     box(amber,(sign*.902,y+.072,f-.101),(.026,.057,.018),.006)
 
 
-def outline(x,y,z,width,height,r,depth):
+def round_stop(x,y,z,r):
+    """Axle-local stop lamp. Recess the reflector below a raised outer ring."""
+    def ring(k,h):
+        return [(x+r*k*cos(a),y+r*k*sin(a),z+r*h) for a in steps(0,2*pi,44)]
+    for mat,levels in [(black,[(1,-.61),(1,-.18),(.95,-.083)]),
+                       (ruby,[(.95,-.083),(.893,-.022),(.84,0)]),
+                       (red,[(.84,0),(.804,.057),(.724,.08),(.666,.076),(.613,.016)]),
+                       (ruby,[(.613,.016),(.536,-.043),(.376,.006)]),
+                       (red,[(.376,.006),(.294,.071),(.108,.102)])]:
+        patch(mat,[ring(*p) for p in levels])
+    tube(red,(x,y,z),(x,y,z+.104*r),r*.109,16)
+
+
+def blade(x,y,z,span,height,angle=0,mat=red):
+    # Symmetric pill with a radiused return and convex face. Its long
+    # axis stays straight even on the steeply canted UTV lamp mounts.
+    radius = height/2
+    def loop(scale,dz):
+        points = []
+        for s in (1,-1):
+            for a in steps(-pi/2,pi/2,12):
+                u = s*(span/2-radius+radius*scale*cos(a))
+                v = s*radius*scale*sin(a)
+                points.append((x+u*cos(angle)-v*sin(angle),y+v*cos(angle)+u*sin(angle),z+dz))
+        return points
+    rings(mat,[loop(1,-.008),loop(1,0),loop(.9,.0026),loop(.69,.0042),loop(.4,.005)])
+
+
+def outline(x,y,z,width,height,r,depth,mat=red):
     # A continuous rounded rectangle leaves the central reflector dark.
     points=[]
     for i,(dx,dy) in enumerate([(1,1),(-1,1),(-1,-1),(1,-1)]):
-        for a in steps(i*pi/2,(i+1)*pi/2,5):
-            points.append((x+dx*(width/2-r)+r*cos(a),y+dy*(height/2-r)+r*sin(a),z))
-    rail(red,points+[points[0]],depth,6)
+        for a in steps(i*pi/2,(i+1)*pi/2,12):
+            points.append((x+dx*(width/2-r)+r*cos(a),y+dy*(height/2-r)+r*sin(a),a))
+    # Use the same frame at both ends of the closed guide, without caps.
+    rows = []
+    # Exact arc normals prevent twisting at long, straight tangents.
+    for px,py,theta in points:
+        rows.append([(px+cos(theta)*depth*cos(a),py+sin(theta)*depth*cos(a),z+depth*sin(a))
+                     for a in steps(0,2*pi,12)])
+    patch(mat,rows+[rows[0]])
 
 
 def defender_tail(sign,t):
@@ -95,6 +129,8 @@ def defender_tail(sign,t):
         box(dark,(x,y,t+.113),(.114,.131,.018),.009)
         outline(x,y,t+.126,.121,.143,.039,.016)
         box(ruby,(x,y,t+.123),(.054,.055,.011),.005)
+        for offset in (-.014,0,.014):
+            blade(x,y+offset,t+.13,.04,.009,mat=ruby)
         for dy in [-.043,.043]:
             box(ruby,(sign*.874,y+dy,t+.102),(.053,.063,.022),.009)
             outline(sign*.874,y+dy,t+.116,.037,.046,.013,.005)
@@ -106,5 +142,7 @@ def g_tail(x,t):
     box(ruby,(x,.352,t+.087),(.366,.108,.038),.017)
     outline(x,.352,t+.111,.334,.077,.027,.009)
     for j in range(-5,6):
-        box(red,(x+j*.026,.372,t+.11),(.021,.009,.011),.003)
+        blade(x+j*.026,.372,t+.111,.021,.009)
+    for sign in (-1,1):
+        blade(x+.134*sign,.342,t+.111,.029,.012,mat=amber)
     box(white,(x,.342,t+.111),(.224,.017,.012),.004)

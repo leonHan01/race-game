@@ -21,13 +21,31 @@ export class VerticalMotion {
   landingSpeed = 0;
   jumpCount = 0;
   private groundHeight = 0;
+  private groundVelocity = 0;
   private unsupportedTime = 0;
+
+  /** Ballistic time to intercept the local slope, assuming its grade holds. */
+  get remainingAirTime() {
+    if (!this.airborne) return 0;
+    const v = this.velocity - this.groundVelocity;
+    return (v + Math.sqrt(v * v + 2 * GRAVITY * this.clearance)) / GRAVITY;
+  }
 
   reset(height: number, pitch = 0) {
     this.height = this.groundHeight = height;
+    this.groundVelocity = 0;
     this.pitch = pitch; this.velocity = 0; this.airborne = false;
     this.clearance = 0; this.airTime = 0; this.lastAirTime = 0; this.landingSpeed = 0; this.jumpCount = 0;
     this.unsupportedTime = 0;
+  }
+
+  launch(velocity: number) {
+    if (this.airborne) return false;
+    this.velocity = velocity;
+    this.airborne = true;
+    this.airTime = this.landingSpeed = this.unsupportedTime = 0;
+    this.jumpCount++;
+    return true;
   }
 
   /** Horizontal contact can move the tyres to a different part of the surface. */
@@ -68,6 +86,7 @@ export class VerticalMotion {
       this.airborne = false; this.airTime = 0;
     }
     this.groundHeight = ground.height;
+    this.groundVelocity = ground.groundVelocity;
     this.clearance = Math.max(0, this.height - ground.height);
     const desiredPitch = this.airborne ? Math.atan2(this.velocity * (ground.speed < 0 ? -1 : 1), Math.max(8, Math.abs(ground.speed))) : ground.pitch;
     const target = Math.max(-0.48, Math.min(0.48, desiredPitch));

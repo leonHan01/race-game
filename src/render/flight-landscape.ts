@@ -56,7 +56,9 @@ export function buildFlightLandscape(scene: THREE.Object3D, track: Track) {
   ground.material.name = 'landscape'; ground.name = 'flight-ground';
   ground.material.userData.bedding = groundCoverFor(track.definition);
   slope.userData.bedding = ground.material.userData.bedding;
-  const middle = track.sample(track.length / 2); ground.position.set(middle.x, space.floor, middle.z); root.add(ground);
+  const middle = track.sample(track.length / 2); ground.position.set(middle.x, space.floor, middle.z);
+  // A moving floor cannot use the static frustum bounds of the race landscape.
+  (track.definition.freeCourse ? scene : root).add(ground);
 
   // A broad river below the route supplies parallax and a continuous navigation reference.
   // Extend open rivers past both ends; closed rivers share the same first/last cross-section.
@@ -185,5 +187,6 @@ export function buildFlightLandscape(scene: THREE.Object3D, track: Track) {
     crowns.setColorAt(i, color.copy(treeColor).multiplyScalar(tree.tint * 1.64));
   });
   root.add(trunks, crowns);
-  return { treeCount: trees.length, trunks, crowns, rocks, chunks: new SceneryChunks(root) };
+  return { treeCount: trees.length, trunks, crowns, rocks, chunks: new SceneryChunks(root),
+    extend: track.definition.freeCourse ? (x: number, z: number) => ground.position.set(x, space.floor, z) : undefined };
 }
