@@ -1,4 +1,4 @@
-import { vehicleClearance } from '../content/vehicles';
+import { railBounds, railFootprint } from './track-collision';
 import type { Race } from './race';
 import type { TrackPoint } from './track';
 import type { ContactListener, VehicleContact } from './vehicle-collision';
@@ -38,7 +38,7 @@ export function railSlideStrength(hit: Scrape, elapsed: number) {
   return Math.sqrt(Math.min(1, speed / 100)) * fade;
 }
 
-function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distance' | 'lane' | 'speed' | 'airborne' | 'railImpact'>,
+function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distance' | 'lane' | 'speed' | 'airborne' | 'railImpact' | 'heading' | 'driftAngle'>,
   enabled: boolean, travelHeading?: number) {
   const { scrapes, track, elapsed } = race;
   const { distance, lane, vehicle, railImpact: impact } = body;
@@ -51,18 +51,22 @@ function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distan
   // Once sliding, tolerate tiny changes in the sampled edge on a bend.
   // A rider approaching the rail must still make actual contact first.
   const sliding = rider && previous?.lane !== undefined && previous.lane * lane > 0;
-  if (Math.abs(lane) < track.boundaryEdge - vehicleClearance(vehicle) - (sliding ? .045 : .001)) return;
+  const gap = track.boundaryEdge - Math.abs(lane) - (sliding ? .045 : .001);
+  if (gap > railBounds(vehicle).radius) return;
+  const roadHeading = track.headingAt(distance);
+  const { extent, along } = railFootprint(vehicle, body.heading + body.driftAngle - roadHeading, lane);
+  if (gap > extent) return;
   // AI speed is already measured along the course. A player can reverse
   // or point straight into the wall with almost no motion along it.
-  const speed = travelHeading === undefined ? body.speed : body.speed * Math.cos(travelHeading - track.headingAt(distance));
+  const speed = travelHeading === undefined ? body.speed : body.speed * Math.cos(travelHeading - roadHeading);
   if (Math.abs(speed) < .5 && impact < .5) { scrapes.delete(id); return; }
   const hit = previous ?? newScrape(id === 'player');
   // Carry a short impulse through the next ticks even if a shove has already stopped.
   hit.railImpact = Math.max(impact, (hit.railImpact ?? 0) * Math.exp(-12 * (elapsed - hit.lastContact)));
   hit.lane = Math.sign(lane) * track.boundaryEdge;
-  hit.heading = track.positionInto(hit, distance, hit.lane);
+  hit.heading = track.positionInto(hit, distance + along, hit.lane);
   hit.y += vehicle.mode === 'bicycle' ? .75 : vehicle.mode === 'car' ? .71 : .51;
-  hit.pitch = Math.atan(track.grade(distance));
+  hit.pitch = Math.atan(track.grade(distance + along));
   hit.speed = speed;
   hit.lastContact = elapsed;
   if (!previous) scrapes.set(id, hit);

@@ -17,11 +17,12 @@ const spans: Record<string, number> = {
 // The supplied GT images show one angle per car. Check the three orthographic
 // exports against the shipped chassis, separately from the external photos.
 const gridBodies = new Set([
+  'm4gaha',
   'temerario','grgt3','nsxgt3','kz1r','exigegt3','xkrgt3','c7gt3r','scg003c',
   'venturigt3','g55gt3','tlxgt','atsvr','b6gt3','mcgt3','slsgt3','vipergt3r','rs01','f488gt3','morgangt3',
 ]);
 
-const exotics = new Set<string>(EXOTIC_VEHICLES.map(car => car.id));
+const exotics = new Set<string>([...EXOTIC_VEHICLES.map(car => car.id), 'svj', 'countach', 's13drift', 'wrxsti', 'r35nismo']);
 const localModels = new Map(OFFROAD_VEHICLES.filter(car => showroomPhotos(car)?.kind === '改装模型参考')
   .map(car => [String(car.id), car]));
 
@@ -53,7 +54,7 @@ test('every selectable car is indexed once with its shared body and three refere
     if (gridBodies.has(id) || exotics.has(id) || localModels.has(id)) {
       const car = localModels.get(id) ?? VEHICLES.find(v => (v.edition ?? v.id) === id)!;
       const file = car.suspension ? 'offroad' : exotics.has(id) ? 'exotics' : 'editions';
-      assert.equal(cells[3].trim(), '[' + Math.round((car.suspension ?? car.sports!).halfBase * 2000) + '](../src/content/' + file + '.json)');
+      assert.equal(cells[3].trim(), '[' + Math.round((car.suspension ?? roadSpec(car)!).halfBase * 2000) + '](../src/content/' + file + '.json)');
       for (let i = 0; i < 3; i++) checkModelView(id,i,cells[4+i]);
     } else {
       for (const cell of cells.slice(3, 7)) assert.match(cell, /\]\(https?:\/\//, id);
@@ -139,7 +140,7 @@ test('low coupes expose the driver window between the painted shoulder and roof 
     // body, lowest and highest clear points at the axle midpoint (metres)
     ['hevo2', .855, 1.085], ['huracan', .865, 1.095], ['aventador', .845, 1.069],
     ['veyron', .87, 1.13], ['f296', .84, 1.1], ['m720gt3', .84, 1.1],
-    ['rcfgt3', .955, 1.185], ['mustanggt3', .985, 1.23], ['temerario', .83, 1.1],
+    ['rcfgt3', .955, 1.185], ['mustanggt3', .945, 1.14], ['temerario', .83, 1.1],
     ['grgt3', .885, 1.11], ['atsvr', .975, 1.23], ['jaguarsv', .81, .986],
   ] as const;
   for (const [id, low, high] of openings) {

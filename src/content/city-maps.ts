@@ -87,11 +87,12 @@ export function onCityStreet(id: CityId, x: number, z: number, radius = 0) {
 }
 
 export function nearestCityStreet(id: CityId, x: number, z: number) {
-  let best = Infinity, result = { x, z };
+  let best = Infinity, result = { x, z, heading: 0 };
   if (id === 'hikari' && x < CITIES.hikari.west) {
     const { index, fraction, distanceSquared } = pass.nearest(x, z, hit);
     const a = HIKARI_PASS[index], b = HIKARI_PASS[index + 1];
-    result = { x: a.x + (b.x - a.x) * fraction, z: a.z + (b.z - a.z) * fraction };
+    result = { x: a.x + (b.x - a.x) * fraction, z: a.z + (b.z - a.z) * fraction,
+      heading: Math.atan2(a.x - b.x, a.z - b.z) };
     best = distanceSquared;
   }
   for (const street of CITIES[id].streets) {
@@ -99,7 +100,7 @@ export function nearestCityStreet(id: CityId, x: number, z: number) {
     const px = street.eastWest ? Math.max(street.x - half, Math.min(x, street.x + half)) : street.x;
     const pz = street.eastWest ? street.z : Math.max(street.z - half, Math.min(z, street.z + half));
     const distance = (px - x) ** 2 + (pz - z) ** 2;
-    if (distance < best) { result = { x: px, z: pz }; best = distance; }
+    if (distance < best) { result = { x: px, z: pz, heading: street.eastWest ? -Math.PI / 2 : 0 }; best = distance; }
   }
   return result;
 }

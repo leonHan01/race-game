@@ -2,6 +2,7 @@ import type { VehicleId } from './vehicles';
 
 // Base, rear quarter, keyline and lettering. Colours follow the club and GT editions.
 const palettes = {
+  baja: ['#ef3219','#202432','#fafcff','#ffffff'],
   works: ['#fafbff','#1545a1','#e11c2a','#11244a'],
   rally: ['#134da9','#0b2244','#ffcf21','#fcffff'],
   red: ['#ac1025','#4c1022','#ecb43e','#ffffff'],
@@ -73,6 +74,22 @@ export const teamWraps: Partial<Record<VehicleId, TeamWrap>> = {
   zproto: kit('横滨夜色','fade','violet','Z PROTO','23'),
   rx7fc: kit('白色彗星','heritage','pearl','ROTARY','86'),
 
+  centenario: kit('百年金线','pearl','pearl','CENTENARIO','100'),
+  zonda: kit('蓝焰赛道','pro','gulf','ZONDA','76'),
+  gemera: kit('银翼 GEMERA','pro','silver','GEMERA','31'),
+  amgone: kit('银箭 AMGONE','works','works','AMGONE','32'),
+  miura: kit('金色经典 MIURA','heritage','black','MIURA','33'),
+  one1: kit('珍珠白 ONE1','pearl','pearl','ONE1','34'),
+  rimac: kit('紫电 RIMAC','fade','violet','RIMAC','35'),
+  cayman: kit('海湾蓝 CAYMAN','pro','gulf','CAYMAN','36'),
+  turbo930: kit('黑金 TURBO930','heritage','black','TURBO930','37'),
+  vulcan: kit('墨绿 VULCAN','raid','green','VULCAN','38'),
+  veneno: kit('银灰 VENENO','pro','silver','VENENO','39'),
+  r8: kit('白蓝 R8','works','works','R8','40'),
+  fordgt: kit('海湾 FORDGT','pro','gulf','FORDGT','41'),
+  m570s: kit('粉霞 M570S','fade','rose','M570S','42'),
+  dbs: kit('珍珠 DBS','pearl','pearl','DBS','43'),
+  mx5: kit('蓝金 MX5','stars','rally','MX5','44'),
   kite: kit('深海银绿','club','mint','KITE','09'),
   chisel: kit('木瓜橙耐力','club','orange','CHISEL','27'),
   quartz: kit('蓝金厂队','club','rally','QUARTZ','04'),
@@ -88,6 +105,7 @@ export const teamWraps: Partial<Record<VehicleId, TeamWrap>> = {
   wrangler: kit('红岩拉力','raid','red','RUBICON','42'),
   wrangler318: kit('高原远征','raid','black','RUBICON','318'),
   bronco: kit('复古海湾','heritage','gulf','BRONCO','66'),
+  broncor: kit('巴哈耐力','raid','baja','BRONCO','2069'),
   jimny: kit('铃鹿蓝金','stars','rally','SUZUKI','64'),
   oryx: kit('赤金经典','heritage','red','ORYX','31'),
   aero: kit('曜金典藏','pearl','black','AERO','52'),

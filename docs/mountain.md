@@ -65,9 +65,11 @@
 
 ## 选择车辆
 
-苍岩山口和芦湾泥地共用 25 款越野车。下表列出游戏内的悬挂调校，车库中的行程为压缩与下垂之和。
+苍岩山口和芦湾泥地共用 26 款越野车。下表列出游戏内的悬挂调校，车库中的行程为压缩与下垂之和。
 
-**Jeep 牧马人 318** 排在红色四门版后面。这台双门车采用石墨灰半门、开放式防滚架和红色五辐轮圈。[车顶货网](previews/wrangler318-roof.png)下装着卷垫、帆布包、工具箱和红色急救箱，备胎上方还挂着折叠自行车。在「360° 车辆欣赏」中搜索 `318` 可对照三张改装模型照片。
+**福特烈马 R #2069** 位于白顶烈马后面。沿用照片中的配色和 2069 号赛车图案，参考 [MJX H12P 商品图集](https://hobbiesdirect.com.au/products/mjx-rc-hyper-go-ford-bronco-r-baja1000-rc-rock-crawler-electric-brushless-112-scale-rtr-h12p-60751)调整车壳比例。用[正侧面](https://cdn.hobbiesdirect.com.au/fit-in/900x600/products/139966/MJX-H12P.jpg)的轮心距离对齐车顶、轮拱和侧面迷彩，按[正面](https://cdn.hobbiesdirect.com.au/fit-in/900x600/products/139968/MJX-H12P.jpg)制作双排灯组和蓝色拖钩，按[后侧](https://cdn.hobbiesdirect.com.au/fit-in/900x600/products/139965/MJX-H12P.jpg)重建管架。备胎保留照片里的红色防脱圈。在「360° 车辆欣赏」中搜索 `2069` 可查看[车顶正俯视图](../public/showroom/broncor-overhead.webp)，另附[斜俯视图](../public/showroom/broncor-t.webp)。车身尺寸、动力与悬挂采用游戏调校。
+
+**Jeep 牧马人 318** 排在红色四门版后面。这台双门车保留开放式轮拱，[车头](previews/wrangler318-nose.png)采用一体斜眉、内嵌圆灯和短钢杠，前转向灯位于格栅两侧。[后舱](previews/wrangler318-cargo.png)底层是抽屉，上层放装备箱和工具卷，侧梯旁挂有千斤顶和折叠铲。[车顶货网](previews/wrangler318-roof.png)下装着卷垫、帆布包、工具箱和红色急救箱，备胎上方还挂着折叠自行车。在「360° 车辆欣赏」中搜索 `318` 可对照三张改装模型照片。
 
 | 车头和绞盘 | 长轴车身和升高悬挂 | 备胎和随车装备 |
 | --- | --- | --- |
@@ -119,8 +121,9 @@
 | 路虎卫士 110 | 3.022 m | 214 / 267 mm | 长行程悬挂，适合跨沟和翻越倒木 |
 | 丰田兰德酷路泽 | 2.85 m | 178 / 226 mm | 回弹沉稳，适合长坡和起伏路面 |
 | Jeep 牧马人 | 3.01 m | 205 / 278 mm | 四门长轴，适合低速攀岩和跨越深沟 |
-| Jeep 牧马人 318 | 3.10 m | 248 / 328 mm | 双门长轴，前后整体桥，适合低速跨沟 |
+| Jeep 牧马人 318 | 2.95 m | 248 / 328 mm | 双门长轴，前后整体桥，适合低速跨沟 |
 | 福特烈马 | 2.55 m | 191 / 238 mm | 宽轮距，加速快，适合起伏的碎石路 |
+| 福特烈马 R #2069 | 3.00 m | 215 / 295 mm | 宽轮距和长行程悬挂，适合连续起伏的沙地 |
 | 铃木吉姆尼 | 2.25 m | 148 / 209 mm | 车身窄、转向快，适合绕石和急弯 |
 | ORYX RS | 2.534 m | 142 / 183 mm | 轻量越野轿跑，适合碎石发夹弯 |
 | AERO X | 2.928 m | 146 / 190 mm | 溜背 SUV，适合高速穿越缓坡 |
@@ -152,7 +155,7 @@ LYNX XR 和下面三款车都采用并排双座、开放式防滚架和独立悬
 
 [前脸和斜前方](previews/vehicle-body.html) · [车轮和侧面](previews/vehicle-wheels.html) · [追车视角](previews/vehicle-chase.html)
 
-离线图册收录了其中 18 款车型。在「360° 车辆欣赏」中可以按品牌查找或直接搜索全部 25 款越野车。
+离线图册收录了其中 18 款车型。在「360° 车辆欣赏」中可以按品牌查找或直接搜索全部 26 款越野车。
 
 ## 姿态与接地
 
@@ -208,7 +211,8 @@ nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/ble
 
 - `-- --wagons` 更新[奔驰大 G、路虎卫士 110 和丰田兰德酷路泽](../scripts/blender_wagons.py)。
 - `-- --hardtops` 更新[牧马人、烈马和吉姆尼](../scripts/blender_hardtops.py)。
-- `-- --wrangler318` 只更新[牧马人 318](../scripts/blender_wrangler318.py)，追加 `--views` 可同时更新前侧、侧面、后侧和车顶特写四张预览图。
+- `-- --broncor` 只更新[福特烈马 R #2069](../scripts/blender_broncor.py)和车库缩略图，追加 `--views` 生成展厅中的四张模型图和一张斜俯视图。
+- `-- --wrangler318` 只更新[牧马人 318](../scripts/blender_wrangler318.py)，追加 `--views` 可同时更新前侧、正面、侧面、后侧、后舱和车顶特写六张预览图。
 - `-- --six-suvs` 更新这六款车的模型、车库缩略图、正面与尾部对照图、斜视图、侧视图和局部特写。[车身曲面](../scripts/blender_4x4_panels.py)、[轮圈样式](../scripts/blender_4x4_wheels.py)和[灯组光学件](../scripts/blender_4x4_lights.py)按车型生成。
 
 如只修改一辆车，可在 `--wagons` 或 `--hardtops` 后追加 `--only` 和车型编号。例如 `-- --hardtops --only jimny` 仅更新吉姆尼的 GLB 和缩略图。

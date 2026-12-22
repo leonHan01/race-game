@@ -14,7 +14,8 @@ entries = {
     'r8sport15': ('#cc0a13','15','Audi Sport',black,black,'Audi Sport','PIRELLI'),
     'f296shell': ('#e31312','21','FERRARI',black,black,'Ferrari','PIRELLI'),
     'hpertamina': (lime,'63','SQUADRA CORSE',black,black,'PERTAMINA','PIRELLI'),
-    'm4works': (white,'1','BMW M MOTORSPORT',black,black,'M  Motorsport','PIRELLI'),
+    **{k: (white,'1','BMW M MOTORSPORT',black,black,'M  Motorsport','MICHELIN')
+       for k in ('m4works','m4clubsport')},
     'm720evo03': (orange,'03','McLaren',black,black,'McLaren GT','MOTUL'),
     'bentleygt3': (british,'07','BENTLEY',black,black,'BENTLEY','PIRELLI'),
     'vantageheritage': (racing,'007','ASTON MARTIN',black,black,'ASTON MARTIN','BBS'),
@@ -24,11 +25,18 @@ accents = dict(gt3rworks=red, amgpetronas=teal, r8sport15=red, f296shell=yellow,
                hpertamina=lime, m4works=blue, m720evo03=orange, bentleygt3='#b3e843',
                vantageheritage='#d5ec17', nismosilver=red)
 ends = dict(gt3rworks='BOSS',amgpetronas='AMG',r8sport15='',f296shell='',hpertamina='P ZERO',
-            m4works='PUMA',m720evo03='McLaren',bentleygt3='BENTLEY',vantageheritage='HACKETT',nismosilver='nismo')
+            m4works='',m4clubsport='',m720evo03='McLaren',bentleygt3='BENTLEY',vantageheritage='HACKETT',nismosilver='nismo')
 mirrors = dict(gt3rworks=red,amgpetronas=carbon,m4works=carbon,nismosilver=red)
 
 
 def endplate(d,key):
+    if key in ('m4works','m4clubsport'):
+        for i,c in enumerate(('#1483ce','#193a78',red)):
+            x = 1262+i*31
+            d.polygon([(x,1600),(x+34,1549),(x+66,1549),(x+32,1600)],c)
+        d.polygon([(1355,1600),(1389,1549),(1416,1549),(1416,1576),(1440,1549),
+                   (1465,1549),(1465,1600),(1445,1600),(1445,1574),(1421,1600),
+                   (1400,1600),(1400,1575),(1382,1600)],white)
     if key=='r8sport15':
         for i in range(4):
             x = 1284+36*i
@@ -212,25 +220,78 @@ def lamborghini(a):
     a.text(660,243,'AKRAPOVIČ',10)
 
 
-def bmw(a):
-    a.poly(blue,99,116,273,117,378,192,336,193,239,143,124,140)
-    a.poly(navy,274,118,442,0,474,0,308,130)
-    a.poly(blue,341,126,444,23,473,2,450,56,390,128)
-    a.poly(blue,267,259,413,208,555,174,644,169,501,244,342,261)
-    a.poly(navy,429,250,560,175,667,160,737,126,782,115,623,219)
-    a.poly(red,341,269,608,223,696,148,733,129,792,118,724,161,647,238)
-    a.poly(black,0,269,355,256,660,219,746,224,911,207,1000,216,1000,300,0,300)
-    a.line(silver,6,312,260,568,235,698,214)
-    board(a,403,181,'m4works','FANATEC',black,white,84)
-    shell(a,477,175,14)
-    a.text(527,176,'Shell Helix',9,carbon)
-    for j,c in enumerate((blue,navy,red)):
-        a.line(c,6,372+9*j,252,386+9*j,239)
-    a.text(472,245,'M  Motorsport',14)
-    tab(a,76,207,'PIRELLI',yellow,red)
-    tab(a,917,182,'M Power',white,black,61)
-    a.text(902,204,'BMW M',11,navy)
-    a.text(843,133,'Shell HELIX',11,navy)
+def bmw(a,club=False):
+    # Lay out both flank islands in the 683 x 292 reference elevation.
+    # The EVO's shorter tail overhang and smaller wheels move the UV stations.
+    def u(x):
+        return (x-9)*1000/653 if club else (x-9)*1000/631
+    def v(y):
+        return (y-72)*300/189
+    def poly(ink,*xy):
+        a.poly(ink,*[d for x,y in zip(xy[::2],xy[1::2]) for d in (u(x),v(y))])
+    def text(x,y,label,size,ink=white,style='bold'):
+        a.text(u(x),v(y),label,size*1.53,ink,style)
+    deep,sky = '#163673','#157dd4'
+    poly(deep,210,132,310,63,490,65,575,132,527,164,471,170,400,157,312,156)
+    poly('#224989',304,83,339,67,500,66,547,115,472,125,444,99,326,85)
+    poly(sky,309,81,336,69,325,86,273,110)
+    poly(sky,474,104,530,108,577,132,537,164,470,170,507,145,454,126,529,118)
+    poly('#245baf',505,147,539,139,559,143,537,164,469,170)
+    poly('#e52033',127,136,223,129,319,148,334,155,275,161,221,151,196,143)
+    poly('#fb4250',205,130,229,130,241,137,190,140,155,139)
+    poly('#153974',216,131,276,87,312,75,277,113,240,134)
+    poly('#e52033',214,134,236,136,284,144,233,148,221,151)
+    poly('#171a20',121,132,170,129,207,130,145,137,133,136)
+    poly(white,233,161,363,152,390,153,471,170,456,214,251,230)
+    # Graphite timing panel and a white numeral with separate header and footer.
+    x = 275 if club else 263
+    poly('#121214',x-29,151,x+29,151,x+29,215,x-29,215)
+    poly('#303034',x-29,165,x+29,165,x+29,166,x-29,166)
+    text(x,159,'bmw-m.com',6)
+    text(x,184,'1',34,white,'narrow')
+    text(x,207,'BMW M4 GT3',6,white,'narrow')
+    # Blue and white roundel and the slanted M tricolour. Keep lettering
+    # readable on the right panel even though its UV projection is reversed.
+    center = x+45
+    a.dot(u(center),v(177),13.2,black)
+    a.dot(u(center),v(177),11.4,white)
+    px,py = a.xy(u(center),v(177))
+    for angle in (0,180):
+        a.draw.pieslice((px-13,py-13,px+13,py+13),angle,angle+90,fill=blue)
+    for i,ink in enumerate((sky,deep,red)):
+        left = center+15+i*4 if not a.row else center+76-i*4
+        poly(ink,left,181,left+4*(-1 if a.row else 1),172,left+4*(-1 if a.row else 1)+4,172,left+4,181)
+    text(center+(31 if not a.row else 62),177,'M',11,black,'sport')
+    text(center+(62 if not a.row else 31),177,'Motorsport',7.5,black)
+    poly(black,171,212,205,212,226,228,374,226,459,210,459,258,171,258)
+    for x,label in [(251,'MOTUL'),(302,'AKRAPOVIČ'),(353,'H&R'),(413,'MICHELIN')]:
+        text(x,241,label,7.2,white,'sport')
+    if not club:
+        # The EVO has separate printed inserts on its curved bumper ends.
+        return
+    text(48,224,'FANATEC',7.4,black,'sport')
+    for x,y,slope in [(48,237,0),(593,210,-4)]:
+        poly('#102e66',x-21,y-5-slope,x+21,y-5+slope,x+21,y+5+slope,x-21,y+5-slope)
+        poly(yellow,x-21,y-5-slope,x-18,y-5-slope,x-18,y+5-slope,x-21,y+5-slope)
+        if slope:
+            for i,letter in enumerate('MICHELIN'):
+                offset = (i-3.5)*(-4 if a.row else 4)
+                text(x+1+offset,y+offset*slope/21,letter,5.5,white,'sport')
+        else:
+            text(x+1,y,'MICHELIN',5.7,white,'sport')
+
+
+def bmw_deck(a):
+    for s in (-1,1):
+        def panel(ink,*xy):
+            a.poly(ink,*[v for x,y in zip(xy[::2],xy[1::2]) for v in (x,150+s*y)])
+        panel(black,87,103,182,72,302,68,284,81,156,94)
+        panel('#e52033',196,111,327,81,397,123,362,155,330,136)
+        panel('#163673',356,142,479,80,714,80,842,143,740,150,633,105,487,109)
+        panel('#157dd4',635,92,738,80,863,138,819,150,748,124)
+    a.rect(416,81,239,138,black)
+    a.text(538,150,'1',76,white,'narrow')
+    a.text(888,150,'M  Motorsport',16,black)
 
 
 def mclaren(a):
@@ -325,12 +386,16 @@ painters = dict(gt3rworks=porsche,amgpetronas=mercedes,r8sport15=audi,f296shell=
 
 
 def side(a,key):
+    if key=='m4clubsport':
+        return bmw(a,True)
     painters[key](a)
 
 def deck(a,key):
+    if key in ('m4works','m4clubsport'):
+        return bmw_deck(a)
     base,num,_,_,_,brand,_ = entries[key]
     accent = accents[key]
-    ink = black if key in ('gt3rworks','amgpetronas','m4works','hpertamina','nismosilver') else white
+    ink = black if key in ('gt3rworks','amgpetronas','hpertamina','nismosilver') else white
     if key in ('m720evo03','r8sport15','hpertamina','nismosilver'):
         a.rect(736,0,264,300,carbon)
     if key=='m720evo03':
@@ -342,11 +407,7 @@ def deck(a,key):
     for s in (-1,1):
         def stripe(color,width,*points):
             a.line(color,width,*[v for x,y in points for v in (x,150+s*y)])
-        if key=='m4works':
-            for j,c in enumerate((blue,navy,red)):
-                stripe(c,13,(2,37+j*12),(161,89+j*12),(371,128+j*10),(478,96+j*12),
-                       (596,104+j*12),(722,146+j*12),(982,66+j*12))
-        elif key in ('vantageheritage','bentleygt3'):
+        if key in ('vantageheritage','bentleygt3'):
             stripe(accent,3,(3,93),(138,67),(342,104),(720,111),(924,76),(999,113))
             stripe(black,9,(0,106),(113,92),(293,128))
         elif key=='gt3rworks':

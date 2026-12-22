@@ -26,9 +26,9 @@
     "family": "gtr", "spec": {"halfTrack":0.76,"halfBase":1.2,"radius":0.314,"width":0.224,"nose":2.094,"tail":2.191,"bodyWidth":1.79,"height":1.286,"color":"ffffff","exhaustX":0.542,"exhaustY":0.224,"exhaustInset":0.035}
   },
   "m4clubsport": {
-    "name": "宝马 G82 M4", "drive": "RWD", "type": "竞速轿跑", "power": 510, "weight": 1725, "description": "白底红蓝折线，保留双肾格栅和宽体轮拱。",
-    "liveries": {"m4clubsport":"三色竞速"},
-    "family": "m4", "spec": {"halfTrack":0.808,"halfBase":1.428,"radius":0.348,"width":0.269,"nose":2.318,"tail":2.472,"bodyWidth":1.896,"height":1.35,"color":"ffffff","exhaustX":0.338,"exhaustY":0.236,"exhaustInset":0.037}
+    "name": "宝马 G82 M4", "drive": "RWD", "type": "竞速轿跑", "power": 510, "weight": 1725, "description": "1 号白底 M 三色赛车涂装，配高位尾翼、侧排气和金色制动卡钳。",
+    "liveries": {"m4clubsport":"1 号三色竞速"},
+    "family": "m4", "spec": {"halfTrack":0.846,"halfBase":1.428,"radius":0.385,"width":0.296,"nose":2.29,"tail":2.54,"bodyWidth":2.01,"height":1.65,"roofHeight":1.4,"color":"ffffff","exhaustX":1.056,"exhaustY":0.242,"exhaustInset":0.01,"sideExhaust":{"z":-0.762}}
   },
   "huracan": {
     "name": "兰博基尼 Huracán", "drive": "AWD", "type": "中置超跑", "power": 640, "weight": 1422, "description": "低矮楔形车头与分叉灯带，四驱出弯稳定。",
@@ -62,8 +62,8 @@
   },
   "mustanggt3": {
     "name": "福特 Mustang GT3", "drive": "RWD", "type": "GT3", "power": 590, "weight": 1310, "description": "长机盖配宽体轮拱，前杠装有黄色耐力赛灯。",
-    "liveries": {"mustanggt3":"63 森林迷彩","mustang64":"64 白蓝双条纹"},
-    "family": "gtr", "spec": {"halfTrack":0.851,"halfBase":1.36,"radius":0.348,"width":0.296,"nose":2.42,"tail":2.5,"bodyWidth":2.044,"height":1.406,"color":"ffffff","exhaustX":1.033,"exhaustY":0.211,"exhaustInset":0.008,"sideExhaust":{"z":0.612},"roofHeight":1.324}
+    "liveries": {"mustanggt3":"65 蓝白红奔马","mustang63":"63 森林迷彩","mustang64":"64 白蓝双条纹"},
+    "family": "gtr", "spec": {"halfTrack":0.851,"halfBase":1.36,"radius":0.348,"width":0.296,"nose":2.4,"tail":2.55,"bodyWidth":2.044,"height":1.31,"color":"ffffff","exhaustX":1.033,"exhaustY":0.164,"exhaustInset":0.008,"sideExhaust":{"z":0.566},"roofHeight":1.28}
   },
   "r8lms": {
     "name": "奥迪 R8 LMS GT3 EVO II", "drive": "RWD", "type": "GT3", "power": 585, "weight": 1235, "description": "中置座舱、六边形进气口和侧面刀锋饰板。",
@@ -74,6 +74,11 @@
     "name": "宝马 M4 GT3 EVO", "drive": "RWD", "type": "GT3", "power": 590, "weight": 1300, "description": "宽体前翼与高架尾翼，搭配醒目的蓝黄配色。",
     "rearPrint": true, "liveries": {"m4gt3":"10 蓝黄","m4gt388":"88 黄蓝竞技","m4robo":"33 冰蓝 RoboMarkets","m4helix":"31 壳牌喜力","m4panther":"粉豹渐变","m4works":"1 白底 M 三色","m4blue33":"33 海蓝白标"},
     "family": "m4", "spec": {"halfTrack":0.854,"halfBase":1.4585,"radius":0.348,"width":0.286,"nose":2.4935,"tail":2.5265,"bodyWidth":2.04,"height":1.44,"color":"ffffff","exhaustX":1.047,"exhaustY":0.218,"exhaustInset":0.008,"sideExhaust":{"z":-0.851,"rightOnly":true},"roofHeight":1.308}
+  },
+  "m4gaha": {
+    "name": "宝马 M4 GT3 GAHA RACING", "drive": "RWD", "type": "GT3", "power": 590, "weight": 1300, "description": "CHINA GT 6 号车，缎面石墨灰车身配紫色双 U 形灯带，机盖与尾翼印有白色车队字标。",
+    "rearPrint": true, "liveries": {"m4gaha":"6 CHINA GT 灰黑紫灯"},
+    "family": "m4", "spec": {"halfTrack":0.854,"halfBase":1.4585,"radius":0.348,"width":0.286,"nose":2.4935,"tail":2.5265,"bodyWidth":2.04,"height":1.39,"color":"ffffff","exhaustX":1.047,"exhaustY":0.218,"exhaustInset":0.008,"sideExhaust":{"z":-0.851,"rightOnly":true},"roofHeight":1.308}
   },
   "hevo2": {
     "name": "兰博基尼 Huracán GT3 EVO2", "drive": "RWD", "type": "GT3", "power": 585, "weight": 1230, "description": "车顶进气勺配后翼端板，蓝金条纹延伸到车尾。",
@@ -164,7 +169,7 @@
     "name": "阿斯顿·马丁 Vantage GT3", "drive": "RWD", "type": "GT3", "power": 590, "weight": 1280, "description": "长机盖、宽口格栅与鸭尾，荧光黄条纹贯穿绿色车顶。",
     "liveries": {"vantagegt3":"007 翡翠黄","vantageheritage":"007 英伦绿 HACKETT","vantageamr":"007 绿黄 CONNAYGHT"},
     "variantNames": {"vantageamr":"阿斯顿·马丁 Vantage AMR GT3 EVO"},
-    "family": "amggt", "spec": {"halfTrack":0.856,"halfBase":1.3525,"radius":0.348,"width":0.29,"nose":2.35,"tail":2.285,"bodyWidth":2.04,"height":1.352,"color":"ffffff","exhaustX":1.026,"exhaustY":0.207,"exhaustInset":0.006,"sideExhaust":{"z":-0.628},"roofHeight":1.248,"driver":{"x":-0.338,"y":1.025,"z":0.199}}
+    "family": "amggt", "spec": {"halfTrack":0.856,"halfBase":1.3525,"radius":0.348,"width":0.29,"nose":2.35,"tail":2.285,"bodyWidth":2.04,"height":1.343,"color":"ffffff","exhaustX":1.026,"exhaustY":0.207,"exhaustInset":0.006,"sideExhaust":{"z":-0.628},"roofHeight":1.248,"driver":{"x":-0.338,"y":1.025,"z":0.199}}
   },
   "brz": {
     "name": "斯巴鲁 BRZ", "drive": "RWD", "type": "竞速轿跑", "power": 315, "weight": 1240, "description": "紧凑双门车身，弧形车门接入后轮肩，尾厢边缘微微上翘。",
@@ -204,7 +209,7 @@
   "exigegt3": {
     "name": "路特斯 Exige GT3", "drive": "RWD", "type": "GT3", "power": 380, "weight": 940, "description": "短轴距配隆起的前轮拱和窄座舱，适合连续小弯。",
     "rearPrint": true, "liveries": {"exigegt3":"98 柑橘橙"},
-    "family": "p1", "spec": {"halfTrack":0.779,"halfBase":1.15,"radius":0.326,"width":0.274,"nose":2.065,"tail":1.978,"bodyWidth":1.892,"height":1.309,"roofHeight":1.14,"color":"ffffff","exhaustX":0.193,"exhaustY":0.273,"exhaustInset":0.035,"driver":{"x":-0.323,"y":0.927,"z":0.034}}
+    "family": "p1", "spec": {"halfTrack":0.779,"halfBase":1.15,"radius":0.326,"width":0.274,"nose":2.065,"tail":1.978,"bodyWidth":1.892,"height":1.212,"roofHeight":1.174,"color":"ffffff","exhaustX":0.193,"exhaustY":0.273,"exhaustInset":0.035,"driver":{"x":-0.323,"y":0.927,"z":0.034}}
   },
   "xkrgt3": {
     "name": "捷豹 XKR GT3", "drive": "RWD", "type": "GT3", "power": 550, "weight": 1320, "description": "水滴形头灯夹着椭圆格栅，长车头下方是独立的冷却风道。",
@@ -274,6 +279,6 @@
   "morgangt3": {
     "name": "摩根 Aero Super Sport GT3", "drive": "RWD", "type": "GT3", "power": 520, "weight": 1190, "description": "隆起的独立式前翼子板、竖椭圆中网和向下弯曲的车门腰线。",
     "rearPrint": true, "liveries": {"morgangt3":"橄榄绿香槟金"},
-    "family": "gtr", "spec": {"halfTrack":0.816,"halfBase":1.265,"radius":0.34,"width":0.274,"nose":2.167,"tail":2.094,"bodyWidth":1.966,"height":1.306,"roofHeight":1.228,"color":"ffffff","exhaustX":0.996,"exhaustY":0.216,"exhaustInset":0.007,"driver":{"x":-0.323,"y":1.015,"z":0.29},"sideExhaust":{"z":0.604}}
+    "family": "gtr", "spec": {"halfTrack":0.816,"halfBase":1.265,"radius":0.34,"width":0.274,"nose":2.167,"tail":2.094,"bodyWidth":1.966,"height":1.176,"roofHeight":1.176,"color":"ffffff","exhaustX":0.996,"exhaustY":0.216,"exhaustInset":0.007,"driver":{"x":-0.323,"y":0.963,"z":0.29},"sideExhaust":{"z":0.604}}
   }
 }

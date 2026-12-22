@@ -1,4 +1,4 @@
-import { DrivingFeedback, rainGrip, type LightMode } from './driving-feedback';
+import { DrivingFeedback, rainGrip, steeringRate, travelGrip, type LightMode } from './driving-feedback';
 import { CITIES, CITY_CLEARANCE, nearestCityStreet, onCityStreet } from '../content/city-maps';
 import { motorAcceleration } from './powertrain';
 import { bikeAcceleration, bikeAction, bikeNitroAcceleration, bikeTrickAmount, isBikeRotation, BIKE_JUMP_SPEED, STANDING_EFFORT, type BikeTrick } from './mountain-bike';
@@ -13,21 +13,19 @@ import { clamp, SECTORS, Track, type TrackFrame, type TrackPoint } from './track
 import { getMountainBike, getOffroader, getVehicle, roadMargin, vehicleClearance, type VehicleDefinition } from '../content/vehicles';
 import { isMixedAircraft, MIXED_ALTITUDE, mixedRivals, mixedVehicle, type MixedVehicleId } from '../content/mixed';
 import { Opponents, RIVAL_DRIVERS, type Rival } from './opponents';
-import { difficultyProfile, type AIDifficulty, type Difficulty } from '../content/difficulties';
+import type { AIDifficulty, Difficulty } from '../content/difficulties';
 import type { RaceMode } from '../content/modes';
 import { longboardAcceleration, PUSH_SPEED_LIMIT } from './longboard';
 import { LongboardMotion, pickBrake, pickFinishTrick, sampleRailBalance, type FinishTrick, type RailBrush } from './longboard-motion';
 import { DownhillTraffic, FALL_SECONDS, updateRailBrush } from './downhill-traffic';
 import { GRAVITY, VerticalMotion } from './vertical-motion';
-import { moveWithinTrack } from './track-collision';
+import { moveWithinTrack, railLimit } from './track-collision';
 import { updateScrapes, vehicleScrapes, type Scrape } from './scrapes';
 import { mayHaveContact, observeVehicleContacts, resolveVehicleCollisions, type CollisionResult, type VehicleMovement } from './vehicle-collision';
 import { RaceGhost } from './ghost';
 import { NITRO_CAPACITY, NITRO_DRAIN_PER_SECOND, NITRO_CHARGE_PER_SECOND, NITRO_ACCELERATION, NITRO_SPEED_BONUS_KMH } from './nitro';
 import { FlightMotion, flightGates, flightGateCrossing, flightTurnRate, flightBank, FLIGHT_RECHARGE, FLIGHT_CLEARANCE, FLIGHT_SPEED_MULTIPLIER, FLIGHT_NITRO_SPEED_BONUS_KMH } from './flight';
-import { Competition } from './competition';
-import { eventStageAllowed, type EventId, type PursuitRole } from '../content/events';
-import { movingFlightGate } from './air-obstacles';
+import { eventStageAllowed, type EventId } from '../content/events';
 import { FREE_FLIGHT_CEILING } from '../content/free-roam';
 import { getAircraft, usesFlight } from '../content/aircraft';
 import { FLIGHT_MISSED_GATE_PENALTY } from './flight';
@@ -44,7 +42,7 @@ const angleDifference = (a: number, b: number) => Math.atan2(Math.sin(a - b), Ma
 
 export type Phase = 'menu' | 'countdown' | 'racing' | 'paused' | 'finished';
 export type { Difficulty } from '../content/difficulties';
-export interface Controls { cruise?: boolean; throttle: boolean; brake: boolean; steering: number; drift: boolean; nitro: boolean; tuck?: boolean; dive?: boolean; standPedal?: boolean; standupSlide?: boolean; fire?: boolean; missile?: boolean; lift?: number }
+export interface Controls { cruise?: boolean; throttle: boolean; brake: boolean; steering: number; drift: boolean; nitro: boolean; tuck?: boolean; dive?: boolean; standPedal?: boolean; standupSlide?: boolean; lift?: number }
 export const idleControls = (): Controls => ({ throttle: false, brake: false, steering: 0, drift: false, nitro: false });
 export interface Split { time: number; total: number; delta: number; missed?: boolean }
 
@@ -112,7 +110,7 @@ export class Race {
   crashed = false;
   difficulty: Difficulty = 'medium';
   aiDifficulty: AIDifficulty = 'auto';
-  get hasRoadAI() { return !this.challenge.solo && (this.isMixed || this.mode === 'classic'); }
+  get hasRoadAI() { return !this.isFree && (this.isMixed || this.mode === 'classic'); }
   get roadAILevel() { return this.aiDifficulty === 'auto' ? this.difficulty : this.aiDifficulty; }
 
   readonly feedback = new DrivingFeedback();
@@ -215,12 +213,12 @@ export class Race {
   readonly longboard = new LongboardMotion();
   readonly downhillTraffic?: DownhillTraffic;
   readonly ghost = new RaceGhost();
-  readonly challenge: Competition;
+  readonly eventId: EventId;
   readonly mixedVehicleId?: MixedVehicleId;
 
   constructor(readonly track: Track, readonly vehicle: VehicleDefinition = track.definition.offroad
-    ? getOffroader('ibex') : track.definition.flight ? getAircraft('falcon') : getVehicle('falcon'), event: EventId = 'race', role: PursuitRole = 'escape') {
-    this.challenge = new Competition(eventStageAllowed(event, track.definition) ? event : track.definition.freeRoam ? 'free' : 'race', role);
+    ? getOffroader('ibex') : track.definition.flight ? getAircraft('falcon') : getVehicle('falcon'), event: EventId = 'race') {
+    this.eventId = eventStageAllowed(event, track.definition) ? event : track.definition.freeRoam ? 'free' : 'race';
     if (this.isFree ? vehicle.mode === 'bicycle' : track.definition.bikeTrail) {
       this.mode = 'mtb';
       this.vehicle = getMountainBike(vehicle.id);
@@ -253,7 +251,6 @@ export class Race {
   get stageId() { return this.track.definition.id; }
   get vehicleId() { return this.vehicle.id; }
   get vehicleMode() { return this.vehicle.mode; }
-  get eventId() { return this.challenge.id; }
   get isMixed() { return this.eventId === 'mixed'; }
   get isMixedJet() { return this.isMixed && isMixedAircraft(this.vehicle); }
   get isAircraft() { return this.isFlying || this.isMixedJet; }
@@ -284,12 +281,12 @@ export class Race {
   get longboardPose() { return this.longboard.pose; }
   get celebrating() {
     return this.phase === 'finished' && this.isDownhillRider && !this.spectating && !this.crashed
-      && this.checkpointCount > 0 && this.splits.length === this.checkpointCount && this.challenge.outcome !== 'lost';
+      && this.checkpointCount > 0 && this.splits.length === this.checkpointCount;
   }
   get descent() { return Math.max(0, this.track.elevation(0) - this.position.y); }
   get gearCount() { return this.vehicle.gears ?? this.vehicle.velocity?.gears ?? 6; }
   get gearSpeed() { return this.vehicle.electric ? this.vehicle.topSpeed : this.vehicle.topSpeed * (this.isFlying ? FLIGHT_SPEED_MULTIPLIER : 1) / this.gearCount; }
-  get progress() { return this.challenge.combat?.progress ?? (this.isFree ? 0 : this.isFlying ? this.splits.length / this.checkpointCount : clamp(this.distance / this.track.length, 0, 1)); }
+  get progress() { return this.isFree ? 0 : this.isFlying ? this.splits.length / this.checkpointCount : clamp(this.distance / this.track.length, 0, 1); }
   get totalTime() { return this.elapsed + this.penalty; }
   get gear() {
     if (this.speed < -0.5) return -1;
@@ -321,7 +318,7 @@ export class Race {
     return !this.unlimitedNitro && this.drifting && this.speed > 6 && this.driftIntensity > 0.08;
   }
 
-  /** Explicit placement for the starting grid and player-requested rescue only. */
+  /** Explicit placement for the starting grid and recovery. */
   placeOnTrack(distance: number, lane = 0, heading?: number) {
     this.bikeTrick = undefined;
     this.trickAmount = 0;
@@ -443,7 +440,7 @@ export class Race {
     this.splits = []; this.peakSpeed = 0; this.driftTime = 0; this.penalty = 0; this.missedFlightGates = 0; this.crashed = false;
     this.placeOnTrack(0);
     this.opponents.reset(this.roadAILevel);
-    this.challenge.reset(this);
+    if (this.isFree) for (const car of this.opponents.cars) car.active = false;
     if (!this.isFree) this.ghost.reset(this);
   }
   start() {
@@ -506,12 +503,54 @@ export class Race {
       && this.flight.requestRoll(steering);
   }
 
+  // Preserve velocity along the wall and rebound weakly across it. Unloaded
+  // tyres cannot redirect the car back into the same wall on the next tick.
+  private deflectRoll(vx: number, vz: number, nx: number, nz: number) {
+    const outward = vx * nx + vz * nz;
+    if (outward <= 0) return;
+    const direction = Math.sign(this.speed);
+    vx -= 1.2 * outward * nx;
+    vz -= 1.2 * outward * nz;
+    this.speed = direction * Math.hypot(vx, vz);
+    this.travelHeading = Math.atan2(-vx * direction, -vz * direction);
+  }
+
+  private respawnAfterRoll() {
+    if (!this.isFree) {
+      // A missed gate still needs a real crossing. Never award it on relocation.
+      const distance = this.distance >= this.nextCheckpointDistance ? this.nextCheckpointDistance - 8 : this.distance;
+      this.placeOnTrack(Math.max(0, distance));
+    } else {
+      // Free roam counts trip mileage, not distance along a particular road.
+      const { city, freeCourse } = this.track.definition;
+      const p = this.position;
+      let heading = this.heading;
+      if (city) {
+        const road = nearestCityStreet(city, p.x, p.z);
+        p.x = road.x; p.z = road.z;
+        heading = road.heading + (Math.cos(this.heading - road.heading) < 0 ? Math.PI : 0);
+      } else if (freeCourse) {
+        const road = this.track.project(p.x, p.z);
+        heading = this.track.positionInto(p, clamp(road.distance, 0, this.track.length));
+      }
+      p.y = this.track.surfaceHeight(p.x, p.z);
+      this.lane = 0;
+      this.alignVehicle(heading, terrainPitch(this.track, p.x, p.z, heading));
+    }
+    this.speed = 0;
+    this.clearManeuver();
+    this.feedback.blinkAfterRescue();
+    if (this.eventId === 'race') this.ghost.record(this, false, true, true);
+  }
+
   recover() {
-    if (this.phase !== 'racing' || this.challenge.combat || this.downhillTraffic?.fall) return;
+    if (this.phase !== 'racing' || this.downhillTraffic?.fall) return;
+    const overturned = this.feedback.overturned;
     if (this.isFree) {
       const { distance, elapsed, nitro, peakSpeed, reachedPass, lowRange, mountainCamera, cameraOrbit, cameraDistanceScale } = this;
       const { completed, frontLock, rearLock, steering } = this.crawl;
       this.reset(true);
+      if (overturned) this.feedback.blinkAfterRescue();
       Object.assign(this.crawl, { completed, frontLock, rearLock, steering });
       Object.assign(this, { distance, elapsed, nitro, peakSpeed, reachedPass, lowRange, mountainCamera, cameraOrbit, cameraDistanceScale });
       return;
@@ -522,7 +561,7 @@ export class Race {
     this.speed = clamp(this.speed, 0, 8);
     this.clearManeuver();
     this.penalty += 5;
-    this.challenge.recover(this);
+    if (overturned) this.feedback.blinkAfterRescue();
     this.ghost.record(this, false, true, true);
   }
 
@@ -537,15 +576,7 @@ export class Race {
   /** Fixed-step arcade rally handling. All state is independent of WebGL. */
   update(dt: number, controls: Controls) {
     if (dt <= 0) return;
-    if (this.phase !== 'racing' || this.spectating || this.isFree || this.challenge.id === 'race') {
-      this.updateDriving(dt, controls);
-    } else {
-      const before = { distance: this.distance, integrity: this.integrity, airborne: this.airborne,
-        position: { ...this.position }, gates: this.splits.length };
-      const elapsed = this.elapsed;
-      this.updateDriving(this.challenge.limitStep(dt, elapsed), controls);
-      this.challenge.update(this, this.elapsed - elapsed, before, controls);
-    }
+    this.updateDriving(dt, controls);
     if (this.celebrating && !this.finishTrick) {
       this.finishTrick = pickFinishTrick(this.previousTrick);
       this.previousTrick = this.finishTrick;
@@ -570,10 +601,7 @@ export class Race {
     }
     if (this.phase === 'countdown') {
       this.countdown -= dt;
-      if (this.countdown <= 0) {
-        this.phase = 'racing';
-        if (this.challenge.combat) this.speed = 90;
-      }
+      if (this.countdown <= 0) this.phase = 'racing';
       return;
     }
     if (this.phase !== 'racing') return;
@@ -600,11 +628,10 @@ export class Race {
       return;
     }
     if (this.motorized) {
-      this.feedback.tick(dt);
+      if (this.feedback.tick(dt)) this.respawnAfterRoll();
       if (this.feedback.overturned) {
         // Keep the clock, momentum and contact solver running while the tyres are unloaded.
         controls = { ...idleControls(), cruise: controls.cruise };
-        this.speed = Math.sign(this.speed) * Math.max(0, Math.abs(this.speed) * Math.exp(-dt * 2.6) - dt * 7);
         this.steerVisual = 0;
         this.drifting = false;
         this.crawl.anchor = undefined;
@@ -667,6 +694,7 @@ export class Race {
     const previousGear = this.gear;
     const wet = rainGrip(this.track.definition, this.motorized && this.rain, this.speed);
     const oldSpeed = this.speed, oldCourse = this.travelHeading;
+    const previousBodyHeading = this.heading + this.driftAngle;
     const wading = Math.min(1, this.waterDepth / .36);
     const mud = this.mudLevel;
     if (controls.brake || !this.lowRange) this.crawl.anchor = undefined;
@@ -722,8 +750,9 @@ export class Race {
       if (this.speed < 0 && !reversing) drive = Math.max(0, drive);
     }
     const boostGrip = this.isMarsh && this.suspension && boostTime ? this.suspension.boostGrip : 1;
-    this.speed = clamp(this.speed + (this.airborne ? -this.speed * 0.035 : drive) * dt
-      + (this.isMTB ? bikeNitroAcceleration(this.speed) : NITRO_ACCELERATION) * boostTime * boostGrip, minimumSpeed, maximumSpeedThisStep);
+    this.speed = this.feedback.overturned ? this.feedback.slideSpeed(this.speed, dt)
+      : clamp(this.speed + (this.airborne ? -this.speed * 0.035 : drive) * dt
+        + (this.isMTB ? bikeNitroAcceleration(this.speed) : NITRO_ACCELERATION) * boostTime * boostGrip, minimumSpeed, maximumSpeedThisStep);
     // The winch pulls on the chassis directly, even when every tyre is buried.
     if (this.isMarsh && this.suspension && !this.airborne && tow === undefined) {
       this.speed = this.suspension.resistMud(this.speed, dt, this.lowRange, this.crawl.frontLock, this.crawl.rearLock);
@@ -759,15 +788,14 @@ export class Race {
 
     // Player steering changes a world-space heading. Road curvature never feeds steering.
     const rearRatio = this.suspension ? rearSteering(this.suspension.spec,this.speed,this.crawl.steering) : 0;
-    const turnRate = Math.sqrt(wet) * Math.sign(this.speed) * Math.min(Math.abs(this.speed) / 8, 1) * 0.95 * this.vehicle.steering / (1 + Math.abs(this.speed) * 0.026)
+    const turnRate = steeringRate(this.speed, this.vehicle.steering, wet)
       * (this.suspension ? (1 - .23 * rough - .17 * mud) * (.5 + this.suspension.contactRatio * .5)
         * (1 + rearRatio) * (this.crawl.frontLock ? .81 : 1) * (this.crawl.rearLock ? .91 : 1) : 1);
     if (!this.airborne) this.heading = angleDifference(this.heading - this.steerVisual * turnRate * (this.isLongboard && this.longboard.switching ? 0.55 : this.handbrake ? 1.08 : 1) * dt, 0);
     // Momentary unloading reduces lateral authority without steering the
     // vehicle or applying an arbitrary speed penalty to a straight run.
-    const contactGrip = this.ride && Math.abs(this.speed) > 8 ? this.ride.grip : 1;
-    const grip = wet * contactGrip * (this.handbrake ? 1.6 : difficultyProfile(this.difficulty).grip - this.driftIntensity * 1.8) * this.vehicle.grip * this.track.definition.grip;
-    if (!this.airborne && this.speed !== 0) {
+    const grip = travelGrip(this, wet);
+    if (!this.feedback.overturned && !this.airborne && this.speed !== 0) {
       // A negative ratio puts both racks in phase. Deflect the velocity
       // vector while leaving the chassis parallel to its previous heading.
       const crab = rearRatio < 0 && this.suspension
@@ -805,9 +833,13 @@ export class Race {
           const impulse = Math.hypot(lostX, lostZ);
           const yaw = this.heading + this.driftAngle;
           if (!this.airborne && impulse > 0) this.feedback.impact(this.vehicle, impulse,
-            (lostZ * Math.sin(yaw) - lostX * Math.cos(yaw)) / impulse);
-          const travelled = Math.hypot(p.x - previousX, p.z - previousZ);
-          this.speed = Math.sign(this.speed) * travelled / dt;
+            (lostZ * Math.sin(yaw) - lostX * Math.cos(yaw)) / impulse, this.speed);
+          if (this.feedback.overturned && impulse > 0) {
+            this.deflectRoll(vx, vz, lostX / impulse, lostZ / impulse);
+          } else {
+            const travelled = Math.hypot(p.x - previousX, p.z - previousZ);
+            this.speed = Math.sign(this.speed) * travelled / dt;
+          }
         }
       }
       if (this.suspension) {
@@ -850,19 +882,24 @@ export class Race {
     before.x = this.position.x; before.y = this.position.y; before.z = this.position.z;
     const previousDistance = this.distance;
     const approachSpeed = this.speed;
-    const collision = moveWithinTrack(this.track, this.position, vx, vz, dt, vehicleClearance(this.vehicle), previousDistance);
+    const collision = moveWithinTrack(this.track, this.position, vx, vz, dt, this, previousDistance, previousBodyHeading);
     this.railImpact = collision.impactSpeed;
     const road = collision.road;
     if (collision.blocked) {
       if (!this.airborne && !collision.correctedStart) {
         const lateral = -Math.sign(road.lane) * Math.cos(this.heading + this.driftAngle - road.heading);
-        this.feedback.impact(this.vehicle, collision.impactSpeed, lateral);
+        this.feedback.impact(this.vehicle, collision.impactSpeed, lateral, approachSpeed);
       }
-      const impactRatio = collision.impactSpeed / Math.max(Math.abs(this.speed), 0.001);
-      // Preserve glancing speed, but dissipate a direct hit without a forced stop.
-      const drag = traffic || this.isMTB ? .6 + 6 * impactRatio + 12 * impactRatio ** 3 : 2 + 16 * impactRatio;
-      const speedLoss = 1 - Math.exp(-dt * drag);
-      this.speed *= 1 - speedLoss * COLLISION_SPEED_LOSS_SCALE;
+      if (this.feedback.overturned) {
+        const side = Math.sign(road.lane);
+        this.deflectRoll(vx, vz, side * road.rx, side * road.rz);
+      } else {
+        const impactRatio = collision.impactSpeed / Math.max(Math.abs(this.speed), 0.001);
+        // Preserve glancing speed, but dissipate a direct hit without a forced stop.
+        const drag = traffic || this.isMTB ? .6 + 6 * impactRatio + 12 * impactRatio ** 3 : 2 + 16 * impactRatio;
+        const speedLoss = 1 - Math.exp(-dt * drag);
+        this.speed *= 1 - speedLoss * COLLISION_SPEED_LOSS_SCALE;
+      }
       this.integrity = Math.max(0, this.integrity - dt * (0.8 + collision.impactSpeed * 0.2) / this.vehicle.durability);
       vx = collision.vx; vz = collision.vz;
     }
@@ -954,8 +991,6 @@ export class Race {
     this.flight.verticalSpeed = 0; this.flight.stopRoll(); this.vertical.airborne = false;
     this.boosting = this.drifting = this.handbrake = this.tucking = this.pushing = this.footbraking = false;
     this.handbrakeHeldTime = 0;
-    this.challenge.outcome = 'lost'; this.challenge.reason = '触地坠毁，本次飞行未完成';
-    this.challenge.combo = 0;
     this.opponents.cars.forEach(car => { car.speed = 0; car.boosting = car.usingNitro = false; });
   }
 
@@ -976,7 +1011,7 @@ export class Race {
     const thrust = this.vehicle.acceleration * (this.isMixedJet ? Math.max(0, 1 - this.speed / (maximum * 1.0656)) : 1);
     const acceleration = controls.brake ? -this.vehicle.braking
       : sliding ? -this.vehicle.braking * this.longboard.brakingStrength * HANDBRAKE_DECELERATION_SCALE
-      : throttle ? thrust : this.challenge.combat ? 0 : -4;
+      : throttle ? thrust : -4;
     const limit = this.boosting ? maximum + (this.isMixedJet ? NITRO_SPEED_BONUS_KMH : FLIGHT_NITRO_SPEED_BONUS_KMH) / 3.6 : Math.max(maximum, this.speed - dt * 12);
     this.speed = clamp(this.speed + acceleration * dt + NITRO_ACCELERATION * boostTime, 0, limit);
     if (this.isMixedJet) {
@@ -1122,7 +1157,7 @@ export class Race {
       }
       const road = this.track.project(body.position.x, body.position.z, context.distance);
       const dx = body.position.x - road.x; const dz = body.position.z - road.z;
-      const offset = Math.hypot(dx, dz); const limit = Math.max(0, this.track.boundaryEdge - vehicleClearance(context.source.vehicle));
+      const offset = Math.hypot(dx, dz); const limit = railLimit(this.track, context.source, road);
       if (offset > limit) {
         const nx = dx / offset; const nz = dz / offset;
         body.position.x = road.x + nx * limit; body.position.z = road.z + nz * limit;
@@ -1146,7 +1181,7 @@ export class Race {
         this.vertical.rebaseGround(this.track.surfaceHeight(this.position.x, this.position.z, road));
         this.position.y = this.vertical.height;
         if (body.collided) {
-          if (!this.airborne && body.impact > 0) this.feedback.impact(this.vehicle, body.impact, (body.sideImpulse ?? 0) / body.impact);
+          if (!this.airborne && body.impact > 0) this.feedback.impact(this.vehicle, body.impact, (body.sideImpulse ?? 0) / body.impact, this.speed);
           const direction = !this.isLongboard && !this.isMTB && body.vx * -Math.sin(this.heading) + body.vz * -Math.cos(this.heading) < 0 ? -1 : 1;
           this.speed = Math.hypot(body.vx, body.vz) * direction;
           if (this.isMTB) this.speed = Math.min(this.speed, this.vehicle.topSpeed / 3.6);
@@ -1217,16 +1252,9 @@ export class Race {
       const lane = (x - gate.x) * gate.rx + (z - gate.z) * gate.rz;
       let missed = false;
       if (this.isFlying) {
-        const airGate = this.eventId === 'air-obstacles'
-          ? movingFlightGate(this.track, this.splits.length, startTime + fraction * dt)
-          : flightGates(this.track)[this.splits.length];
+        const airGate = flightGates(this.track)[this.splits.length];
         missed = flightGateCrossing(before, this.position, airGate, this.track.definition.flight!.radius - FLIGHT_CLEARANCE) === null;
         if (missed) { this.penalty += FLIGHT_MISSED_GATE_PENALTY; this.missedFlightGates++; }
-        else if (this.eventId === 'air-obstacles') {
-          const lateral = (x - airGate.x) * airGate.rx + (z - airGate.z) * airGate.rz;
-          const height = before.y + (this.position.y - before.y) * fraction - airGate.y;
-          this.challenge.score += Math.hypot(lateral, height) <= 12 ? 300 : 100;
-        }
       } else if (Math.abs(lane) > this.track.roadWidth / 2 + 1.4) break;
       const crossing = startTime + fraction * dt + this.penalty;
       const last = this.splits[this.splits.length - 1]?.total ?? 0;
@@ -1241,7 +1269,7 @@ export class Race {
     }
     if (this.splits.length === this.checkpointCount) {
       this.phase = 'finished'; this.drifting = false;
-      this.finishCoastRemaining = this.spectating ? 0 : FINISH_COAST_SECONDS;
+      this.finishCoastRemaining = this.spectating || (this.isMixed && !this.celebrating) ? 0 : FINISH_COAST_SECONDS;
       this.finishCoastDistance = 0;
       this.boosting = false; this.tucking = false; this.pushing = false; this.standingPedal = false; this.footbraking = false;
       this.handbrake = false; this.handbrakeHeldTime = 0; this.driftDirection = 0;

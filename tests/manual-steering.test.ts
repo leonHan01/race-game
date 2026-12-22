@@ -1,8 +1,8 @@
 import test from 'node:test';
+import { railLimit } from '../src/simulation/track-collision.ts';
 import assert from 'node:assert/strict';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
-import { vehicleClearance } from '../src/content/vehicles.ts';
 
 const track = new Track();
 const STEP = 1 / 60;
@@ -41,7 +41,7 @@ test('without steering a car keeps a straight heading until the bend boundary bl
         const sideways = (race.position.x - start.x) * rightX + (race.position.z - start.z) * rightZ;
         contacted ||= race.integrity < 100;
         if (!contacted) assert.ok(Math.abs(sideways) < 1e-8, `road must not bend the path before contact: ${sideways}`);
-        assert.ok(Math.abs(race.lane) + vehicleClearance(race.vehicle) <= track.boundaryEdge + 1e-7);
+        assert.ok(Math.abs(race.lane) <= railLimit(track,race,track.project(race.position.x,race.position.z,race.distance)) + 1e-7);
       }
       assert.ok(contacted, 'continuing straight through a sharp bend should hit the barrier');
     }
@@ -92,7 +92,7 @@ test('an outside placement returns inside the barrier with damage but without ch
   race.placeOnTrack(450, 18);
   const heading = race.heading;
   race.update(STEP, throttle);
-  assert.ok(Math.abs(race.lane) + vehicleClearance(race.vehicle) <= track.boundaryEdge + 1e-7);
+  assert.ok(Math.abs(race.lane) <= railLimit(track,race,track.project(race.position.x,race.position.z,race.distance)) + 1e-7);
   assert.ok(race.speed < 35); assert.ok(race.integrity < 100);
   assert.ok(Math.abs(angleDifference(race.heading, heading)) < 1e-10);
   race.recover();

@@ -7,6 +7,8 @@ interface PhotoSet {
   subject: string;
   kind: string;
   views: Partial<Record<Angle, { file: string; label?: string }>>;
+  // A supplementary photo can be opened separately when there is no overhead shot.
+  supplement?: { file: string; label: string };
 }
 
 const galleries: Record<string, PhotoSet> = photos;
@@ -22,17 +24,22 @@ export function photoPanel(set: PhotoSet | undefined) {
     return `<div class="photo-empty">${set?.kind ?? '实车参考'}<span>暂无实拍</span></div>`;
   }
   const cards = (Object.keys(angles) as Angle[]).map(angle => {
-    const photo = set.views[angle];
+    const supplement = angle === 'top' && !set.views.top ? set.supplement : undefined;
+    const photo = supplement ?? set.views[angle];
     if (!photo) return `<div class="photo-missing">${angles[angle]} · 暂缺</div>`;
     const label = photo.label ?? angles[angle];
     const title = `${set.subject} · ${label}`;
     const src = `/showroom/${photo.file}.webp`;
-    return `<button class="photo-preview" popovertarget="photo-${angle}" aria-label="放大查看 ${title}" title="${title}">
-      <img src="${src}" decoding="async" alt=""><span>${label}</span>
-    </button>
-    <div class="photo-zoom" id="photo-${angle}" popover>
-      <button popovertarget="photo-${angle}" popovertargetaction="hide" aria-label="关闭大图">
-        <img src="${src}" decoding="async" alt="${title}"><span>${title}</span><b aria-hidden="true">×</b>
+    const id = supplement ? 'photo-supplement' : 'photo-' + angle;
+    const preview = supplement
+      ? `<button class="photo-missing photo-supplement" popovertarget="${id}">正俯视 · 暂缺<span>查看${label}</span></button>`
+      : `<button class="photo-preview" popovertarget="${id}" aria-label="放大查看 ${title}" title="${title}">
+          <img src="${src}" decoding="async" alt=""><span>${label}</span>
+        </button>`;
+    return `${preview}
+    <div class="photo-zoom" id="${id}" popover>
+      <button popovertarget="${id}" popovertargetaction="hide" aria-label="关闭大图">
+        <img src="${src}"${supplement ? ' loading="lazy"' : ''} decoding="async" alt="${title}"><span>${title}</span><b aria-hidden="true">×</b>
       </button>
     </div>`;
   }).join('');

@@ -71,6 +71,22 @@ test('night fixtures, pit spill and crowd lighting switch together after scenery
     assert.ok(crowd.mesh.instanceColor);
     const fans = shaderFor(crowd.mesh.material, 'lambert');
     const deck = shaderFor(seats.material as THREE.Material, 'lambert');
+    const target = track.position(42, 2);
+    const focus = fans.uniforms.crowdFocus.value as THREE.Vector4;
+    crowd.follow(target, 0, false, false);
+    const idle = focus.z;
+    crowd.follow(target, 0, true, false);
+    const start = focus.z;
+    crowd.follow(target, 62, false, false);
+    assert.ok(focus.z > start && start > idle);
+    assert.equal(focus.x, target.x);
+    assert.equal(focus.y, target.z);
+    crowd.follow(target, 62, false, true);
+    assert.equal(focus.z, 0);
+    assert.equal(focus.w, 0);
+    assert.match(fans.vertexShader, /float closeHands/);
+    assert.match(fans.vertexShader, /vec2 toCar = crowdFocus/);
+    assert.equal(fans.uniforms.scarfColor.value.getHexString(), track.definition.grandstands!.accent.slice(1));
     assert.equal(fans.uniforms.standTime, clock);
     assert.match(fans.vertexShader, /fanPart.y/);
     assert.match(fans.fragmentShader, /totalEmissiveRadiance \+= .*fanLight/);
@@ -110,4 +126,71 @@ test('night pavement retains surface detail, shares lamp spacing and stays lit o
   }
   tile.map.dispose();
   disposeObject(root);
+});
+
+test('night flags, phones and flashes stay attached to active spectators across all six circuits', () => {
+  for (const stage of STAGES.filter(s => s.grandstands)) {
+    const track = new Track(stage), root = new THREE.Group();
+    const lighting = new CircuitLighting(root, track);
+    const { crowd, clock, finale } = buildGrandstands(root, track, lighting)!;
+    const [flags, phones, flashes] = crowd.props;
+    try {
+      const nightGroup = root.getObjectByName('night-race-lighting')!;
+      assert.equal(nightGroup.visible, false);
+      assert.ok(flags.count > crowd.count * .05);
+      assert.ok(phones.count > crowd.count * .1);
+      assert.equal(flashes.count, phones.count);
+      assert.deepEqual(phones.mesh.instanceMatrix.array, flashes.mesh.instanceMatrix.array);
+      const fans = shaderFor(crowd.mesh.material, 'lambert');
+      for (const { mesh } of crowd.props) {
+        assert.equal(mesh.parent, nightGroup);
+        assert.equal(mesh.material.uniforms.standTime, clock);
+        assert.equal(mesh.material.uniforms.crowdFocus, fans.uniforms.crowdFocus);
+        assert.equal(mesh.material.uniforms.finishSeconds, finale.time);
+        assert.equal(mesh.material.uniforms.stadiumNight, lighting.night);
+        assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+      }
+      const flash = flashes.mesh.material;
+      assert.equal(flash.blending, THREE.AdditiveBlending);
+      assert.equal(flash.depthWrite, false);
+      assert.ok(flash.depthTest);
+      assert.equal(flash.uniforms.allowFlash, fans.uniforms.allowFlash);
+      assert.match(flash.vertexShader, /fract\(standTime \/ period \+ seed.z\)/);
+      for (const [reduced, paused] of [[true,false], [false,true], [false,false]]) {
+        crowd.follow(track.position(40), 55, false, reduced, paused);
+        assert.equal(flash.uniforms.allowFlash.value, Number(!reduced && !paused));
+      }
+
+      const chunks = new SceneryChunks(root);
+      function occupied(name: string) {
+        const anchors = new Set<string>(), pose = new THREE.Matrix4();
+        root.getObjectByName(name)!.traverse(obj => {
+          if (!(obj instanceof THREE.InstancedMesh)) return;
+          for (let i = 0; i < obj.count; i++) {
+            obj.getMatrixAt(i, pose);
+            anchors.add(pose.elements.join(','));
+          }
+        });
+        return anchors;
+      }
+      for (const low of [true, false]) {
+        lighting.configure(true, low);
+        assert.equal(nightGroup.visible, true);
+        chunks.setInstanceCount(crowd.mesh, low ? Math.ceil(crowd.count / 2) : crowd.count);
+        const fans = occupied(crowd.mesh.name);
+        for (const layer of crowd.props) {
+          const expected = low ? layer.lowCount : layer.count;
+          chunks.setInstanceCount(layer.mesh, expected);
+          const held = occupied(layer.mesh.name);
+          assert.equal(held.size, expected);
+          for (const seat of held) assert.ok(fans.has(seat), stage.id);
+        }
+        const holders = occupied(phones.mesh.name);
+        assert.deepEqual(occupied(flashes.mesh.name), holders);
+        for (const seat of occupied(flags.mesh.name)) assert.ok(!holders.has(seat));
+      }
+      lighting.configure(false, false);
+      assert.equal(nightGroup.visible, false);
+    } finally { disposeObject(root); }
+  }
 });

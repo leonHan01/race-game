@@ -18,7 +18,7 @@ profiles = {
     'grgt3':     (.552,.656,.847,.905,-.608,.442,1.721,1.097,.581),
     'nsxgt3':    (.471,.587,.797,.881,-1.191,.066,1.574,.895,.59),
     'kz1r':      (.49,.611,.779,.848,-1.079,.072,1.411,.84,.552),
-    'exigegt3':  (.398,.583,.743,.79,-.87,.122,1.165,.711,.519),
+    'exigegt3':  (.411,.521,.713,.822,-1.039,.142,1.628,.819,.538),
     'xkrgt3':    (.563,.648,.85,.888,-.742,.318,1.831,1.232,.612),
     'c7gt3r':    (.433,.57,.774,.87,-.631,.402,1.715,1.084,.549),
     'scg003c':   (.392,.598,.754,.783,-1.135,.034,1.522,.722,.462),
@@ -32,7 +32,7 @@ profiles = {
     'vipergt3r': (.495,.63,.799,.881,-.548,.484,1.679,1.042,.543),
     'rs01':      (.508,.612,.782,.862,-1.104,.086,1.496,.882,.541),
     'f488gt3':   (.429,.567,.788,.829,-1.157,.096,1.426,.87,.559),
-    'morgangt3': (.53,.676,.806,.82,-.459,.328,1.481,1.048,.514),
+    'morgangt3': (.684,.685,.755,.748,-.231,.433,1.609,1.012,.583),
 }
 
 # Wing chord, shoulder relief, crest rise, hood channel centre, section
@@ -42,7 +42,7 @@ styles = {
     'grgt3':     (.358,.021,.019,.301,.145,.107,8,'GR GT','bridge'),
     'nsxgt3':    (.297,.043,.017,.218,.232,.12,7,'NSX','bridge'),
     'kz1r':      (.283,.032,.019,.26,.218,.12,16,'ASCARI','pair'),
-    'exigegt3':  (.256,.033,.034,.236,.234,.133,12,'LOTUS','pair'),
+    'exigegt3':  (.379,.033,.019,.236,.234,.133,12,'LOTUS','pair'),
     'xkrgt3':    (.31,.019,.021,.328,.225,.134,16,'JAGUAR','claw'),
     'c7gt3r':    (.32,.028,.022,.199,.248,.102,8,'CORVETTE','quad'),
     'scg003c':   (.371,.061,.048,.39,.264,.147,12,'SCG','blade'),
@@ -56,7 +56,7 @@ styles = {
     'vipergt3r': (.299,.031,.03,.327,.23,.134,8,'VIPER','claw'),
     'rs01':      (.348,.057,.026,.264,.167,.082,12,'RENAULT','bridge'),
     'f488gt3':   (.328,.042,.028,.253,.259,.126,8,'FERRARI','halo'),
-    'morgangt3': (.297,.065,.064,.174,.238,.134,16,'MORGAN','single'),
+    'morgangt3': (.436,.065,.022,.174,.155,.078,16,'MORGAN','single'),
 }
 touring = ('tlxgt','atsvr','b6gt3','mcgt3','xkrgt3')
 mid = ('temerario','nsxgt3','kz1r','exigegt3','scg003c','venturigt3','rs01','f488gt3')
@@ -65,7 +65,8 @@ for key, profile in profiles.items():
     spec = b.lineup[key]['spec']
     chord,tuck,rise,channel,sweep,turn,count,name,lamps = styles[key]
     w = spec['bodyWidth']/2
-    wings[key] = (spec['height']-.107,chord,w-.034)
+    span = {'morgangt3':.85,'exigegt3':.849}.get(key,w-.034)
+    wings[key] = (spec['height']-.107,chord,span)
     gt.sections[key] = (tuck,rise*.54,rise*.91)
     gt.returns[key] = .162 if key in touring else .209
     gt.pods[key] = (.31,.799,rise)
@@ -94,7 +95,7 @@ for key, profile in profiles.items():
 hoods = {
     'temerario': [(-1.81,.561,.318)], 'grgt3':[(-1.77,.73,.197),(-1.23,.794,.084)],
     'nsxgt3':[(-1.81,.626,.254)], 'kz1r':[(-1.574,.694,.171)],
-    'exigegt3':[(-1.52,.542,.293)], 'xkrgt3':[(-1.61,.773,.126)],
+    'exigegt3':[(-1.56,.592,.365)], 'xkrgt3':[(-1.61,.773,.126)],
     'c7gt3r':[(-1.738,.63,.211),(-1.141,.723,.115)],
     'scg003c':[(-1.776,.501,.231)], 'venturigt3':[(-1.613,.621,.232)],
     'g55gt3':[(-1.622,.67,.169)], 'tlxgt':[(-1.594,.86,.137)],
@@ -102,7 +103,7 @@ hoods = {
     'mcgt3':[(-1.537,.774,.178)], 'slsgt3':[(-1.669,.764,.108),(-.92,.815,.046)],
     'vipergt3r':[(-1.643,.701,.135),(-1.116,.746,.077)],
     'rs01':[(-1.721,.625,.214)], 'f488gt3':[(-1.669,.613,.245)],
-    'morgangt3':[(-1.634,.733,.135),(-1.03,.789,.059)]}
+    'morgangt3':[(-1.745,.639,.024),(-1.03,.675,.057)]}
 
 
 def nose_relief(model,x,v):
@@ -147,8 +148,11 @@ def flank(c,s):
                 z=(.49 if m=='rs01' else limit-.11)-j*.045
                 ribbon(alloy,side,[(z-.084,.39),(z,.76)],.028,.007)
     elif m=='morgangt3':
-        for off,mat,r in ((0,b.paint,.049),(-.041,black,.016)):
-            rail(mat,[side(z,.161+off+.56*(abs(z)/limit)**2.5,.019) for z in steps(-limit,limit,38)],r,8)
+        # The Aero's front wing flows down into a long horizontal running
+        # board. Its trailing edge meets the rear arch just above the pipe.
+        for off,mat,r in ((0,b.paint,.031),(-.036,black,.009)):
+            rail(mat,[side(z,.216+off+.578*((limit-z)/(2*limit))**2,.022)
+                      for z in steps(-limit,.499,38)],r,8)
     elif m in ('grgt3','xkrgt3','slsgt3','vipergt3r','g55gt3','c7gt3r','atsvr'):
         low = .153 if m=='g55gt3' else .421
         insert(side,[(-limit,low,.84),(-limit+.131,low+.019,.837),
@@ -240,11 +244,11 @@ def rear_cluster(m,kind,lamp):
             # A single chord across the panel disappears into the quarter.
             housing(lamp,[(u,.602+.068*u**12,.907-.063*u**14)
                           for u in steps(0,.967,32)],.016,dark,7)
-        rings={'morgangt3':[(.558,.087)],'f488gt3':[(.735,.129)],
+        rings={'morgangt3':[(.533,.078)],'f488gt3':[(.735,.129)],
                'exigegt3':[(.587,.094),(.814,.094)],'kz1r':[(.51,.096),(.771,.096)],
                'g55gt3':[(.512,.096),(.769,.096)]}
         for x,r in rings[m]:
-            y=.632 if m=='morgangt3' else .768
+            y=.593 if m=='morgangt3' else .768
             ratio=lamp(1,y,0)[0]/(lamp(.5,1,0)[1]-lamp(.5,0,0)[1])
             h=r*abs(ratio)
             oval(lamp,x,y,r,h,ruby,.028)
@@ -322,8 +326,15 @@ def tail(c,back):
 def grille(m,face):
     if m in ('xkrgt3','mcgt3','slsgt3','morgangt3'):
         x,y,h,n = {'xkrgt3':(.394,.646,.156,2),'mcgt3':(.488,.488,.298,2.6),
-                   'slsgt3':(.447,.58,.238,3.4),'morgangt3':(.211,.49,.47,2.6)}[m]
+                   'slsgt3':(.447,.58,.238,3.4),'morgangt3':(.19,.539,.454,2.5)}[m]
         oval(face,0,y,x,h,dark,.026,n)
+        if m=='morgangt3':
+            # Upright grille with a rolled horseshoe and recessed crossbar.
+            rail(nickel,[face(x*cos(t),y+h*sin(t),.035) for t in steps(0,pi,32)],.009,6)
+            for side in sides:
+                rail(nickel,[face(side*x,v,.035) for v in steps(.17,y,9)],.008,6)
+            for v in (.423,.741):
+                ribbon(black,face,[(u,v) for u in steps(-.167,.167,12)],.038,.019)
         if n==2:
             rail(nickel,[face(x*.984*cos(t),y+h*.97*sin(t),.032) for t in steps(0,2*pi,56)],.005,6)
         for u in steps(-.89,.89,19):
@@ -377,7 +388,7 @@ def grille(m,face):
         'nsxgt3':[(0,.064,.418),(.269,.094,.434),(.413,.203,.517),(.558,.466,.607)],
         'rs01':[(0,.032,.282),(.291,.061,.263),(.383,.079,.106)],
         'f488gt3':[(0,.117,.458),(.314,.091,.44),(.668,.102,.466),(.84,.261,.423),(.88,.331,.371)],
-        'exigegt3':[(0,.052,.49),(.264,.048,.51),(.346,.346,.488),(.362,.438,.466)],
+        'exigegt3':[(0,.028,.643),(.358,.038,.644),(.451,.224,.641),(.473,.494,.608)],
         'g55gt3':[(0,.071,.469),(.356,.067,.474),(.406,.089,.342)],
         'kz1r':[(0,.173,.431),(.216,.175,.438),(.279,.244,.346)],
         'venturigt3':[(0,.047,.439),(.323,.046,.437),(.419,.097,.181)],
@@ -425,11 +436,14 @@ def nose(c,face):
                      for u in steps(-.136,.136,12)])
     elif m=='exigegt3':
         for s in sides:
-            ribbon(black,face,[(s*.16,.097),(s*.127,.419)],.032,.012)
+            ribbon(black,face,[(s*.21,.097),(s*.174,.591)],.032,.012)
+            # Ducts turn up to follow the outer corners of the splitter.
+            insert(lambda u,v,h:face(s*u,v,h),
+                   [(.546,.123,.216),(.642,.068,.455),(.849,.091,.622),(.901,.162,.586)],.026)
     # Long lenses wrap onto the bonnet. Slim transverse clusters remain on
     # the upper bumper, with individually spaced optics and a light pipe.
     swept={'f488gt3':(.467,.817,.653),'kz1r':(.432,.766,.415),
-           'exigegt3':(.562,.797,.468),'venturigt3':(.518,.754,.307),
+           'exigegt3':(.486,.769,.368),'venturigt3':(.518,.754,.307),
            'c7gt3r':(.429,.839,.561),'g55gt3':(.469,.786,.416),
            'vipergt3r':(.472,.812,.411),'scg003c':(.627,.834,.462)}
     for s in sides:
@@ -439,7 +453,7 @@ def nose(c,face):
             x,y,length=swept[m]
             def hood(z,u,h):
                 return c.deck(c.f+z,s*u,h)
-            w={'c7gt3r':.084,'f488gt3':.084,'exigegt3':.103,
+            w={'c7gt3r':.084,'f488gt3':.084,'exigegt3':.158,
                'kz1r':.162,'venturigt3':.158,'g55gt3':.147}.get(m,.136)
             insert(hood,[(.014,x,x+.049),(.137,x+.02,x+w*1.82),
                          (length*.81,y-w,y+w), (length,y-.021,y+.053)],.015,centre=glass)
@@ -469,9 +483,11 @@ def nose(c,face):
                 for v in (.369,.585,.811):
                     optic(lens,.752,v,.043)
         elif m=='morgangt3':
-            oval(lens,.671,.761,.144,.219,glass)
-            optic(lens,.671,.761,.089,.41,.29,.041,24)
-            running_light(lens,[(.671+.123*cos(t),.761+.19*sin(t)) for t in steps(.03,2*pi,36)],.04,.008)
+            oval(lens,.548,.818,.145,.206,glass)
+            optic(lens,.548,.818,.095,.41,.29,.041,24)
+            running_light(lens,[(.548+.121*cos(t),.818+.18*sin(t)) for t in steps(.03,2*pi,36)],.04,.008)
+            # Shadow gap between the cycle wing and the headlamp nacelle.
+            ribbon(black,lens,[(.739+.025*t,.08+.883*t) for t in steps(0,1,38)],.034,.012)
         elif m=='atsvr':
             insert(lens,[(.506,.416,.524),(.691,.414,.884),(.816,.487,.987),(.882,.753,.982)],.02,centre=glass)
             for i in range(3):

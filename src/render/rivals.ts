@@ -1,4 +1,6 @@
 import { trafficRim } from './wheel-material';
+import { WheelTravel } from './wheel-travel';
+import { ROAD_SURFACE_OFFSET } from './road';
 import { applyTeamWrap } from './team-wrap';
 import { isMixedAircraft } from '../content/mixed';
 import { Driver, DriverMotion, driverBounds } from './driver';
@@ -32,11 +34,11 @@ export class RivalCars {
   private sharedDriver?: Driver;
   private readonly cabin = new THREE.Sphere();
   constructor(mode: VehicleMode = 'car', flying = false, spectating = false,
-    readonly lineup?: readonly Pick<Rival, 'vehicle' | 'color'>[], count = lineup?.length) {
+    readonly lineup?: readonly Pick<Rival, 'vehicle' | 'color'>[]) {
     const wheels = new Map<string, ReturnType<typeof buildWheelGeometry>>();
     let sharedBoard: LongboardRider | undefined;
     const sharedKit = {};
-    const drivers = lineup?.slice(0, count) ?? rivalDrivers(flying ? 'flight' : mode);
+    const drivers = lineup ?? rivalDrivers(flying ? 'flight' : mode);
     const playerMode = riderMode(mode);
     const reserved = spectating || playerMode === 'car' ? undefined : settings.helmets[playerMode].style;
     const styles = drawHelmets(flying ? 0 : drivers.filter(d => d.vehicle.mode !== 'car').length, reserved);
@@ -81,7 +83,7 @@ export class RivalCars {
         if (imported instanceof RoadCar) this.sharedDriver ??= imported.driver;
         this.group.add(imported.group);
         if (imported.exhaust) this.exhausts.set(i, imported.exhaust);
-        return { car: imported.group, imported };
+        return { car: imported.group, imported, wheelTravel: new WheelTravel() };
       }
       const car = new THREE.Group(); car.scale.set(...vehicle.scale); this.group.add(car);
       const materials = createVehicleMaterials(driver.color, driver.color, 'rival');
@@ -108,7 +110,8 @@ export class RivalCars {
       tyres.scale.copy(scale); hubs.scale.copy(scale);
       car.add(tyres, hubs);
       return { car, pilot: undefined as Driver | undefined, pedals: new DriverMotion(), bounds: driverBounds(vehicle),
-        tyres, centers, brake: materials.brake, vehicle, wheelAngle: 0, steering: NaN, travel: [0, 0, 0, 0] };
+        tyres, centers, brake: materials.brake, vehicle, wheelTravel: new WheelTravel(),
+        angles: [0, 0, 0, 0], steering: NaN, travel: [0, 0, 0, 0] };
     });
   }
   private readonly wheel = new THREE.Object3D();
@@ -122,7 +125,11 @@ export class RivalCars {
       const range = model.mtb ? (settings.quality === 'low' ? 90 : 150) : 230;
       model.car.visible = race.opponents.cars[i].active && (race.spectating || (pose.position.x - race.position.x) ** 2 + (pose.position.z - race.position.z) ** 2 < range ** 2);
       if (!model.car.visible) { this.exhausts.get(i)?.reset(); model.jet?.exhaust.reset(); return; }
-      model.car.position.set(pose.position.x, pose.position.y + 0.065, pose.position.z); model.car.rotation.y = pose.heading + pose.driftAngle;
+      const heading = pose.heading + pose.driftAngle;
+      if (!wasVisible || !dt) model.wheelTravel?.reset();
+      const motion = model.wheelTravel?.sample(pose.position, heading, pose.airborne);
+      model.car.position.set(pose.position.x, pose.position.y + (model.wheelTravel ? ROAD_SURFACE_OFFSET : .065), pose.position.z);
+      model.car.rotation.y = heading;
       model.car.rotation.order = 'YXZ'; model.car.rotation.x = pose.pitch;
       model.car.rotation.z = model.jet ? flightBank(pose.steering) : 0;
       if (model.jet) {
@@ -186,7 +193,7 @@ export class RivalCars {
           placeGroundShadow(model.car, pose.position, pose.airHeight, pose.heading + pose.driftAngle, groundPitch);
         }
         const braking = race.opponents.cars[i].braking;
-        car.update(pose.speed, pose.steering, pose.driftAngle, braking, pose.drifting, dt, !braking);
+        car.update(pose.speed, pose.steering, pose.driftAngle, braking, pose.drifting, dt, !braking, motion);
         if (race.phase === 'racing' && race.opponents.cars[i].finishTime === null) {
           car.exhaust?.update(pose.boosting, pose.speed, dt, reduced, pose.driftAngle);
         } else car.exhaust?.reset();
@@ -241,22 +248,24 @@ export class RivalCars {
         model.pedals.update(pose.speed, braking, false, dt);
       }
       model.brake.emissiveIntensity = braking ? 2.8 : 0.3;
-      const spin = pose.speed * dt / (WHEEL_RADIUS * model.vehicle.scale[1]);
-      let changed = !wasVisible || spin !== 0 || model.steering !== pose.steering;
+      const scale = model.vehicle.scale[1];
+      const steer = -pose.steering * .28;
+      let changed = !wasVisible || model.steering !== pose.steering;
       for (let w = 0; w < 4; w++) {
+        const hub = model.centers[w];
+        const distance = motion ? motion.distance(hub.x * scale, hub.z * scale, w < 2 ? steer : 0) : pose.speed * dt;
+        model.angles[w] -= distance / (WHEEL_RADIUS * scale);
         const travel = pose.ride?.travel[w] ?? 0;
-        if (model.travel[w] !== travel) changed = true;
+        if (distance || model.travel[w] !== travel) changed = true;
         model.travel[w] = travel;
       }
       if (!changed) return;
-      model.wheelAngle -= spin;
       model.steering = pose.steering;
       for (let w = 0; w < 4; w++) {
         this.wheel.position.copy(model.centers[w]);
-        this.wheel.position.y += model.travel[w] / model.vehicle.scale[1];
-        // Both wheels on an axle share rotation, with independent suspension.
-        if (w % 2 === 0) {
-          this.wheel.rotation.set(model.wheelAngle, w === 0 ? -pose.steering * 0.28 : 0, 0, 'YXZ');
+        this.wheel.position.y += model.travel[w] / scale;
+        if (w % 2 === 0 || model.angles[w] !== model.angles[w - 1]) {
+          this.wheel.rotation.set(model.angles[w], w < 2 ? steer : 0, 0, 'YXZ');
           this.wheel.updateMatrix();
         } else this.wheel.matrix.setPosition(this.wheel.position);
         model.tyres.setMatrixAt(w, this.wheel.matrix);

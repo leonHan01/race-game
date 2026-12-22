@@ -15,7 +15,7 @@ export interface ShowroomFinish {
   color?: string;
 }
 
-interface Model { name: string; finishes: ShowroomFinish[] }
+interface Model { id: string; name: string; finishes: ShowroomFinish[] }
 interface Brand { name: string; models: Model[] }
 
 function modelNames(name: string) {
@@ -53,7 +53,7 @@ export const showroomPaths = showroomModels.map((vehicle, index) => {
   brands.set(brand.name, brand);
   let model = brand.models.find(item => item.name === names.model);
   if (!model) {
-    model = { name: names.model, finishes: [] };
+    model = { id: vehicle.id, name: names.model, finishes: [] };
     brand.models.push(model);
   }
   const finishes = finishesFor(index, label.join(' · '));

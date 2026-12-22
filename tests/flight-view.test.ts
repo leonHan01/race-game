@@ -8,7 +8,6 @@ import { AIRFRAMES, airframeContacts } from '../src/content/airframes.ts';
 import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
 import { capturePose } from '../src/presentation.ts';
 import { flightGates, FLIGHT_CLEARANCE } from '../src/simulation/flight.ts';
-import { movingFlightGate } from '../src/simulation/air-obstacles.ts';
 import { Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { RallyAudio } from '../src/audio.ts';
@@ -34,29 +33,26 @@ test('flight camera banks gently, widens with speed and boost and respects reduc
   }
 });
 
-test('path cue projects onto the actual gate, respects vertical motion, clearance and the moving target at arrival', () => {
-  for (const event of ['race', 'air-obstacles'] as const) {
-    const track = new Track(FLIGHT_STAGES[0]); const race = new Race(track, undefined, event);
-    race.phase = 'racing'; race.speed = 100;
-    const gate = flightGates(track)[0]; const cue = new FlightCue();
-    const camera = new THREE.PerspectiveCamera(64, 16 / 9, 2, 6500);
-    const pose = capturePose(race); pose.heading = gate.heading;
-    const lane = track.definition.flight!.radius - FLIGHT_CLEARANCE + 1;
-    pose.position = { x: gate.x - gate.tx * 200 + gate.rx * lane, y: gate.y, z: gate.z - gate.tz * 200 + gate.rz * lane };
-    camera.position.set(pose.position.x, gate.y + 4, pose.position.z);
-    camera.lookAt(gate.x, gate.y, gate.z); camera.updateMatrixWorld();
-    cue.update(camera, pose, race);
-    assert.ok(cue.visible);
-    assert.equal(cue.state, event === 'race' ? 'adjust' : 'aligned');
-    const hit = cue.point.clone().unproject(camera);
-    const target = event === 'race' ? gate : movingFlightGate(track, 0, 2);
-    assert.ok(Math.abs((hit.x - target.x) * target.tx + (hit.z - target.z) * target.tz) < 1e-8);
-    race.flight.verticalSpeed = 22;
-    cue.update(camera, pose, race); assert.equal(cue.state, 'adjust');
-    pose.speed = 0; cue.update(camera, pose, race); assert.equal(cue.visible, false); assert.equal(cue.state, 'neutral');
-    pose.speed = 100; pose.heading += Math.PI; cue.update(camera, pose, race); assert.equal(cue.visible, false);
-    pose.heading = gate.heading; race.phase = 'paused'; cue.update(camera, pose, race); assert.equal(cue.visible, false);
-  }
+test('path cue projects onto the actual gate, respects vertical motion and clearance', () => {
+  const track = new Track(FLIGHT_STAGES[0]); const race = new Race(track);
+  race.phase = 'racing'; race.speed = 100;
+  const gate = flightGates(track)[0]; const cue = new FlightCue();
+  const camera = new THREE.PerspectiveCamera(64, 16 / 9, 2, 6500);
+  const pose = capturePose(race); pose.heading = gate.heading;
+  const lane = track.definition.flight!.radius - FLIGHT_CLEARANCE + 1;
+  pose.position = { x: gate.x - gate.tx * 200 + gate.rx * lane, y: gate.y, z: gate.z - gate.tz * 200 + gate.rz * lane };
+  camera.position.set(pose.position.x, gate.y + 4, pose.position.z);
+  camera.lookAt(gate.x, gate.y, gate.z); camera.updateMatrixWorld();
+  cue.update(camera, pose, race);
+  assert.ok(cue.visible);
+  assert.equal(cue.state, 'adjust');
+  const hit = cue.point.clone().unproject(camera);
+  assert.ok(Math.abs((hit.x - gate.x) * gate.tx + (hit.z - gate.z) * gate.tz) < 1e-8);
+  race.flight.verticalSpeed = 22;
+  cue.update(camera, pose, race); assert.equal(cue.state, 'adjust');
+  pose.speed = 0; cue.update(camera, pose, race); assert.equal(cue.visible, false); assert.equal(cue.state, 'neutral');
+  pose.speed = 100; pose.heading += Math.PI; cue.update(camera, pose, race); assert.equal(cue.visible, false);
+  pose.heading = gate.heading; race.phase = 'paused'; cue.update(camera, pose, race); assert.equal(cue.visible, false);
 });
 
 test('vapor follows both tips across the fleet and sweep range with bounded reusable buffers', () => {

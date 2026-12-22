@@ -4,7 +4,7 @@ import bpy
 import bmesh
 import __main__ as b
 from __main__ import (patch, rings, box, lathe, tube, rail, steps, mix, ease, material,
-                      black, dark, alloy, nickel, chrome, ruby, red, led, glass)
+                      black, dark, alloy, nickel, chrome, ruby, led, glass)
 from blender_coachwork import Coach, bell, hermite, strip, pod
 from blender_sports_cars import SportsCar, panel
 from blender_supercars import Supercar
@@ -13,6 +13,7 @@ from blender_sports_rear import coupe_trim, housing
 from blender_sports_aero import upright
 from blender_racers import sides, foil, exhausts
 import blender_gt3 as gt3
+import blender_m4
 import blender_gt_grid as grid
 import blender_corvette_cx as cx
 import blender_showcars as show
@@ -22,6 +23,7 @@ import blender_single_seat as solo
 yellow = material('Endurance lamps','ffeb22',.1,.17,2.2)
 bronze = material('Magnesium','ba8840',.78,.23)
 carbon = material('Carbon rim','26282d',.61,.24)
+lock_green = material('Centre lock','89d137',.49,.23)
 orange = material('Papaya','ff9208',.38,.24)
 
 
@@ -30,10 +32,14 @@ show_models = (*show.models,'mclarenvgt','corvettecx','corvettecxr','jaguarsv')
 
 
 def wheel(model,axle=None):
+    if model=='m4gaha':
+        model='m4gt3'
     axle = axle or b.spec
     r,w = axle['radius'],axle['width']/2
     inches = axle.get('rimInches',b.spec.get('rimInches'))
     rim = inches*.0127 if inches else r*(.788 if model in concepts else .729)
+    if model=='m4clubsport':
+        rim = .263
     if model=='r8lms':
         rim += .012  # outer flange beyond the bead seat
     tread = [(w*x,r-d) for x,d in [(0,0),(.55,0),(.59,.006),(.62,0),(.8,.001),
@@ -46,13 +52,16 @@ def wheel(model,axle=None):
               'z4gt3':alloy, 'bugattivgt':alloy}.get(model,carbon)
     lathe(finish,[(-.8*w,rim-.015),(.91*w,rim-.017),(.98*w,rim-.006),(.95*w,rim+.005),(-.8*w,rim+.005)],56)
     lathe(alloy,[(.25*w,.041),(.26*w,rim*.76),(.34*w,rim*.76),(.34*w,.041)],40)
-    count = {'ae86':6,'su7ultra':5,'brz':5,'grsupra':10,'m4clubsport':7,'tomahawkr':7,
+    count = {'ae86':6,'su7ultra':5,'brz':5,'grsupra':10,'tomahawkr':7,
              'bugattivgt':8,'mustanggt3':10,'z4gt3':12}.get(model,10)
     if model=='r8lms':
         count = 5
     if model in grid.styles:
         count = grid.styles[model][6]
-    if model=='mclarenvgt':
+    if model=='m4clubsport':
+        blender_m4.club_wheel(w,rim,finish)
+        count = 0
+    elif model=='mclarenvgt':
         solo.wheel(w,rim,orange)
         count = 0
     elif model=='jaguarsv':
@@ -96,9 +105,11 @@ def wheel(model,axle=None):
             rings(finish,rows)
         if broad:
             patch(nickel,[[point(t,.09*t+q,.94) for q in (-.04,.033)] for t in [.23,.9]])
-        if model=='mustanggt3':
-            patch(red,[[point(t,u,1.01) for t in (1.001,1.05)] for u in steps(0,4.9/count,6)])
-    if model!='brz' and (b.lineup[model]['type']=='GT3' or model in ('ae86','mclarenvgt',*club_models)):
+    if model=='mustanggt3':
+        lathe(nickel,[(.957*w,rim-.008),(1.01*w,rim-.005),(1.012*w,rim+.001),(.968*w,rim+.006)],64)
+        lathe(alloy,[(.91*w,.052),(.982*w,.051),(.985*w,.045)],32)
+        tube(lock_green,(w,0,0),(w+.006,0,0),.021,6)
+    if model not in ('brz','mustanggt3') and (b.lineup[model]['type']=='GT3' or model in ('ae86','mclarenvgt',*club_models)):
         gt3.tyre_marks(model,w,r)
     if model=='r8lms':
         lathe(black,[(.961*w,rim-.01),(.994*w,rim-.004),(.994*w,rim+.003),(.944*w,rim+.006)],64)
@@ -125,7 +136,7 @@ profiles = {
     'ae86':       (.644,.673,.868,.852,-.735,.246,1.917,1.477,.683),
     'a3sport':    (.674,.744,.934,.992,-.943,.266,1.969,1.538,.713),
     'z4gt3':      (.521,.643,.802,.856,-.458,.516,1.43,1.007,.585),
-    'mustanggt3': (.704,.777,.943,.979,-.748,.295,1.906,1.282,.638),
+    'mustanggt3': (.658,.673,.9,.85,-.697,.282,1.933,1.242,.638),
     'senna':      (.423,.535,.77,.792,-1.184,.049,1.212,.769,.504),
     'r8lms':      (.543,.617,.847,.88,-.968,.101,1.726,.627,.661),
     'f296':       (.441,.579,.782,.846,-1.114,.065,1.392,.821,.55),
@@ -155,11 +166,11 @@ wings = {
     'amggt3':(1.213,.303,.984),'gt3r':(1.261,.416,.992),'ae86':(1.181,.291,.867),
     'huracan':(1.077,.217,.97),'f296':(1.175,.312,1),'r35zero':(1.263,.31,.939),
     'z4gt3':(1.211,.298,.984),'senna':(1.16,.358,.969),'a3sport':(1.371,.281,.883),
-    'mustanggt3':(1.299,.381,1.011),'r8lms':(1.144,.409,.991),'m4gt3':(1.333,.309,1.012),
+    'mustanggt3':(1.222,.407,1.011),'r8lms':(1.144,.409,.991),'m4gt3':(1.333,.309,1.012),
     'hevo2':(1.129,.304,1.006),'nismogt3':(1.321,.295,.975),'bugattivgt':(1.108,.346,1.031),
     'z06gt3':(1.189,.302,.991),'rcfgt3':(1.253,.288,.99),
     'bentleygt3':(1.248,.362,1.012),
-    'm720gt3':(1.207,.316,1.005),'vantagegt3':(1.245,.344,1.003),
+    'm720gt3':(1.207,.316,1.005),'vantagegt3':(1.236,.463,1.09),
     'fvision':(1.053,.341,.861),'fvision75':(1.059,.341,.861),'corvettecxr':(1.039,.334,1.019),
 }
 
@@ -219,6 +230,27 @@ class Edition(gt3.CompetitionBody):
                      (peak+back*(.681 if flat else .287),h-.016,-.068),
                      (peak+back*(.875 if flat else .669),mix(h,self.tail,.43),-.638 if flat else -.311),
                      (self.c,self.tail-.039,-.93 if model=='a3sport' else -.27)]
+        if model=='mustanggt3':
+            self.f = -b.nose+.122
+            self.side_window = (-.471,end,.654)
+            self.post_rake = .054
+            self.roof = [(self.a,.869,.48),(-.33,1.046,.528),(.012,1.182,.207),
+                         (peak,h,0),(.713,h-.026,-.114),(1.283,1.036,-.309),
+                         (self.c,.826,-.243)]
+        if model=='morgangt3':
+            # Short upright windscreen, shallow header, long taper into the boot.
+            self.roof = [(self.a,.724,.46),(-.043,.903,.889),(.156,h-.036,.318),
+                         (peak,h,0),(.694,h-.033,-.17),(1.154,.923,-.341),(self.c,.738,-.213)]
+            self.side_window = (-.076,end,.641)
+        if model=='exigegt3':
+            # The engine cover is almost level with the back of the roof.
+            self.roof = [(self.a,.665,.31),(-.69,.844,.546),(-.33,h-.056,.29),
+                         (peak,h,0),(.55,h-.014,-.081),(1.125,.986,-.214),(self.c,.845,-.171)]
+            self.side_window = (-.637,end,.278)
+            self.single_pane = False
+        if model=='vantagegt3':
+            self.roof = [(self.a,.777,.388),(-.435,.973,.566),(-.112,h-.063,.272),
+                         (peak,h,0),(.695,h-.034,-.164),(1.088,1.063,-.286),(self.c,.875,-.267)]
         if model=='bentleygt3':
             self.side_window = (-.578,1.21,.679)
             self.roof = [(self.a,.851,.39),(-.305,1.136,.391),(.064,1.229,.094),
@@ -281,6 +313,12 @@ class Edition(gt3.CompetitionBody):
             'supragt500':(.752,.769,.041), 'missionx':(.786,.804,.036),
             'bugattivgt':(.782,.799,.037),
         }
+        if model=='morgangt3':
+            self.shoulder = [(self.f,.668,.462),(-1.764,.695,.074),(-b.base,.739,0),
+                             (-.437,.727,-.039),(.216,.713,0),(b.base,.788,0),(self.z,.715,-.223)]
+        if model=='exigegt3':
+            self.shoulder = [(self.f,.463,.714),(-1.727,.623,.418),(-b.base,.711,0),
+                             (-.451,.717,.036),(.409,.758,.058),(b.base,.808,.03),(self.z,.815,.016)]
         if model in door_lines:
             cowl,latch,slope = door_lines[model]
             self.shoulder[2:4] = [(-.431,cowl,max(0,(cowl-wheel_top)/(b.base-.431))),
@@ -291,6 +329,10 @@ class Edition(gt3.CompetitionBody):
             self.shoulder[:3] = [(self.f,corner,.258),(-1.695,.658,.174),
                                  (-b.base,.709,.108),(-.834,.765,.116),(-.431,.798,.045)]
 
+        if model=='mustanggt3':
+            self.shoulder = [(self.f,corner,.47),(-1.93,.781,.273),(-1.58,.846,.084),
+                             (-1.1,.875,0),(-.65,.873,-.018),(.37,.848,.036),
+                             (b.base,.855,-.012),(2.072,.818,0),(self.z,self.tail,.148)]
         if model=='supragt500':
             self.shoulder[:3] = [(self.f,corner,.315),(-1.838,.677,.214),
                                  (-b.base,.757,.046),(-.826,.767,-.018),(-.431,.752,0)]
@@ -329,6 +371,12 @@ class Edition(gt3.CompetitionBody):
         return x,y,w
 
     def window_band(self,z):
+        if self.model=='mustanggt3':
+            # Swept A pillar, straight sill and pointed quarter light.
+            low = hermite([(-.471,.921,.014),(.657,.939,.016),(1.08,.956,.081),(1.242,1.008,.68)],z)
+            high = hermite([(-.471,.94,.64),(-.137,1.121,.388),(.216,1.169,.023),
+                            (.643,1.145,-.093),(1.097,1.078,-.265),(1.242,1.023,-.61)],z)
+            return low,high
         if self.model in ('hevo2','huracan'):
             # The sill turns up at the mirror triangle, then climbs gently
             # towards the engine cover. The quarter light ends in a wedge.
@@ -351,6 +399,9 @@ class Edition(gt3.CompetitionBody):
 
     def glass_width(self,z,h):
         k = max(0,min(1,(h-self.line(z))/(b.spec['height']-self.line(z))))
+        if self.model=='vantagegt3':
+            # The backlight narrows before the raised ducktail.
+            return .536+.158*(1-k)-.144*ease((z-.399)/1.19)-.091*ease((-z-.22)/.57)
         if self.model=='mclarenvgt':
             # Narrow the upper edge of the wraparound canopy.
             return .451-.182*k*k-.099*ease((-z-.291)/.942)-.139*ease((z-.355)/1.046)
@@ -394,7 +445,7 @@ class Edition(gt3.CompetitionBody):
             'grsupra':[(-1.70,.601,.23),(-1.235,.705,.18),(-1.00,.756,.265)],
             'brz':[(-1.72,.625,.247),(-1.29,.721,.168),(-1.041,.771,.225)],
             'supragt500':[(-1.737,.602,.179),(-1.25,.66,.114)],
-            'bentleygt3':[(-1.5,.833,.105)], 'ae86':[(-1.41,.787,.193)], 'mustanggt3':[(-1.69,.874,.119)],
+            'bentleygt3':[(-1.5,.833,.105)], 'ae86':[(-1.41,.787,.193)], 'mustanggt3':[(-1.89,.803,.203),(-1.46,.858,.048),(-.97,.897,.02)],
             'senna':[(-1.94,.668,.212)], 'r8lms':[(-1.902,.686,.294),(-1.458,.798,.119)],
             'huracan':[(-1.789,.704,.268)], 'hevo2':[(-1.776,.683,.257)],
             'z4gt3':[(-1.453,.74,.082)], 'rcfgt3':[(-1.465,.831,.098)],
@@ -407,6 +458,11 @@ class Edition(gt3.CompetitionBody):
 
     def setback(self,d,u,v):
         if d>0:
+            if self.model=='mustanggt3':
+                # Pull the tail in below the ducktail. The diffuser extends
+                # beyond the bumper, with the wing projecting furthest aft.
+                return (.203+.096*abs(u)**4+.081*bell((v-.837)/.089)
+                        -.042*bell((v-.591)/.124)+.058*ease((.48-v)/.28))
             offset = Coach.setback(self,d,u,v)
             if b.spec.get('gt3'):
                 # Recess the diffuser and its mesh behind the rolled exhaust
@@ -435,9 +491,11 @@ class Edition(gt3.CompetitionBody):
         if b.spec.get('gt3'):
             # Radius at the outer headlamp and depth of the turnover into the hood.
             # The upright Ford and Lexus retain a flatter, more vertical front.
+            if self.model=='mustanggt3':
+                return .149*abs(u)**3+.053*bell((v-.761)/.158)+.087*ease((.45-v)/.41)
             sweep,turn = grid.styles[self.model][4:6] if self.model in grid.styles else {
                 'f296':(.262,.135), 'm720gt3':(.266,.126), 'hevo2':(.207,.092),
-                'mustanggt3':(.114,.081), 'z4gt3':(.204,.128),
+                'z4gt3':(.204,.128),
                 'bentleygt3':(.158,.081), 'vantagegt3':(.238,.139), 'rcfgt3':(.152,.095), 'z06gt3':(.222,.116)
             }[self.model]
             inset = grid.nose_relief(self.model,abs(u),v) if self.model in grid.styles else 0
@@ -453,6 +511,10 @@ class Edition(gt3.CompetitionBody):
         if self.model in ('hevo2','huracan'):
             # Clear the lower seal between the wheel crest and the mirror.
             wing -= .055*bell((z+.693)/.42)*ease((x-.41)/.23)*(1-x**12)
+        if self.model=='morgangt3':
+            # Form the valley between the bonnet spine and the independent
+            # wheel housings. Both shapes merge before the windscreen.
+            wing -= (.052*bell((x-.698)/.052)+.036*bell((x-.234)/.048))*ease((-z-.55)/.479)*(1-x**12)
         if not b.spec.get('gt3'):
             # Run each wheel pod back into the shoulder without disturbing
             # the shared deck seam or the straight centre of a light bar.
@@ -468,7 +530,7 @@ class Edition(gt3.CompetitionBody):
             (.056 if self.concept else .007 if b.spec.get("gt3") else .014)*bell((x-.799)/.149)-trough*bell((x-.314)/.22))
 
     def arch_liner(self,s,x,y,z):
-        if z>0 or self.model not in show_models:
+        if z>0 or (self.model not in show_models and self.model!='morgangt3'):
             return super().arch_liner(s,x,y,z)
         # Dip under the valley between the canopy and the raised wheel pod.
         # Recover the full arch radius before reaching the tyre shoulder.
@@ -489,7 +551,22 @@ class Edition(gt3.CompetitionBody):
             pod(black,(s*x,seat['y']-.023,z),(.129,.143,.071),10)
 
     def wing_mirror(self,s,z):
-        if self.model=='missionx':
+        if self.model=='mustanggt3':
+            z -= .066
+        if self.model in ('morgangt3','exigegt3','vantagegt3'):
+            # Small race mirrors mount on the sail panel, inboard of the flares.
+            x,y,span = {'morgangt3':(.696,.851,.076),'exigegt3':(.745,.866,.068),
+                        'vantagegt3':(.925,.97,.076)}[self.model]
+            foot = self.glass_width(z,self.line(z))
+            tube(black,(s*(foot-.025),self.line(z)-.018,z),(s*x,y-.014,z-.05),.012,8)
+            pod(black,(s*x,y,z-.06),(span,.043,.054),12)
+            pod(nickel,(s*x,y,z-.026),(.83*span,.032,.023),10)
+            layer = gt3.print_layer()
+            cap = patch(b.paint,[[(s*(x+span*cos(a)*cos(t)),y+.044*sin(t),z-.06-.055*sin(a)*cos(t))
+                                  for a in steps(.12,pi-.12,12)] for t in steps(.01,1.52,6)])
+            for vertex in cap:
+                vertex[layer] = (1518,1600,1)
+        elif self.model=='missionx':
             # Short camera stalks sit level with the lower edge of the windscreen.
             tube(black,(s*.493,.873,z),(s*.745,.927,z-.046),.011,7)
             pod(black,(s*.769,.929,z-.051),(.067,.022,.04),10)
@@ -510,10 +587,19 @@ class Edition(gt3.CompetitionBody):
         back = min(limit, post+.038)
         if self.model in ('hevo2','huracan'):
             back = .426  # door latch sits aft of the raked window post
+        if self.model=='mustanggt3':
+            a = -.695
+            # Carbon return under the door and the rear bumper cut-out.
+            patch(black,[[(s*x,y,z) for x,y in ((.95,.154),(1.021,.112),(1.022,.084),(.897,.084))]
+                         for z in steps(-.975,.975,12)])
+            patch(black,[[self.side(s,z,h,d) for h,d in ((.281+.125*t,.003),(.24,.019),(.107,.011),(.09,-.121))]
+                         for t in steps(0,1,18) for z in [1.76+.79*t]])
         if not self.concept:
             for z in (a,back):
                 rail(dark,[self.side(s,z,y,.003) for y in steps(.211,self.fender(z),12)],.003,4)
-            if self.model in ('ae86','a3sport','z4gt3','mustanggt3','bentleygt3'):
+            if self.model=='mustanggt3':
+                pod(black,self.side(s,.566,.705,.012),(.015,.016,.118),12)
+            elif self.model in ('ae86','a3sport','z4gt3','bentleygt3'):
                 pod(black,self.side(s,back-.133,self.fender(back)-.039,.012),(.013,.016,.083),9)
             if self.model=='ae86':
                 # Keep the dark rub strip level and stop it at each wheel opening.
@@ -552,14 +638,20 @@ class Edition(gt3.CompetitionBody):
             elif self.model=='mclarenvgt':
                 solo.flank(flank)
             elif self.model=='senna':
-                # Track the strong undercut along both axes to keep the intake
-                # surface outside the door at the roll into the sill.
-                stations = [(-.662,.29,.307),(-.36,.222,.439),(.21,.132,.701),
-                            (.65,.136,.817),(.84,.231,.669)]
-                rows = [tuple(mix(x,y,t) for x,y in zip(a,c))
-                        for a,c in zip(stations,stations[1:]) for t in steps(0,1,6)[:-1]]
-                panel(black,flank,rows+[stations[-1]],.018,10)
-                ribbon(alloy,flank,curve((-.634,.281),(.177,.14),(.611,.066),(.823,.222),18),.024,.012)
+                # The lower tinted insert sits forward of the folded carbon scoop.
+                pane = [(-.622,.48,.523),(-.524,.347,.566),(-.382,.267,.611),
+                        (-.137,.291,.676),(.102,.377,.72),(.242,.529,.742),(.287,.697,.725)]
+                insert(flank,pane,.027,rim=black,centre=glass,cuts=9)
+                ribbon(alloy,flank,[(z,lo) for z,lo,_ in pane],.031,.007)
+                scoop = [(-.38,.153,.161),(.067,.115,.253),(.315,.119,.497),
+                         (.519,.132,.745),(.697,.166,.764),(.834,.327,.652)]
+                insert(flank,scoop,.034,cuts=10)
+                for t in (.3,.53,.76):
+                    ribbon(carbon,flank,[(z,mix(lo,hi,t)) for z,lo,hi in scoop[2:]],.042,.014)
+                patch(carbon,[[flank(z,hi+dt,h) for dt,h in
+                               [(-.039,.029),(-.012,.069),(.022,.063),(.053,.01)]]
+                              for z,lo,hi in scoop])
+                ribbon(alloy,flank,curve((-.414,.151),(.177,.14),(.711,.066),(.823,.33),18),.041,.012)
             elif self.model in ('huracan','hevo2'):
                 # Preserve the painted diagonal blade separating the two side intakes.
                 path = [(.177,.136,.154),(.41,.143,.256),(.642,.171,.546),
@@ -576,8 +668,11 @@ class Edition(gt3.CompetitionBody):
                                   (.851,.646,.802)],.019,4)
             if self.model=='senna':
                 panel(black,flank,[(.421,.781,.803),(.648,.717,.927),(.974,.756,.971)],.012,3)
-        patch(black,[[self.side(s,z,self.sill+y,x) for x,y in [(.009,.074),(.057,.032),(.052,.002)]]
-                     for z in steps(-limit,limit,18)])
+        # The Mustang has a separate rocker box. Keep the inner return
+        # inboard of its low oval side pipe, including at full flare.
+        if self.model!='mustanggt3':
+            patch(black,[[self.side(s,z,self.sill+y,x) for x,y in [(.009,.074),(.057,.032),(.052,.002)]]
+                         for z in steps(-limit,limit,18)])
         if self.model=='mclarenvgt':
             rail(orange,[self.side(s,z,self.sill+.032,.059) for z in steps(-limit,limit,36)],.005,6)
 
@@ -777,8 +872,8 @@ class Edition(gt3.CompetitionBody):
                         guide += [(.837,.774),(.764,.763)]
                     running_light(lens,guide,.036,.008)
             if m in ('senna','mustanggt3'):
-                # Keep both canards below the Mustang's yellow auxiliary lamps.
-                heights, rise = ((.084,.167),.131) if m=='mustanggt3' else ((.225,.386),.258)
+                # The Mustang has short canards beside the auxiliary lamps.
+                heights, rise = ((.269,.321),.142) if m=='mustanggt3' else ((.225,.386),.258)
                 for v in heights:
                     patch(black,[[lens(u,v+rise*t,d) for d in (.012,.105*t+.014)]
                                  for t in steps(0,1,8) for u in [.671+t*.312]])
@@ -1103,6 +1198,8 @@ class R8LMS(Edition):
 
 
 def wing(c,model):
+    if model=='m4clubsport':
+        return blender_m4.club_wing(c)
     if model=='mclarenvgt':
         solo.wing(orange)
         return
@@ -1112,6 +1209,8 @@ def wing(c,model):
     if model not in wings:
         return
     height,chord,w = wings[model]
+    if b.spec.get('gaha'):
+        height,w = 1.283,.961
     start = b.tail-chord-.067
     if model=='corvettecxr':
         cx.rear_wing(height,chord,w,start)
@@ -1135,7 +1234,10 @@ def wing(c,model):
     if not b.spec.get('gt3'):
         foil(black,w,height,start,chord,.039,.038)
     else:
-        gt3.wing_section(w,height,start,chord)
+        # The Vantage blade has a steep incidence. Pitch the lettering
+        # with its surface, keeping the rear lip at the specified height.
+        drop = .069 if b.spec.get('gaha') else .089 if model=='vantagegt3' else 0
+        gt3.wing_section(w,height,start,chord,drop)
         # Narrow turned-up edge of the rear wing, following its plan sweep.
         patch(black,[[(w*t,height+dy,start+chord+.038*t*t+dz)
                       for dy,dz in ((.038,-.009),(.064,-.006),(.064,.002),(.035,.003))]
@@ -1143,9 +1245,10 @@ def wing(c,model):
         # Keep the top print outboard of the rear banner on wrapped wings.
         def wing_brand(u,v,offset=0):
             t = .205+.758*v
-            x = offset+.365*(u-.5) if offset else (1.32 if model=='mustanggt3' else .951)*(u-.5)
+            span = 1.89 if b.spec.get('gaha') else 1.32 if model=='mustanggt3' else .951
+            x = offset+.365*(u-.5) if offset else span*(u-.5)
             h = mix(.023,.031,(t-.13)/.26) if t<.39 else mix(.031,.006,(t-.39)/.61)
-            return x,height+.039*t+h+.004,start+chord*t+.038*(x/w)**2
+            return x,height+.039*t+h+.004-drop*(1-t),start+chord*t+.038*(x/w)**2
         if b.spec.get('rearPrint'):
             # Sloped return, printed on the face visible from the chase camera.
             # Keep the full span inside the endplates and the wing height.
@@ -1155,8 +1258,12 @@ def wing(c,model):
             gt3.decal(lip,(1146,1526),36,(520,548))
             patch(black,[[(x,y-.001,z-d) for d in (0,.019)]
                          for x,y,z in (lip(u,1) for u in steps(0,1,36))])
+            if b.spec.get('gaha'):
+                # One full-width wordmark, read from the nose over the roof.
+                gt3.decal(lambda u,v:wing_brand(1-u,1-v),(6,250),40,(1622,1659))
             for s in sides:
-                gt3.decal(lambda u,v:wing_brand(u,v,s*.752),(6,250),10,(1622,1659))
+                if not b.spec.get('gaha'):
+                    gt3.decal(lambda u,v:wing_brand(u,v,s*min(.752,w-.199)),(6,250),10,(1622,1659))
                 for t in (.12,.21,.30):
                     x = s*(w-t)
                     z = start+chord+.038*(x/w)**2
@@ -1175,15 +1282,30 @@ def wing(c,model):
         if b.lineup[model]['type']=='GT3':
             gt3.decal(lambda u,v:(side*(w+.012),height+.064-.11*v,
                       mix(start+.11,b.tail-.067,u if side<0 else 1-u)),(1244,1490),3,(1542,1607))
-        upright(side*w,[(height-.081,start+.052),(height+.078,start+.102),
-                        (height+.107,b.tail-.014),(height-.069,b.tail-.056)],.019)
         if model=='senna':
-            upright(side*w,[(.457,b.tail-.219),(.577,b.tail-.067),(height,b.tail-.044),
-                            (height,start+.07)],.023)
+            upright(side*w,[(height-.06,start+.04),(height+.052,start+.089),
+                            (height+.089,b.tail-.014),(height-.134,b.tail-.056),
+                            (height-.197,start+.192)],.022,carbon)
+            for dz in (.119,.264):
+                tube(nickel,(side*w,height+.014,start+dz),
+                     (side*(w+.016),height+.014,start+dz),.009,8)
+            upright(side*.518,[(base+.03,start-.031),(base+.03,start+.13),
+                               (height+.012,start+.246),(height+.012,start+.168)],.024,carbon)
+        else:
+            upright(side*w,[(height-.081,start+.052),(height+.078,start+.102),
+                            (height+.107,b.tail-.014),(height-.069,b.tail-.056)],.019)
 
 
 def body(model,family):
     # Shared tooling uses the original car's lamp and wheel identifiers.
+    asset = model
+    if asset=='m4gaha':
+        model = 'm4gt3'
+        b.spec['gaha'] = True
+        coat = b.paint.node_tree.nodes['Principled BSDF'].inputs
+        coat['Roughness'].default_value = .48
+        coat['Coat Weight'].default_value = .27
+        coat['Coat Roughness'].default_value = .36
     b.key = family
     try:
         if family=='su7':
@@ -1206,6 +1328,14 @@ def body(model,family):
             c = Edition(model) if model in profiles else gt3.coupe(model)
         c.skin()
         c.greenhouse()
+        if model=='senna':
+            # Centre ram-air duct tapers down into the rear screen.
+            def scoop(z,w,h):
+                return [c.screen(z,w*cos(a),h*sin(a)-.004) for a in steps(0,pi,20)]
+            patch(carbon,[scoop(*row) for row in [(.168,.215,.058),(.152,.234,.07),
+                          (.206,.248,.078),(.347,.229,.081),(.53,.21,.073),
+                          (.723,.193,.058),(.917,.152,.038),(1.084,.109,.002)]])
+            patch(dark,[scoop(.168,.215,.058),scoop(.219,.193,.038),scoop(.23,.18,.002)])
         c.nose_trim()
         if model in profiles or model=='gt3rs':
             c.tail_trim()
@@ -1219,16 +1349,41 @@ def body(model,family):
                 if family=='m4':
                     exhausts(.119,.052,.023)
             if model=='m4clubsport':
-                foil(b.paint,.806,.956,2.163,.216,.064,.041)
+                blender_m4.club_cage(c)
         if 'sideExhaust' in b.spec:
             side_exits(c,model)
         if model=='jaguarsv':
             jag.tail_taper()
         wing(c,model)
         gt3.details(c,model)
+        if model=='mustanggt3':
+            x,y,z = c.screen(.244,0)
+            box(black,(x,y+.009,z),(.081,.038,.081),.012)
+            tube(black,(x,y+.02,z),(x,y+.03,z+.001),.004,6)
+        if model in ('exigegt3','morgangt3'):
+            # Carry the plate, decals and rain light with the bumper skin.
+            # Turn the apron up behind the rear tyres. Keep the centre exhaust
+            # and the inlet to the wheel well stationary.
+            for vertex in b.bm.verts:
+                x,back,h = vertex.co
+                z = -back
+                ramp = ease((z-b.base-.363)/.24)*ease((.65-h)/.478)
+                # Keep the central diffuser floor continuous between its ribs.
+                outer = ease((abs(x)-.55)/.218)
+                if model=='morgangt3':
+                    vertex.co.z += .091*ramp*outer
+                else:
+                    vertex.co.z += .224*ramp*outer
+                    vertex.co.y += .143*outer*ease((z-1.59)/.35)*ease((.298-h)/.166)
+                    # The Lotus has a rounded chin in place of a squared plinth.
+                    vertex.co.y -= .071*ease((-z-1.58)/.41)*ease((h-.119)/.211)
+                    vertex.co.x *= 1-.068*ease((-z-1.62)/.36)*ease((h-.096)/.312)
+        if model in ('gt3rs','brz','grsupra'):
+            from blender_touring_parts import fit
+            fit(c,model)
         bmesh.ops.translate(b.bm,verts=list(b.bm.verts),vec=(0,0,-b.r))
     finally:
-        b.key = model
+        b.key = asset
 
 
 def rocker_screen(c,model,s,lip):
@@ -1236,7 +1391,7 @@ def rocker_screen(c,model,s,lip):
     # on the Lexus, mesh on the GT-R and exposed headers on the Mustang.
     length = b.base-c.arch-.046
     x = lip-.015
-    height = .284 if model=='nismogt3' else .274
+    height = {'nismogt3':.284,'mustanggt3':.231}.get(model,.274)
     patch(black,[[c.side(s,d,height+.014,.003),(s*(x-.003),height,d),
                   (s*x,height-.012,d),(s*x,.136,d),(s*(x+.003),.121,d),
                   (s*(x-.092),.12,d)] for d in steps(-length,length,26)])
@@ -1252,11 +1407,11 @@ def rocker_screen(c,model,s,lip):
         for j in range(6):
             d = -.798+.075*j+.021*j*j
             w = .034+.014*j
-            strip(alloy,lambda u,v,h:flank(u+.58*(v-.2),v,h),
-                  d-w,d+w,.201,.045,.005,power=5,n=8)
+            strip(alloy,lambda u,v,h:flank(u+.58*(v-.163),v,h),
+                  d-w,d+w,.163,.032,.005,power=5,n=8)
             for edge in (-1,1):
-                ribbon(nickel,flank,[(d-.58*.038+edge*w*.71,.163),
-                                     (d+.58*.038+edge*w*.71,.239)],.007,.003)
+                ribbon(nickel,flank,[(d-.58*.028+edge*w*.71,.135),
+                                     (d+.58*.028+edge*w*.71,.191)],.007,.003)
     else:
         for d in (-.607,-.21,.187):
             strip(dark,flank,d-.163,d+.163,.206,.055,.002,power=8)
@@ -1277,7 +1432,7 @@ def side_exits(c,model):
     ry,rz = {'xkrgt3':(.05,.073),'slsgt3':(.056,.086),'vipergt3r':(.057,.074),
              'morgangt3':(.054,.069),'amggt3':(.052,.083),'vantagegt3':(.051,.087),'supragt500':(.069,.088),
              'bentleygt3':(.052,.091),'rcfgt3':(.048,.054),'nismogt3':(.051,.054),
-             'm4gt3':(.064,.092),'mustanggt3':(.049,.064)}[model]
+             'm4gt3':(.064,.092),'m4clubsport':(.055,.058),'mustanggt3':(.049,.064)}[model]
     for s in (1,) if outlet.get('rightOnly') else sides:
         if model in ('nismogt3','mustanggt3','rcfgt3'):
             rocker_screen(c,model,s,lip)
@@ -1324,6 +1479,11 @@ def unwrap(mesh):
         if b.key in ('tlxgt','mcgt3') and face.center.y>b.nose-.46 and h<.58:
             # Both liveries change colour vertically at the radiator.
             # Continue the side valance below the lamps on the front plane.
+            top = False
+        if b.key=='mustanggt3' and -face.center.y>2.06 and h>.78:
+            top = True
+        elif b.key in ('mustanggt3','m4clubsport') and abs(face.center.x)>.61:
+            # Keep the continuous blue shoulder on the same island as the door.
             top = False
         if b.key=='gt3r' and -.5 < -face.center.y < 1.79 and abs(face.center.x)>.592:
             # Carry the side graphics continuously over the shoulder weld.
@@ -1387,6 +1547,24 @@ def gallery():
                 entry = b.lineup[model]
                 primary = {'amggt3':'amgcamo','m4gt3':'m4gt388','f296':'f296piloti','hevo2':'hgold',
                            'nismogt3':'nismo23','r8lms':'r8sport15'}.get(model,next(iter(entry['liveries'])))
+                if profile and id=='mustanggt3':
+                    # Register the axle midpoint in the 688 x 235 side photo.
+                    rig.rotation_euler.z = radians(-90)
+                    metres_per_pixel = 2*spec['halfBase']/293
+                    rig.location.x = (344-328.5)*metres_per_pixel
+                    b.camera.data.type = 'ORTHO'
+                    # Keep the studio lights and reflections, but export an
+                    # alpha silhouette for overlaying the reference photo.
+                    studio = [o for o in b.scene.collection.objects if o.type=='MESH' and o.visible_camera]
+                    for o in studio:
+                        o.visible_camera = False
+                    b.scene.render.film_transparent = True
+                    b.render(view_dir/(model+'-side.png'),1376,470,688*metres_per_pixel,
+                             93.9*metres_per_pixel,0,7,roll=-.01)
+                    b.scene.render.film_transparent = False
+                    for o in studio:
+                        o.visible_camera = True
+                    rig.location.x = 0
                 if profile and id=='gt3rs':
                     rig.rotation_euler.z = radians(-90)
                     b.camera.data.type = 'ORTHO'

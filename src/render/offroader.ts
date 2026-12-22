@@ -1,5 +1,9 @@
+import { shapeSideProfile } from './side-profile';
 import { prepareCarWheels } from './wheel-finish';
+import type { WheelTravel } from './wheel-travel';
+import { ROAD_SURFACE_OFFSET } from './road';
 import { shadeCarGlass } from './vehicle-glass';
+import { pressUndertray } from './undertray';
 import { finishLamp, stopIntensity, tailIntensity } from './vehicle-lamps';
 import { Driver } from './driver';
 import { contactShadow } from './ground-shadow';
@@ -117,7 +121,7 @@ export class Offroader {
     this.driver = new Driver(vehicle);
     this.group.add(this.driver.mesh);
     const titan = vehicle.id === 'titan';
-    const expedition = vehicle.id === 'wrangler318';
+    const expedition = vehicle.id === 'wrangler318' || vehicle.id === 'broncor';
     const gecko = vehicle.id === 'gecko';
     const ultra4 = vehicle.id === 'scorpion' || vehicle.id === 'cobra';
     if (sideExhaust) {
@@ -144,7 +148,7 @@ export class Offroader {
     const graphite = new THREE.MeshStandardMaterial({ color: '#323a43', metalness: .54, roughness: .34 });
     const chrome = new THREE.MeshStandardMaterial({ color: '#becad2', metalness: .68, roughness: .22 });
     const springFinish = spring && new THREE.MeshStandardMaterial({
-      color: expedition ? '#ae192d' : gecko ? '#c5cbd0' : vehicle.id === 'scorpion' ? '#343a40' : '#ef913d',
+      color: vehicle.id === 'broncor' ? '#272b32' : expedition ? '#ae192d' : gecko ? '#c5cbd0' : vehicle.id === 'scorpion' ? '#343a40' : '#ef913d',
       metalness: .33, roughness: .29,
     });
     for (const i of this.indices) {
@@ -314,7 +318,8 @@ export class Offroader {
       if (!this.group.parent) { disposeObject(scene); return; }
       scene.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
-        finishLamp(node.material);
+        if (node.material.name === 'Graphite' && node.parent?.name === id+'_body') pressUndertray(node.geometry,vehicle);
+        finishLamp(node.material, node.geometry);
         if (node.material.name === 'Tinted glass') shadeCarGlass(node.geometry, node.material, vehicle);
         if (node.material.name === 'Brake') this.brakeLight = node.material;
         if (node.material.name === 'Paint_' + id) {
@@ -323,6 +328,7 @@ export class Offroader {
           else node.material = this.rimPaint ??= node.material.clone();
         }
       });
+      shapeSideProfile(scene.getObjectByName(id + '_body')!, vehicle);
       const wheels = this.indices.map(i => scene.getObjectByName(id + '_hub' + i)!);
       prepareCarWheels(wheels, vehicle);
       for (const [i, mesh] of wheels.entries()) {
@@ -354,7 +360,7 @@ export class Offroader {
     const { radius, halfBase, halfTrack } = this.vehicle.suspension!;
     // On mixed race roads the same chassis uses the four road contact points.
     const travel = pose.suspension?.travel ?? pose.ride?.travel;
-    this.group.position.y = pose.position.y + radius + (pose.ride?.height ?? 0);
+    this.group.position.y = pose.position.y + radius + (pose.ride ? pose.ride.height + ROAD_SURFACE_OFFSET : 0);
     this.inverse.copy(this.group.quaternion).invert();
     this.vertical.copy(up).applyQuaternion(this.inverse);
     for (const i of this.indices) {
@@ -392,7 +398,7 @@ export class Offroader {
     span(this.cable, this.fairlead, this.hook);
   }
 
-  update(speed: number, steering: number, driftAngle: number, brake: boolean, handbrake: boolean, dt: number, throttle = false) {
+  update(speed: number, steering: number, driftAngle: number, brake: boolean, handbrake: boolean, dt: number, throttle = false, motion?: WheelTravel) {
     this.needsPaint = false;
     const { halfBase, halfTrack, radius } = this.vehicle.suspension!;
     const rearRatio = rearSteering(this.vehicle.suspension!, speed, this.steeringMode);
@@ -404,8 +410,10 @@ export class Offroader {
       const tangent = i < 2 ? front : i < 4 ? rear : (front + rear) / 2;
       this.hubs[i].rotation.y = Math.atan(tangent / Math.max(.1, path));
       const locked = i < 2 ? this.frontLocked : this.rearLocked;
-      const rolling = Math.hypot(locked ? 1 : path, tangent);
-      if (!handbrake || i < 2) this.wheels[i].rotation.x -= (speed * rolling + this.treadSlip[i]) * dt / radius;
+      if (handbrake && i >= 2) continue;
+      const distance = motion ? motion.distance(locked ? 0 : side(i) * halfTrack, axle(i) * halfBase,
+        locked ? Math.atan(tangent) : this.hubs[i].rotation.y) : speed * dt * Math.hypot(locked ? 1 : path, tangent);
+      this.wheels[i].rotation.x -= (distance + this.treadSlip[i] * dt) / radius;
     }
     this.driver.update((this.hubs[0].rotation.y + this.hubs[1].rotation.y) / 2, driftAngle, speed, brake, throttle, dt);
     if (this.brakeLight) this.brakeLight.emissiveIntensity = brake || handbrake ? stopIntensity : tailIntensity;

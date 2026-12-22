@@ -6,6 +6,7 @@ import { crossSlideStrength, railForce } from './simulation/longboard-motion';
 import { OncomingAudio } from './oncoming-audio';
 import { RailAudio } from './rail-audio';
 import { CircuitAudio } from './circuit-audio';
+import { nightFinishTime } from './circuit-finish';
 import type { Camera } from 'three';
 import { settings } from './settings';
 
@@ -26,13 +27,9 @@ export class RallyAudio {
   private rail?: RailAudio;
   private circuit?: CircuitAudio;
   private wind?: { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode };
-  private lastVolley = 0;
   private lastPop = 0;
   private readonly lastStrike = [0, 0];
   private readonly nextThump = [0, 0];
-  private lastLaunch = 0;
-  private lastKills = 0;
-  private lastDamage = 0;
   private lastGate = 0;
   private lastNote = -1;
   private lastJump = -1;
@@ -163,7 +160,7 @@ export class RallyAudio {
 
   reset() {
     this.lastPop = 0; this.lastStrike.fill(0); this.nextThump.fill(0);
-    this.lastVolley = this.lastLaunch = this.lastKills = this.lastDamage = 0; this.lastGate = 0; this.lastNote = -1; this.lastJump = -1; this.lastCountdown = -1; this.silence(); }
+    this.lastGate = 0; this.lastNote = -1; this.lastJump = -1; this.lastCountdown = -1; this.silence(); }
   silence() {
     this.circuit?.silence();
     if (this.context) this.wind?.gain.gain.setTargetAtTime(0, this.context.currentTime, .025);
@@ -179,15 +176,21 @@ export class RallyAudio {
     if (!this.context || !this.master) return;
     const c = this.context;
     const active = (race.phase === 'racing' || race.phase === 'countdown') && settings.sound;
+    const finish = settings.sound ? nightFinishTime(race, settings.night) : undefined;
+    const cheering = finish !== undefined && race.finishCoastRemaining > .14;
     if (this.circuit && race.track !== this.circuit.track) {
       this.circuit.dispose();
       this.circuit = undefined;
     }
-    if (active && race.track.definition.grandstands && this.roadNoise && this.engineGain) {
+    if ((active || cheering) && race.track.definition.grandstands && this.roadNoise && this.engineGain) {
       this.circuit ??= new CircuitAudio(race.track, c, this.roadNoise, this.engineGain, this.master);
-      this.circuit.update(race.position, race.heading, camera, race.speed, race.phase === 'countdown');
+      if (cheering) {
+        this.engineGain.gain.setTargetAtTime(0, c.currentTime, .16);
+        this.noiseGain!.gain.setTargetAtTime(0, c.currentTime, .12);
+        this.circuit.finish(finish);
+      } else this.circuit.update(race.position, race.heading, camera, race.speed, race.phase === 'countdown');
     } else this.circuit?.silence();
-    this.master.gain.setTargetAtTime(active ? 0.5 : 0, c.currentTime, 0.1);
+    this.master.gain.setTargetAtTime(active || cheering ? 0.5 : 0, c.currentTime, 0.1);
     if (race.motorized && !race.spectating) this.drivingSounds(race, active, c.currentTime);
     const traffic = race.downhillTraffic;
     const load = this.updateWind(race, c, active);
@@ -261,15 +264,6 @@ export class RallyAudio {
       if (race.splits.length > this.lastGate) {
         const missed = race.splits.at(-1)!.missed;
         this.beep(missed ? 260 : 760, 0.19, missed ? 145 : 1140);
-      }
-      const combat = race.challenge.combat;
-      if (combat) {
-        if (combat.damage !== this.lastDamage) this.beep(180, 0.3, 48);
-        else if (combat.kills !== this.lastKills) this.beep(510, 0.24, 1460);
-        else if (combat.launches !== this.lastLaunch) this.beep(230, 0.34, 930);
-        else if (combat.shots !== this.lastVolley) this.beep(750, 0.064, 180);
-        this.lastDamage = combat.damage; this.lastKills = combat.kills;
-        this.lastVolley = combat.shots; this.lastLaunch = combat.launches;
       }
       this.lastGate = race.splits.length;
     } else {

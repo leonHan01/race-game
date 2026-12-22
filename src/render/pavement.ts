@@ -6,12 +6,13 @@ import { uphillSide } from './downhill-road';
 import type { PassSites } from './mountain-pass';
 import { bindRoadSurface, surfaceTile, wheelWear } from './road-surface';
 import { ribbon } from './road';
+import { mapRandom } from './map-details';
 import hardware from './generated/pavement.json';
 import banks from './generated/banks.json';
 
 type Shade = ReturnType<typeof roadShade>;
 
-export function buildPavement(root: THREE.Object3D, track: Track, sites: PassSites, shade: Shade) {
+export function buildPavement(root: THREE.Object3D, track: Track, sites: PassSites, shade: Shade, stage = track.definition) {
   const half = track.roadWidth / 2, edge = track.shoulderEdge;
   const tile = surfaceTile();
   const { theme } = track.definition;
@@ -28,6 +29,8 @@ export function buildPavement(root: THREE.Object3D, track: Track, sites: PassSit
   road.name = 'rally-road';
   shoulders.name = 'pass-shoulders';
   root.add(road, shoulders);
+  const autumn = stage.id === 'akina' && !stage.scenery?.landscape;
+  verge.userData.mapleLitter = autumn;
   bindRoadSurface(track, surface, tile, 'road');
   bindRoadSurface(track, verge, tile, 'shoulder');
   wheelWear(track, road.geometry);
@@ -43,14 +46,38 @@ export function buildPavement(root: THREE.Object3D, track: Track, sites: PassSit
     approaches.push(metres, +active, metres, +active);
   }
   road.geometry.setAttribute('bend', new THREE.Float32BufferAttribute(approaches, 2));
-  addFittings(root, track, sites, shade, road.geometry, sides);
+  addFittings(root, track, sites, shade, road.geometry, sides, autumn);
   sides.forEach(side => side.dispose());
+}
+
+// Millimetres, like the baked hardware. A raised midrib and five pointed
+// lobes keep each leaf legible against the darker shoulder under the trees.
+function mapleDrift(random: () => number) {
+  const patch: typeof hardware.stud = { p: [], c: [], i: [] };
+  const tones = ['#d79726','#e9b64a','#b64419','#8c4022','#cc541c'].map(hex => new THREE.Color(hex));
+  for (let n = 0; n < 10; n++) {
+    const x = (random() - .5) * 720, z = (random() - .5) * 3430;
+    const heading = random() * 2 * Math.PI, size = 82 + random() * 57;
+    const tint = tones[Math.floor(random() * tones.length)];
+    const base = patch.p.length / 3;
+    patch.p.push(x,z,23);
+    patch.c.push(tint.r * 1000,tint.g * 1000,tint.b * 1000);
+    for (let j = 0; j < 10; j++) {
+      const a = heading + j * Math.PI / 5;
+      const r = size * (j % 2 ? .41 : j === 0 ? 1 : .8);
+      patch.p.push(x + Math.cos(a) * r, z + Math.sin(a) * r, 9 + 5 * random());
+      const fade = 640 + random() * 310;
+      patch.c.push(tint.r * fade,tint.g * fade,tint.b * fade);
+      patch.i.push(base,base + 1 + j,base + 1 + (j + 1) % 10);
+    }
+  }
+  return patch;
 }
 
 // Project directly onto the two triangles of the rendered ribbon. Sampling
 // the centreline again at the stud can bury it on the inside of a hairpin.
 function addFittings(root: THREE.Object3D, track: Track, sites: PassSites, shade: Shade,
-  road: THREE.BufferGeometry, sides: THREE.BufferGeometry[]) {
+  road: THREE.BufferGeometry, sides: THREE.BufferGeometry[], autumn: boolean) {
   const xyz: number[] = [], rgb: number[] = [], uv: number[] = [], indices: number[] = [];
   const half = track.roadWidth / 2;
   const point = new THREE.Vector3(), temp = new THREE.Vector3();
@@ -81,6 +108,22 @@ function addFittings(root: THREE.Object3D, track: Track, sites: PassSites, shade
     const f = track.sample(d);
     const side = Math.sign(uphillSide(f.rx, f.rz)) || 1;
     place(row, sides[side > 0 ? 1 : 0], side * (half + .67), hardware.drain);
+  }
+  if (autumn) {
+    const random = mapRandom(33);
+    const patches = Array.from({ length: 8 }, () => mapleDrift(random));
+    for (let row = 1; row < coords.count / 2 - 1; row++) {
+      const d = coords.getY(row * 2) * 5;
+      if (Math.abs(d - sites.tunnel) < 46 || Math.abs(d - sites.bridge) < 28) continue;
+      // Leave drainage grates, the start grid and all road paint exposed.
+      if (d < 25 || d > track.length + 30 || row % 9 === 1) continue;
+      const density = d > track.length - 260 ? .62 : .19 + .17 * Math.cos(d * .074);
+      for (const side of [-1,1]) {
+        if (random() > density) continue;
+        const patch = patches[Math.floor(random() * patches.length)];
+        place(row, sides[side > 0 ? 1 : 0], side * (half + .53 + .29 * random()), patch);
+      }
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));

@@ -5,6 +5,8 @@ import { contactShadow } from './ground-shadow';
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import { LIVERIES } from '../settings';
+import { mapLampProfiles } from './lamp-profile';
+import { applyDiffuser } from './vehicle-lamps';
 import { applyVehiclePaint } from './vehicle-paint';
 import { createVehicleMaterials, packNormals, shadePaint, type VehicleMaterials } from './vehicle-model';
 import { bikePart, blenderPart } from './blender-parts';
@@ -155,6 +157,10 @@ function batch(group: THREE.Group, materials: VehicleMaterials) {
         const geometry = merge(geometries);
         if (key === 'paint' && materials.paint.vertexColors) shadePaint(geometry, .36, 1.38);
         if (materials[key].vertexColors && !geometry.hasAttribute('color')) tintGeometry(geometry, '#ffffff');
+        if (key === 'light' || key === 'brake') {
+          mapLampProfiles(geometry);
+          applyDiffuser(materials[key], key === 'light' ? 'head' : 'brake');
+        }
         const mesh = new THREE.Mesh(geometry, materials[key]);
         mesh.name = `motorcycle-${key}`; group.add(mesh);
       }

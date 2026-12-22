@@ -307,7 +307,7 @@ def m4(lamp):
                        (.377,.481),(.356,.471),(.332,.466),(.303,.463),(.281,.462),
                        (.154,.462),(0,.462)],.012,.003)
     # Stagger the chevrons on the bumper and tuck the reflector behind them.
-    for i in range(0 if b.spec.get('gt3') else 8):
+    for i in range(0 if b.editions else 8):
         u = .403+.051*i
         ribbon(dark,lamp,[(u,.383+.007*i),(u+.049,.492+.005*i)],.009,.012)
     ribbon(black,lamp,[(.906,.184),(.886,.358),(.858,.526)],.018,.016)

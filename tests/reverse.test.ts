@@ -1,6 +1,7 @@
 import test from 'node:test';
+import { railFootprint } from '../src/simulation/track-collision.ts';
 import assert from 'node:assert/strict';
-import { getVehicle, VEHICLES, LONGBOARD, vehicleClearance } from '../src/content/vehicles.ts';
+import { getVehicle, VEHICLES, LONGBOARD } from '../src/content/vehicles.ts';
 import { getStage } from '../src/content/stages.ts';
 import { Race, idleControls, MAX_REVERSE_SPEED_KMH, type Controls } from '../src/simulation/race.ts';
 import { Track, SECTORS } from '../src/simulation/track.ts';
@@ -104,7 +105,7 @@ test('reverse contacts preserve signed momentum instead of flipping the car into
 
 test('reverse can back away from a front impact and remains contained when reversing into a barrier', () => {
   for (const side of [-1, 1]) {
-    const race = running(); const limit = track.boundaryEdge - vehicleClearance(race.vehicle);
+    const race = running(); const limit = track.boundaryEdge - railFootprint(race.vehicle,side*Math.PI/2,side).extent;
     race.placeOnTrack(100, side * (limit - 0.01), -side * Math.PI / 2); race.speed = 8;
     race.update(STEP, forward);
     const contactLane = race.lane;

@@ -343,6 +343,8 @@ class SportsCar(Coach):
 
     def wing_mirror(self,s,z):
         race = b.spec.get('gt3')
+        if getattr(self,'model',None)=='m4clubsport':
+            return blender_m4.mirror_cap(s,self.w+.016,1.002,-.341)
         if self.key=='m4' and not race:
             return mirror(s,self.w+.025,self.line(z)+.111,z)
         # Front door vs sail-panel mount, head width, height, sweep, outboard rise.
@@ -418,12 +420,27 @@ class SportsCar(Coach):
         patch(black,[[side(z,y,h) for y,h in ((.145,.054),(.168,.058),(hi,.009))]
                      for z,hi in [(.413,.181),(.684,.3),(.858,.292),(.969,.234)]])
         if not b.editions:
+            # R35 side vent. The swept metal spine follows the rear of the arch.
+            rail(nickel,[side(z,y,.031) for z,y in
+                         [(-.88,.534),(-.781,.615),(-.751,.582),(-.728,.39),(-.69,.309)]],.009,6)
+            for i in range(4):
+                y = .365+.051*i
+                z = -.819-.013*i
+                patch(alloy,[[side(mix(z,-.746,t),y+t*.041+dy,h)
+                              for dy,h in [(-.009,.013),(.002,.024),(.008,.012)]]
+                             for t in steps(0,1,6)])
+            lettering('R',.046,ruby,lambda u,v:side(-.784-s*u,.557+v,.037))
+            pod(nickel,side(.504,.79,.02),(.009,.009,.081),12)
+            rail(alloy,[side(z,y,.012) for z,y in
+                        [(.413,.181),(.684,.3),(.858,.292),(.969,.234)]],.005,6)
             ribbon(self.pinstripe,side,[(z,.15) for z in steps(-.982,.982,21)],.071,.006)
             ribbon(self.pinstripe,side,[(z,.148) for z in steps(self.f,-1.815,10)],.012,.006)
 
     def door(self,s):
         if self.road_m4:
             return blender_m4.flank(self,s)
+        if getattr(self,'model',None)=='m4clubsport':
+            return blender_m4.club_flank(self,s)
         if self.road_r35:
             return self.r35_flank(s)
         if self.key=='p911':

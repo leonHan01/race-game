@@ -1,9 +1,71 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ShaderLib, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { Group, ShaderLib, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { getVehicle } from '../src/content/vehicles.ts';
+import type { VehiclePose } from '../src/presentation.ts';
+import type { Controls, Race } from '../src/simulation/race.ts';
+import { CarMarks } from '../src/render/car-marks.ts';
 import { SkidMarks } from '../src/render/skid-marks.ts';
 
 // Geometry-only checks: no canvas, renderer, browser, or WebGL context is created.
+function carFixture() {
+  const marks = new CarMarks();
+  const load = [1, 1, 1, 1];
+  const race = { vehicle: getVehicle('falcon'), ride: { load }, rearWheelSlip: 0,
+    track: { surfaceHeight: (x: number, z: number) => .1 * x - .2 * z } } as Race;
+  const pose = { speed: 30, elapsed: 0, driftAngle: 0 } as VehiclePose;
+  const controls = { brake: false, throttle: false } as Controls;
+  const wheels = [new Group(), new Group()];
+  const left = new Vector3(), right = new Vector3();
+  const step = (z: number, x = 0) => {
+    pose.elapsed += .05;
+    wheels[0].position.set(x - .9, 1, z - 1.4);
+    wheels[1].position.set(x + .9, 1, z - 1.4);
+    left.set(-1, 0, z + 1.2);
+    right.set(1, 0, z + 1.2);
+    marks.updateCar(race, pose, wheels, controls, left, right, 0, 0);
+  };
+  return { step, load, pose, race, controls, geometry: marks.mesh.geometry };
+}
+
+test('car brakes leave four tracks, weighted forward and projected onto the road', () => {
+  const { step, pose, controls, geometry } = carFixture();
+  step(0); step(-1);
+  assert.equal(geometry.drawRange.count, 0);
+  controls.brake = true;
+  step(-2); step(-3);
+  assert.equal(geometry.drawRange.count, 4 * 6);
+  const { position, markFade } = geometry.attributes;
+  assert.ok(markFade.getY(0) > markFade.getY(8));
+  for (const i of [0, 4]) {
+    const x = i ? .9 : -.9;
+    assert.ok(Math.abs((position.getX(i) + position.getX(i+1)) / 2 - x) < 1e-5);
+    assert.ok(Math.abs(position.getY(i) - (.1*x + .2*3.4 + .09)) < 1e-5);
+  }
+  pose.speed = -8;
+  step(-2); step(-1);
+  assert.equal(geometry.drawRange.count, 24, 'holding the brake to reverse does not leave skid marks');
+});
+
+test('front drift tracks follow the turn and only the lifted tyre breaks its trail', () => {
+  const { step, pose, race, load, geometry } = carFixture();
+  Object.assign(race, { drifting: true, rearWheelSlip: 1 });
+  pose.driftAngle = .6;
+  step(0); step(-1, .6);
+  const { position, markFade } = geometry.attributes;
+  assert.equal(geometry.drawRange.count, 24);
+  assert.ok(markFade.getY(0) < markFade.getY(8));
+  assert.ok(Math.abs((position.getX(2) + position.getX(3)) / 2 + .3) < 1e-5);
+  load[0] = 0;
+  step(-2, .8);
+  load[0] = 1;
+  step(-3, 1);
+  assert.equal(geometry.drawRange.count, (4 + 3 + 3) * 6);
+  step(-4, 1.1);
+  assert.equal(geometry.drawRange.count, (4 + 3 + 3 + 4) * 6);
+  assert.ok(Math.abs((position.getZ(40) + position.getZ(41)) / 2 + 4.4) < 1e-5);
+});
+
 test('empty and expired marks skip uploads, then resume with only new vertices', () => {
   const marks = new SkidMarks();
   const { geometry } = marks.mesh;

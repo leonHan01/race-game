@@ -1,13 +1,14 @@
 import type { StageDefinition } from '../content/stages';
-import { isMesa } from './horizon';
+import { isMesa, panoramaFor } from './horizon';
 
 export function groundCoverFor(stage: StageDefinition) {
   const kind = stage.scenery?.landscape;
-  if (stage.flight?.landscape === 'canyon' || isMesa(stage) || kind === 'desert' || stage.id.includes('dune')) return 'sand';
+  const background = panoramaFor(stage);
+  if (stage.flight?.landscape === 'canyon' || isMesa(stage) || background === 'desert' || stage.id.includes('dune')) return 'sand';
   if (stage.offroad === 'mud' || stage.flight?.landscape === 'wetland') return 'marsh';
   if (!kind && stage.surfaceCode === 'SNOW') return 'snow';
   if (kind === 'prairie' || kind === 'fields' || stage.flight) return 'grass';
-  if (stage.weather.includes('秋晴') || /amber|maple/.test(stage.id)) return 'autumn';
+  if (background === 'autumn' || /amber|maple/.test(stage.id)) return 'autumn';
   return 'woods';
 }
 

@@ -1,9 +1,9 @@
 import test from 'node:test';
+import { railLimit } from '../src/simulation/track-collision.ts';
 import assert from 'node:assert/strict';
 import { Track, ROAD_WIDTH, SECTORS } from '../src/simulation/track.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { bestTime, saveRecord, settings } from '../src/settings.ts';
-import { vehicleClearance } from '../src/content/vehicles.ts';
 
 const track = new Track();
 const STEP = 1 / 60;
@@ -220,7 +220,7 @@ test('shoulder damage stays bounded and recovery adds time without stage progres
   race.placeOnTrack(40, ROAD_WIDTH);
   race.update(STEP, driving);
   assert.ok(race.speed < 35); assert.ok(race.integrity < 100);
-  assert.ok(Math.abs(race.lane) + vehicleClearance(race.vehicle) <= track.boundaryEdge + 1e-7);
+  assert.ok(Math.abs(race.lane) <= railLimit(track,race,track.project(race.position.x,race.position.z,race.distance)) + 1e-7);
   const distance = race.distance; const time = race.totalTime;
   race.recover();
   assert.equal(race.distance, distance); assert.equal(race.lane, 0);

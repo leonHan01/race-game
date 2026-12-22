@@ -110,10 +110,11 @@ test('coaster roads remain above terrain on steep hills, valleys and jumps witho
 });
 
 test('retired coaster routes and their filter are absent from the stage picker', () => {
-  const race = new Race(new Track(STAGES[0]));
+  const race = { phase: 'menu', eventId: 'race', mode: 'classic', stageId: STAGES[0].id,
+    track: new Track(STAGES[0]), vehicleId: 'falcon', difficulty: 'medium' } as unknown as Race;
   for (const filter of ['all', 'adventure', 'circuit', 'jumps', 'endurance']) {
     const content = { innerHTML: '' };
-    const ui = { stageFilter: filter, get: () => content, dialog: { dataset: {}, open: true, querySelectorAll: () => [] } };
+    const ui = { stageFilter: filter, get: () => content, dialog: { dataset: {}, open: true, querySelector: () => null, querySelectorAll: () => [] } };
     UI.prototype.openDialog.call(ui as unknown as UI, 'stage', race);
     const ids = [...content.innerHTML.matchAll(/data-stage="([^"]+)"/g)].map(match => match[1]);
     assert.ok(ids.length > 0);

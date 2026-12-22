@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
 import type { Track } from '../simulation/track';
 import models from './generated/map-details.json';
-import { isMesa } from './horizon';
+import { isMesa, panoramaFor } from './horizon';
 
 type Model = keyof typeof models;
 
@@ -40,10 +40,12 @@ export function specimens(stage: StageDefinition): [Model, Model] {
   if (stage.surfaceCode === 'SNOW') return ['frost', 'serac'];
   if (isMesa(stage)) return ['strata','butte'];
   if (park) return ['poppies','marquee'];
+  if (stage.id === 'myogi') return ['ferns','basalt'];
+  if (stage.id === 'akagi') return ['poppies','pasture'];
   if (stage.id === 'bamboo-descent' || stage.id === 'jade-serpent') return ['ferns','bamboo'];
-  if (/maple|amber/.test(stage.id)) return ['bracken','cordwood'];
+  if (panoramaFor(stage) === 'autumn' || /maple|amber/.test(stage.id)) return ['bracken','cordwood'];
   if (/meadow|open-range|valley|garden|windmill/.test(stage.id)) return ['poppies','pasture'];
-  if (stage.id.includes('dune')) return ['agave','saguaro'];
+  if (panoramaFor(stage) === 'desert') return ['agave','saguaro'];
   return [stage.scenery?.trees === 'broadleaf' ? 'ferns' : 'saxifrage','cordwood'];
 }
 
@@ -83,7 +85,7 @@ export function roadsideDetails(scene: THREE.Object3D, track: Track, stage: Stag
     for (const pass of [0,1]) for (let i = pass; i < groups; i += 2) {
       const d = (i + .15 + random() * .67) * track.length / groups;
       const side = random() < .5 ? 1 : -1;
-      const base = large ? 8 + random() * (rock ? 23 : 15) : (stage.downhill ? 2.3 : 4.85) + random() ** 2 * 3.4;
+      const base = large ? 8 + random() * (rock ? 23 : 15) : (track.mountainPass ? 2.3 : 4.85) + random() ** 2 * 3.4;
       const copies = large ? (rock && random() < .53 ? 2 : 1) : 2 + Math.floor(random()*3);
       for (let j = 0; j < copies; j++) {
         const f = track.sample(d + j * (large ? 8 : 1.28) + random()*.65);

@@ -141,19 +141,15 @@ test('the flight menu distinguishes magic rides, single and twin engines', () =>
   } finally { if (previous) globalThis.document = previous; else delete (globalThis as { document?: Document }).document; }
 });
 
-test('aircraft-only choices work in flight challenges and stay out of ground and downhill events', () => {
+test('aircraft-only choices work in flight races and free flight and stay out of ground and downhill events', () => {
   for (const id of ['manta', 'kestrel', 'specter', 'lancer', 'tomcat', 'j20', 'su35', 'rafale', 'f35a', 'skyboard', 'carpet', 'cloud', 'sword']) {
     assert.equal(raceSelection('flight', 'cloud-gates', id).vehicle.id, id);
-    for (const event of ['race', 'elimination', 'survival', 'air-obstacles', 'air-combat', 'free'] as const) {
+    for (const event of ['race', 'free'] as const) {
       const selection = eventSelection(event, 'flight', 'cloud-gates', id);
       assert.equal(selection.mode, 'flight'); assert.equal(selection.vehicle.id, id);
       assert.equal(new Race(new Track(selection.stage), selection.vehicle, event).vehicleId, id);
     }
     assert.equal(raceSelection('classic', 'pine', id).vehicle.id, 'falcon');
     assert.equal(raceSelection('downhill', 'mist-descent', id).vehicle.id, 'longboard');
-    for (const event of ['drift', 'stunt', 'pursuit'] as const) {
-      const selection = eventSelection(event, 'flight', 'cloud-gates', id);
-      assert.equal(selection.mode, 'classic'); assert.equal(selection.vehicle.id, 'falcon');
-    }
   }
 });

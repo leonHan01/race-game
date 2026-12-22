@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { railFootprint } from '../src/simulation/track-collision.ts';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { RallyAudio } from '../src/audio.ts';
@@ -333,7 +334,7 @@ test('uphill horn warns twice, then a close pass sweeps down in pitch on the pas
 for (const vehicle of [LONGBOARD, getVehicle('apex'), getVehicle('falcon')]) {
   test(vehicle.mode + ' scrapes either rail, emitting more inward sparks and louder metal at speed', () => {
     const race = straight(vehicle);
-    const limit = race.track.boundaryEdge - vehicleClearance(vehicle);
+    const limit = race.track.boundaryEdge - railFootprint(vehicle,-.12).extent;
     const sparks = new ContactSparks(6);
     const { audio, gains, pans } = audioProbe();
     const sound = settings.sound;
@@ -348,7 +349,7 @@ for (const vehicle of [LONGBOARD, getVehicle('apex'), getVehicle('falcon')]) {
           race.update(1 / 60, idleControls());
           const hit = race.scrapes.get('player')!;
           assert.equal(hit.x, side * race.track.boundaryEdge);
-          assert.ok(Math.abs(hit.z - race.position.z) < .01);
+          assert.ok(Math.abs(hit.z - race.position.z + railFootprint(vehicle,-side*.12,side).along) < .01);
           const eye = new THREE.Vector3().copy(race.position);
           sparks.update(race, race.elapsed, eye, false);
           assert.ok(sparks.visible && sparks.count > count);
@@ -365,7 +366,7 @@ for (const vehicle of [LONGBOARD, getVehicle('apex'), getVehicle('falcon')]) {
           assert.ok(gains[0].value > gain && gains[1].value === 0 && side * pans[0].value > 0);
           gain = gains[0].value;
         }
-        race.heading = race.travelHeading = 0;
+        race.placeOnTrack(100,side*(race.track.boundaryEdge-railFootprint(vehicle).extent));
         for (let i = 0; i < 12; i++) race.update(1 / 60, idleControls());
         assert.equal(race.scrapes.get('player')?.lastContact, race.elapsed);
         race.heading = race.travelHeading = side * .3;
@@ -381,7 +382,7 @@ for (const vehicle of [LONGBOARD, getVehicle('apex'), getVehicle('falcon')]) {
     const race = straight(vehicle);
     race.spectating = true;
     const car = race.opponents.cars[0];
-    const lane = vehicleClearance(car.vehicle) - race.track.boundaryEdge + .01;
+    const lane = railFootprint(car.vehicle).extent - race.track.boundaryEdge + .01;
     Object.assign(car, { distance: 100, lane, targetLane: lane, speed: 32, planIn: 3 });
     car.heading = race.track.positionInto(car.position, car.distance, lane);
     car.collisionVelocity.x = -3;
@@ -409,10 +410,14 @@ for (const vehicle of [LONGBOARD, getVehicle('apex'), getVehicle('falcon')]) {
       car.targetLane = 0;
       car.laneVelocity = 2;
       car.collisionVelocity.x = 0;
-      for (let i = 0; i < 3; i++) race.update(1 / 60, idleControls());
+      // A board can still brush the rail on the first tick as it turns away.
+      race.update(1 / 60, idleControls());
+      const strikeZ = hit.z, startZ = car.position.z;
+      for (let i = 0; i < 2; i++) race.update(1 / 60, idleControls());
       sample();
       assert.ok(sparks.count > 0 && sparks.count < count && gains[0].value > 0);
-      assert.ok(hit.z > car.position.z);
+      assert.equal(hit.z, strikeZ, 'the fading scrape stays at the last contact point');
+      assert.ok(car.position.z < startZ, 'the vehicle keeps moving away');
       for (let i = 0; i < 5; i++) race.update(1 / 60, idleControls());
       sample();
       assert.ok(!sparks.visible && !gains[0].value);

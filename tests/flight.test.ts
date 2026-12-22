@@ -246,10 +246,10 @@ test('flight movement and interpolated attitude are deterministic at 30, 60 and 
 
 test('switching modes preserves a flight-only aircraft and independent ground choices', () => {
   const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  const track = new Track(getStage('depot')); const race = new Race(track, getVehicle('trail'));
+  const track = new Track(getStage('dome')); const race = new Race(track, getVehicle('trail'));
   const ui = { setSelection() {}, closeDialog() {}, toast() {} };
   const context = vm.createContext({ Track, Race, RaceTimeline, getVehicle, AIRCRAFT, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui,
-    settings: { ...settings, mode: 'classic', stageId: 'depot', vehicleId: 'trail' }, saveSettings() {},
+    settings: { ...settings, mode: 'classic', stageId: 'dome', vehicleId: 'trail' }, saveSettings() {},
     view: { contextAvailable: true, setStage() {}, setVehicle() {}, reset() {} },
     input: { clear() {} }, audio: { reset() {} }, performance: { now: () => 1000 }, dirty: false, lastFrame: 0 });
   vm.runInContext(ts.transpile(source.slice(source.indexOf('function setRaceMode('), source.indexOf('ui.onAction =')), { target: ts.ScriptTarget.ES2022 }), context);
@@ -257,7 +257,7 @@ test('switching modes preserves a flight-only aircraft and independent ground ch
   context.setRaceMode('flight'); assert.equal(context.race.isFlying, true);
   context.ui.onSelect('stage', 'canyon-wings'); context.ui.onSelect('vehicle', 'lancer');
   assert.equal(context.settings.flightStageId, 'canyon-wings'); assert.equal(context.settings.flightVehicleId, 'lancer');
-  context.setRaceMode('classic'); assert.equal(context.race.stageId, 'depot'); assert.equal(context.race.vehicleId, 'trail');
+  context.setRaceMode('classic'); assert.equal(context.race.stageId, 'dome'); assert.equal(context.race.vehicleId, 'trail');
   context.setRaceMode('downhill'); assert.equal(context.race.isLongboard, true);
   context.setRaceMode('flight'); assert.equal(context.race.stageId, 'canyon-wings'); assert.equal(context.race.vehicleId, 'lancer');
   const active = context.race; active.start(); context.setRaceMode('classic'); assert.equal(context.race, active);

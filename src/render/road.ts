@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import type { Track, TrackFrame } from '../simulation/track';
 
+export const ROAD_SURFACE_OFFSET = .04;
+
+/** Free terrain and city streets are built directly on the height field. */
+export function carGroundOffset(track: Track) {
+  const { city, freeRoam, freeCourse } = track.definition;
+  return city || (freeRoam && !freeCourse) ? 0 : ROAD_SURFACE_OFFSET;
+}
+
 export function ribbon(track: Track, left: number, right: number, y: number | ((lane: number) => number),
   material: THREE.Material, step?: number, start?: number, end?: number) {
   return new THREE.Mesh(ribbonGeometry(track, [left, right], y, step, start, end), material);
@@ -20,7 +28,7 @@ export function ribbonGeometry(track: Track, lanes: number[], y: number | ((lane
   let frame: TrackFrame | undefined, vertex = 0, uv = 0, cursor = 0;
   for (let i = 0; i <= count; i++) {
     // Mountain banks use equal spans, including the last section.
-    const d = i === count ? end : track.definition.downhill ? start + (end - start) * i / count : start + i * step;
+    const d = i === count ? end : track.mountainPass ? start + (end - start) * i / count : start + i * step;
     frame = track.sample(d, frame);
     for (const lane of lanes) {
       vertices[vertex++] = frame.x + frame.rx * lane;

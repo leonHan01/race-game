@@ -285,10 +285,16 @@ class Coach:
             # The straight long-tail flanks and enclosed rear arches need
             # fewer stations than the exposed pods on the other racers.
             vs = [0,.047,.113,.196,.293,.413,.518,.625,.789,.896,.95,.988,1]
+        # Sample the Aventador's tightly rolled front corners on both
+        # sides of the lamp seam. Keep the arch returns on their own grid.
+        aventador = b.key == 'aventador' and not b.editions
+        if aventador:
+            vs = sorted(vs+[.765,.812,.869,.921,.968])
+            us = sorted(us+[(a+c)/2 for a,c in zip(us,us[1:]) if 1.06 < abs(a+c) < 1.97])
         # The body cut, liner and rolled lip must use the same angular grid.
         def arch_angles(axle):
             return steps(-pi/2,pi/2,44 if race else 26 if self.lm or axle<0 else 40)
-        zs = steps(self.f,-a-.0003,24 if race else 10)
+        zs = steps(self.f,-a-.0003,24 if race or aventador else 10)
         for axle in [-b.base,b.base]:
             opening = front_opening if axle<0 else rear_opening
             zs += [axle+opening*sin(t) for t in arch_angles(axle)]
@@ -366,7 +372,7 @@ class Coach:
                 patch(black if self.rally else b.paint,lip)
                 if self.rally:
                     box(black,(s*b.track,.217,axle+opening+.043),(.23,.23,.024),.006,-.112)
-            if self.key=='m4' or getattr(self,'model',None) in ('gt3r','gt3rs','r8lms'):
+            if self.key=='m4' or getattr(self,'painted_rocker',False) or getattr(self,'model',None) in ('gt3r','gt3rs','r8lms','mustanggt3'):
                 continue  # These bodies have their own continuous rocker.
             length = b.base-max(front_opening,rear_opening)-.009
             patch(black,[[self.side(s,z,self.sill+y,dx) for y,dx in
@@ -526,7 +532,7 @@ class Coach:
             z = start+.208
             # The split Lamborghini windows have a complete door-mounted
             # mirror. A second brace here would end in the clear pane.
-            if self.low and not getattr(self,'concept',False) and self.key!='aventador':
+            if self.low and not getattr(self,'concept',False) and self.key!='aventador' and b.key!='f458':
                 tube(black,(s*(self.w-.301),self.line(z)+.026,z-.043),
                      (s*(self.w-.124),self.line(z)+.087,z),.015,7)
             if self.side_window:

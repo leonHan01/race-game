@@ -15,10 +15,11 @@ def material_accents():
     # Capture each car's neutral channels once so changing liveries restores
     # the original rim and lamps before applying a different colour scheme.
     channels = []
-    for name,key in [('Carbon rim','rim'),('Daylight','lights'),('RS blue','rim'),
-                     ('RS blue edge','rimEdge'),('Ceramic caliper RS','caliper')]:
-        mat=bpy.data.materials.get(name)
-        if not mat:
+    fields = {'Carbon rim':'rim','Daylight':'lights','RS blue':'rim','RS blue edge':'rimEdge'}
+    for mat in bpy.data.materials:
+        # Blender suffixes the per-car brake materials in a multi-car export.
+        key = 'caliper' if mat.name.startswith('Ceramic caliper') else fields.get(mat.name)
+        if not key:
             continue
         node=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
         for field in (['Base Color','Emission Color'] if key=='lights' else ['Base Color']):

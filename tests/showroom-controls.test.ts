@@ -9,6 +9,7 @@ import { Motorcycle } from '../src/render/motorcycle.ts';
 import { fitVelocityBody } from '../src/render/velocity-body.ts';
 import { buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-model.ts';
 import { showroomLights } from '../src/render/showroom-lights.ts';
+import { bayLayout, bayView } from '../src/render/showroom-bays.ts';
 import { hasDoors, showroomDoors } from '../src/render/showroom-doors.ts';
 import { showroomModels } from '../src/ui/showroom-catalog.ts';
 import { createShowroomEnvironment } from '../src/render/vehicle-environment.ts';
@@ -111,6 +112,7 @@ test('hazards switch the original fluted lenses and dim overlapping glare withou
 });
 
 test('showroom switches work on every distinct body, including edition and off-road assets', async () => {
+  const blocked: string[] = [];
   const seen = new Set<string>();
   for (const vehicle of showroomModels) {
     const id = vehicle.edition ?? vehicle.id;
@@ -171,7 +173,7 @@ test('showroom switches work on every distinct body, including edition and off-r
       const roof = frame.max.y;
       const move = showroomDoors(root,vehicle,frame);
       move(1);
-      if (['aventador','slsgt3','huayra','jesko','jeskoabsolut','sl300','agera'].includes(id)) assert.ok(frame.max.y > roof,id);
+      if (['aventador','svj','centenario','countach','slsgt3','huayra','jesko','jeskoabsolut','sl300','agera'].includes(id)) assert.ok(frame.max.y > roof,id);
       const left = root.getObjectByName('showroom-door-front-left')!;
       const right = root.getObjectByName('showroom-door-front-right')!;
       assert.ok(left.visible && right.visible && left.quaternion.angleTo(right.quaternion) > .2,id);
@@ -184,6 +186,13 @@ test('showroom switches work on every distinct body, including edition and off-r
         if (vehicle.body !== 'roadster' && !(vehicle.suspension && vehicle.body === 'raid')) {
           const glass = parts.find(mesh => mesh instanceof THREE.Mesh &&
             (mesh.material.name === 'Tinted glass' || mesh.material.transparent));
+          if (id === 'broncor') {
+            // The Baja truck has open sides. Its only pane is the fixed windscreen.
+            assert.equal(glass,undefined,id+' open side window');
+            const screen = paint.parent!.children.find(m => m instanceof THREE.Mesh && m.material.name === 'Tinted glass');
+            assert.ok(screen instanceof THREE.Mesh && screen.geometry.boundingBox.max.z < -.5,id+' fixed windscreen');
+            continue;
+          }
           assert.ok(glass instanceof THREE.Mesh,id);
           const bounds = new THREE.Box3(), p = new THREE.Vector3();
           const {index,attributes} = glass.geometry;
@@ -192,6 +201,23 @@ test('showroom switches work on every distinct body, including edition and off-r
         }
       }
       if (id === 'mega' || id === 'a6l' || id === 'g63') assert.ok(root.getObjectByName('showroom-door-rear-right')?.visible);
+      const layout = bayLayout(vehicle);
+      move(0,Number(layout.hood),Number(layout.trunk));
+      root.updateMatrixWorld(true);
+      const shell: THREE.Mesh[] = [];
+      paint.parent!.traverseVisible(node => { if (node instanceof THREE.Mesh) shell.push(node); });
+      for (const bay of move.bays) {
+        assert.ok(!bay.bounds.isEmpty() && bay.pivot.visible,id+' '+bay.key);
+        const { angle,pitch } = bayView(layout,bay.key);
+        const outward = new THREE.Vector3(Math.sin(angle),Math.tan(pitch),Math.cos(angle)).normalize();
+        const engine = bay.key === 'hood';
+        const target = paint.parent!.localToWorld(new THREE.Vector3(0,bay.sill+(engine ? .18 : .09),bay.z));
+        const ray = new THREE.Raycaster(target.addScaledVector(outward,4),outward.negate());
+        const first = ray.intersectObjects(shell,false)[0]?.object;
+        if (first?.name !== (engine ? 'showroom-engine' : 'showroom-cargo')) {
+          blocked.push(model+' '+bay.key+' '+(first?.name || (first instanceof THREE.Mesh && first.material.name)));
+        }
+      }
       move(0);
       assert.equal(frame.max.y,roof);
       assert.ok(!left.visible && !right.visible,id);
@@ -214,4 +240,5 @@ test('showroom switches work on every distinct body, including edition and off-r
     assert.ok(!flash.visible);
     disposeObject(root);
   }
+  assert.deepEqual(blocked,[]);
 });

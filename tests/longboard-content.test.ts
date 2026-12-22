@@ -140,12 +140,12 @@ test('downhill selection survives mode changes and does not overwrite the motor 
   assert.deepEqual(context.timeline.pose.position, context.race.position);
   assert.equal(context.settings.stageId, 'pine'); assert.equal(context.settings.vehicleId, 'falcon');
   context.setRaceMode('classic'); assert.equal(context.race.stageId, 'pine'); assert.equal(context.race.vehicleId, 'falcon');
-  context.ui.onSelect('stage', 'depot'); context.ui.onSelect('vehicle', 'trail');
+  context.ui.onSelect('stage', 'dome'); context.ui.onSelect('vehicle', 'trail');
   context.setRaceMode('downhill'); assert.equal(context.race.stageId, 'mist-descent'); assert.equal(context.race.vehicleId, 'carbon');
   const active = context.race; active.start(); context.ui.onSelect('stage', 'bamboo-descent');
   active.pause(); context.ui.onSelect('vehicle', 'breeze'); assert.equal(context.race, active);
   active.phase = 'menu'; context.setRaceMode('classic');
-  assert.equal(context.race.stageId, 'depot'); assert.equal(context.race.vehicleId, 'trail');
+  assert.equal(context.race.stageId, 'dome'); assert.equal(context.race.vehicleId, 'trail');
   const invalid = raceSelection('downhill', 'bad-save', 'falcon');
   assert.equal(invalid.stage, DOWNHILL_STAGE); assert.equal(invalid.vehicle, LONGBOARD);
 });
@@ -153,7 +153,7 @@ test('downhill selection survives mode changes and does not overwrite the motor 
 test('settings reload both selections and records remain isolated by map and board', () => {
   const values = new Map<string, string>();
   const localStorage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) };
-  values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'depot', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle', landscape: 'mountains', riderPantsLength: 'long', riderPantsColor: 'purple', speedFire: false, showGhosts: false }));
+  values.set('dustline-settings', JSON.stringify({ mode: 'downhill', stageId: 'dome', vehicleId: 'trail', downhillStageId: 'maple-descent', downhillVehicleId: 'needle', landscape: 'mountains', riderPantsLength: 'long', riderPantsColor: 'purple', speedFire: false, showGhosts: false }));
   const source = readFileSync(new URL('../src/settings.ts', import.meta.url), 'utf8').replace(/^import .*;\n/gm, '');
   const script = new vm.Script(ts.transpile(source, { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }));
   const load = () => {
@@ -199,7 +199,7 @@ test('settings reload both selections and records remain isolated by map and boa
   assert.equal(reloaded.downhillVoice, true);
   assert.equal(reloaded.voice, false);
   assert.equal(context.exports.settings.downhillStageId, 'maple-descent'); assert.equal(context.exports.settings.downhillVehicleId, 'needle');
-  assert.equal(context.exports.settings.stageId, 'depot'); assert.equal(context.exports.settings.vehicleId, 'trail');
+  assert.equal(context.exports.settings.stageId, 'dome'); assert.equal(context.exports.settings.vehicleId, 'trail');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorage });
   try {
     let score = 100;

@@ -1,3 +1,4 @@
+import { shapeSideProfile } from './side-profile';
 import { AXLES, WHEEL_RADIUS, WHEEL_WIDTH_SCALE, halfTrack, archFlare } from '../content/wheel-layout';
 export { WHEEL_RADIUS, halfTrack } from '../content/wheel-layout';
 import * as THREE from 'three';
@@ -6,6 +7,8 @@ import { addSportsRear } from './sports-rear';
 import { addUtilityLighting } from './utility-lighting';
 import { addRoadFascia } from './road-fascia';
 import { shadeCarGlass } from './vehicle-glass';
+import { pressUndertray } from './undertray';
+import { mapLampProfiles } from './lamp-profile';
 import { applyDiffuser } from './vehicle-lamps';
 import { coatPart, wheelSurface } from './wheel-material';
 import { shadeTread, treadNormalMap } from './tyre-surface';
@@ -691,8 +694,8 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   const group = new THREE.Group(); const detailed = detail === 'player';
   // Car wheels provide shoulder-tread tints; motorcycle tyres share the factory only.
   materials.rubber.vertexColors = true;
-  applyDiffuser(materials.light);
-  applyDiffuser(materials.brake);
+  applyDiffuser(materials.light, 'head');
+  applyDiffuser(materials.brake, 'brake');
   if (detailed) {
     materials.rubber.normalMap ??= treadNormalMap(vehicle.body);
     materials.rubber.onBeforeCompile = shadeTread;
@@ -1768,6 +1771,11 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   }
   for (const [material, geometries] of parts) {
     const geometry = merge(geometries);
+    if (detailed && material === materials.trim) {
+      material.vertexColors = true;
+      geometry.setAttribute('color',new THREE.Uint8BufferAttribute(new Uint8Array(geometry.attributes.position.count*3).fill(255),3,true));
+      pressUndertray(geometry,vehicle);
+    }
     shapeCabin(geometry, vehicle.id, belt, roofHeight);
     if (detailed && material === materials.paint) shadePaint(geometry, .32, 1.14);
     if (detailed && material === materials.glass) shadeCarGlass(geometry, materials.glass, vehicle);
@@ -1780,10 +1788,12 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
         colors.setXYZ(i, shade * .88, shade, Math.min(1,shade*1.08));
       }
     }
+    if (material === materials.light || material === materials.brake) mapLampProfiles(geometry);
     packNormals(geometry);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = `vehicle-${Object.entries(materials).find(([, value]) => value === material)![0]}`; group.add(mesh);
   }
+  shapeSideProfile(group, vehicle, true);
   return group;
 }
 

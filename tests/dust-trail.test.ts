@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { landscapeStage } from '../src/content/landscapes.ts';
 import { getStage } from '../src/content/stages.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
-import { DustCell, SMOKE_FLAG } from '../src/render/dust-atlas.ts';
+import { DustCell, SMOKE_FLAG, TYRE_FLAG } from '../src/render/dust-atlas.ts';
 import { DustTrail, type HelmetPlumes } from '../src/render/dust-trail.ts';
 import { FragmentMotion } from '../src/simulation/fragment-motion.ts';
 import { freeGroundSampler } from '../src/render/free-ground.ts';
@@ -33,6 +33,82 @@ function fixture(surfaceCode = 'GRAVEL') {
   };
   return { dust, mesh: dust.mesh, camera, race, pose, left, right, step, instance };
 }
+
+test('drifting cars leave two expanding white trails that fade after grip returns', () => {
+  function trail(surface: string, low: boolean) {
+    const { race, pose, mesh, step, instance, left, right } = fixture(surface);
+    Object.assign(race, { vehicleMode: 'car' });
+    step(.1, low);
+    assert.equal(mesh.count, 0);
+    Object.assign(race, { drifting: true, rearWheelSlip: 1 });
+    pose.driftAngle = -.6;
+    for (let i = 0; i < 12; i++) {
+      left.z = right.z = -i * .6;
+      step(1/60, low);
+    }
+    const count = mesh.count, colors = mesh.geometry.getAttribute('color');
+    assert.ok(count >= 4);
+    const puffs = Array.from({ length: count }, (_, i) => instance(i));
+    for (const side of [-1, 1]) assert.ok(puffs.some(p => p.x * side > .9 && p.z < -5));
+    for (const [i, p] of puffs.entries()) {
+      assert.ok(p.cell & SMOKE_FLAG);
+      assert.deepEqual([colors.getX(i), colors.getY(i), colors.getZ(i)], [1, 1, 1]);
+      assert.ok(p.opacity > .5);
+    }
+    Object.assign(race, { drifting: false, rearWheelSlip: 0 });
+    pose.driftAngle = 0;
+    step(0, low);
+    assert.deepEqual(instance(0), puffs[0]);
+    step(.5, low);
+    assert.equal(mesh.count, count);
+    assert.ok(instance(0).size > puffs[0].size && instance(0).opacity < puffs[0].opacity);
+    step(1, low);
+    assert.equal(mesh.count, 0);
+    return count;
+  }
+  for (const surface of ['ASPHALT', 'CONCRETE']) assert.ok(trail(surface, true) < trail(surface, false));
+});
+
+test('tyre smoke starts flat, rolls up with the original slip and thins on the unloaded side', () => {
+  const { race, pose, mesh, step, instance } = fixture('ASPHALT');
+  Object.assign(race, { vehicleMode: 'car', drifting: true, rearWheelSlip: 1, ride: { load: [1, 1, .16, 1.2] } });
+  pose.driftAngle = .6;
+  const aspect = () => {
+    const matrix = new THREE.Matrix4();
+    mesh.getMatrixAt(1, matrix);
+    const scale = new THREE.Vector3().setFromMatrixScale(matrix);
+    return scale.y / scale.x;
+  };
+  step(.001);
+  assert.equal(mesh.count, 2);
+  assert.ok(instance(1).cell & TYRE_FLAG);
+  assert.ok(instance(1).y < .1 && aspect() < .7);
+  assert.ok(instance(1).opacity > instance(0).opacity);
+  pose.airborne = true;
+  pose.travelHeading = Math.PI;
+  pose.driftAngle = -.6;
+  step(.4);
+  assert.ok(instance(1).y > .5 && aspect() > .8);
+  assert.ok(instance(1).x > 1.8 && instance(1).z > 0);
+});
+
+test('car smoke respects rear tyre contact and mixes with dry dust only', () => {
+  function cells(surface: string, rain = false, airborne = false) {
+    const { race, pose, step, instance, mesh } = fixture(surface);
+    Object.assign(race, { vehicleMode: 'car', drifting: true, rearWheelSlip: 1, ride: { load: [1, 1, 0, 1] } });
+    Object.assign(pose, { driftAngle: .55, airborne });
+    step(.1, false, { rain, night: false });
+    return Array.from({ length: mesh.count }, (_, i) => instance(i));
+  }
+  const dust = cells('HARDPACK');
+  assert.ok(dust.some(p => p.cell & SMOKE_FLAG));
+  assert.ok(dust.some(p => !(p.cell & SMOKE_FLAG)));
+  assert.ok(dust.every(p => p.x > 0));
+  assert.equal(cells('ASPHALT', false, true).length, 0);
+  for (const spray of [cells('ASPHALT', true), cells('SNOW')]) {
+    assert.ok(spray.length && spray.every(p => !(p.cell & SMOKE_FLAG)));
+  }
+});
 
 test('cross slide emits dense white smoke from four wheel contacts, then leaves the wake to fade', () => {
   const trail = (low: boolean) => {
@@ -226,7 +302,7 @@ test('dry sand stays dense at both quality levels while hardpack, gravel and spr
     assert.ok(f.mesh.count > 0);
     return f.instance(0).opacity;
   };
-  const sand = getStage('dune-ring').surfaceCode;
+  const sand = getStage('crescent-dunes').surfaceCode;
   assert.ok(opacity('HARDPACK') < opacity('GRAVEL'));
   assert.ok(opacity('GRAVEL') < opacity('TRAIL'));
   assert.ok(opacity('TRAIL') < opacity(sand));
@@ -245,11 +321,9 @@ test('dry dunes kick up yellow ochre on the road and shoulders without recolorin
     assert.ok(f.mesh.count > 1);
     return Array.from({ length: f.mesh.count }, (_, i) => new THREE.Color().fromBufferAttribute(colors, i));
   };
-  for (const id of ['dune-ring', 'dune-switchbacks', 'crescent-dunes']) {
-    for (const { r, g, b } of tint(id)) assert.ok(r > g && g > r * .55 && g > b * 4);
-  }
-  for (const { r, g } of tint('mesa-ring')) assert.ok(g < r * .55);
-  for (const { r, b } of tint('dune-ring', true)) assert.ok(b > r);
+  for (const { r, g, b } of tint('crescent-dunes')) assert.ok(r > g && g > r * .55 && g > b * 4);
+  for (const { r, g } of tint('red-mesa')) assert.ok(g < r * .55);
+  for (const { r, b } of tint('crescent-dunes', true)) assert.ok(b > r);
 });
 
 test('free-roam contacts follow the gravel track, desert sand and grass after origin shifts', () => {
@@ -291,7 +365,7 @@ test('mountain dust samples the marked trail, dry snow and creek bank independen
 test('at crawling speed only submerged tyres spray water, even with a shifted render origin', () => {
   const { race, pose, step, mesh, instance } = fixture('TRAIL');
   const position = { x: 0, z: 0 };
-  Object.assign(race, { isMountain: true, position });
+  Object.assign(race, { isMountain: true, isPass: true, position });
   Object.assign(pose, { speed: 2.5, position: { x: 0, z: 0 } });
   step(.1);
   assert.equal(mesh.count, 0);
@@ -301,6 +375,10 @@ test('at crawling speed only submerged tyres spray water, even with a shifted re
   step(.1);
   assert.ok(mesh.count > 0);
   for (let i = 0; i < mesh.count; i++) assert.ok(instance(i).x > 0);
+  Object.assign(race, { vehicleMode: 'car', drifting: true, rearWheelSlip: 1 });
+  Object.assign(pose, { speed: 14, driftAngle: .5 });
+  step(.1);
+  for (let i = 0; i < mesh.count; i++) assert.equal(instance(i).cell & SMOKE_FLAG, 0);
 });
 
 test('slow frames distribute new dust along both tyre paths and respect individual suspension contact', () => {
@@ -466,6 +544,20 @@ test('mud clumps follow gravity while splatters separate from the tread', () => 
   assert.ok(Math.abs(f.instance(0).y - 2 * middle + start + 9.81 * .08 ** 2) < .00001);
   f.step(1);
   assert.equal(f.mesh.count, 0);
+});
+
+test('nearby cars on asphalt emit white smoke only while drifting at standard quality', () => {
+  const { race, pose, step, mesh, instance } = fixture('ASPHALT');
+  const car = { position: { x: 0, y: 0, z: -6 }, speed: 28, heading: 0, driftAngle: .4, drifting: false };
+  Object.assign(race, { opponents: { cars: [{ active: true, vehicle: getVehicle('falcon') }] } });
+  Object.assign(pose, { rivals: [car] });
+  step(.25);
+  assert.equal(mesh.count, 0);
+  car.drifting = true;
+  step(.25, true);
+  assert.equal(mesh.count, 0);
+  step(.25);
+  assert.ok(mesh.count > 0 && (instance(0).cell & SMOKE_FLAG));
 });
 
 test('traffic only contributes near the camera on dry unpaved roads at standard quality', () => {

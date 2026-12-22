@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ENDURANCE_STAGES, ENDURANCE_DOWNHILL_STAGES } from '../src/content/endurance-stages.ts';
+import { ARCHIVED_STAGES } from '../src/content/archived-stages.ts';
 import { ADVENTURE_STAGES } from '../src/content/adventure-stages.ts';
 import { CHALLENGE_CIRCUITS } from '../src/content/challenge-circuits.ts';
 import { COASTER_CIRCUITS } from '../src/content/coaster-circuits.ts';
@@ -11,8 +12,8 @@ import { stageElevation } from '../src/ui/stage-elevation.ts';
 
 const stages = [...ENDURANCE_STAGES, ...ENDURANCE_DOWNHILL_STAGES];
 
-test('fourteen distinct long courses are selectable with frequent corners throughout every sector', () => {
-  assert.equal(stages.length, 14);
+test('three distinct long courses are selectable with frequent corners throughout every sector', () => {
+  assert.equal(stages.length, 3);
   const catalogue = [...STAGES, ...DOWNHILL_STAGES];
   assert.equal(new Set(catalogue.map(stage => stage.id)).size, catalogue.length);
   assert.equal(new Set(catalogue.map(stage => stage.number)).size, catalogue.length);
@@ -75,11 +76,10 @@ test('long routes and challenge circuits leave a nearly straight jump approach, 
   }
 });
 
-test('four adventure courses add distinct long layouts, two circuits and a circuit with jumps', () => {
-  assert.equal(ADVENTURE_STAGES.length, 4);
-  assert.equal(ADVENTURE_STAGES.filter(stage => stage.closed).length, 2);
-  assert.equal(ADVENTURE_STAGES.filter(stage => stage.closed && stage.jumps?.length === 3).length, 1);
-  assert.equal(new Set(ADVENTURE_STAGES.map(stage => JSON.stringify(stage.points))).size, 4);
+test('the long desert circuit remains selectable', () => {
+  assert.deepEqual(ADVENTURE_STAGES.map(stage => [stage.id, !!stage.closed]), [
+    ['crescent-dunes', true],
+  ]);
   for (const stage of ADVENTURE_STAGES) {
     assert.equal(getStage(stage.id), stage);
     assert.ok(STAGES.includes(stage));
@@ -89,8 +89,10 @@ test('four adventure courses add distinct long layouts, two circuits and a circu
   }
 });
 
+const spiral = ARCHIVED_STAGES.find(stage => stage.id === 'corkscrew-pass')!;
+
 test('the spiral climbs through multiple full turns and tall courses show their elevation', () => {
-  const track = new Track(getStage('corkscrew-pass'));
+  const track = new Track(spiral);
   let rotation = 0;
   for (let i = 1; i < track.points.length; i++) {
     const a = track.points[i - 1]; const b = track.points[i];
@@ -99,15 +101,15 @@ test('the spiral climbs through multiple full turns and tall courses show their 
   }
   assert.ok(rotation > Math.PI * 4.5, 'spiral needs more than two complete coils');
   assert.equal(track.points.at(-1)!.y - track.points[0].y, 410);
-  for (const id of ['corkscrew-pass', 'canyon-staircase']) {
-    const preview = stageElevation(new Track(getStage(id)));
+  for (const stage of [spiral, ARCHIVED_STAGES.find(s => s.id === 'canyon-staircase')!]) {
+    const preview = stageElevation(new Track(stage));
     assert.match(preview, /山路起伏 · 海拔剖面/);
     assert.doesNotMatch(preview, /NaN|undefined|处跳台/);
   }
 });
 
 test('endpoint rays cannot steal spiral road positions and explicit runout poses still project', () => {
-  const track = new Track(getStage('corkscrew-pass'));
+  const track = new Track(spiral);
   for (const distance of [3880, 3890, 7800, 11000]) for (const lane of [-10.8, 0, 10.8]) {
     const p = track.position(distance, lane);
     for (const reference of [undefined, distance]) {

@@ -74,10 +74,10 @@ export function buildGroundCover(root: THREE.Object3D, stage: StageDefinition, t
   const kind = stage.scenery?.landscape;
   const arid = isMesa(stage) || kind === 'desert';
   const alpine = !kind && stage.surfaceCode === 'SNOW';
-  const spacing = arid ? 3.85 : alpine ? 3.2 : stage.downhill ? 1.52 : 1.62;
+  const spacing = arid ? 3.85 : alpine ? 3.2 : track.mountainPass ? 1.52 : 1.62;
   const runs = Math.min(6900, Math.ceil(track.length / spacing));
   const grass = understoryPatch(arid || kind === 'fields' ? 1 : alpine ? 2 : 0);
-  const tufts = new THREE.InstancedMesh(grass, understoryMaterial(100), runs * (stage.downhill ? 2 : 4) + pockets.length * 2);
+  const tufts = new THREE.InstancedMesh(grass, understoryMaterial(100), runs * (track.mountainPass ? 2 : 4) + pockets.length * 2);
   tufts.name = 'bank-grass';
   tufts.count = 0;
   const leaf = new THREE.Color(arid ? '#ca9958' : alpine ? '#a4bdb8' : kind === 'fields' ? '#dcb356' : '#90aa4b');
@@ -91,15 +91,15 @@ export function buildGroundCover(root: THREE.Object3D, stage: StageDefinition, t
       const frame = track.sample(d);
       const patch = terrainNoise(frame.x * 2.3 + side * 131, frame.z * 2.3);
       if (patch < -.48) continue;
-      const edge = stage.downhill ? 1.63 + 2.1 * random() ** 2 : 2.15 + 4.3 * random() ** 2;
-      const layers = !stage.downhill && patch > -.23 ? 2 : 1;
+      const edge = track.mountainPass ? 1.63 + 2.1 * random() ** 2 : 2.15 + 4.3 * random() ** 2;
+      const layers = !track.mountainPass && patch > -.23 ? 2 : 1;
       for (let row = 0; row < layers; row++) {
         const offset = row ? 5.3 + random()*5.8 + patch*2.5 : edge;
         const lane = side * (track.shoulderEdge + offset);
         const x = frame.x + lane * frame.rx, z = frame.z + lane * frame.rz;
         if (distance(x, z) < track.shoulderEdge + 1.56) continue;
         let y = sample(x, z, slope);
-        if (!stage.downhill && offset < 4) {
+        if (!track.mountainPass && offset < 4) {
           // The shoulder ribbon rises above the base heightfield.
           const start = track.shoulderEdge + Math.floor(offset);
           const inner = shoulderBlend(start, track.shoulderEdge);

@@ -35,3 +35,143 @@ https://sketchfab.com/3d-models/nissan-z-proto-db9a5f7ae9d84a0fb01cac96afe3e69c
 Mazda RX-7 FC · sports/rx7fc.glb
 Lexyc16 (https://sketchfab.com/Lexyc16)
 https://sketchfab.com/3d-models/mazda-rx-7-fc-8ac0df459f514950ab83ac37109a06ab
+
+Porsche 918 Spyder · sports/p918.glb
+srush651 (https://sketchfab.com/srush651)
+https://sketchfab.com/3d-models/porsche-918-spyder-a052ffe9832c4197b861c1a947618e46
+
+Lamborghini Aventador SVJ · sports/svj.glb
+SDC PERFORMANCE™️ (https://sketchfab.com/3Duae)
+https://sketchfab.com/3d-models/lamborghini-aventador-svj-sdc-free-784e4656aca649cca55d6b18740a19b2
+
+Countach LP800 · sports/countach.glb
+Ndot / nasim (https://sketchfab.com/nasimramdeen34)
+https://sketchfab.com/3d-models/lamborghini-countach-lp800-8ac07351ece24f539a42db35a76bb38a
+
+Countach 2021 · sports/countach.glb
+ALIEEEN / Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)
+https://sketchfab.com/3d-models/free-lamborghini-countach-2021-cf4e16b74ef7499abbdf591c665fc0ee
+
+Nissan Silvia S13 · sports/s13drift.glb
+IVA / W1ZZERZ (https://sketchfab.com/W1ZZERZ)
+https://sketchfab.com/3d-models/nissan-silvia-s13-7776c73c55f246849e291e3fd47f0305
+
+Pagani Huayra · sports/huayra.glb
+unleasharun / unleasharun (https://sketchfab.com/unleasharun)
+https://sketchfab.com/3d-models/pagani-huaryra-9459144183d84434aabb592e540be03d
+
+Huayra Interior · sports/huayra.glb
+ViD / ViD (https://sketchfab.com/labvid)
+https://sketchfab.com/3d-models/pagani-huayra-interior-e90b032da58245f79b585deb998c9964
+
+Bugatti Chiron Sport · sports/chiron.glb
+syn / adancetegamer (https://sketchfab.com/adancetegamer)
+https://sketchfab.com/3d-models/bugatti-chiron-sport-83aeb2903e8f4c4b8667f55e3b34cf3d
+
+Centenario LP 770 · sports/centenario.glb
+SDC PERFORMANCE™️ / SDC PERFORMANCE™️ (https://sketchfab.com/3Duae)
+https://sketchfab.com/3d-models/free-lamborghini-centenario-lp-770-f70732dbd53c4c9daef0b9904d51dd5a
+
+Zonda Revolución · sports/zonda.glb
+Yuniesque / Ria_Xana (https://sketchfab.com/Ria_Xana)
+https://sketchfab.com/3d-models/pagani-zonda-revolucion-86a9a131abc74ceea43608851c759cc6
+
+柯尼塞格 Gemera · sports/gemera.glb · 车身、材质、灯组和车轮适配
+ALIEEEN / Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)
+https://sketchfab.com/3d-models/free-koenigsegg-gemera-8bae74bd359940508717afb5c1f212a3
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+奔驰 AMG Project ONE · sports/amgone.glb · 车身、材质、灯组和车轮适配
+srush651 / srush651 (https://sketchfab.com/srush651)
+https://sketchfab.com/3d-models/mercedes-amg-project-one-15690215e244466f9c4ae0f3acc20020
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+兰博基尼 Miura 1966 · sports/miura.glb · 车身、材质、灯组和车轮适配
+the 86 guy / the_86_guy (https://sketchfab.com/the_86_guy)
+https://sketchfab.com/3d-models/1966-lamborghini-miura-3484b0ddb0254da5bdd3c564ab3776e8
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+柯尼塞格 One:1 · sports/one1.glb · 车身、材质、灯组和车轮适配
+jkazulyblanco / jkazulyblanco (https://sketchfab.com/jkazulyblanco)
+https://sketchfab.com/3d-models/koenigsegg-one1-low-poly-8d253a7f43404113838d72c7fc9cfa94
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+锐马克 Rimac Concept One · electric/rimac.glb · 车身、材质、灯组和车轮适配
+aizataizma / aizataizma (https://sketchfab.com/aizataizma)
+https://sketchfab.com/3d-models/rimac-concept-one-31d8d36e371643d1a6cbd21a21a3de25
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+保时捷 718 Cayman GT4 2020 · sports/cayman.glb · 车身、材质、灯组和车轮适配
+ZRA Performance / ZRA Performance (https://sketchfab.com/zrautomotive)
+https://sketchfab.com/3d-models/2020-porsche-718-cayman-gt4-rigged-e424cc4c21c7424aaa18b5aa9cdba277
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+保时捷 911 Turbo 930 · 1975 · sports/turbo930.glb · 车身、材质、灯组和车轮适配
+Lionsharp Studios / Karol Miklas (https://sketchfab.com/karolmiklas)
+https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+阿斯顿·马丁 Vulcan 2016 · sports/vulcan.glb · 车身、材质、灯组和车轮适配
+Naitik-choudhary / Nishantgurjar (https://sketchfab.com/Nishantgurjar)
+https://sketchfab.com/3d-models/2016-aston-martin-vulcan-c5f6b96a6c1c45e7b8d9de7b61fac547
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+兰博基尼 Veneno 2013 · sports/veneno.glb · 车身、材质、灯组和车轮适配
+IPfuentes / IPfuentes (https://sketchfab.com/IPfuentes)
+https://sketchfab.com/3d-models/lamborghini-veneno-2013-3d-model-13e3590d9cc440f28d03bc02512f37e4
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+奥迪 R8 公路版 · sports/r8.glb · 车身、材质、灯组和车轮适配
+IPfuentes / IPfuentes (https://sketchfab.com/IPfuentes)
+https://sketchfab.com/3d-models/audi-r8-3d-model-d999506c52cf4313aad5220f4af2da6c
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+福特 GT · sports/fordgt.glb · 车身、材质、灯组和车轮适配
+38 grados / 38 grados (https://sketchfab.com/somos.alta)
+https://sketchfab.com/3d-models/ford-gt-3a5265296fb848ac8f136e6d4e665811
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+迈凯伦 570S · sports/m570s.glb · 车身、材质、灯组和车轮适配
+sebastian33 / sebastian33 (https://sketchfab.com/sebastian33)
+https://sketchfab.com/3d-models/mclaren-570s-6b49b629d1b64b3ca85f15b89679d383
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+阿斯顿·马丁 DBS · sports/dbs.glb · 车身、材质、灯组和车轮适配
+PhotoCanon / Alexander Chen (https://sketchfab.com/AlexanderChen394)
+https://sketchfab.com/3d-models/aston-martin-dbs-0e75a0df3a284feb9fbc143febc0aec4
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+马自达 MX-5 Miata 宽体 · sports/mx5.glb · 车身、材质、灯组和车轮适配
+Atlas / Atlas (https://sketchfab.com/Atlasmodels)
+https://sketchfab.com/3d-models/miata-0f95e680f0274a3f84860f99a245c1e5
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+丰田 GR Supra 宽体 · editions/grsupra.glb · 前杠双层风刀
+David_Holiday / David_Holiday (https://sketchfab.com/David_Holiday)
+https://sketchfab.com/3d-models/toyota-gr-supra-widebody-e669453ec515472c99a2c9828c9324e2
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+斯巴鲁 BRZ 改装版 · editions/brz.glb · 前唇
+Ashkan.Khelghati / Ashkan.Khelghati (https://sketchfab.com/Ashkan.Khelghati)
+https://sketchfab.com/3d-models/subaru-brz-d63ec738b71d4435898dcdef55a2f483
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+日产 GT-R NISMO · sports/r35nismo.glb · 车身、材质、灯组和车轮适配
+JandroS / JandroS (https://sketchfab.com/JandroS)
+https://sketchfab.com/3d-models/nissan-gtr-nismo-3b9783a52c754dbba6f7e08bb27c89a3
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+保时捷 911 GT3 · editions/gt3rs.glb · 后翼支架
+ChevroletSS / ChevroletSS (https://sketchfab.com/ChevroletSS)
+https://sketchfab.com/3d-models/porsche-911-gt3-78d5c47ab2554c2592b7e499179a0792
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+保时捷 911 Carrera 4S · sports/p911.glb · 后机盖双层百叶
+tadeomosconi / tadeomosconi (https://sketchfab.com/tadeomosconi)
+https://sketchfab.com/3d-models/porsche-911-carrera-4s-4d69c02602874258a6133a3557215d3f
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+斯巴鲁 Impreza WRX · sports/wrxsti.glb · 车身、材质、灯组和车轮适配
+David_Holiday / David_Holiday (https://sketchfab.com/David_Holiday)
+https://sketchfab.com/3d-models/subaru-impreza-wrx-07afb3b74d5e4c78832c6ab91e5d93a1
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/

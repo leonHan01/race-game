@@ -1,4 +1,4 @@
-import { isSprayPattern, type SprayPattern } from './content/spray-patterns';
+import { isPaintChoice, type PaintChoice } from './content/shared-wraps';
 import { isPantsColor, type PantsColor, type PantsLength } from './content/rider-kits';
 import { defaultHelmet, readHelmet, type HelmetChoice } from './content/helmets';
 import { mixedVehicle, type MixedVehicleId } from './content/mixed';
@@ -11,7 +11,7 @@ import { getMountainBike, getVehicle, LONGBOARD, MTB, type VehicleId, type Vehic
 import { getAircraft } from './content/aircraft';
 import type { RaceMode } from './content/modes';
 import { FLIGHT_STAGES } from './content/flight-stages';
-import { eventStageAllowed, parseEvent, type EventId, type PursuitRole } from './content/events';
+import { eventStageAllowed, parseEvent, type EventId } from './content/events';
 
 export type PaintFinish = 'matte' | 'gloss' | 'metallic' | 'sage' | 'burgundy';
 interface Livery {
@@ -77,8 +77,8 @@ export function isDownhillStyle(value: unknown): value is DownhillStyle {
   return value === 'original' || value === 'comic' || value === 'manga';
 }
 export type ToggleSetting = typeof toggles[number];
-export interface Settings extends Record<ToggleSetting, boolean> { spray: SprayPattern; sprayPhoto: boolean; teamWrap: boolean; mixedStageId: StageId; mixedVehicleId: MixedVehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; aiDifficulty: AIDifficulty; riderOutfit: RiderOutfit; helmetSmoke: Record<'longboard' | 'motorcycle', SmokeSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; vehicleCamera: FollowCamera; longboardCamera: FollowCamera; stageId: StageId; vehicleId: VehicleId; downhillStyle: DownhillStyle; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; freeStageId: StageId; mountainStageId: StageId; mountainVehicleId: VehicleId; mtbStageId: StageId; mtbVehicleId: VehicleId; mode: RaceMode; eventId: EventId; pursuitRole: PursuitRole }
-export const settings: Settings = { spray: 'none', sprayPhoto: true, teamWrap: true, mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, downhillPaceNotes: false, downhillVoice: false, autoThrottle: false, difficulty: 'medium', aiDifficulty: 'auto', riderOutfit: 'alpine', riderTattoos: true, speedFire: true, showGhosts: true, recordHUD: false, helmetSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, vehicleCamera: 'follow', longboardCamera: 'follow', stageId: 'pine', vehicleId: 'falcon', downhillStyle: 'original', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', freeStageId: 'open-range', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mtbStageId: MTB_STAGE.id, mtbVehicleId: MTB.id, mode: 'classic', eventId: 'race', pursuitRole: 'escape' };
+export interface Settings extends Record<ToggleSetting, boolean> { spray: PaintChoice; sprayPhoto: boolean; teamWrap: boolean; mixedStageId: StageId; mixedVehicleId: MixedVehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; aiDifficulty: AIDifficulty; riderOutfit: RiderOutfit; helmetSmoke: Record<'longboard' | 'motorcycle', SmokeSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; vehicleCamera: FollowCamera; longboardCamera: FollowCamera; stageId: StageId; vehicleId: VehicleId; downhillStyle: DownhillStyle; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; freeStageId: StageId; mountainStageId: StageId; mountainVehicleId: VehicleId; mtbStageId: StageId; mtbVehicleId: VehicleId; mode: RaceMode; eventId: EventId }
+export const settings: Settings = { spray: 'none', sprayPhoto: true, teamWrap: true, mixedStageId: 'pine', mixedVehicleId: 'falcon', landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, downhillPaceNotes: false, downhillVoice: false, autoThrottle: false, difficulty: 'medium', aiDifficulty: 'auto', riderOutfit: 'alpine', riderTattoos: true, speedFire: true, showGhosts: true, recordHUD: false, helmetSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, vehicleCamera: 'follow', longboardCamera: 'follow', stageId: 'pine', vehicleId: 'falcon', downhillStyle: 'original', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', freeStageId: 'open-range', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mtbStageId: MTB_STAGE.id, mtbVehicleId: MTB.id, mode: 'classic', eventId: 'race' };
 try {
   const saved: unknown = JSON.parse(localStorage.getItem('dustline-settings') ?? 'null');
   if (saved && typeof saved === 'object') {
@@ -94,7 +94,7 @@ try {
     settings.mixedVehicleId = mixedVehicle(s.mixedVehicleId).mixedId;
     const mixedStage = getStage(s.mixedStageId);
     if (s.mixedStageId && eventStageAllowed('mixed', mixedStage)) settings.mixedStageId = mixedStage.id;
-    settings.eventId = parseEvent(s.eventId); settings.pursuitRole = s.pursuitRole === 'chase' ? 'chase' : 'escape';
+    settings.eventId = parseEvent(s.eventId);
     settings.mtbStageId = getMountainBikeStage(s.mtbStageId).id;
     settings.mtbVehicleId = getMountainBike(s.mtbVehicleId).id;
     settings.mountainStageId = offroadStage(s.mountainStageId).id;
@@ -118,7 +118,7 @@ try {
     if (isPantsColor(pantsColor)) settings.riderPantsColor = pantsColor;
     if (Number.isInteger(s.livery) && s.livery! >= 0 && s.livery! < LIVERIES.length) settings.livery = s.livery!;
     if (typeof s.sprayPhoto === 'boolean') settings.sprayPhoto = s.sprayPhoto;
-    if (isSprayPattern(s.spray)) settings.spray = s.spray;
+    if (isPaintChoice(s.spray)) settings.spray = s.spray;
     if (typeof s.teamWrap === 'boolean') settings.teamWrap = s.teamWrap;
     if (s.camera === 0 || s.camera === 1) settings.camera = s.camera;
     // Older saves used the numeric aircraft camera for all motor vehicles.

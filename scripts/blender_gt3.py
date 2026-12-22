@@ -121,6 +121,12 @@ class CompetitionBody(SportsCar):
             lip = .044*ease((v-.84)/.16)
             panel = .041+.162*x**3.65+.012*bell((v-.5)/.18)
             return self.tail_return(panel+apron+lip,u,v)
+        if self.model=='m4clubsport':
+            # Leave a broad painted cheek and a short return at the lamp.
+            if d<0:
+                return .069+.207*abs(u)**3.8+.022*ease((.21-v)/.21)+.083*ease((v-.766)/.234)
+            # The side lens sits on a straighter quarter on this short boot.
+            return .05+.067*abs(u)**3.5+.066*ease((.42-v)/.29)-.054*bell((v-.467)/.19)
         distance = super().setback(d,u,v)
         return self.tail_return(distance,u,v) if d>0 else distance
 
@@ -366,6 +372,9 @@ def coupe(model):
         return GT911(model)
     c = CompetitionBody(model)
     c.model = model
+    if model=='m4clubsport':
+        from blender_m4 import club_profile
+        club_profile(c)
     if model in ('m4gt3','amggt3'):
         delta = c.roof[3][1]+(.043 if c.key=='m4' else .062)-b.spec['height']
         c.roof = [(z,h-delta*ease((z-c.a)/.67)*ease((c.c-z)/.914),s) for z,h,s in c.roof]
@@ -394,7 +403,7 @@ def coupe(model):
 
 def tyre_marks(model,w,r):
     # Lettering sits on the flat part of the outer sidewall and spins with it.
-    label = {'brz':'YOKOHAMA','grsupra':'BRIDGESTONE','supragt500':'BRIDGESTONE','ae86':'TOYO','mustanggt3':'ADVAN','f296':'GOODYEAR',
+    label = {'brz':'YOKOHAMA','grsupra':'BRIDGESTONE','supragt500':'BRIDGESTONE','ae86':'TOYO','f296':'GOODYEAR',
              'm4gt3':'MICHELIN','m720gt3':'MICHELIN'}.get(model,'PIRELLI')
     ink = b.white if label in ('TOYO','MICHELIN','ADVAN','BRIDGESTONE','YOKOHAMA') else tyre_gold
     for a,title in [(0,label),(pi,'P ZERO' if label=='PIRELLI' else label)]:
@@ -659,14 +668,14 @@ def front(c,face):
             ribbon(nickel,lens,curve((.458,.56),(.61,.525),(.797,.591),(.871,.692),14),.033,.005)
             matrix(lens,.674,.175,.042,.085)
         elif m=='vantagegt3':
-            insert(brow,rounded([(-.09,.569,.692),(-.056,.498,.804),(.084,.481,.879),
-                         (.165,.523,.905),(.239,.572,.908),(.301,.706,.853),(.321,.788,.797)],.37),.022,centre=dark)
-            for z,u in [(.099,.609),(.18,.738)]:
-                optic(brow,z,u,.044,.63,.208,.036,16)
-            running_light(brow,curve((-.061,.565),(-.117,.799),(.096,.958),(.267,.863),24),.039,.007)
-            for z,u in ((.218,.777),(.248,.794),(.278,.805)):
+            insert(brow,rounded([(-.045,.551,.683),(.003,.495,.766),(.092,.492,.823),
+                         (.147,.554,.863),(.209,.63,.862),(.262,.733,.821),(.279,.773,.786)],.39),.022,centre=dark)
+            for z,u in [(.069,.606),(.121,.728)]:
+                optic(brow,z,u,.057,.73,.31,.036,20)
+            running_light(brow,curve((-.023,.55),(-.059,.769),(.08,.895),(.233,.824),24),.039,.007)
+            for z,u in ((.177,.759),(.201,.777),(.225,.79)):
                 strip(nickel,brow,z-.012,z+.012,u,.013,.036,n=6)
-            ribbon(nickel,brow,curve((-.023,.514),(.132,.542),(.235,.635),(.295,.776),16),.031,.006)
+            ribbon(nickel,brow,curve((-.012,.516),(.082,.52),(.196,.631),(.262,.766),16),.031,.006)
         else:
             # Separate outlines for the Corvette's long, pointed brow and
             # the shorter lamp that straddles the Ferrari's leading edge.
@@ -982,9 +991,26 @@ def aperture_edges(c,m,s):
 def details(c,m):
     if b.lineup[m]['type']!='GT3':
         return
-    edge = c.roof[2][0]-.111
+    edge = c.roof[2][0]-(.076 if m=='morgangt3' else .111)
     # Position the lettering down the slope of the glass, clear of the roof.
-    decal(lambda u,v:c.screen(edge-.204*v,.879-1.758*u,.012),(266,945),24)
+    # Clear the driver's eye line on steep, short windscreens.
+    depth = {'morgangt3':.074, 'exigegt3':.126}.get(m,.204)
+    decal(lambda u,v:c.screen(edge-depth*v,.879-1.758*u,.012),(266,945),24)
+    if b.spec.get('gaha'):
+        # The two centre scoops taper toward the nose between the main ducts.
+        for z,w in ((-1.62,.061),(-1.36,.092)):
+            patch(dark,[[c.deck(z+t*.183,u*w*(.19+.81*t),.007+.009*t)
+                         for u in steps(-1,1,6)] for t in steps(0,1,6)])
+            ribbon(black,lambda u,v,h:c.deck(v,u,h),[(-w,z+.183),(w,z+.183)],.016,.008)
+        # Follow the screen camber beneath the sunstrip on the passenger side.
+        decal(lambda u,v:c.screen(edge-depth-.006-.167*v,.866-.217*u,.011),
+              (59,197),8,(1540,1611))
+        # Fabric recovery loop folded over the left edge of the intake.
+        strap = b.material('Tow strap','f1233b',.04,.45)
+        b.box(black,(.479,.402,-2.425),(.094,.087,.071),.008)
+        patch(strap,[[(x+dx,y,z) for dx in (-.027,.027)] for x,y,z in
+                     ((.476,.422,-2.449),(.476,.422,-2.467),(.485,.368,-2.482),
+                      (.487,.360,-2.475),(.487,.366,-2.462),(.476,.406,-2.446))])
     # Keep the plate below the lights and above the central exhaust.
     level = {'m4gt3':.567,'gt3r':.47,'f296':.398,'m720gt3':.391,
              'r8lms':.488,'hevo2':.514,'z06gt3':.567,'vantagegt3':.412}.get(m,.489)
@@ -1022,12 +1048,17 @@ def details(c,m):
         if m in lamp_returns:
             corner_lamp(c,m,s)
         def timing(u,v):
+            if m=='mustanggt3':
+                z = .855-s*.169*(u-.5)
+                y = 1.01+.107*(.5-v)
+                return s*(c.glass_width(z,y)+.009),y,z
             if m=='hevo2':
                 # Keep the number on the fixed quarter light behind the driver.
                 z = .408-s*.201*(u-.5)
                 y = .985+.072*(.5-v)
                 return s*(c.glass_width(z,y)+.009),y,z
-            z = c.side_window[2]-.156-s*.242*(u-.5)
+            # Mount the Exige timing number behind the sliding pane.
+            z = .488-s*.242*(u-.5) if m=='exigegt3' else c.side_window[2]-.156-s*.242*(u-.5)
             low,high = c.window_band(z)
             # A taller pane must not stretch the printed digits or mask
             # the entire upper half of the driver's window.
@@ -1044,7 +1075,12 @@ def details(c,m):
                'bentleygt3':(.721,.537),'mustanggt3':(.775,.566),'nismogt3':(.755,.551)}.get(m,(.707,.557))
         def sponsor(u,t):
             return c.bumper(-1,s*x+(.5-u)*.197,v+(.5-t)*.069,.043)
-        decal(sponsor,(1242,1491),6,(1619,1659))
+        if b.spec.get('gaha'):
+            # The small partner marks sit on the grille crossbars.
+            decal(lambda u,v:c.bumper(-1,s*.2+(.5-u)*.174,.46+(.5-v)*.041,.055),
+                  (1242,1491),6,(1619,1659))
+        else:
+            decal(sponsor,(1242,1491),6,(1619,1659))
         if m in ('amggt3','r8lms','hevo2','mustanggt3'):
             def partner(u,t):
                 level = .533 if m=='hevo2' else .386
@@ -1063,7 +1099,30 @@ def details(c,m):
         if m in ('m4gt3','nismogt3','amggt3','mustanggt3','rcfgt3','vantagegt3','bentleygt3'):
             def vent(z,t,d):
                 return c.side(s,z,mix(c.sill,c.fender(z),t),d)
-            if m=='bentleygt3':
+            if m=='mustanggt3':
+                # Quarter-window filler with recessed cap and locking ring.
+                def cap(r,d):
+                    row = []
+                    for a in steps(0,2*pi,32):
+                        z,y = 1.027+r*cos(a),1.011+r*sin(a)
+                        row.append((s*(c.glass_width(z,y)+d),y,z))
+                    return row
+                patch(nickel,[cap(.061,.003),cap(.054,.019),cap(.041,.019)])
+                patch(black,[cap(.041,.018),cap(.032,.012),cap(.001,.012)])
+                insert(vent,[(-1.078,.918,.946),(-1.052,.82,.969),
+                             (-1.025,.73,.973),(-.977,.947,.979)],.012)
+                insert(vent,[(-.778,.759,.837),(-.747,.612,.904),
+                             (-.726,.495,.928),(-.673,.911,.96)],.011)
+                # Continue the smoked headlamp housing along the front wing.
+                def flank(z,y,d):
+                    return c.side(s,z,y,d)
+                insert(flank,[(-2.277,.55,.637),(-2.17,.557,.642),
+                              (-2.01,.566,.646),(-1.864,.583,.657),(-1.765,.654,.673)],.014,centre=glass)
+                ribbon(nickel,flank,[(-2.26,.639),(-2.018,.647),(-1.774,.671)],.018,.005)
+                for i in range(3):
+                    z = -2.082+.084*i
+                    ribbon(alloy,flank,[(z,.585+.006*i),(z+.023,.622+.006*i)],.019,.013)
+            elif m=='bentleygt3':
                 insert(vent,[(-.931,.588,.668),(-.856,.294,.691),(-.713,.241,.702),(-.689,.265,.699)],.017)
                 for y in (.377,.514):
                     ribbon(alloy,vent,[(-.855,y),(-.732,y+.018)],.024,.006)
@@ -1109,13 +1168,13 @@ def reflected(rows):
     return [(-x,l,h) for x,l,h in rows[:0:-1]]+rows
 
 
-def wing_section(w,y,z,chord):
+def wing_section(w,y,z,chord,drop=0):
     # Preserve the decal's upper plane and the swept gurney, but round the
     # leading edge and curve the underside back to a thin trailing lip.
     profile = [(0,0),(.012,.009),(.043,.016),(.13,.023),(.26,.029),
                (.39,.031),(.78,.015),(1,.006),(1,-.006),(.82,-.009),
                (.59,-.012),(.38,-.014),(.21,-.014),(.08,-.012),(.026,-.008)]
-    b.rings(black,[[(u*w,y+h+.039*t,z+chord*t+.038*u*u) for t,h in profile]
+    b.rings(black,[[(u*w,y+h+.039*t-drop*(1-t),z+chord*t+.038*u*u) for t,h in profile]
                    for u in steps(-1,1,30)])
 
 
@@ -1134,7 +1193,7 @@ wing_fit = {
     'nismogt3':   (.407,-.071,'fork','deep'),
     'rcfgt3':     (.562,-.115,'blade','sweep'),
     'bentleygt3': (.635,-.082,'blade','deep'),
-    'mustanggt3': (.585,-.182,'hook','round'),
+    'mustanggt3': (.585,-.893,'blade','sweep'),
     'temerario':  (.519,-.181,'hook','sweep'),
     'grgt3':      (.594,-.088,'blade','round'),
     'nsxgt3':     (.536,-.161,'hook','deep'),
@@ -1160,7 +1219,24 @@ wing_fit = {
 def wing_fittings(c,model,s,w,y,z,chord):
     from blender_sports_aero import swan_911, upright
     x,offset,style,tip = wing_fit[model]
+    if b.spec.get('gaha'):
+        x,style,tip = .635,'blade','square'
     foot = z+offset
+    if model=='mustanggt3':
+        # The strut starts at the base of the fastback and runs rearward
+        # above the short boot. The endplate drops below the foil.
+        base = c.deck(foot,s*x/c.width(foot,1))[1]
+        upright(s*x,[(base-.012,foot-.057),(base-.012,foot+.026),
+                     (y+.03,z+.025),(y+.038,z+.167),(y+.079,z+.182),
+                     (y+.088,z-.009),(base+.016,foot-.046)],.032)
+        upright(s*w,[(y+.075,z+.014),(y+.078,z+.068),(y+.045,b.tail-.002),
+                     (y-.098,b.tail-.026),(y-.172,z+.168),(y-.181,z+.032)],.019)
+        def endplate(u,v):
+            t = u if s<0 else 1-u
+            return (s*(w+.011), y+.066-.214*v-.022*t+.054*t*v,
+                    mix(z+.091,b.tail-.019,t)-.016*v)
+        decal(endplate,(1244,1490),6,(1542,1607))
+        return
     if style=='911':
         swan_911(c,s,z,y)
     else:
@@ -1181,8 +1257,9 @@ def wing_fittings(c,model,s,w,y,z,chord):
                          (base+.061,foot+.067),(base+.036,foot-.069)],.014)
         else:
             t=.019 if model in ('morgangt3','venturigt3') else .032
-            upright(s*x,[(base,foot-.085),(base,foot+.076),(y-.046,z+.173),
-                         (y+.005,z+.193),(y+.005,z+.101),(y-.059,z+.071)],t)
+            seat = y-.036 if b.spec.get('gaha') else y-.058 if model=='vantagegt3' else y
+            upright(s*x,[(base,foot-.085),(base,foot+.076),(seat-.046,z+.173),
+                         (seat+.005,z+.193),(seat+.005,z+.101),(seat-.059,z+.071)],t)
     # Endplates enclose the entire airfoil tip. Their leading edges,
     # cutbacks and lower returns differ even in unpainted carbon.
     f=z+.028
@@ -1195,6 +1272,9 @@ def wing_fittings(c,model,s,w,y,z,chord):
                  (a-f,.076),(a-f-.014,-.036),(a-f-.042,-.068),(.123,-.093),(.056,-.074)],
         'sweep':[(0,-.024),(.043,.077),(a-f,.107),(a-f-.007,.039),
                  (a-f-.061,-.066),(.116,-.086),(.018,-.06)]}
+    if model=='vantagegt3':
+        outlines[tip] = [(0,-.103),(.012,.071),(.044,.107),(a-f,.107),
+                         (a-f,-.145),(.063,-.188),(.007,-.171)]
     upright(s*w,[(y+h,f+dz) for dz,h in outlines[tip]],.019)
     decal(lambda u,v:(s*(w+.011),y+.062-.111*v,
                      mix(z+.105,a-.062,u if s<0 else 1-u)),(1244,1490),3,(1542,1607))
@@ -1219,6 +1299,8 @@ def wing_hardware(c,s,w,y,z,chord,swan,x,foot):
                (s*sign*.005,0,0))
     # Clamp and adjuster at the wing, visible through the gap above the lid.
     h = y+(.064 if swan else -.009)
+    if b.spec.get('gaha'):
+        h -= .036
     a = z+(.064 if swan else .144)
     b.box(black,(s*x,h,a),(.076,.03,.109),.006)
     for dx in (-.023,.023):
@@ -1349,13 +1431,13 @@ def intake(c,m):
                 for col in range(3):
                     x = .784+.039*col+.023*row
                     strip(nickel,corner,x-.016,x+.016,.488-row*.076,.023,.052,power=6,n=6)
-        if m=='m4gt3':
+        if m=='m4gt3' and not b.spec.get('gaha'):
             def kidney(u,v,d):
                 return m4_race_grille(corner,u,v,d)
             lattice(kidney,.072,.389,.17,.801,.031,9,11)
         if m=='nismogt3':
             ribbon(ruby,corner,[(.498,.083),(.483,.121),(.461,.21),(.454,.366),(.397,.502)],.046,.014)
-        if m in ('nismogt3','m4gt3','amggt3','hevo2','z4gt3'):
+        if m in ('nismogt3','m4gt3','amggt3','hevo2','z4gt3') and not b.spec.get('gaha'):
             for level in (.151,.264):
                 patch(black,[[corner(.731+.257*t,level+.133*t*t+lift,d)
                       for lift,d in [(0,.007),(-.018,.055+.026*t),(.002,.062+.026*t)]]

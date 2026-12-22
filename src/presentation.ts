@@ -151,7 +151,16 @@ export class RaceTimeline {
       this.current = spare;
       this.current.roadHeading = this.previous.roadHeading;
       const wasFinished = this.race.phase === 'finished';
+      const wasRolling = this.race.feedback.overturned;
       this.race.update(STEP, controls);
+      // The car was placed on the centre line before this tick's input.
+      // Drop the old position and unwrapped roll without losing fractional time.
+      if (wasRolling && !this.race.feedback.overturned) {
+        copy(this.previous, this.race);
+        this.previous.roadHeading = this.current.roadHeading = viewHeading(this.race);
+        this.previous.cameraHeight = this.smoothHeight = this.race.position.y;
+        this.heightVelocity = 0;
+      }
       // During catch-up only the final two snapshots can be interpolated.
       // Physics and camera damping still advance on every fixed tick.
       if (this.accumulator < 3 * STEP) copy(this.current, this.race);

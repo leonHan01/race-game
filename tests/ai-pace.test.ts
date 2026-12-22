@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Track } from '../src/simulation/track.ts';
 import { Race } from '../src/simulation/race.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
+import { ARCHIVED_STAGES } from '../src/content/archived-stages.ts';
 import { getStage } from '../src/content/stages.ts';
 
 const STEP = 1 / 60;
@@ -90,7 +91,8 @@ test('all four road levels boost on clear straights and stop for traffic, brakin
 
 test('each AI level finishes faster on mountain and technical stages, with repeated boosts', () => {
   for (const [stage, budgets] of [['pine', [170, 136, 117, 115]], ['depot', [96, 76, 61, 60]]] as const) {
-    const track = new Track(getStage(stage));
+    // Preserve the measured depot benchmark independently of menu availability.
+    const track = new Track(stage === 'depot' ? ARCHIVED_STAGES.find(s => s.id === 'depot')! : getStage(stage));
     let previous = Infinity;
     for (const [i, aiDifficulty] of (['easy', 'medium', 'hard', 'master'] as const).entries()) {
       const race = new Race(track);

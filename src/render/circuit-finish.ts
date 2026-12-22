@@ -1,6 +1,9 @@
 import * as THREE from 'three';
+import { FINISH_COAST_SECONDS } from '../simulation/race';
 import type { Track } from '../simulation/track';
 import { addCircuitConfetti } from './circuit-confetti';
+
+export const FINISH_FOV = 65;
 
 // Seconds after the timing line, lateral offset, altitude, depth, speed, tint.
 const shells = [
@@ -104,9 +107,14 @@ export function circuitFinish(root: THREE.Group, track: Track, clock: { value: n
   root.add(group);
   return {
     time,
+    // Frame the car below the bridge with room for both fans and fireworks.
+    frame(eye: THREE.Vector3, look: THREE.Vector3, lane: number) {
+      eye.set(line.x - line.tx * 12 + line.rx * lane, line.y + 3.1, line.z - line.tz * 12 + line.rz * lane);
+      look.set(line.x + line.tx * 90, line.y + 13, line.z + line.tz * 90);
+    },
     update(seconds: number | undefined, low: boolean) {
       time.value = seconds ?? -1;
-      group.visible = seconds !== undefined && seconds < 2.5;
+      group.visible = seconds !== undefined && seconds < FINISH_COAST_SECONDS;
       if (!group.visible) return;
       const fraction = low ? .5 : 1;
       sparks.geometry.setDrawRange(0, sparks.geometry.attributes.position.count * fraction);

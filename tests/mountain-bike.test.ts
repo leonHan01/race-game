@@ -28,7 +28,6 @@ test('the downhill race has its own bike and trail and never replaces classic ch
   const classic = raceSelection('classic', pick.stage.id, pick.vehicle.id);
   assert.equal(classic.stage.id, 'pine');
   assert.equal(classic.vehicle.id, 'falcon');
-  assert.equal(eventSelection('survival', 'mtb', pick.stage.id, pick.vehicle.id).mode, 'classic');
 });
 
 test('GIANT Reign and MERIDA BIG.NINE keep different suspension and join the AI pool', () => {
@@ -202,7 +201,7 @@ test('the player ranks by crossing time while finished bikes leave the gate clea
   const opponents = new Opponents(track, 'bicycle');
   const race = {
     track, opponents, vehicle: MTB, isMTB: true, eventId: 'race', phase: 'finished',
-    challenge: { laps: 0, eliminated: [] }, elapsed: 130, finishCoastRemaining: 0,
+    elapsed: 130, finishCoastRemaining: 0,
     position: track.position(track.length, 0), distance: track.length, nextCheckpointDistance: track.length,
   } as Race;
   const leader = opponents.cars[0];

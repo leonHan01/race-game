@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import type { VehicleId } from '../content/vehicles';
 import type { VehiclePose } from '../presentation';
 import { flightBank, flightGates, FLIGHT_CLEARANCE } from '../simulation/flight';
-import { movingFlightGate } from '../simulation/air-obstacles';
-import { SQUAD } from '../simulation/air-combat';
 import type { Race } from '../simulation/race';
 import { clamp } from '../simulation/track';
 
@@ -46,22 +44,12 @@ export class FlightView {
 
 /** The instantaneous flight path extended to the next gate plane, in screen coordinates. */
 export class FlightCue {
-  readonly drones = Array.from({ length: SQUAD }, () => new THREE.Vector3());
   readonly point = new THREE.Vector3();
   visible = false;
   state: 'neutral' | 'aligned' | 'adjust' = 'neutral';
 
   update(camera: THREE.PerspectiveCamera, pose: VehiclePose, race: Race) {
     this.visible = false; this.state = 'neutral';
-    const combat = race.challenge.combat;
-    if (combat) {
-      const p = pose.position;
-      this.point.set(p.x - Math.sin(pose.heading) * 145, p.y + 0.55 + 145 * pose.pitch * 0.36,
-        p.z - Math.cos(pose.heading) * 145).project(camera);
-      combat.drones.forEach((d, i) => this.drones[i].set(
-        d.x - race.position.x + p.x, d.y - race.position.y + p.y, d.z - race.position.z + p.z).project(camera));
-      return;
-    }
     if (race.isFree || !race.isFlying || race.spectating || race.phase !== 'racing' || pose.speed < 5) return;
     const index = race.splits.length;
     const gate = flightGates(race.track)[index];
@@ -74,9 +62,8 @@ export class FlightCue {
     const distance = gap / approach;
     const time = distance / pose.speed;
     this.point.set(p.x + fx * distance, p.y + race.flight.verticalSpeed * time, p.z + fz * distance);
-    const target = race.eventId === 'air-obstacles' ? movingFlightGate(race.track, index, pose.elapsed + time) : gate;
     const radius = race.track.definition.flight!.radius - FLIGHT_CLEARANCE;
-    this.state = time > 4 ? 'neutral' : this.point.distanceToSquared(target) <= radius * radius ? 'aligned' : 'adjust';
+    this.state = time > 4 ? 'neutral' : this.point.distanceToSquared(gate) <= radius * radius ? 'aligned' : 'adjust';
     this.point.project(camera);
     this.visible = Math.abs(this.point.x) < 0.93 && Math.abs(this.point.y) < 0.85 && Math.abs(this.point.z) < 1;
   }

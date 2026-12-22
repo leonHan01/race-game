@@ -20,7 +20,7 @@ mint,pink,lime,cyan = '#36d2c6','#ffadc3','#b1ec33','#00a8eb'
 bases = dict(gt3rsmist='#566b80',su7ultra='#ffbd08',amgblk='#25292f',gt3rsakura=pink,gt3reva='#592183',
              f296rosso='#28292f',f296oro='#1c1c1b',m4gt3=blue,z4gt3='#101218',bugattivgt='#0082db',
              valkyrie='#0b624e',missionx='#79665a',mclarenvgt='#151a21',fvision='#c0d5dc',
-             corvettecx='#b5bcc5',corvettecxr='#f2a115',mustanggt3='#535e41')
+             corvettecx='#b5bcc5',corvettecxr='#f2a115',mustang63='#535e41',mustanggt3='#102c59')
 navy, scarlet, lemon, jade, papaya = '#0b1b44','#da101c','#ffce02','#006557','#f77b15'
 bases.update(m4gt388=lemon, r8rowe='#134986', r8snap='#c00721', r8cat=papaya, f296piloti='#dbdcd7',
              z06gt3='#ffc000',hgold='#101214',m720gt3=black,vantagegt3='#00654f',amgcamo='#2a322c')
@@ -30,7 +30,8 @@ race = {
     'amgrowe':('77','AMG   CUSTOMER RACING',black,black),'amgcamo':('85','AMG',black,black),
     'gt3rsakura':('22','PORSCHE',mint,pink),'gt3reva':('911','PORSCHE',black,black),
     'gt3rconspit':('22','PORSCHE',black,black),'z4gt3':('4','GOODSMILE RACING',black,black),
-    'mustanggt3':('63','GRAN TURISMO',black,black),'r8lms':('16','Audi Sport',black,red),
+    'mustanggt3':('65','FORD PERFORMANCE',navy,'#df0021'),
+    'mustang63':('63','GRAN TURISMO',black,black),'r8lms':('16','Audi Sport',black,red),
     'r8rowe':('16','ROWE   RACING',navy,lemon),'r8snap':('610','Audi Sport',scarlet,black),
     'r8cat':('68','Audi Sport',red,papaya),'m4gt3':('10','BMW M MOTORSPORT',blue,lemon),
     'm4gt388':('88','M  Motorsport',black,jade),'hevo2':('29','SQUADRA CORSE',blue,white),
@@ -53,7 +54,8 @@ partners = {
     'f296rosso':('VAJEV','PIRELLI'), 'z06gt3':('CORVETTE','Mobil 1'),
     'rcfgt3':('LEXUS','DUNLOP'), 'm720gt3':('McLaren','MOTUL'),
     'hgold':('GRT','PIRELLI'), 'hart':('ABSOLUTE','PIRELLI'), 'hevo2':('FastFwd','PIRELLI'),
-    'mustanggt3':('bundeswehrkarriere.de','RAVENOL'),
+    'mustanggt3':('FORD PERFORMANCE','MICHELIN'),
+    'mustang63':('bundeswehrkarriere.de','RAVENOL'),
     'amgcamo':('UNDEFEATED','PIRELLI'), 'amgbull':('UNDEFEATED','PIRELLI'),
     'amgrowe':('ROWE','PIRELLI'), 'amgblk':('BLK','AMG'),
     'gt3rsakura':('PORSCHE','PIRELLI'), 'gt3reva':('PORSCHE','PIRELLI'),
@@ -77,12 +79,12 @@ def labels(atlas,key):
     paper,letter = {'PIRELLI':(lemon,red),'RAVENOL':(white,navy),'MOTUL':(red,white),
                     'DUNLOP':(lemon,black),'V-Power':(white,red),'Mobil 1':(white,navy),
                     'nismo':(black,white)}.get(sticker,(black,white))
-    tab = {'m4gt388':jade,'hgold':gold,'r8rowe':lemon,'mustanggt3':navy,
+    tab = {'m4gt388':jade,'hgold':gold,'r8rowe':lemon,'mustang63':navy,
            'z06gt3':red,'m720gt3':red,'f296piloti':red}.get(key)
     # Use the wing end as a second viewing distance. Long names belong
     # on the blade. Endplates carry a short team mark or the race number.
     endmark = {'gt3rbox':'aws','m4panther':'RECARO','r8rowe':'ADAC','amgcamo':'','z4gt3':'GSR','gt3reva':'aws',
-               'mustanggt3':'FORD','m720gt3':'59','vantagegt3':'GT3',
+               'mustanggt3':'FORD','mustang63':'FORD','m720gt3':'59','vantagegt3':'GT3',
                'm4gt388':'88','hgold':'TGI','rcfgt3':'GT','amgblk':'BLK'}.get(key,works.ends.get(key,number or title))
     endmark = grid.endmarks.get(key,endmark)
     if key in ('gt3rpinky','amgbull3','m4blue33','temerario','r8azure','mustang64'):
@@ -113,7 +115,7 @@ def labels(atlas,key):
             d.rectangle((286+j*16,1546,301+j*16,1560),fill=c)
     if key in ('z06gt3','m720gt3'):
         d.polygon([(260,1536),(330,1536),(303,1663),(260,1663)],fill=red)
-    if key=='mustanggt3':
+    if key=='mustang63':
         d.text((606,1642),'THE REAL DRIVING SIMULATOR',font=face(18,'bold'),fill=white,anchor='mm')
     # Corner tabs stay inside the mapped sunstrip, clear of the lettering.
     if key in ('m4gt388','m4gt3'):
@@ -129,7 +131,7 @@ def labels(atlas,key):
     # Separate class panel and race number. Use the same colours as the
     # corresponding door boards, including the orange GT World entries.
     plate = {'amgcamo':'#c74714','r8cat':'#c74714','r8snap':'#c74714','hart':'#c74714',
-             'm4gt388':jade,'f296piloti':jade,'r8rowe':jade,'mustanggt3':jade,
+             'm4gt388':jade,'f296piloti':jade,'r8rowe':jade,'mustang63':jade,
              'm720gt3':scarlet,'gt3rsakura':'#ec641d','rcfgt3':navy,'z4gt3':'#ed1977',
              'gt3reva':'#682e94','gt3rconspit':'#da6c95','amgblk':'#008e87',
              'nismogt3':blue,'hevo2':navy,'m4gt3':blue,'f296oro':'#926f23'}.get(key,grid.accents.get(key,works.accents.get(key,red)))
@@ -142,10 +144,16 @@ def labels(atlas,key):
            font=face(60 if number else 43,'narrow'),fill=white,anchor='mm')
     mirror = {'m4gt388':'#00934c','m4gt3':lemon,'r8rowe':'#dfc06b','r8lms':red,
               'nismogt3':red,'z06gt3':red,'vantagegt3':'#e6f426','m720gt3':red,
-              'f296piloti':red,'hart':lemon,'gt3reva':lime,'mustanggt3':white,
+              'f296piloti':red,'hart':lemon,'gt3reva':lime,'mustang63':white,'mustanggt3':'#e10022',
               'gt3rsakura':white,'gt3rconspit':mint,'hevo2':gold,'rcfgt3':white}
     mirror.update(grid.mirrors)
     d.rectangle((1500,1536,1535,1663),fill={'gt3rbox':gold,'gt3racid':club.silver,'m4panther':'#193042'}.get(key,works.mirrors.get(key,festival.mirrors.get(key,mirror.get(key,black)))))
+    if key=='mustanggt3':
+        d.rectangle((0,1536,255,1615),fill='#202730')
+        d.rectangle((1236,1536,1498,1612),fill=wing)
+        # Compact lettering fills the long red panel below the wing.
+        d.text((1367,1575),'FORD',font=face(60,'sport'),fill=white,anchor='mm',stroke_width=1)
+        d.text((128,1575),'65',font=face(74,'narrow'),fill='#b72139',anchor='mm')
     if key in works.entries:
         works.endplate(d,key)
 
@@ -551,13 +559,6 @@ class Island:
             t(498,237,'TRUENO',32)
             t(851,127,'HKS',36,white,'bold')
             t(891,160,'one:it',17)
-        elif k=='m4clubsport':
-            p('#676a72',0,204,263,131,613,158,1000,203,1000,287,0,287)
-            p(black,0,273,253,193,506,234,873,97,568,135,294,162,815,217,693,276,0,276)
-            p('#114786',406,182,896,66,588,164,799,144,556,197,713,243,487,193)
-            p('#2c93dd',448,172,878,62,585,158)
-            p(red,246,125,376,137,520,104,656,105,435,132)
-            t(446,155,'XIV',29,white,'bold',1)
         elif k=='m4gt3':
             p('#04264c',0,255,662,119,987,115,657,216,1000,236,1000,300,0,300)
             p(cyan,158,165,875,83,423,177)
@@ -666,7 +667,7 @@ class Island:
             t(648,177,'HIOB',18,black)
             for i in range(8):
                 l(black,3,721+i*8,238,805+i*8,169)
-        elif k=='mustanggt3':
+        elif k=='mustang63':
             self.camo()
             l(white,2,503,172,564,131,627,136,692,105,779,129,837,106,927,114,884,134,
               833,131,782,147,764,175,693,195,731,241,703,237,647,196,581,185,543,203,533,174,501,172)
@@ -954,7 +955,7 @@ class Island:
             t(105,150,'comtoyou',14,black,'sport')
             for y in (53,247):
                 t(154,y,'RACING',10,lemon,'sport')
-        elif k=='mustanggt3':
+        elif k=='mustang63':
             self.camo()
             for j in (0,90):
                 self.rect(105+j,36,32,228,'#303823')
@@ -992,10 +993,10 @@ class Island:
             if k=='gt3rsakura':
                 for i in range(6):
                     self.blossom(141+16*i,169+23*sin(i),16)
-        elif k in ('r35zero','nismogt3','m4clubsport','huracan','hevo2'):
+        elif k in ('r35zero','nismogt3','huracan','hevo2'):
             for y in (0,204):
                 p(blue,0,y,784,y+23,983,y+86,465,y+42,0,y+65)
-                l(red if k in ('m4clubsport','nismogt3') else gold,6,0,y+71,695,y+28)
+                l(red if k=='nismogt3' else gold,6,0,y+71,695,y+28)
         elif k in ('ae86','a3sport'):
             r(333,0,388,300,black)
         elif k=='z4gt3':
@@ -1115,6 +1116,70 @@ def rear_print(atlas,key):
             d.polygon([(x,518),(x+14,518),(x+5,550),(x-9,550)],fill=c)
 
 
+def gaha_atlas(atlas):
+    """CHINA GT #6. All coordinates are pixels on the M4 race shell."""
+    grey, carbon, ink, yellow = '#626969','#14191c','#0a0e11','#ffdd05'
+    d = ImageDraw.Draw(atlas)
+    d.rectangle((0,0,1535,1535),fill=grey)
+
+    def print_mark(label, centre, size, color, hood=False, outline=False):
+        # Shear the heavy face before resampling. The bonnet reads toward
+        # the nose, across the two pins, perpendicular to the door prints.
+        font = face(112,'bold')
+        mask = Image.new('L',(round(font.getlength(label))+100,148))
+        ImageDraw.Draw(mask).text((25,119),label,anchor='ls',font=font,fill=255)
+        mask = mask.transform(mask.size,Image.Transform.AFFINE,(1,.32,-42,0,1,0))
+        mask = mask.crop(mask.getbbox()).resize(size,Image.Resampling.LANCZOS)
+        if hood:
+            mask = mask.transpose(Image.Transpose.TRANSVERSE)
+        x,y = centre[0]-mask.width//2,centre[1]-mask.height//2
+        if outline:
+            for dx,dy in ((-2,0),(2,0),(0,2),(0,-2),(-1,2),(1,2)):
+                atlas.paste(ink,(x+dx,y+dy),mask)
+        atlas.paste(color,(x,y),mask)
+
+    team = 'GAHA RACING'
+    for side in (0,1):
+        flank = Island(Image.new('RGB',(1536,512)),side,grey)
+        flank.poly(carbon,0,239,333,253,538,239,670,193,628,261,1000,235,1000,300,0,300)
+        flank.line('#424b4c',3,322,247,517,235,661,190)
+        flank.rect(366,146,69,69,carbon)
+        flank.rect(366,146,69,14,'#d4d8d8')
+        flank.text(401,153,'CHINA GT',10,ink)
+        atlas.paste(flank.tile,(0,512*side))
+        def at(x,y):
+            u,v = flank.xy(x,y)
+            return u,v+512*side
+        print_mark('6',at(401,187),(54,72),yellow)
+        print_mark(team,at(523,180),(230,27),white,outline=True)
+
+    # Carbon roof and the outer wheel vents.
+    d.rounded_rectangle((616,1119,1032,1441),radius=37,fill=carbon)
+    for s in (-1,1):
+        y = 1280+s*209
+        d.rounded_rectangle((216,y-24,304,y+24),radius=9,fill=carbon)
+        y = 1280+s*117
+        d.rounded_rectangle((101,y-7,135,y+7),radius=6,fill=carbon)
+        d.line((108,y,123,y),fill='#a12a35',width=3)
+    print_mark(team,(118,1280),(217,27),white,hood=True,outline=True)
+    d.rounded_rectangle((362,1119,395,1198),radius=4,fill=carbon)
+    for i,c in enumerate((cyan,blue,red)):
+        y = 1193-i*3
+        d.polygon([(372,y),(372,y+2),(384,y-1),(384,y-3)],fill=c)
+    print_mark('M Motorsport',(378,1151),(59,11),white,hood=True)
+    # Dedicated rear lip, front-facing blade, sunstrip and timing displays.
+    d.rectangle((1136,512,1535,584),fill=carbon)
+    print_mark(team,(1336,534),(292,22),white)
+    d.rectangle((0,1536,1535,1663),fill=ink)
+    print_mark('6',(128,1576),(103,64),yellow)
+    print_mark(team,(128,1640),(222,28),white)
+    d.rectangle((260,1536,952,1663),fill='#d4d8d9')
+    print_mark('CHINA GT',(606,1598),(465,64),ink)
+    print_mark('GT3',(1035,1600),(108,39),white)
+    print_mark('6',(1160,1600),(59,72),yellow)
+    print_mark('GAHA',(1366,1639),(172,30),'#aeaba4')
+
+
 def rs_stripe(island):
     """Wide slanted GT3 and outlined RS, reversing out of the black sill band."""
     if island.row==2:
@@ -1156,6 +1221,100 @@ def rs_stripe(island):
     island.tile.paste(black,(x0,341,x1,421),mask)
 
 
+def mustang65(island,spec):
+    """Register both door prints to the wheel centres in the 688 x 235 photo."""
+    blue,cyan,ice = '#102c59','#00b8ef','#e9eff7'
+    crimson = '#ce002e'
+    if island.row==2:
+        for side in (-1,1):
+            def band(c,*coords):
+                island.poly(c,*(v for x,y in zip(coords[::2],coords[1::2]) for v in (x,150+side*y)))
+            band('#005aab',88,148,189,68,342,75,392,146)
+            band(cyan,131,150,214,94,341,93,371,150)
+            band(blue,81,116,204,74,338,87,344,91,212,81)
+            band(ice,725,157,917,28,959,0,996,0,1000,156)
+            band(crimson,848,153,974,0,1000,0,1000,158)
+            for x in range(775,920,12):
+                band(blue,x-56,154,x+55,32,x-48,154)
+        island.text(185,150,'FORD',38,white)
+        island.text(185,171,'PERFORMANCE',13,white)
+        island.text(547,150,'65',81,white,'narrow')
+        return
+
+    ppm = 293/(2*spec['halfBase'])
+    length = ppm*(spec['nose']+spec['tail'])
+    def uv(x,y):
+        # Remove camera roll before mapping onto the vertical UV island.
+        return (1000*(x-328.5+ppm*spec['nose'])/length,
+                300*(1-(211.4-.01*(x-328.5)-y)/(ppm*spec['roofHeight'])))
+    def points(coords):
+        return [v for x,y in zip(coords[::2],coords[1::2]) for v in uv(x,y)]
+    def fill(c,*coords):
+        island.poly(c,*points(coords))
+    def stroke(c,w,*coords):
+        island.line(c,w*1000/length,*points(coords))
+    def word(x,y,label,size,c=white,style='sport'):
+        island.text(*uv(x,y),label,size*1000/length,c,style)
+
+    fill('#004993',133,127,233,97,317,114,308,151,250,167,226,146,198,125)
+    fill(cyan,150,127,237,110,309,123,285,150,251,159,224,146,212,126)
+    fill('#0058ab',222,146,247,146,276,153,273,168,245,172)
+    fill(blue,163,136,183,126,197,121,214,122,221,151,224,168,195,158)
+    for i in range(18):
+        x = 257+3*i
+        fill(blue,x,121,x+.55+i*.11,121,x+21,157,x+20-i*.12,157)
+    stroke(crimson,1.6,156,121,194,119,199,117)
+    fill(ice,352,173,444,171,444,181,390,184,264,186,264,174)
+    fill(ice,399,169,404,161,417,157,436,143,430,158,425,170,415,175,405,175,414,164)
+    fill(ice,377,162,386,170,377,169)
+    fill(blue,380,166,383,169,380,169)
+    # Side graphic follows the shoulder and fans into the rear haunch.
+    fill(ice,390,131,459,121,512,105,609,101,610,181,475,179,452,136,423,133)
+    fill(crimson,502,181,515,156,557,118,602,115,610,183)
+    fill(blue,505,179,543,176,566,163,589,129,610,147,605,186,516,189)
+    for i in range(28):
+        x = 419+i*4.6
+        fill(blue,x,132,x+46,88,x+50,88,x+4.3-i*.15,132)
+    for i in range(8):
+        x = 508+4.5*i
+        fill(ice,x,161,x+35,121,x+38,121,x+1.4,161)
+    stroke(blue,2.5,529,139,533,147)
+    stroke(ice,2,540,157,549,151,545,165)
+    island.dot(*uv(530,162),10,'#798499')
+    word(530,162,'VP',4.5,blue,'bold')
+    word(545,185,'ALCON',5.7)
+    for i in range(6):
+        x = 343+3.7*i
+        fill(ice,x,174,x+12,161,x+1.5,174)
+    stroke(ice,2.1,265,174,364,173,370,171,371,159,369,152,365,147,359,143,
+           354,142,344,146,333,153,330,157,324,157,320,153,321,149,326,144,
+           333,134,341,126,350,119,351,124,365,117,364,121,384,117,382,120,
+           400,119,396,124,401,125,394,129,418,128,450,124,478,124)
+    stroke(ice,2,368,170,370,177,389,178)
+    fill(ice,75,160,90,161,96,164,108,184,149,184,150,190,105,191,94,168,90,165,75,164)
+    fill('#0b1019',95,192,148,192,148,199,95,199)
+    # Readable number and partner names on both sides of the car.
+    fill(white,271.5,132.5,309.5,132.5,309.5,171,271.5,171)
+    fill('#db0020',272,138,309,138,309,160,272,160)
+    word(290.5,135.3,'WeatherTech',4.1,black,'bold')
+    word(290.5,149,'65',22,white,'narrow')
+    fill(blue,273,161,291,161,291,170,273,170)
+    word(282,165.5,'IMSA',5)
+    word(300,165.5,'GT D',5.3,blue,'bold')
+    flip = 1 if island.row==0 else -1
+    word(310-27*flip,178,'FORD',6.1,blue)
+    word(310+11*flip,178,'PERFORMANCE',5.6,'#c01832')
+    word(243,174,'sparco',5.7)
+    word(118,195,'MICHELIN',4.8)
+    word(410,178,'MOTORCRAFT',4.2,blue)
+    word(361,80,'F O R D   P E R F O R M A N C E',3.1)
+    for x in (329,397):
+        stroke(crimson,2.3,x,81,x+3,81)
+        stroke(white,2.3,x+3,81,x+5,81)
+    island.dot(*uv(239,161),11.6,'#b8c0cb')
+    word(239,161,'VP',5.5,blue,'bold')
+
+
 formula = json.loads((root/'src/content/formula-wraps.json').read_text())
 for entry in [*lineup.values(), {'type':'formula', 'liveries':formula}]:
     if '--rear-print' in sys.argv and not entry.get('rearPrint'):
@@ -1172,10 +1331,16 @@ for entry in [*lineup.values(), {'type':'formula', 'liveries':formula}]:
         if '--festival' in sys.argv and key not in festival.entries and key not in club.entries and key not in formula:
             continue
         atlas = Image.new('RGB',(1536,1664))
+        if key=='m4gaha':
+            gaha_atlas(atlas)
+            atlas.save(out/(key+'.webp'),lossless=True,method=3)
+            continue
         for row in range(3):
             tile = Image.new('RGB',(1536,512))
             island = Island(tile,row,bases.get(key,white))
-            if key in ('gt3rs','gt3rsmist'):
+            if key=='mustanggt3':
+                mustang65(island,entry['spec'])
+            elif key in ('gt3rs','gt3rsmist'):
                 rs_stripe(island)
             elif key in grid.entries:
                 (grid.side if row<2 else grid.deck)(island,key)

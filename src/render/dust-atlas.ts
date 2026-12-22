@@ -6,6 +6,7 @@ export const DustCell = {
 } as const;
 // The atlas has eight cells. Bit 3 selects neutral smoke lighting on the same UVs.
 export const SMOKE_FLAG = 8;
+export const TYRE_FLAG = 16;
 
 // Prebaked by scripts/bake-dust.ts. The map stores linear light and alpha.
 export function dustAtlas() {
@@ -32,7 +33,19 @@ export function bindDustAtlas(shader: THREE.WebGLProgramParametersWithUniforms) 
         vMapUv += turn * (vec2(-q.y, q.x) * .84 + vec2(.045, -.032));
       }
       if (dustCell >= ${SMOKE_FLAG}.) vDustAge = -vDustAge;
-      vMapUv = (vMapUv + vec2(mod(dustCell, 4.), mod(floor(dustCell * .25), 2.))) * vec2(.25, .5);`);
+      vMapUv = (vMapUv + vec2(mod(dustCell, 4.), mod(floor(dustCell * .25), 2.))) * vec2(.25, .5);`)
+    .replace('#include <color_vertex>', `
+      #include <color_vertex>
+      #if defined(USE_INSTANCING) && defined(USE_COLOR_ALPHA)
+        if (dustCell >= ${TYRE_FLAG}.) {
+          // Shade in world up, irrespective of billboard spin. Soften the low
+          // edge against the road until the cloud lifts into the wake.
+          float height = (mat3(instanceMatrix) * position).y / length(instanceMatrix[0].xyz);
+          float lift = smoothstep(0., .45, abs(dustAge));
+          vColor.rgb *= mix(.66, 1.12, smoothstep(-.22, .24, height + .06 * lift));
+          vColor.a *= smoothstep(-.16, .015, height + .25 * lift);
+        }
+      #endif`);
   shader.fragmentShader = varying + shader.fragmentShader.replace('#include <map_fragment>', `
       vec4 debris = texture2D(map, vMapUv);
       if (vDustAge > 0.) {

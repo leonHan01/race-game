@@ -36,7 +36,7 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
       side: name === 'fern' ? THREE.DoubleSide : THREE.FrontSide,
     });
     if (!shrub) material.userData.landscape = dry ? 'wasteland' : kind;
-    material.userData.drawDistance = name === 'fern' ? 82 : name === 'scarp' ? (stage.downhill ? 245 : 330) : 155;
+    material.userData.drawDistance = name === 'fern' ? 82 : name === 'scarp' ? (track.mountainPass ? 245 : 330) : 155;
     const geometry = name === 'fern' ? understoryGeometry('fern') : patchGeometry(name);
     const capacity = name === 'fern' ? 900 : brush ? 2400 : 300;
     const group = new THREE.InstancedMesh(geometry, material, capacity);
@@ -109,10 +109,10 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
   for (let i = 0; i < Math.min(314, track.length / 17); i++) {
     const d = random() * track.length;
     const frame = track.sample(d);
-    const uphill = stage.downhill ? Math.sign(uphillSide(frame.rx, frame.rz)) || 1 : (random() < .5 ? -1 : 1);
+    const uphill = track.mountainPass ? Math.sign(uphillSide(frame.rx, frame.rz)) || 1 : (random() < .5 ? -1 : 1);
     const shelf = 6.8 + random() * 2.4;
-    if (!meadow && random() < (stage.downhill ? .46 : .28)) {
-      const reach = stage.downhill ? shelf + 1.2 * Math.cos(d * .061) : shelf + 6 + random() * 17;
+    if (!meadow && random() < (track.mountainPass ? .46 : .28)) {
+      const reach = track.mountainPass ? shelf + 1.2 * Math.cos(d * .061) : shelf + 6 + random() * 17;
       const size = .74 + random() * .67;
       add('scarp', d, uphill, reach, .8 + random() * .28, .76 + random() * .39, size);
       if (random() < .65) add('scarp', d + 8, uphill, reach + 1.3, .96, 1.08, size * .57);
@@ -123,7 +123,7 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
     }
     if (!dry) {
       const side = random() < .68 ? -uphill : uphill;
-      const bench = stage.downhill && side === uphill ? 10 + random() * 6 : 4.6 + random() ** 2 * 8;
+      const bench = track.mountainPass && side === uphill ? 10 + random() * 6 : 4.6 + random() ** 2 * 8;
       for (let j = 0; j < 4; j++) {
         add('juniper', d + 2.37 * j, side, bench + random() * 2.5,
           .85 + random() * .84, .89 + random() * 1.02, .6 + random() * 1.26);
@@ -132,7 +132,7 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
   }
   // Broken scrub follows the outer edge of the grassy apron. Use a
   // separate sequence from the cliff placement so low quality covers both banks.
-  if (!dry && !stage.downhill) {
+  if (!dry && !track.mountainPass) {
     const groups = Math.min(540, Math.ceil(track.length / (meadow ? 43 : 26)));
     for (let i = 0; i < groups; i++) {
       const d = (i * .61803398875 % 1) * track.length;
@@ -146,7 +146,7 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
   }
   // Key a second, uneven course of stone and dwarf conifers into the
   // crown of the bank. Keep the same spatial batches as the foot rocks.
-  if (stage.downhill && kind === 'mountains') {
+  if (track.mountainPass && kind === 'mountains') {
     for (let i = 0; i < track.length / 28; i++) {
       const d = random() * track.length, f = track.sample(d);
       const side = Math.sign(uphillSide(f.rx, f.rz)) || 1;
@@ -159,7 +159,7 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
       add('talus', d - 10, -side, 8.1, .84, 1.25, .91);
     }
   }
-  if (stage.downhill && !dry) {
+  if (track.mountainPass && !dry) {
     // Broken colonies at the toes of cuts, with occasional patches of
     // taller growth on the sheltered valley bench.
     // Alternate through the entire stage, even when using the low quality

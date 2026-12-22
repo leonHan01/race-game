@@ -1,6 +1,7 @@
-import type { SprayPattern } from '../content/spray-patterns';
+import type { PaintChoice } from '../content/shared-wraps';
 import { sprayPicker } from './spray-picker';
 import { featuredBrandCount, showroomBrands, showroomModels } from './showroom-catalog';
+import { showroomSourceLight } from './showroom-source';
 import { vehicleThumbnail } from './vehicle-thumbnail';
 
 export { showroomModels } from './showroom-catalog';
@@ -9,7 +10,7 @@ const levels = ['品牌', '车型', '涂装'];
 
 export const showroomEntry = `<button class="showroom-entry" data-action="showroom" aria-label="360 度车辆欣赏" aria-haspopup="dialog"><b>360°</b><span>车辆欣赏</span></button>`;
 
-export function showroomPage(spray: SprayPattern = 'none', photo = true) {
+export function showroomPage(spray: PaintChoice = 'none', photo = true) {
   const brands = showroomBrands.map(brand =>
     `<button aria-pressed="false"><span>${brand.name}</span><b>${brand.models.length}</b></button>`);
   const more = brands.slice(featuredBrandCount);
@@ -23,6 +24,7 @@ export function showroomPage(spray: SprayPattern = 'none', photo = true) {
           <button data-view="next" aria-label="下一辆" aria-keyshortcuts="]" title="下一辆 ]">›</button>
         </div>
         <div class="showroom-demo">
+          <button type="button" class="showroom-flag" aria-pressed="false" title="标记当前车型不够逼真，再次点击取消">不够逼真</button>
           <button data-view="driver" aria-pressed="false">驾驶员特写</button>
           <button data-view="demo" aria-pressed="false">动作演示</button>
         </div>
@@ -34,6 +36,7 @@ export function showroomPage(spray: SprayPattern = 'none', photo = true) {
             ${levels.map((label, i) => `<button role="tab" id="showroom-tab-${i}" aria-controls="showroom-panel-${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${label}<strong></strong></button>`).join('')}
           </div>
           <input type="search" placeholder="搜索车名、拼音或首字母" aria-label="搜索车名、拼音或首字母" autocomplete="off" spellcheck="false">
+          <button type="button" class="showroom-flag-filter" aria-pressed="false" title="只看标记为不够逼真的车型">红灯 0</button>
           <button class="showroom-collapse" aria-label="收起选车面板">收起 ⌃</button>
         </div>
         <div role="tabpanel" id="showroom-panel-0" aria-labelledby="showroom-tab-0">
@@ -45,7 +48,7 @@ export function showroomPage(spray: SprayPattern = 'none', photo = true) {
         ${sprayPicker(spray, photo)}
         <div role="tabpanel" id="showroom-panel-2" aria-labelledby="showroom-tab-2" hidden></div>
         <div class="showroom-results" role="group" aria-label="搜索结果" hidden>
-          ${showroomModels.map(v => `<button data-model="${v.id}" aria-pressed="false">${vehicleThumbnail(v)}<span>${v.name}</span></button>`).join('')}
+          ${showroomModels.map(v => `<button data-model="${v.id}" aria-pressed="false">${vehicleThumbnail(v)}${showroomSourceLight(v)}<span>${v.name}</span></button>`).join('')}
           <p role="status" hidden>没有匹配的车辆</p>
         </div>
       </div>
@@ -60,6 +63,8 @@ export function showroomPage(spray: SprayPattern = 'none', photo = true) {
           <button data-view="lights" aria-pressed="true">车灯</button>
           <button data-view="hazards" aria-pressed="false">双闪</button>
           <button data-view="doors" aria-pressed="false">车门</button>
+          <button data-view="hood" aria-pressed="false">引擎盖</button>
+          <button data-view="trunk" aria-pressed="false">后备箱</button>
         </div>
         <button data-view="front">车头</button><button data-view="side">侧面</button><button data-view="rear">车尾</button>
         <button data-view="auto" aria-pressed="false">自动旋转</button>

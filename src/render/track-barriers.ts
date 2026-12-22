@@ -12,7 +12,7 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
   const count = Math.ceil((end - start) / 4);
   const vertices: number[] = []; const indices: number[] = [];
   // The folded steel sheet touches the collision plane at both crests.
-  const pass = track.definition.downhill;
+  const pass = track.mountainPass;
   const profile = pass ? beamSection : [[.15,.4,.41],[.01,.43,.76],[0,.51,1.04],[.076,.62,.57],
     [0,.72,1.13],[.01,.81,.91],[.14,.85,1.26],[.17,.75,.64],[.17,.48,.47]];
   const stride = profile.length;

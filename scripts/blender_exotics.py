@@ -25,6 +25,27 @@ def wheel():
         'jeskoabsolut': (5, .092, .264, .205, 'e74812', wheels.smoke),
         'chiron': (8, .092, .264, .206, '165ddd', wheels.satin),
         'huayra': (7, .123, .252, .191, 'c22c14', copper),
+        'gemera': (7, 0.173, 0.257, 0.197, 'ffd116', wheels.onyx),
+        'amgone': (10, 0, 0.248, 0.191, 'df2015', wheels.smoke),
+        'miura': (5, 0, 0.211, 0.163, 'df2015', wheels.satin),
+        'one1': (5, 0.173, 0.249, 0.192, 'ffd116', copper),
+        'rimac': (8, 0, 0.246, 0.189, 'df2015', wheels.onyx),
+        'cayman': (5, 0.173, 0.247, 0.19, 'df2015', wheels.smoke),
+        'turbo930': (5, 0, 0.208, 0.161, 'ffd116', wheels.satin),
+        'vulcan': (10, 0, 0.25, 0.192, 'df2015', copper),
+        'veneno': (7, 0.173, 0.252, 0.194, 'df2015', wheels.onyx),
+        'r8': (5, 0.173, 0.243, 0.187, 'ffd116', wheels.smoke),
+        'fordgt': (5, 0.173, 0.246, 0.189, 'df2015', wheels.satin),
+        'm570s': (10, 0.173, 0.24, 0.185, 'df2015', copper),
+        'dbs': (10, 0, 0.249, 0.192, 'ffd116', wheels.onyx),
+        'mx5': (6, 0, 0.223, 0.171, 'df2015', wheels.smoke),
+        'r35nismo': (6, .132, 0.256, 0.197, 'df2015', wheels.onyx),
+        'wrxsti': (10, 0, 0.235, 0.181, 'ffd116', copper),
+        'centenario': (5, .19, .259, .201, 'ffc019', wheels.onyx),
+        'zonda': (10, 0, .243, .195, 'df2015', copper),
+        'countach': (5, .157, .258, .202, 'ffbe1d', wheels.smoke),
+        's13drift': (6, 0, .226, .168, 'ef1122', wheels.satin),
+        'svj': (7, .102, .258, .199, 'f36518', wheels.onyx),
         'p918': (10, .061, .265, .202, 'abda07', wheels.smoke),
         'f40': (5, 0, .225, .165, 'ad1a18', wheels.satin),
         'gallardo': (5, .123, .249, .182, 'ffa400', wheels.satin),
@@ -121,9 +142,6 @@ profiles = {
     'huayra': (.457,.508,.742,.779,.019,.101,(-.72,.702,.416),[
         (-1.007,.741,.543),(-.565,.97,.416),(-.225,1.081,.173),(.075,1.107,0),
         (.381,1.075,-.18),(.943,.913,-.293),(1.467,.785,-.179)]),
-    'p918': (.451,.518,.771,.836,.036,.061,(-.853,.659,.423),[
-        (-1.109,.741,.42),(-.626,.976,.391),(-.307,1.075,.145),(.083,1.105,0),
-        (.463,1.082,-.144),(.689,1.011,-.615),(.91,.828,-.48)]),
     'f40': (.447,.482,.765,.849,.045,.047,(-.743,.812,.453),[
         (-.996,.733,.484),(-.547,.954,.43),(-.27,1.049,.092),(.021,1.062,0),
         (.36,1.051,-.105),(1.055,.973,-.144),(1.789,.848,-.151)])
@@ -146,9 +164,9 @@ class Exotic(SportsCar):
         self.sill = .104 if self.model!='chiron' else .119
         self.arch = b.r+.032
         # Reuse mirror mount and shut-line tooling from the sports fleet.
-        self.key = {'chiron':'veyron','f40':'f458','p918':'p1',
+        self.key = {'chiron':'veyron','f40':'f458',
                     'huayra':'p1','jesko':'aventador','jeskoabsolut':'aventador'}[self.model]
-        rear = {'f40':.827,'chiron':.882,'p918':.878,'huayra':.896}.get(self.model,.917)
+        rear = {'f40':.827,'chiron':.882,'huayra':.896}.get(self.model,.917)
         self.shoulder = [(self.f,self.shoulder[0][1],.43),(-b.base,max(.759,self.belt),.042),
                          (-.52,self.belt-.023,-.012),(.22,self.belt+.014,.085),
                          (b.base,rear,0),(self.z,self.tail,-.102)]
@@ -156,7 +174,7 @@ class Exotic(SportsCar):
     def setback(self,d,u,v):
         if d>0:
             return (.086 if self.model=='f40' else .17)*abs(u)**4 + .044 + .065*ease(1-v/.35)
-        roundness = {'f40':.108,'p918':.242,'huayra':.261,'chiron':.203}.get(self.model,.195)
+        roundness = {'f40':.108,'huayra':.261,'chiron':.203}.get(self.model,.195)
         return (roundness*abs(u)**3+.023*bell((v-.443)/.257)
                 +.107*ease((v-.653)/.347)+.059*ease(1-v/.18))
 
@@ -167,7 +185,7 @@ class Exotic(SportsCar):
 
     def glass_width(self,z,h):
         height = max(0,min(1,(h-self.line(z))/(b.spec['height']-self.line(z))))
-        foot, pinch = {'chiron':(.824,.167),'huayra':(.743,.196),'p918':(.783,.17),
+        foot, pinch = {'chiron':(.824,.167),'huayra':(.743,.196),
                        'f40':(.804,.157)}.get(self.model,(.769,.198))
         return foot-pinch*height-.104*ease((z-.372)/(self.c-.372))
 
@@ -204,8 +222,6 @@ class Exotic(SportsCar):
         self.splitter(face)
         if self.model=='chiron':
             horseshoe(face)
-        elif self.model=='p918':
-            insert(face,[(-.382,.202,.403),(-.333,.144,.466),(.333,.144,.466),(.382,.202,.403)],.019)
         elif self.model=='huayra':
             insert(face,[(-.51,.126,.588),(-.336,.121,.637),(0,.18,.411),
                          (.336,.121,.637),(.51,.126,.588)],.021)
@@ -218,7 +234,7 @@ class Exotic(SportsCar):
                 rail(alloy,[face(u,v,.024) for v in steps(.151,.554,6)],.0026,5)
         for s in sides:
             side = lambda u,v,h=0:face(s*u,v,h)
-            outer = {'chiron':.298,'p918':.425,'huayra':.571}.get(self.model,.602)
+            outer = {'chiron':.298,'huayra':.571}.get(self.model,.602)
             insert(side,[(outer,.167,.526),(outer+.065,.11,.562),(.865,.15,.614),(.962,.36,.606)],.023)
             for v in (.268,.387,.501):
                 rail(alloy,[side(u,v,.026) for u in steps(outer+.071,.864,9)],.005,5)
@@ -238,12 +254,6 @@ class Exotic(SportsCar):
                 insert(hood,rounded([(.678,.304,.39),(.729,.209,.514),(.866,.286,.594),(.926,.461,.5)]),.024,black,glass)
                 for u,z in ((.762,.304),(.85,.392),(.795,.477)):
                     optic(hood,u,z,.043,.845,.22,.048)
-            elif self.model=='p918':
-                insert(hood,rounded([(.573,.271,.422),(.61,.154,.553),(.782,.126,.625),(.916,.28,.536),(.937,.411,.466)]),.028,black,glass)
-                for u in (.679,.824):
-                    for z in (.286,.437):
-                        optic(hood,u,z,.036,.794,.28,.054)
-                running_light(side,[(u,.602+.048*u) for u in steps(.597,.929,10)],.028,.011)
             else:
                 insert(hood,rounded([(.491,.134,.184),(.706,.143,.43),(.884,.273,.623),(.931,.465,.598)]),.023,black,glass)
                 running_light(hood,[(.535+.351*t,.173+.22*t**2) for t in steps(0,1,17)],.042,.012)
@@ -267,11 +277,10 @@ class Exotic(SportsCar):
             for x in (.269,.492,.657):
                 slab(black,[(s*x,y,b.tail-z) for y,z in
                      ((.094,.441),(.091,.03+x*x*.14),(.266,.044+x*x*.14),(.212,.353))],(.012,0,0))
-        if self.model!='p918':
-            insert(end,[(-.972,.679,.811),(-.864,.468,.911),(-.427,.449,.909),
-                       (0,.446,.908),(.427,.449,.909),(.864,.468,.911),(.972,.679,.811)],.018)
-            for u in steps(-.847,.847,48):
-                rail(black,[end(u,v,.021) for v in (.53,.692,.86)],.0035,5)
+        insert(end,[(-.972,.679,.811),(-.864,.468,.911),(-.427,.449,.909),
+                   (0,.446,.908),(.427,.449,.909),(.864,.468,.911),(.972,.679,.811)],.018)
+        for u in steps(-.847,.847,48):
+            rail(black,[end(u,v,.021) for v in (.53,.692,.86)],.0035,5)
         if self.model=='chiron':
             light_pipe(end,[(-.954,.775),(-.61,.725),(0,.718),(.61,.725),(.954,.775)],.036,.012)
             rail(chrome,[self.screen(z,0,.006) for z in steps(-.26,.996,33)],.008)
@@ -281,22 +290,6 @@ class Exotic(SportsCar):
                 for z in steps(1.31,1.82,6):
                     rail(nickel,[self.deck(z,s*u,.023) for u in steps(.09,.41,9)],.007)
             exhausts(radius=.087)
-        elif self.model=='p918':
-            for s in sides:
-                fn = lambda u,v,h:end(s*u,v,h)
-                insert(fn,[(.344,.726,.813),(.677,.621,.851),(.916,.664,.866),(.967,.807,.862)],.021,black,ruby)
-                light_pipe(fn,[(.405,.771),(.652,.712),(.872,.737),(.934,.82)],.033,.015)
-                insert(fn,[(.22,.348,.497),(.612,.309,.561),(.865,.435,.567)],.017)
-                # Twin top exits behind the passenger cell.
-                x = s*b.spec['exhaustX']
-                y = b.spec['exhaustY']
-                z = b.tail-b.spec['exhaustInset']
-                pod(black,(x,y-.081,z),(.145,.088,.196))
-                for mat,r,h in ((nickel,.098,0),(alloy,.089,.002),(dark,.072,.004)):
-                    tube(mat,(x,y-.09,z-.045),(x,y+h,z),r,36)
-                for z in steps(1.441,1.933,10):
-                    rail(black,[self.deck(z,s*u,.012) for u in steps(.045,.652,16)],.015)
-            foil(b.paint,.693,.859,2.076,.132,.02)
         elif self.model in jeskos:
             for s in sides:
                 fn = lambda u,v,h:end(s*u,v,h)
@@ -345,7 +338,7 @@ class Exotic(SportsCar):
                         x,h,z = s*.052,b.spec['exhaustY']+y,b.tail-.005
                         tube(chrome,(x,h,z-.165),(x,h,z),.049,28)
                         tube(dark,(x,h,z),(x,h,z+.001),.041,28)
-        label = {'jesko':'JESKO','jeskoabsolut':'ABSOLUT','p918':'918 SPYDER',
+        label = {'jesko':'JESKO','jeskoabsolut':'ABSOLUT',
                  'huayra':'HUAYRA','chiron':'CHIRON','f40':'F40'}[self.model]
         b.lettering(label,.043,nickel,lambda u,v:end(u/self.w,.484+v if self.model=='huayra' else .649+v,.034))
 

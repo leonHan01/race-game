@@ -6,7 +6,7 @@ import { Track } from '../src/simulation/track.ts';
 import { getStage } from '../src/content/stages.ts';
 import { getVehicle, LONGBOARD, VEHICLES } from '../src/content/vehicles.ts';
 import { getAircraft } from '../src/content/aircraft.ts';
-import { MAX_GHOST_FRAMES, validGhost, rankGhosts } from '../src/simulation/ghost.ts';
+import { MAX_GHOST_FRAMES, validGhost, validGhostRun, rankGhosts } from '../src/simulation/ghost.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { GhostFleet, GhostVehicle, legacyRiderLooks } from '../src/render/ghost.ts';
 import { LongboardRider } from '../src/render/longboard.ts';
@@ -76,6 +76,60 @@ test('replay cursors survive seeks, duplicate rescue times and a new run at the 
   }
   race.ghost.setReplays([finishRun(new Race(shortTrack()), 8)]);
   assert.equal(race.ghost.sample(2)!.position.z, -30);
+});
+
+test('six rolls cut directly to the blinking centreline car in live and recorded poses', () => {
+  const race = new Race(shortTrack(), getVehicle('falcon'));
+  race.phase = 'racing';
+  for (const rival of race.opponents.cars) rival.finishTime = 0;
+  race.placeOnTrack(5, 4);
+  race.speed = 100;
+  const timeline = new RaceTimeline(race);
+  const controls = idleControls();
+  race.feedback.impact(race.vehicle, 60, 1, race.speed);
+  timeline.advance(1 / 120, controls);
+  for (let i = 0; i < 270; i++) {
+    timeline.advance(1 / 60, controls);
+    if (race.feedback.overturned) continue;
+    assert.equal(timeline.pose.crashRoll, 0);
+    assert.equal(timeline.pose.position.x, 0);
+    assert.equal(timeline.pose.heading, 0);
+  }
+  assert.ok(!race.feedback.overturned && race.penalty === 0);
+  race.phase = 'finished';
+  race.ghost.record(race);
+  const run = race.ghost.finish(race)!;
+  assert.ok(validGhostRun(run));
+  const cut = run.frames.find(frame => frame.cut)!;
+  assert.ok(cut.respawnHidden && !cut.crashRoll);
+  race.ghost.setReplays([run]);
+  const before = race.ghost.sample(cut.time - .001)!;
+  assert.equal(before.position.x, 4);
+  assert.ok(before.distance > 90 && Math.abs(before.distance - cut.distance) < .1);
+  assert.ok(Math.abs(before.crashRoll! - 12 * Math.PI) < .05);
+  let hidden = false, blinks = 0;
+  for (let i = 0; i < 120; i++) {
+    const pose = race.ghost.sample(cut.time + i / 120)!;
+    if (pose.respawnHidden && !hidden) blinks++;
+    hidden = !!pose.respawnHidden;
+    assert.equal(pose.crashRoll, 0);
+    assert.equal(pose.position.x, 0);
+  }
+  assert.equal(blinks, 3);
+  assert.ok(!hidden);
+  const ghost = new GhostVehicle(race.vehicle);
+  try {
+    const hop = run.frames.find(frame => (frame.crashRoll ?? 0) > Math.PI / 2)!;
+    ghost.update(race, hop.time, race.position);
+    const lifted = ghost.group.position.y;
+    ghost.update(race, hop.time, race.position, true);
+    const bounce = lifted - ghost.group.position.y;
+    assert.ok(bounce > 0 && bounce <= .09);
+    ghost.update(race, hop.time, race.position);
+    assert.equal(ghost.group.position.y, lifted);
+  } finally { disposeObject(ghost.group); }
+  run.frames[1].crashRoll = 13 * Math.PI;
+  assert.ok(!validGhostRun(run));
 });
 
 test('flight ghosts preserve a full roll while older flight recordings remain upright and valid', () => {

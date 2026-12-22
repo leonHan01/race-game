@@ -5,10 +5,14 @@ Append -- --electric, -- --racers, -- --legends, -- --sports or -- --audi to bui
 Use --electric --fastbacks for the standalone P7 and Avatr 12 library and sheets.
 Use --editions after running python3 scripts/edition-wraps.py to build the race liveries and concepts.
 Use --exotics --imports DIR to adapt the seven CC BY cars (see docs/exotics-imports.md).
-Use --exotics --rx7-source PATH for the seven road specials (see docs/exotics.md).
+Use --exotics --touring DIR for the 16 touring imports.
+Use --exotics --collection DIR for the six additional imported bodies.
+Use --exotics --refined DIR for 918 Spyder and Aventador SVJ.
+Use --exotics --rx7-source PATH (with p918.glb alongside it) for the seven road specials (see docs/exotics.md).
 Add --gt3-views for front and rear images, --gt3-profile for a side view or --gt3-chase for the near rear view in docs/previews/gt3.
 Use --models-only for GLBs alone, or --skip-gallery for road GLBs and .blend without renders.
 Use --six-suvs for both trios plus straight-on, three-quarter, profile and wheel sheets.
+Use --broncor for the Baja truck and thumbnail. Add --views for its showroom images.
 Use --wrangler318 for the standalone long-wheelbase expedition Jeep and its garage thumbnail.
 Use --hardtops (Wrangler, Bronco, Jimny) or --wagons (G 63, Defender, Land Cruiser) for one trio of GLBs and thumbnails.
 Append --only ID to either trio to rebuild a single car.
@@ -44,10 +48,22 @@ library = category
 sources = {}
 if exotics:
     sources = json.loads((root/'scripts/exotic_sources.json').read_text())
-    imports = '--imports' in sys.argv
-    if imports:
+    pair = ('p918','svj')
+    collection_models = tuple(k for k,src in sources.items() if 'file' in src)
+    if '--touring' in sys.argv:
+        library = 'exotics-touring'
+        specs = {k:specs[k] for k in collection_models if sources[k].get('touring')}
+    elif '--collection' in sys.argv:
+        library = 'exotics-collection'
+        specs = {k:specs[k] for k in collection_models if not sources[k].get('touring')}
+    elif '--refined' in sys.argv:
+        library = 'exotics-refined'
+        specs = {k:specs[k] for k in pair}
+    elif '--imports' in sys.argv:
         library = 'exotics-imports'
-    specs = {k:v for k,v in specs.items() if (k in sources) == imports}
+        specs = {k:v for k,v in specs.items() if k in sources and k not in pair + collection_models}
+    else:
+        specs = {k:v for k,v in specs.items() if k not in sources or k in ('p918','huayra','chiron')}
 if category=='electric' and '--fastbacks' in sys.argv:
     library = 'electric-fastbacks'
     specs = {key: specs[key] for key in ('p7','avatr12')}
@@ -61,6 +77,13 @@ draft = '--draft' in sys.argv
 folder = 'racers' if racers else 'sports' if exotics else category
 out = Path('/tmp')/(category+'-draft') if draft else root/'public'/folder
 out.mkdir(exist_ok=True)
+
+
+def asset_folder(key):
+    if key == 'rimac' and not draft:
+        return root/'public/electric'
+    return out
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
@@ -421,7 +444,7 @@ def fixed_caliper():
                  g6='ee7923',kite='eeb730',laurel='934126',titan='ffad16',
                  bison='ff8716',oryx='e35417',ibex='ff9c20').get(key,'de2616')
     if editions:
-        color = dict(su7ultra='ffc509',huracan='94cc26',hevo2='d6af31',mustanggt3='becb14',
+        color = dict(m4clubsport='c99948',su7ultra='ffc509',huracan='94cc26',hevo2='d6af31',mustanggt3='535969',
                      bugattivgt='0875c2',missionx='947353',m720gt3='ff7e16').get(key,color)
     clamp = material('Ceramic caliper',color,.34,.254)
     profile = []
@@ -3486,7 +3509,7 @@ def wrap_truck_nose():
 
 def suspension():
     ultra4 = key in ('scorpion','cobra')
-    expedition = key=='wrangler318'
+    expedition = key in ('wrangler318','broncor')
     for d in axles:
         z = d*base
         gecko_rear = key=='gecko' and d==1
@@ -3563,7 +3586,7 @@ def suspension():
                 tube(silver,a.lerp(b,t-.018),a.lerp(b,t+.018),.099,18)
             u,v = Vector((0,0,.084)),direction.cross(Vector((0,0,.084)))
             helix = [a.lerp(b,i/60)+u*cos(i*pi/5)+v*sin(i*pi/5) for i in range(61)]
-            spring = blender_wrangler318.crimson if key=='wrangler318' else silver if key=='gecko' else black if key=='scorpion' else gold
+            spring = blender_wrangler318.crimson if key=='wrangler318' else silver if key=='gecko' else black if key in ('scorpion','broncor') else gold
             rail(spring,helix,.013,6)
 
 def aim(obj, target):
@@ -3577,19 +3600,19 @@ def add_collection(name):
 if sports or racers:
     import blender_racers
     if sports:
+        import blender_touring_parts
         import blender_sports_cars, blender_supercars, blender_sports_wheels
     if editions:
         import blender_editions
     if exotics:
         import blender_exotics
-        if imports:
-            import blender_import_cars
+        import blender_import_cars
     if legends:
         import blender_legends
 
 utvs = ('fennec','mantis','viper')
 if not road:
-    import blender_wrangler318, blender_utv, blender_crawlers, blender_hardtops, blender_wagons, blender_4x4_wheels
+    import blender_broncor, blender_wrangler318, blender_utv, blender_crawlers, blender_hardtops, blender_wagons, blender_4x4_wheels
 
 # Preserve the other GLBs when iterating on UTVs, but always save a complete library.
 crawlers = [k for k,v in specs.items() if v.get('crawler')]
@@ -3605,6 +3628,8 @@ subset = None
 if not road:
     if '--six-suvs' in sys.argv:
         subset = [*blender_wagons.models, *blender_hardtops.models]
+    elif '--broncor' in sys.argv:
+        subset = ['broncor']
     elif '--wrangler318' in sys.argv:
         subset = ['wrangler318']
     elif '--hardtops' in sys.argv:
@@ -3620,7 +3645,10 @@ if subset:
     specs = {key: specs[key] for key in subset}
 fleet = {}
 for key,spec in specs.items():
-    if export_ids is not None and (editions or '--models-only' in sys.argv) and key not in export_ids:
+    if export_ids is not None and (editions or exotics or '--models-only' in sys.argv) and key not in export_ids:
+        if exotics:
+            # Preserve contact-sheet positions without importing the other GLBs.
+            fleet[key] = None
         continue
     if draft and not road and not subset and key not in touring and '--models-only' not in sys.argv:
         continue
@@ -3647,13 +3675,15 @@ for key,spec in specs.items():
         metal,rough,coat = .32,.237,.108
     elif key=='m4':
         metal,rough,coat = .235,.34,.215
+    elif key=='m4clubsport':
+        metal,rough,coat = .16,.38,.26
     elif key=='amggt':
         metal,rough,coat = .22,.25,.126
-    elif key=='gt3rs':
+    elif key in ('gt3rs','mustanggt3'):
         metal,rough,coat = .18,.33,.23
     paint = material('Paint_'+key,spec['color'],metal,rough)
     finish_inputs = paint.node_tree.nodes['Principled BSDF'].inputs
-    finish_inputs['Coat Weight'].default_value = .93 if road else .82
+    finish_inputs['Coat Weight'].default_value = .53 if key=='m4clubsport' else .93 if road else .82
     finish_inputs['Coat Roughness'].default_value = coat
     if racers:
         window.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .71
@@ -3668,6 +3698,8 @@ for key,spec in specs.items():
         rim = blender_racers.wheel()
     elif road:
         road_wheel()
+    elif key=='broncor':
+        rim = blender_broncor.wheel()
     elif key=='wrangler318':
         rim = blender_wrangler318.wheel()
     else:
@@ -3681,7 +3713,7 @@ for key,spec in specs.items():
         blender_editions.wheel(key,rear)
         rear_mesh = finish(key+' rear wheel')
     bm, palette = bmesh.new(), []
-    if not road:
+    if not road and key!='broncor':
         frame()
     if editions:
         blender_editions.body(key, lineup[key]['family'])
@@ -3692,7 +3724,10 @@ for key,spec in specs.items():
             blender_exotics.body()
         elif sports:
             car = blender_supercars.Supercar if key in blender_supercars.Supercar.profiles else blender_sports_cars.SportsCar
-            car().build()
+            coupe = car()
+            coupe.build()
+            if key=='p911':
+                blender_touring_parts.fit(coupe,key)
         elif legends:
             blender_legends.body()
         else:
@@ -3703,6 +3738,8 @@ for key,spec in specs.items():
         road_body()
     elif key in blender_wagons.models:
         blender_wagons.body()
+    elif key=='broncor':
+        blender_broncor.body()
     elif key=='wrangler318':
         blender_wrangler318.body()
     elif key in blender_hardtops.models:
@@ -3729,6 +3766,8 @@ for key,spec in specs.items():
     shell_object = link(coachwork, key+'_body', (0,r+lift,0))
     if key in sources:
         shell_object['credits'] = blender_import_cars.credits(key)
+    if sports and key in blender_touring_parts.parts:
+        shell_object['credits'] = blender_touring_parts.credit(key)
     if key=='rx7fd':
         shell_object['credits'] = (root/'public/exotics-credits.txt').read_text()
     for i in range(2*len(axles)):
@@ -3769,14 +3808,17 @@ for key,spec in specs.items():
     for obj in collection.objects:
         obj.select_set(True)
     if export_ids is None or key in export_ids:
-        bpy.ops.export_scene.gltf(filepath=str(out/(key+'.glb')),export_format='GLB',
-            use_selection=True,export_yup=True,export_texcoords=editions,export_extras=key=='rx7fd' or key in sources,export_vertex_color='ACTIVE',export_animations=False,export_cameras=False)
-        pack_shading(out/(key+'.glb'), spec)
-    if key=='m4':
+        if key=='m4clubsport':
+            window.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .23
+        bpy.ops.export_scene.gltf(filepath=str(asset_folder(key)/(key+'.glb')),export_format='GLB',
+            use_selection=True,export_yup=True,export_texcoords=editions,export_extras='credits' in shell_object,export_vertex_color='ACTIVE',export_animations=False,export_cameras=False)
+        pack_shading(asset_folder(key)/(key+'.glb'), spec)
+    if key in ('m4','m4clubsport'):
         # Match the runtime privacy tint in studio views. The GLB retains
         # the shared glass name used for per-vertex shading in RoadCar.
         smoked = window.copy()
-        smoked.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .83
+        smoked.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .83 if key=='m4' else .23
+        window.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .57
         coachwork.materials[coachwork.materials.find(window.name)] = smoked
     if not road:
         bm,palette = bmesh.new(),[]
@@ -3817,7 +3859,7 @@ for direction in [-1,1]:
     strip.data.size,strip.data.size_y = 19,1.85
     aim(strip,(0,0,1))
 scene.view_settings.look = 'AgX - Medium High Contrast'
-def render(path,width,height,span,centre,tilt,samples,lens=None):
+def render(path,width,height,span,centre,tilt,samples,lens=None,roll=0):
     distance=32
     if lens:
         camera.data.type='PERSP'
@@ -3825,6 +3867,8 @@ def render(path,width,height,span,centre,tilt,samples,lens=None):
         distance=span*lens/camera.data.sensor_width
     camera.location = (0,distance,centre+distance*tilt)
     aim(camera,(0,0,centre))
+    if roll:
+        camera.rotation_euler.rotate_axis("Z",roll)
     camera.data.ortho_scale = span
     scene.render.resolution_x, scene.render.resolution_y = width,height
     scene.cycles.samples = samples
@@ -3980,7 +4024,8 @@ if road:
                     pixels[b:b+4*width] = data[a:a+4*width]
                 if not draft and view=='front' and j<len(fleet):
                     tile.scale(528,254)
-                    tile.filepath_raw = str(out/(key+'.png'))
+                    dest = root/'public/editions' if key in ('svj','s13drift','countach','r35nismo','wrxsti') else asset_folder(key)
+                    tile.filepath_raw = str(dest/(key+'.png'))
                     tile.save()
                 bpy.data.images.remove(tile)
             canvas.pixels.foreach_set(pixels)
@@ -4002,7 +4047,7 @@ if road:
         scene.render.filepath = str((out if draft else root/'docs/previews')/'a7-profile.png')
         bpy.ops.render.render(write_still=True)
         camera.data.lens = 55
-    if not draft and not exotics:
+    if not draft and not exotics and '--no-library' not in sys.argv:
         for coll in bpy.data.collections:
             coll.hide_render = False
         for j,rig in enumerate(fleet.values()):
@@ -4028,7 +4073,9 @@ else:
             rig.rotation_euler.z = radians(-53)
             span = (8.2 if key=='titan' else 5.25 if key=='jimny' else
                     6.65 if key in blender_wagons.models or key in ('atlas','bison','ridge','aero','behemoth','wrangler') else 5.95)
-            if key=='wrangler318':
+            if key=='broncor':
+                blender_broncor.preview(rig)
+            elif key=='wrangler318':
                 blender_wrangler318.preview(rig)
             elif key in blender_wagons.models or key in blender_hardtops.models:
                 color,exposure=tuple(scene.world.color),scene.view_settings.exposure
@@ -4113,7 +4160,7 @@ else:
     for coll in bpy.data.collections:
         coll.hide_render = False
     for rear_view in [True,False]:
-        listing = list(touring) if draft else [*blender_wagons.models,*blender_hardtops.models,*touring,'atlas','titan','strata','ibex','bison','lynx',*utvs,*crawlers,'wrangler318']
+        listing = list(touring) if draft else [*blender_wagons.models,*blender_hardtops.models,*touring,'atlas','titan','strata','ibex','bison','lynx',*utvs,*crawlers,'wrangler318','broncor']
         rows = (len(listing)+2)//3
         for j,key in enumerate(listing):
             rig = fleet[key]

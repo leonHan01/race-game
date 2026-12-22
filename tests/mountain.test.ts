@@ -64,6 +64,38 @@ test('hardtop 4x4s and wagons are selectable on both off-road maps', () => {
   }
 });
 
+test('broncor keeps its spare on the body and its LED bars ahead of the cockpit', async t => {
+  const truck = OFFROAD_VEHICLES.find(v => v.id === 'broncor')!;
+  for (const stage of OFFROAD_STAGES) {
+    assert.equal(eventSelection('free', 'mountain', stage.id, 'broncor').vehicle, truck);
+  }
+  const data = readFileSync(new URL('../public/offroad/broncor.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '');
+  t.after(() => disposeObject(scene));
+  const body = scene.getObjectByName('broncor_body')!;
+  const bounds = (name: string) => {
+    const part = body.children.find(o => o instanceof THREE.Mesh && o.material.name === name);
+    assert.ok(part instanceof THREE.Mesh, name);
+    return part.geometry.boundingBox as THREE.Box3;
+  };
+  const spare = bounds('Mud');
+  near(spare.max.x, truck.suspension!.radius, .002);
+  near(spare.min.x, -truck.suspension!.radius, .002);
+  assert.ok(spare.min.z > 1.2 && spare.min.y > .45 && spare.max.z < bounds('Baja cage').max.z);
+  assert.ok(bounds('Daylight').max.z < -.4);
+  // The H12P profile has a tyre diameter about 40% of its wheelbase.
+  const { radius, halfBase } = truck.suspension!;
+  near(radius/halfBase, .4, .015);
+  assert.ok(spare.getCenter(new THREE.Vector3()).z > halfBase + radius);
+  scene.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0,0,1));
+  for (const y of [.575,.822]) for (const x of [-.51,0,.51]) {
+    ray.ray.origin.set(x,body.position.y+y,-4);
+    const lamp = ray.intersectObject<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(body)[0];
+    assert.equal(lamp?.object.material.name, 'Daylight', 'obstructed grille light');
+  }
+});
+
 test('SUV overhangs stay compact and each wheel fits its nominal rim and rolling radius', async () => {
   // Length includes the spare. Height includes the Defender bars and Jimny basket.
   const sizes = [
@@ -302,6 +334,28 @@ test('touring roofs flow into the rear glass and RIDGE bed rails stay level', as
       }
     }
     disposeObject(scene);
+  }
+});
+
+test('wrangler318 leaves the tyre shoulders open and carries gear on both levels behind the seats', async t => {
+  const bytes = readFileSync(new URL('../public/offroad/wrangler318.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  t.after(() => disposeObject(scene));
+  const body = scene.getObjectByName('wrangler318_body')!;
+  body.updateWorldMatrix(true,true);
+  const { halfTrack, halfBase, width } = OFFROAD_VEHICLES.find(v => v.id === 'wrangler318')!.suspension!;
+  for (const sign of [-1,1]) {
+    for (const axle of [-halfBase,halfBase]) {
+      // The inboard tread edge must have sky above it on both axles.
+      const ray = new THREE.Raycaster(new THREE.Vector3(sign*(halfTrack-width/2), body.position.y+.32, axle),
+        new THREE.Vector3(0,1,0), 0, .44);
+      assert.equal(ray.intersectObject(body).length,0);
+    }
+    for (const height of [.96,1.325]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(0,body.position.y+height,halfBase-.61),
+        new THREE.Vector3(sign,0,0), .56, .67);
+      assert.ok(ray.intersectObject(body).length, 'missing cargo at height ' + height);
+    }
   }
 });
 

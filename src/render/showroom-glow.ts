@@ -6,6 +6,7 @@ const vertexShader = `
   attribute vec2 corner;
   attribute vec4 tint;
   uniform float uFlash;
+  uniform float uPower;
   attribute vec4 shape;
   varying vec2 local;
   varying vec3 lightColor;
@@ -19,7 +20,7 @@ const vertexShader = `
     ground = step(0.0,shape.y);
     local = corner;
     lightColor = tint.rgb;
-    brightness = shape.w * (1.0 - tint.a * uFlash);
+    brightness = uPower * shape.w * (1.0 - tint.a * uFlash);
     if (ground > 0.5) {
       // The floor stays horizontal even if the steering rig is turned.
       vec3 across = normalize(modelMatrix[0].xyz);
@@ -28,7 +29,10 @@ const vertexShader = `
       gl_Position = projectionMatrix * viewMatrix * source;
     } else {
       float facing = dot(axis,eye);
-      brightness *= smoothstep(-0.18,0.75,facing) * (0.61 + 0.39 * pow(max(0.0,facing),6.0));
+      // Keep individual emitters readable when the camera approaches the lens.
+      float nearFade = smoothstep(0.35, 2.3, distance(cameraPosition,source.xyz));
+      brightness *= mix(0.28, 1.0, nearFade) * smoothstep(-0.14,0.76,facing)
+        * (0.46 + 0.54 * pow(max(0.0,facing),6.0));
       vec4 center = viewMatrix * source;
       center.z += 0.036;
       center.xy += corner * vec2(shape.x,-shape.y);
@@ -53,7 +57,8 @@ const fragmentShader = `
       strength = (spread + 0.46*glint) * smoothstep(-0.12,0.04,d) * (1.0-smoothstep(0.53,0.88,d));
     } else {
       float r2 = dot(local,local);
-      strength = (0.64*exp(-22.0*r2) + 0.36*exp(-4.6*r2)) * (1.0 - 0.42*exp(-90.0*r2));
+      float shoulder = 0.58*exp(-34.0*r2) + 0.26*exp(-5.8*r2);
+      strength = shoulder * (1.0 - 0.62*exp(-125.0*r2)) * (1.0-smoothstep(0.67,1.0,r2));
     }
     gl_FragColor = vec4(lightColor,brightness*strength);
     #include <colorspace_fragment>
@@ -86,7 +91,7 @@ export class LampGlow {
     geometry.setAttribute('tint',new THREE.Float32BufferAttribute(this.colors,4));
     geometry.setAttribute('shape',new THREE.Float32BufferAttribute(this.shapes,4));
     const material = new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, uniforms: { uFlash: flash },
+      vertexShader, fragmentShader, uniforms: { uFlash: flash, uPower: new THREE.Uniform(1) },
       transparent: true, depthWrite: false, toneMapped: false,
       side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending,
     });

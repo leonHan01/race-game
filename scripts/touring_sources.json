@@ -1,0 +1,34 @@
+{
+  "grsupra": {
+    "file": "gr-supra.glb",
+    "sha256": "4940a3103df20ff31ffbc69f5e4793c5f872a9423c8860e8e7b3488368c937d3",
+    "author": "David_Holiday",
+    "original": "David_Holiday (https://sketchfab.com/David_Holiday)",
+    "source": "https://sketchfab.com/3d-models/toyota-gr-supra-widebody-e669453ec515472c99a2c9828c9324e2",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-086/e669453ec515472c99a2c9828c9324e2.glb"
+  },
+  "brz": {
+    "file": "brz.glb",
+    "sha256": "36f0a796afc1f1d5fcad5fe1cea886f9c0172efa6160a0c9fbb1444ed00e3182",
+    "author": "Ashkan.Khelghati",
+    "original": "Ashkan.Khelghati (https://sketchfab.com/Ashkan.Khelghati)",
+    "source": "https://sketchfab.com/3d-models/subaru-brz-d63ec738b71d4435898dcdef55a2f483",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-061/d63ec738b71d4435898dcdef55a2f483.glb"
+  },
+  "gt3rs": {
+    "file": "911-gt3.glb",
+    "sha256": "2c8ecc16ff979bd09aaac8eca6775cc838fdbc2ca618c24db704aced69c00d32",
+    "author": "ChevroletSS",
+    "original": "ChevroletSS (https://sketchfab.com/ChevroletSS)",
+    "source": "https://sketchfab.com/3d-models/porsche-911-gt3-78d5c47ab2554c2592b7e499179a0792",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-046/78d5c47ab2554c2592b7e499179a0792.glb"
+  },
+  "p911": {
+    "file": "911-carrera-4s.glb",
+    "sha256": "bfed9a425e682239c2d1cf492aba156b764d1f1cdb7333cd3265addea3a58f23",
+    "author": "tadeomosconi",
+    "original": "tadeomosconi (https://sketchfab.com/tadeomosconi)",
+    "source": "https://sketchfab.com/3d-models/porsche-911-carrera-4s-4d69c02602874258a6133a3557215d3f",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-036/4d69c02602874258a6133a3557215d3f.glb"
+  }
+}

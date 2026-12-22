@@ -10,7 +10,7 @@ const context = new Proxy({}, { get: () => () => {} });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } as unknown as Document;
 const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 const results = [];
-for (const id of ['pine', 'canyon-staircase', 'triple-jump-ring'] as const) {
+for (const id of ['pine', 'crescent-dunes', 'jade-serpent'] as const) {
   const track = new Track(getStage(id));
   const queries = Array.from({ length: 2000 }, (_, i) => track.position(track.length * i / 2000, Math.sin(i) * 30));
   let checksum = 0;

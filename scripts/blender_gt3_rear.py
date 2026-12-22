@@ -364,7 +364,7 @@ diffusers = {
     'm720gt3':    ((.126,.341,.539,.744),.302,.372,.184,.093),
     'z4gt3':      ((.119,.316,.602,.733),.262,.286,.159,.044),
     'mustanggt3': ((.117,.286,.487,.762),.252,.323,.105,.054),
-    'vantagegt3': ((.124,.269,.438,.725),.246,.304,.188,.078),
+    'vantagegt3': ((.162,.337,.508,.803),.246,.304,.123,.033),
     'bentleygt3': ((.139,.312,.514,.748),.249,.331,.157,.052),
     'rcfgt3':     ((.151,.345,.451,.706),.248,.334,.167,.046)
 }
@@ -372,6 +372,8 @@ diffusers = {
 
 def diffuser(m,back):
     ribs,centre,peak,sweep,cant = diffusers[m]
+    # The Mustang endplate overhangs the diffuser by 100 mm in profile.
+    trailing_edge = b.tail - (.1 if m=='mustanggt3' else 0)
     def section(x):
         t = abs(x)/ribs[-1]
         floor = .068+.043*t**3
@@ -379,11 +381,11 @@ def diffuser(m,back):
         # shoulder of the tunnel as it reaches the rear tyre.
         top = mix(centre,peak,ease(t/.8))-.056*ease((t-.83)/.21)
         if m=='vantagegt3':
-            top = .288-.055*ease((t-.905)/.12)
+            top = .218-.025*ease((t-.916)/.097)
         if 'sideExhaust' not in b.spec and b.spec['exhaustY']<.4:
             gap = abs(abs(x)-b.spec['exhaustX'])
             top = mix(top,b.spec['exhaustY']+.094,ease((.163-gap)/.105))
-        z = b.tail-.002-sweep*t**2.7
+        z = trailing_edge-.002-sweep*t**2.7
         return floor,top,z
 
     # The return and the underfloor share one continuous trailing edge.
@@ -406,7 +408,7 @@ def diffuser(m,back):
             _,top,z = section(ribs[-1])
             patch(lip,[[(s*(ribs[-1]+w),y,z-.024+d) for w,d in
                         ((-.009,-.013),(-.007,.001),(.006,.001),(.009,-.013))]
-                       for y in (top-.008,top-.03,.148,.095)])
+                       for y in (top-.008,top-.03,.116,.068)])
     patch(lip,
           [[(x,y,z+.001) for x,y,z in r[3:5]] for r in profile])
     def floor_strip(x):

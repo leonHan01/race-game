@@ -3,6 +3,31 @@ import * as THREE from 'three';
 // Longer than a live mark. Bounded timestamps keep sub-frame precision on long runs.
 const PERIOD = 16;
 
+// A small repeating alpha mask. Longitudinal grooves and broken edges leave
+// the asphalt grain visible through the deposited rubber.
+export function scuffTexture() {
+  const width = 64, height = 128;
+  const pixels = new Uint8Array(width * height * 4);
+  let seed = 17;
+  const noise = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  for (let x = 0; x < width; x++) {
+    const edge = Math.abs((x + .5) * 2 / width - 1);
+    const groove = .68 + .32 * noise();
+    for (let y = 0; y < height; y++) {
+      const soft = 1 - THREE.MathUtils.smoothstep(edge + .12 * (noise() - .5), .55, 1);
+      const value = soft * groove * (.75 + .25 * noise());
+      pixels[(width * y + x) * 4 + 1] = Math.round(255 * value); // alphaMap samples green
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, width, height);
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** A fixed pool of contact ribbons drawn in one batch, including four-wheel slides. */
 export class SkidMarks {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -12,7 +37,7 @@ export class SkidMarks {
   private readonly clock = { value: 0 };
   private readonly birth: Float64Array;
   private readonly tyres: THREE.Vector3[] = [];
-  private readonly previous: { point: THREE.Vector3; x: number; z: number; distance: number }[];
+  private readonly previous: { point: THREE.Vector3; x: number; z: number; distance: number; touching: boolean }[];
   private connected = 0;
   private cursor = 0;
   private count = 0;
@@ -22,7 +47,7 @@ export class SkidMarks {
     this.positions = new THREE.BufferAttribute(new Float32Array(capacity * 4 * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.fade = new THREE.BufferAttribute(new Float32Array(capacity * 4 * 2), 2).setUsage(THREE.DynamicDrawUsage);
     this.birth = new Float64Array(capacity);
-    this.previous = Array.from({ length: tread ? 4 : 2 }, () => ({ point: new THREE.Vector3(), x: 0, z: 0, distance: 0 }));
+    this.previous = Array.from({ length: tread ? 4 : 2 }, () => ({ point: new THREE.Vector3(), x: 0, z: 0, distance: 0, touching: false }));
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', this.positions);
     geometry.setAttribute('markFade', this.fade);
@@ -77,7 +102,7 @@ export class SkidMarks {
     this.drawContacts(this.tyres, right ? 2 : 1, intensity, time);
   }
 
-  protected drawContacts(points: THREE.Vector3[], contacts: number, intensity: number, time: number) {
+  protected drawContacts(points: THREE.Vector3[], contacts: number, intensity: number | readonly number[], time: number) {
     if (time < this.lastTime) this.reset();
     if (time === this.lastTime) return;
     this.lastTime = time;
@@ -86,14 +111,19 @@ export class SkidMarks {
     while (this.count && time - this.birth[(this.cursor + this.capacity - this.count) % this.capacity] >= this.lifetime) this.count--;
     if (!this.count) this.cursor = 0;
     const start = this.cursor;
-    if (intensity < .16) contacts = 0;
     for (let i = 0; i < contacts; i++) {
       const next = points[i];
       const previous = this.previous[i];
-      if (contacts !== this.connected) {
+      const strength = typeof intensity === 'number' ? intensity : intensity[i];
+      if (strength < .16) {
+        previous.touching = false;
+        continue;
+      }
+      if (contacts !== this.connected || !previous.touching) {
         previous.point.copy(next);
         previous.distance = 0;
-      } else this.addSegment(previous, next, intensity, time);
+        previous.touching = true;
+      } else this.addSegment(i, next, strength, time);
     }
     this.connected = contacts;
     if (start === this.cursor && previousCount === this.count) return;
@@ -117,14 +147,19 @@ export class SkidMarks {
     attribute.needsUpdate = true;
   }
 
-  private addSegment(trail: SkidMarks['previous'][number], next: THREE.Vector3, intensity: number, time: number) {
+  protected halfWidth(intensity: number, _index: number) {
+    return this.uv ? (this.connected === 1 ? .072 : .046 + .026 * intensity) : .15 + intensity * .065;
+  }
+
+  private addSegment(index: number, next: THREE.Vector3, intensity: number, time: number) {
+    const trail = this.previous[index];
     const previous = trail.point;
     const dx = next.x - previous.x; const dz = next.z - previous.z;
     const length = Math.hypot(dx, dz);
     if (length < (this.uv ? .28 : .45)) return;
     // Never join tyre tracks across a reset, rescue, or discontinuity.
     if (length > 6) { previous.copy(next); trail.distance = 0; return; }
-    const halfWidth = this.uv ? (this.connected === 1 ? .072 : .046 + .026 * intensity) : .15 + intensity * .065;
+    const halfWidth = this.halfWidth(intensity, index);
     const x = -dz / length * halfWidth; const z = dx / length * halfWidth;
     const offset = this.cursor * 4;
     const ay = previous.y + 0.025; const by = next.y + 0.025;

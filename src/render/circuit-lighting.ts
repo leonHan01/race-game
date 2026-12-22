@@ -94,6 +94,10 @@ export class CircuitLighting {
     return this.clearings.has(Math.floor(x / 6) * 65536 + Math.floor(z / 6));
   }
 
+  addNightMesh(mesh: THREE.InstancedMesh) {
+    this.lit.add(mesh);
+  }
+
   // Spill from each open bay is baked into a feathered patch on the apron.
   pitWash(x: number, y: number, doors: number[]) {
     const patch = new THREE.PlaneGeometry(4.95, 7.9, 6, 8).rotateX(-Math.PI / 2);

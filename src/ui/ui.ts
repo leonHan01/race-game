@@ -9,7 +9,6 @@ import { climbGates, climbTrails } from '../simulation/climb-trails';
 import { steeringNames } from '../simulation/crawling';
 import { landscapeFor, landscapeNames, parseLandscape, supportsLandscape } from '../content/landscapes';
 import { showroomEntry, showroomPage } from './showroom-ui';
-import { combatHUD } from './air-combat-ui';
 import { getAirframe } from '../content/airframes';
 import { bindFreeMaps, bindFreeGarage, freeDistance, freeHeading } from './free-ui';
 import type { FlightCue } from '../render/flight-view';
@@ -32,7 +31,6 @@ import { DIFFICULTIES, difficultyProfile, parseDifficulty, ROAD_AI, parseAIDiffi
 import { STAGES, stageDrop } from '../content/stages';
 import { ENDURANCE_STAGES } from '../content/endurance-stages';
 import { ADVENTURE_STAGES } from '../content/adventure-stages';
-import { CHALLENGE_CIRCUITS } from '../content/challenge-circuits';
 import { FESTIVAL_STAGES } from '../content/festival-stages';
 import { VEHICLES, getVehicle, roadMargin, roadSpec, type VehicleMode } from '../content/vehicles';
 import { aircraftThumbnail } from './aircraft-thumbnail';
@@ -231,8 +229,7 @@ export class UI {
             ${[0,1,4,5,2,3].map(i => `<div id="wheel-${i}"><i><b id="stroke-${i}"></b></i><span id="travel-${i}"></span></div>`).join('')}
           </div>
         </aside>
-        <div id="event-hud" class="event-hud hidden" aria-label="挑战目标"><strong id="event-title"></strong><p id="event-detail"></p><small id="event-notice" role="status"></small></div>
-        ${combatHUD}
+        <div id="event-hud" class="event-hud hidden" aria-label="混合竞速进度"><strong id="event-title"></strong><p id="event-detail"></p></div>
         <aside class="race-order" aria-label="实时竞速名次"><span class="eyebrow">POSITION</span><div><strong id="race-rank">6</strong><span> / 6</span></div><ol id="race-leaderboard"></ol></aside>
         <div class="stage-progress"><div><span>STAGE PROGRESS</span><strong id="progress-label">0%</strong></div><div class="progress-track"><i id="progress-fill"></i>${[1,2,3,4].map(i => `<span style="left:${i * 20}%"></span>`).join('')}</div></div>
         <svg id="flight-cue" aria-hidden="true" class="hidden" viewBox="0 0 44 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -451,7 +448,7 @@ export class UI {
 
   updateStageSummary() {
     const stage = this.track.definition;
-    const drop = stage.downhill || stage.bikeTrail ? ` · 落差 ${stageDrop(stage)} M` : '';
+    const drop = this.track.mountainPass || stage.bikeTrail ? ` · 落差 ${stageDrop(stage)} M` : '';
     const landscape = landscapeFor(stage, settings.landscape);
     this.set('stage-summary', `${stage.english}${drop}${landscape ? ' · ' + landscapeNames[landscape] : ''} · ${weatherLabel(stage)}`);
   }
@@ -683,9 +680,7 @@ export class UI {
     this.get('countdown').classList.toggle('hidden', race.phase !== 'countdown');
     if (race.phase === 'countdown') this.set('countdown-number', race.countdown > 3 ? '•' : String(Math.ceil(Math.max(0, race.countdown))));
     if (race.phase === 'menu' || race.spectating) return;
-    if (race.challenge.combat) {
-      this.set('race-time', formatTime(race.elapsed));
-    } else if (race.isFree) {
+    if (race.isFree) {
       this.set('race-time', freeDistance(race.distance));
       if (race.track.definition.city) {
         this.get('map-dot').setAttribute('transform', `translate(${Math.round(race.position.x)} ${Math.round(race.position.z)}) rotate(${Math.round(-race.heading * 180 / Math.PI)})`);
@@ -707,7 +702,7 @@ export class UI {
       if (race.elapsed >= this.nextLeaderboardUpdate) {
         const standings = race.standings;
         this.set('race-rank', String(standings.findIndex(row => row.player) + 1));
-        const board = standings.map((row, i) => `<li class="${row.player ? 'is-player' : ''}"><span>${i + 1}</span><i style="background:${row.color}"></i><strong>${row.name}</strong><small>${race.challenge.eliminated.includes(row.id) ? '已淘汰' : row.finishTime !== null ? '完赛' : row.player ? '你' : `${Math.round(Math.abs(row.distance - race.distance - race.challenge.laps * race.track.length))} m`}</small></li>`).join('');
+        const board = standings.map((row, i) => `<li class="${row.player ? 'is-player' : ''}"><span>${i + 1}</span><i style="background:${row.color}"></i><strong>${row.name}</strong><small>${row.finishTime !== null ? '完赛' : row.player ? '你' : `${Math.round(Math.abs(row.distance - race.distance))} m`}</small></li>`).join('');
         if (this.leaderboardHTML !== board) { this.get('race-leaderboard').innerHTML = board; this.leaderboardHTML = board; }
         this.nextLeaderboardUpdate = race.elapsed + 0.15;
       } else this.set('race-rank', String(race.rank));
@@ -760,7 +755,7 @@ export class UI {
     const sliding = race.driftIntensity > 0.2;
     const boardState = longboardDriveState(race);
     if (boardState) this.set('drive-state', boardState);
-    else if (!race.isAircraft) this.set('drive-state', race.feedback.overturned ? '侧翻 · 自动扶正中 / R 救援'
+    else if (!race.isAircraft) this.set('drive-state', race.feedback.overturned ? '侧翻 · 即将自动复位 / R 救援'
       : race.feedback.cruising ? `巡航 ${CRUISE_KMH} KM/H · 手动转向`
       : race.missedCheckpoint ? '漏过计时点 · R 救援'
       : race.airborne ? `腾空 ${race.vertical.airTime.toFixed(1)}s · 离地 ${race.airHeight.toFixed(1)}m`
@@ -811,7 +806,7 @@ export class UI {
     }
     updateLongboardHUD(race);
     updateFlightHUD(race, flightCue);
-    updateCompetitionHUD(race, flightCue);
+    updateCompetitionHUD(race);
     if (race.penalty > this.lastPenalty) {
       const added = race.penalty - this.lastPenalty; const missed = race.missedFlightGates - this.lastMissedFlightGates;
       this.lastPenalty = race.penalty; this.lastMissedFlightGates = race.missedFlightGates;
@@ -863,7 +858,7 @@ export class UI {
         if (filter === 'all') return true;
         if (filter === 'grandstands') return Boolean(stage.grandstands);
         if (filter === 'velocity') return Boolean(stage.velocity);
-        if (filter === 'adventure') return ADVENTURE_STAGES.includes(stage) || CHALLENGE_CIRCUITS.includes(stage) || FESTIVAL_STAGES.includes(stage);
+        if (filter === 'adventure') return !!stage.mountainPass || ADVENTURE_STAGES.includes(stage) || FESTIVAL_STAGES.includes(stage);
         if (filter === 'endurance') return ENDURANCE_STAGES.includes(stage) || ADVENTURE_STAGES.includes(stage);
         if (filter === 'circuit') return Boolean(stage.closed);
         if (filter === 'jumps') return Boolean(stage.jumps?.length);
@@ -899,7 +894,8 @@ export class UI {
     }
     if (type === 'stage' && race.isFree) bindFreeMaps(this.dialog);
     if (type === 'stage' && (race.isFree ? supportsLandscape(race.track.definition) : competitionCourses(race).some(supportsLandscape))) {
-      const hint = race.track.definition.venue ? '选择户外赛道后生效' : '切换后自动保存';
+      const hint = race.track.definition.velocity ? 'Velocity 地图保留专属风景'
+        : race.track.definition.venue ? '选择户外赛道后生效' : 'Velocity 地图除外，切换后自动保存';
       this.dialog.querySelector('.dialog-intro')?.insertAdjacentHTML('afterend', `
         <div class="stage-landscape">
           <label for="landscape-setting">${icon('mountain')}赛道背景</label>

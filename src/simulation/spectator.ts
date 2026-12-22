@@ -7,12 +7,12 @@ function spectatorEntry(race: Race, index: number, elapsed: number) {
   if (index < REPLAY_START) {
     const car = race.opponents.cars[index];
     return { index, name: `AI · ${car.name}`, color: car.color, position: car.position,
-      distance: car.distance, finishTime: car.finishTime };
+      distance: car.distance, speed: car.speed, finishTime: car.finishTime };
   }
   const i = index - REPLAY_START, run = race.ghost.replays[i];
   const pose = race.ghost.sample(Math.min(elapsed, run.duration), i)!;
   return { index, name: `历史 #${i + 1}`, color: GHOST_COLORS[i], position: pose.position,
-    distance: pose.distance, finishTime: elapsed >= run.duration ? run.duration : null };
+    distance: pose.distance, speed: pose.speed, finishTime: elapsed >= run.duration ? run.duration : null };
 }
 
 /** Stable entry order is used for camera selection; standings use live progress. */

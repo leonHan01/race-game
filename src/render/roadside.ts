@@ -75,7 +75,7 @@ export function buildRoadside(scene: THREE.Object3D, track: Track, landscape: La
       anchor += large ? 69 + random() * 56 : 5 + random() * 9;
       const frame = track.sample(d);
       const size = large ? .79 + random() * .56 : .65 + random() * .78;
-      const clearance = large ? (formations ? 42 : 26) * size : track.definition.downhill ? 21 : 7;
+      const clearance = large ? (formations ? 42 : 26) * size : track.mountainPass ? 21 : 7;
       for (let attempt = 0; attempt < 3; attempt++) {
         const lane = track.shoulderEdge + clearance + setback + random() * (large ? 26 : 8);
         const offset = (attempt === 1 ? -side : side) * lane;

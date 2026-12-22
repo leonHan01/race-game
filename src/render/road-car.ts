@@ -1,6 +1,10 @@
+import { shapeSideProfile } from './side-profile';
+import { separateCoachNumbers } from './coach-numbers';
 import { fitVelocityBody } from './velocity-body';
+import type { WheelTravel } from './wheel-travel';
 import { prepareCarWheels } from './wheel-finish';
 import { shadeCarGlass } from './vehicle-glass';
+import { pressUndertray } from './undertray';
 import { finishLamp, stopIntensity, tailIntensity } from './vehicle-lamps';
 import { Driver } from './driver';
 import { contactShadow } from './ground-shadow';
@@ -46,7 +50,7 @@ export function roadExhaust(spec: FuelSpec, color?: THREE.ColorRepresentation) {
  * Work in the common, isotropically scaled axle frame. Each tyre follows a
  * different rolling radius about the turn centre, also when reversing. */
 export function turnRoadWheels(hubs: THREE.Group[], wheels: THREE.Group[], radius: number,
-  travel: number, steering: number, driftAngle: number, handbrake: boolean, rearRadius = radius) {
+  travel: number | WheelTravel, steering: number, driftAngle: number, handbrake: boolean, rearRadius = radius, scale = 1) {
   const base = hubs[2].position.z - hubs[0].position.z;
   const inner = hubs[1].position.x / base;
   const lock = Math.atan(1 / (1 / Math.tan(.52) + inner));
@@ -55,7 +59,10 @@ export function turnRoadWheels(hubs: THREE.Group[], wheels: THREE.Group[], radiu
     const hub = hubs[i];
     const path = 1 + hub.position.x * tangent / base;
     hub.rotation.y = i < 2 ? Math.atan(tangent / path) : 0;
-    if (i < 2 || !handbrake) wheels[i].rotation.x -= travel * path / ((i < 2 ? radius : rearRadius) * Math.cos(hub.rotation.y));
+    if (i >= 2 && handbrake) continue;
+    const distance = typeof travel === 'number' ? travel * path / Math.cos(hub.rotation.y)
+      : travel.distance(hub.position.x * scale, hub.position.z * scale, hub.rotation.y);
+    wheels[i].rotation.x -= distance / (i < 2 ? radius : rearRadius);
   }
 }
 
@@ -149,7 +156,8 @@ export class RoadCar {
       const replaced = new Set<THREE.Material>();
       scene.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
-        if (!ghost) finishLamp(node.material);
+        if (!ghost && node.material.name === 'Graphite' && node.parent?.name === id+'_body') pressUndertray(node.geometry,vehicle);
+        if (!ghost) finishLamp(node.material, node.geometry);
         if (node.material.name === 'Pinky teeth') node.visible = vehicle.id === 'gt3rpinky' && !ghost;
         if (ghost) {
           replaced.add(node.material);
@@ -160,7 +168,7 @@ export class RoadCar {
           node.material.color.set(accents.rim);
         } else if (accents?.rimEdge && node.material.name === 'RS blue edge') {
           node.material.color.set(accents.rimEdge);
-        } else if (accents?.caliper && node.material.name === 'Ceramic caliper RS') {
+        } else if (accents?.caliper && node.material.name.startsWith('Ceramic caliper')) {
           node.material.color.set(accents.caliper);
         } else if (accents?.lights && node.material.name === 'Daylight') {
           node.material.color.set(accents.lights);
@@ -171,6 +179,8 @@ export class RoadCar {
         } else if (node.material.name === 'Brake') this.brake = node.material;
         else if (node.material.name === 'Tinted glass') shadeCarGlass(node.geometry, node.material, vehicle);
       });
+      shapeSideProfile(scene.getObjectByName(id + '_body')!, vehicle);
+      if (!ghost) separateCoachNumbers(scene.getObjectByName(id + '_body')!, vehicle);
       replaced.forEach(material => material.dispose());
       if (vehicle.edition && !vehicle.velocity && this.paint) {
         // Load the chosen wrap before attaching any meshes. The idle showroom
@@ -219,9 +229,9 @@ export class RoadCar {
     for (let i = 0; i < 4; i++) this.hubs[i].position.y = (i < 2 ? this.spec : this.rearAxle).radius + travel[i];
   }
 
-  update(speed: number, steering: number, driftAngle: number, brake: boolean, handbrake: boolean, dt: number, throttle = false) {
+  update(speed: number, steering: number, driftAngle: number, brake: boolean, handbrake: boolean, dt: number, throttle = false, motion?: WheelTravel) {
     this.needsPaint = false;
-    turnRoadWheels(this.hubs, this.wheels, this.spec.radius, speed * dt, steering, driftAngle, handbrake, this.rearAxle.radius);
+    turnRoadWheels(this.hubs, this.wheels, this.spec.radius, motion ?? speed * dt, steering, driftAngle, handbrake, this.rearAxle.radius);
     this.driver?.update((this.hubs[0].rotation.y + this.hubs[1].rotation.y) / 2, driftAngle, speed, brake, throttle, dt);
     if (this.brake) this.brake.emissiveIntensity = brake || handbrake ? stopIntensity : tailIntensity;
   }

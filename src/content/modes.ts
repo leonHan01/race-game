@@ -2,7 +2,7 @@ import { mixedVehicle } from './mixed';
 import { getStage, getMountainBikeStage, DOWNHILL_STAGE } from './stages';
 import { getVehicle, getOffroader, getMountainBike, LONGBOARD } from './vehicles';
 import { getFreeMap } from './free-maps';
-import { freeStage, offroadStage } from './free-roam';
+import { offroadStage } from './free-roam';
 import { FLIGHT_STAGES } from './flight-stages';
 import { getAircraft } from './aircraft';
 import { eventStageAllowed, type EventId } from './events';
@@ -19,27 +19,16 @@ export function raceSelection(mode: RaceMode, stageId: unknown, vehicleId: unkno
   return { stage: stage.bikeTrail || stage.downhill || stage.flight || stage.freeRoam ? getStage('pine') : stage, vehicle: vehicle.mode === 'bicycle' || vehicle.suspension || vehicle.body === 'longboard' ? getVehicle('falcon') : vehicle };
 }
 
-/** Choose a compatible course when a challenge needs a different driving discipline. */
 export function eventSelection(event: EventId, mode: RaceMode, stageId: unknown, vehicleId: unknown) {
   if (event === 'free') {
     const { vehicle } = raceSelection(mode, stageId, vehicleId);
     return { mode, stage: getFreeMap(stageId), vehicle };
   }
-  if (mode === 'mtb' && event !== 'race') mode = 'classic';
   if (event === 'mixed') {
     const stage = getStage(stageId);
     return { mode: 'classic' as const, stage: eventStageAllowed(event, stage) ? stage : getStage('pine'), vehicle: mixedVehicle(vehicleId, mode === 'flight') };
   }
-  if (event === 'air-combat') return { mode: 'flight' as const, stage: freeStage(true), vehicle: getAircraft(vehicleId) };
   if (mode === 'mountain') mode = 'classic';
-  if (event === 'air-obstacles') mode = 'flight';
-  else if (event === 'drift' || event === 'stunt' || event === 'pursuit' || (event === 'elimination' && mode === 'downhill')) mode = 'classic';
-  let { stage, vehicle } = raceSelection(mode, stageId, vehicleId);
-  if (!eventStageAllowed(event, stage)) {
-    const fallback = event === 'stunt' ? 'red-mesa' : event === 'pursuit' ? 'pine'
-      : mode === 'flight' ? 'sunset-skyway' : event === 'drift' ? 'kirisame' : 'tsukuba';
-    stage = getStage(fallback);
-  }
-  if ((event === 'drift' || event === 'stunt' || event === 'pursuit') && vehicle.mode !== 'car') vehicle = getVehicle('falcon');
+  const { stage, vehicle } = raceSelection(mode, stageId, vehicleId);
   return { mode, stage, vehicle };
 }

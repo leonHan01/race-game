@@ -33,7 +33,6 @@ export class Input {
   flightMode = false;
   longboardMode = false;
   mtbMode = false;
-  combatMode = false;
   onCommand: (command: string) => void = () => {};
   onResetView: () => boolean = () => false;
   /** Return true when the mode accepts the gesture; flight keeps its ascent hold. */
@@ -69,7 +68,7 @@ export class Input {
         if (this.enabled && !event.repeat) this.onCommand(focusedCommand);
         return;
       }
-      if (this.enabled && (drivingCodes.has(event.code) || (this.downhill && event.code === 'KeyG') || (this.combatMode && ['KeyJ', 'KeyK'].includes(event.code)))) event.preventDefault();
+      if (this.enabled && (drivingCodes.has(event.code) || (this.downhill && event.code === 'KeyG'))) event.preventDefault();
       if (event.code === 'Escape') event.preventDefault();
       if (event.code === 'Space' && this.enabled) this.pressSpace(event);
       if (!event.repeat && (event.code === 'KeyQ' || event.code === 'KeyE')) {
@@ -220,8 +219,6 @@ export class Input {
     if (this.downhill && this.held('KeyF')) controls.dive = true;
     if (this.downhill && (shift || this.held('Tuck'))) controls.tuck = true;
     if (this.held('KeyX') || this.held('Standup')) controls.standupSlide = true;
-    if (this.combatMode && (this.held('KeyJ') || this.held('Fire'))) controls.fire = true;
-    if (this.combatMode && (this.held('KeyK') || this.held('Missile'))) controls.missile = true;
     if (this.flightMode) {
       const climb = this.longboardMode ? this.held('KeyE') : controls.drift;
       const descend = this.held(this.longboardMode ? 'KeyZ' : 'KeyQ');

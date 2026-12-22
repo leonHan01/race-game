@@ -36,30 +36,22 @@ test('race physics, standings and car models use the same garage draw', t => {
   }
 });
 
-test('live rank matches full standings across ties, checkpoints, laps and elimination without sorting', () => {
-  for (const event of ['race', 'elimination'] as const) {
-    const race = new Race(new Track(), getVehicle('falcon'), event);
-    race.phase = 'racing';
-    const cars = race.opponents.cars;
-    const check = () => assert.equal(race.rank, race.standings.findIndex(row => row.player) + 1);
-    race.distance = 100;
-    for (const car of cars) car.distance = race.distance;
-    check(); assert.equal(race.rank, 6);
-    cars[0].active = false;
-    cars[1].laps = 1;
-    cars[2].finishTime = 35;
-    race.distance = race.track.length;
-    check();
-    race.challenge.laps = 1; check();
-    if (event === 'elimination') {
-      race.challenge.eliminated.push(cars[0].id, 'player');
-      check();
-    }
-    race.phase = 'finished'; race.elapsed = 35;
-    const expected = race.standings.findIndex(row => row.player) + 1;
-    race.opponents.standings = () => assert.fail('live rank sorted the full table');
-    assert.equal(race.rank, expected);
-  }
+test('live rank matches full standings across ties and checkpoints without sorting', () => {
+  const race = new Race(new Track(), getVehicle('falcon'));
+  race.phase = 'racing';
+  const cars = race.opponents.cars;
+  const check = () => assert.equal(race.rank, race.standings.findIndex(row => row.player) + 1);
+  race.distance = 100;
+  for (const car of cars) car.distance = race.distance;
+  check(); assert.equal(race.rank, 6);
+  cars[0].active = false;
+  cars[2].finishTime = 35;
+  race.distance = race.track.length;
+  check();
+  race.phase = 'finished'; race.elapsed = 35;
+  const expected = race.standings.findIndex(row => row.player) + 1;
+  race.opponents.standings = () => assert.fail('live rank sorted the full table');
+  assert.equal(race.rank, expected);
 });
 
 function isolatedRival(track = new Track(), vehicleId = 'falcon') {

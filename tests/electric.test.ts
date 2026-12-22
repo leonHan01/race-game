@@ -46,7 +46,7 @@ for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLE
   test(id + ' is selectable in classic and free driving, with the correct drivetrain', () => {
     assert.ok(VEHICLES.includes(vehicle));
     assert.equal(getVehicle(id), vehicle);
-    for (const event of ['free','race','stunt','drift','pursuit'] as const)
+    for (const event of ['free','race'] as const)
       assert.equal(eventSelection(event, 'classic', 'pine', id).vehicle, vehicle);
     assert.notEqual(eventSelection('free','mountain','pine',id).vehicle, vehicle);
     const bounds = vehicleBody(vehicle);
@@ -94,6 +94,9 @@ for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLE
           : id === 'sl300' ? [[-.463, .202, z]]
           : id === 'agera' ? [[0, .319, z]]
           : id === 'rx7fd' ? [[-.515, .226, z]]
+          : id === 'centenario' ? [-.105, 0, .105].map(x => [x, .36, z])
+          : id === 'zonda' ? [-.052, .052].flatMap(x => [.641-.052, .641+.052].map(y => [x, y, z]))
+          : id === 's13drift' ? [[-.504, .284, z]]
           : id === 'f40' ? [-.105, 0, .105].map(x => [x, .265, z])
           : id === 'huayra' ? [-.052, .052].flatMap(x => [.673-.052, .673+.052].map(y => [x, y, z]))
           : id === 'jesko' || id === 'jeskoabsolut' ? [[0, .448, z]]
@@ -113,6 +116,7 @@ for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLE
         const source = sources[id as keyof typeof sources];
         assert.ok(body.userData.credits.includes(source.author));
         assert.ok(body.userData.credits.includes(source.source));
+        if ('secondary' in source) assert.ok(body.userData.credits.includes(source.secondary.source));
         assert.ok(body.userData.credits.includes('https://creativecommons.org/licenses/by/4.0/'));
         const bounds = new THREE.Box3().setFromObject(body, true);
         near(bounds.min.z, -spec.nose, .006);
@@ -121,7 +125,11 @@ for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLE
         assert.ok(bounds.min.y > 0, id + ' body clearance');
       }
       if (id === 'rx7fd') assert.match(body.userData.credits, /Lexyc16[\s\S]*creativecommons.org\/licenses\/by\/4.0/);
-      const meshes = body.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[];
+      // Number plates can be grouped separately. Include their geometry in the clearance sweep.
+      const meshes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+      body.traverse(node => {
+        if (node instanceof THREE.Mesh) meshes.push(node);
+      });
       const paint = meshes.find(m => m.material.name === 'Paint_' + id)!.material;
       assert.equal(paint.color.getHex(), new THREE.Color(LIVERIES[1].color).getHex());
       car.setLivery(0);

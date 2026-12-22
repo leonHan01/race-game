@@ -50,6 +50,7 @@ test('all imported cars retain shared wheels, tyre clearances and separate body 
     const hubs = Array.from({ length: 2 * (car.suspension?.axles ?? 2) }, (_, i) =>
       scene.getObjectByName(id + '_hub' + i)!);
     const parts = hubs.flatMap(h => h.children as Part[]);
+    assert.ok(!parts.some(m => m.material.name === 'Brake'), id + ' wheel uses the brake light material');
     const tyres = parts.filter(m => m.material.name === 'Sidewall');
     for (const geometry of new Set(tyres.map(m => m.geometry))) checkCrown(geometry, id);
     const originals = parts.map(m => m.geometry);

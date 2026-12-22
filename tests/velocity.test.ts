@@ -1,4 +1,5 @@
 import test from 'node:test';
+import sources from '../scripts/exotic_sources.json';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -29,7 +30,7 @@ test('Velocity tunes are searchable and selectable with distinct record keys', (
   assert.equal(new Set(records).size, VEHICLES.length);
   for (const v of VELOCITY_VEHICLES) {
     assert.equal(getVehicle(v.id), v);
-    for (const event of ['race','free','mixed','drift'] as const)
+    for (const event of ['race','free','mixed'] as const)
       assert.equal(eventSelection(event, 'classic', 'pine', v.id).vehicle.id, v.id);
   }
 });
@@ -43,8 +44,22 @@ test('Velocity trim, paint, lights and wheel mounts fit the local chassis', asyn
       const spec = roadSpec(v)!;
       const body = scene.getObjectByName(v.edition + '_body')!;
       const trim = body.getObjectByName('velocity-trim') as THREE.Mesh;
-      assert.ok(trim.geometry.index!.count > 0, v.id);
-      assert.ok(new THREE.Box3().setFromObject(body,true).getSize(new THREE.Vector3()).toArray().every(Number.isFinite));
+      const bounds = new THREE.Box3().setFromObject(body,true);
+      if (v.id === 'svj' || v.id === 'countach' || v.id === 's13drift' || v.id === 'wrxsti' || v.id === 'r35nismo') {
+        assert.equal(roadAssetPath(v), '/sports/' + v.id);
+        const donor = { svj: 'aventador', countach: 'huracan', s13drift: 'brz', r35nismo: 'gtr', wrxsti: 'tlxgt' }[v.id];
+        assert.notEqual(roadAssetPath(v), roadAssetPath(getVehicle(donor)));
+        assert.ok(body.userData.credits.includes(sources[v.id].source));
+        if (v.id === 'countach') assert.ok(body.userData.credits.includes(sources.countach.secondary.source));
+        assert.equal(trim, undefined, v.id + ' has dedicated geometry');
+        if (v.id === 'svj') assert.match(body.userData.credits, /SDC PERFORMANCE/);
+        assert.ok(bounds.min.y > 0, v.id + ' ground clearance');
+        assert.ok(Math.abs(bounds.min.z + spec.nose) < .006, v.id + ' front overhang');
+        assert.ok(Math.abs(bounds.max.z - spec.tail) < .006, v.id + ' rear overhang');
+        assert.ok(Math.abs(bounds.max.y - spec.height) < .006, v.id + ' roof and wing');
+        assert.match(body.userData.credits, /creativecommons.org\/licenses\/by\/4.0/);
+      } else assert.ok(trim.geometry.index!.count > 0, v.id);
+      assert.ok(bounds.getSize(new THREE.Vector3()).toArray().every(Number.isFinite));
       const materials = body.children.map(part => (part as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material);
       assert.equal(materials.find(m => m.name === 'Paint_' + v.edition)?.color.getHexString(),spec.color);
       assert.ok(materials.some(m => m.name === 'Brake'),v.id);

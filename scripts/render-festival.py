@@ -1,6 +1,7 @@
 """Blender -b -t 1 -P scripts/render-festival.py -- [--rear | --side | --grid] [--works] [optional wrap IDs].
 Render garage cards from the shipped GLBs, without editing their geometry on disk.
 --grid also makes near-axial views for checking lamps and wing fittings.
+--m4-reference registers the G82 against the supplied 683 x 292 side view.
 """
 import json
 from pathlib import Path
@@ -34,6 +35,9 @@ if grid:
 works = '--works' in selected
 if works:
     selected.remove('--works')
+reference = '--m4-reference' in selected
+if reference:
+    selected = ['m4clubsport']
 side = '--side' in selected
 if side:
     selected.remove('--side')
@@ -90,7 +94,26 @@ def studio(spec):
     camera=scene.camera=bpy.context.object
     camera.data.clip_end=1500
     camera.data.lens=68
-    if side:
+    if reference:
+        # Orthographic camera registered to the two axle centres, in pixels.
+        # Double resolution for inspecting the typography and the aero edges.
+        ppm = 386/(2*spec['halfBase'])
+        scene.render.resolution_x,scene.render.resolution_y=1366,584
+        scene.render.film_transparent=True
+        scene.render.image_settings.color_mode='RGBA'
+        bpy.data.objects['Plane'].hide_render=True
+        scene.world.color=(.56,.59,.62)
+        bpy.ops.object.light_add(type='AREA',location=(-4,0,.95))
+        light=bpy.context.object
+        light.data.shape='RECTANGLE'
+        light.data.size,light.data.size_y,light.data.energy=6,1.35,13
+        aim(light,(0,0,.55))
+        scene.view_settings.exposure=-.16
+        camera.data.type='ORTHO'
+        camera.data.ortho_scale=683/ppm
+        camera.location=(-8,-23/ppm,115/ppm)
+        aim(camera,(0,camera.location.y,camera.location.z))
+    elif side:
         # One common scale (160 px/m), road level and axle midpoint.
         scene.render.resolution_x=896
         scene.render.resolution_y=272
@@ -170,7 +193,7 @@ for model,entry in catalog.items():
     ids=[k for k in entry['liveries']
          if (k in grid_wraps.collection if grid else
              k in festival_wraps.entries or k in formula or k in club_wraps.entries or
-             k in works_wraps.entries or k in grid_wraps.entries or k=='r35zero')
+             k in works_wraps.entries or k in grid_wraps.entries or k in ('r35zero','m4gaha'))
          and (not works or k in works_wraps.entries) and (not selected or k in selected)]
     if not ids:
         continue
@@ -189,7 +212,34 @@ for model,entry in catalog.items():
         apply_accents(key)
         tex.image=bpy.data.images.load(str(out/(key+'.webp')))
         scene.render.filepath=str((out_side if side else out_rear if rear else out)/(key+'.png'))
+        if reference:
+            scene.render.filepath=str(root/'docs/previews/m4/club-profile.png')
         bpy.ops.render.render(write_still=True)
+        if key=='m4gaha' and not (side or rear or grid):
+            # Match the supplied view's wing-to-bumper width and eye height.
+            scene.render.resolution_x,scene.render.resolution_y=712,621
+            camera=scene.camera
+            camera.data.lens=78
+            camera.location=(.04,7.04,1.89)
+            aim(camera,(0,2.4,.90))
+            # Keep the broad studio softboxes out of the windscreen.
+            scene.world.color=(.44,.48,.51)
+            for light in bpy.data.lights:
+                light.energy *= .13
+            floor=bpy.data.materials['Ground'].node_tree.nodes['Principled BSDF']
+            floor.inputs['Emission Strength'].default_value=0
+            floor.inputs['Base Color'].default_value=(.08,.09,.09,1)
+            bpy.ops.object.light_add(type='SUN',location=(6,1,6))
+            sun=bpy.context.object
+            sun.data.energy=2.1
+            sun.data.angle=.14
+            aim(sun,(0,0,0))
+            bpy.ops.object.light_add(type='AREA',location=(1.9,5,1.3))
+            fill=bpy.context.object
+            fill.data.size,fill.data.energy=3.2,74
+            aim(fill,(0,2,.48))
+            scene.render.filepath=str(root/'docs/previews/gt3/m4gaha-front.png')
+            bpy.ops.render.render(write_still=True)
         if grid:
             inspection_views(scene,key,entry['spec'])
         bpy.data.images.remove(tex.image)

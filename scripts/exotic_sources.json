@@ -47,5 +47,227 @@
     "source": "https://sketchfab.com/3d-models/mazda-rx-7-fc-8ac0df459f514950ab83ac37109a06ab",
     "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-061/8ac0df459f514950ab83ac37109a06ab.glb",
     "sha256": "09404cd5b7f7f1e5347048af7767267f0b9f6e5e43de966d0ccf598d36dc8e1c"
+  },
+  "p918": {
+    "author": "srush651",
+    "original": "srush651 (https://sketchfab.com/srush651)",
+    "source": "https://sketchfab.com/3d-models/porsche-918-spyder-a052ffe9832c4197b861c1a947618e46",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-086/a052ffe9832c4197b861c1a947618e46.glb",
+    "sha256": "cd74462278e7e76ddcb170b5dd2adc785c22b0bc45e967765d344a9a32914f14"
+  },
+  "svj": {
+    "author": "SDC PERFORMANCE™️",
+    "original": "SDC PERFORMANCE™️ (https://sketchfab.com/3Duae)",
+    "source": "https://sketchfab.com/3d-models/lamborghini-aventador-svj-sdc-free-784e4656aca649cca55d6b18740a19b2",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-012/784e4656aca649cca55d6b18740a19b2.glb",
+    "sha256": "d2cd5e7e3d5b169f17748567888c66b9df1ef677507cb634f28affca96462ddd"
+  },
+  "countach": {
+    "file": "countach-hd.glb",
+    "author": "Ndot",
+    "original": "nasim (https://sketchfab.com/nasimramdeen34)",
+    "source": "https://sketchfab.com/3d-models/lamborghini-countach-lp800-8ac07351ece24f539a42db35a76bb38a",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-147/8ac07351ece24f539a42db35a76bb38a.glb",
+    "sha256": "0c46127250a3ac2b52360b77964ea2b6327c081e0b5726f55012a8322871165e",
+    "secondary": {
+      "file": "countach-2021.glb",
+      "author": "ALIEEEN",
+      "original": "Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)",
+      "source": "https://sketchfab.com/3d-models/free-lamborghini-countach-2021-cf4e16b74ef7499abbdf591c665fc0ee",
+      "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-086/cf4e16b74ef7499abbdf591c665fc0ee.glb",
+      "sha256": "428ffb63eea532ba89af61e7ae5ff6d87b87aec4cf158e3a65fbf829717cbcbf"
+    }
+  },
+  "s13drift": {
+    "file": "silvia-s13.glb",
+    "author": "IVA",
+    "original": "W1ZZERZ (https://sketchfab.com/W1ZZERZ)",
+    "source": "https://sketchfab.com/3d-models/nissan-silvia-s13-7776c73c55f246849e291e3fd47f0305",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-088/7776c73c55f246849e291e3fd47f0305.glb",
+    "sha256": "6a6a10ba9cf07e5b9a6830aa2dbdcc41c323276b5eb680ef7a6578c6cadf9849"
+  },
+  "huayra": {
+    "file": "huayra.glb",
+    "author": "unleasharun",
+    "original": "unleasharun (https://sketchfab.com/unleasharun)",
+    "source": "https://sketchfab.com/3d-models/pagani-huaryra-9459144183d84434aabb592e540be03d",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-068/9459144183d84434aabb592e540be03d.glb",
+    "sha256": "3b86caeb684302098df7ff181376385ebdd7cc9fefb201a3ac0e5e87aa079216",
+    "secondary": {
+      "file": "huayra-interior.glb",
+      "author": "ViD",
+      "original": "ViD (https://sketchfab.com/labvid)",
+      "source": "https://sketchfab.com/3d-models/pagani-huayra-interior-e90b032da58245f79b585deb998c9964",
+      "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-095/e90b032da58245f79b585deb998c9964.glb",
+      "sha256": "53170308c8f8922512c9212560af78a97aa9d569cb1043729bb297d8e7dcf4e6"
+    }
+  },
+  "chiron": {
+    "file": "chiron-sport.glb",
+    "author": "syn",
+    "original": "adancetegamer (https://sketchfab.com/adancetegamer)",
+    "source": "https://sketchfab.com/3d-models/bugatti-chiron-sport-83aeb2903e8f4c4b8667f55e3b34cf3d",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-084/83aeb2903e8f4c4b8667f55e3b34cf3d.glb",
+    "sha256": "3ccde23455ff6eb2b7833633a6f50b4e933a437a89db4e387699e3f029624e6d"
+  },
+  "centenario": {
+    "file": "centenario.glb",
+    "author": "SDC PERFORMANCE™️",
+    "original": "SDC PERFORMANCE™️ (https://sketchfab.com/3Duae)",
+    "source": "https://sketchfab.com/3d-models/free-lamborghini-centenario-lp-770-f70732dbd53c4c9daef0b9904d51dd5a",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-108/f70732dbd53c4c9daef0b9904d51dd5a.glb",
+    "sha256": "213dca96a2f9498d02b7575bc4333e3bceed01b8d010b9bc0f365047a4950cce"
+  },
+  "zonda": {
+    "file": "zonda.glb",
+    "author": "Yuniesque",
+    "original": "Ria_Xana (https://sketchfab.com/Ria_Xana)",
+    "source": "https://sketchfab.com/3d-models/pagani-zonda-revolucion-86a9a131abc74ceea43608851c759cc6",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-133/86a9a131abc74ceea43608851c759cc6.glb",
+    "sha256": "76474a9df09714487aefbc7be3ea9eeaa3af8c9cc4f7dbee842e279aadb31dc6"
+  },
+  "gemera": {
+    "file": "gemera.glb",
+    "author": "ALIEEEN",
+    "original": "Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)",
+    "source": "https://sketchfab.com/3d-models/free-koenigsegg-gemera-8bae74bd359940508717afb5c1f212a3",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-148/8bae74bd359940508717afb5c1f212a3.glb",
+    "sha256": "0f5265c7ce5c54e01533582da2d2a6802a89023810a67c3c0c1a0f07cd3bf6e8",
+    "touring": true
+  },
+  "amgone": {
+    "file": "amg-project-one.glb",
+    "author": "srush651",
+    "original": "srush651 (https://sketchfab.com/srush651)",
+    "source": "https://sketchfab.com/3d-models/mercedes-amg-project-one-15690215e244466f9c4ae0f3acc20020",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-109/15690215e244466f9c4ae0f3acc20020.glb",
+    "sha256": "819fe5764bc40a2fc2879b756c8936ed4319587f17dac6fa98802aada320f568",
+    "touring": true
+  },
+  "miura": {
+    "file": "miura.glb",
+    "author": "the 86 guy",
+    "original": "the_86_guy (https://sketchfab.com/the_86_guy)",
+    "source": "https://sketchfab.com/3d-models/1966-lamborghini-miura-3484b0ddb0254da5bdd3c564ab3776e8",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-007/3484b0ddb0254da5bdd3c564ab3776e8.glb",
+    "sha256": "324c6780e167ef8e782b67208ee537f583f2d16440c2b3d757adb49a49d5e7ac",
+    "touring": true
+  },
+  "one1": {
+    "file": "one-1.glb",
+    "author": "jkazulyblanco",
+    "original": "jkazulyblanco (https://sketchfab.com/jkazulyblanco)",
+    "source": "https://sketchfab.com/3d-models/koenigsegg-one1-low-poly-8d253a7f43404113838d72c7fc9cfa94",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-032/8d253a7f43404113838d72c7fc9cfa94.glb",
+    "sha256": "b4218693cce2a1b0e7cd9eb82ae879852b5011f2d52d4b3d7ec9858e7735e5dc",
+    "touring": true
+  },
+  "rimac": {
+    "file": "rimac-concept-one.glb",
+    "author": "aizataizma",
+    "original": "aizataizma (https://sketchfab.com/aizataizma)",
+    "source": "https://sketchfab.com/3d-models/rimac-concept-one-31d8d36e371643d1a6cbd21a21a3de25",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-046/31d8d36e371643d1a6cbd21a21a3de25.glb",
+    "sha256": "eaf9fe7d756e49eacf3903948e6403d0281a9599063e970b36a5daedcf335d26",
+    "touring": true
+  },
+  "cayman": {
+    "file": "cayman-gt4.glb",
+    "author": "ZRA Performance",
+    "original": "ZRA Performance (https://sketchfab.com/zrautomotive)",
+    "source": "https://sketchfab.com/3d-models/2020-porsche-718-cayman-gt4-rigged-e424cc4c21c7424aaa18b5aa9cdba277",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-103/e424cc4c21c7424aaa18b5aa9cdba277.glb",
+    "sha256": "425966f46fcd5d832c64ef51134befe01efed064830cf54f0d36da29fe217e9e",
+    "touring": true
+  },
+  "turbo930": {
+    "file": "911-930-turbo.glb",
+    "author": "Lionsharp Studios",
+    "original": "Karol Miklas (https://sketchfab.com/karolmiklas)",
+    "source": "https://sketchfab.com/3d-models/free-1975-porsche-911-930-turbo-8568d9d14a994b9cae59499f0dbed21e",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-042/8568d9d14a994b9cae59499f0dbed21e.glb",
+    "sha256": "ad7cb84e3bcf65eee57fdf99316f8fe0985906d876faa7581b2b169c2298885e",
+    "touring": true
+  },
+  "vulcan": {
+    "file": "vulcan.glb",
+    "author": "Naitik-choudhary",
+    "original": "Nishantgurjar (https://sketchfab.com/Nishantgurjar)",
+    "source": "https://sketchfab.com/3d-models/2016-aston-martin-vulcan-c5f6b96a6c1c45e7b8d9de7b61fac547",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-098/c5f6b96a6c1c45e7b8d9de7b61fac547.glb",
+    "sha256": "7aa77315c29da9ba57d873cc8c90f62dd4e84ba5c2f4f2cc04ff37de8b51f225",
+    "touring": true
+  },
+  "veneno": {
+    "file": "veneno.glb",
+    "author": "IPfuentes",
+    "original": "IPfuentes (https://sketchfab.com/IPfuentes)",
+    "source": "https://sketchfab.com/3d-models/lamborghini-veneno-2013-3d-model-13e3590d9cc440f28d03bc02512f37e4",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-055/13e3590d9cc440f28d03bc02512f37e4.glb",
+    "sha256": "1eb0f0a6a22c0c45bf5c3d8c3fd74f65cb9f3abfd1ed2241bc3059e5a6ed4200",
+    "touring": true
+  },
+  "r8": {
+    "file": "r8.glb",
+    "author": "IPfuentes",
+    "original": "IPfuentes (https://sketchfab.com/IPfuentes)",
+    "source": "https://sketchfab.com/3d-models/audi-r8-3d-model-d999506c52cf4313aad5220f4af2da6c",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-103/d999506c52cf4313aad5220f4af2da6c.glb",
+    "sha256": "fea02483c1d0677f9a827399c5327ab357e744d1e51c76f8dffc5cc2f7b8f7b0",
+    "touring": true
+  },
+  "fordgt": {
+    "file": "ford-gt.glb",
+    "author": "38 grados",
+    "original": "38 grados (https://sketchfab.com/somos.alta)",
+    "source": "https://sketchfab.com/3d-models/ford-gt-3a5265296fb848ac8f136e6d4e665811",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-013/3a5265296fb848ac8f136e6d4e665811.glb",
+    "sha256": "f6e6bb8916378b93bb3bf4bad803b7c19782a69ea52b4ad3b1c8fd6bf2be6ce0",
+    "touring": true
+  },
+  "m570s": {
+    "file": "570s.glb",
+    "author": "sebastian33",
+    "original": "sebastian33 (https://sketchfab.com/sebastian33)",
+    "source": "https://sketchfab.com/3d-models/mclaren-570s-6b49b629d1b64b3ca85f15b89679d383",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-095/6b49b629d1b64b3ca85f15b89679d383.glb",
+    "sha256": "baec12c011b2c237f1a369c7a6f4eafa42abcdc319fa0c4e291638e9bbc2e3c0",
+    "touring": true
+  },
+  "dbs": {
+    "file": "dbs.glb",
+    "author": "PhotoCanon",
+    "original": "Alexander Chen (https://sketchfab.com/AlexanderChen394)",
+    "source": "https://sketchfab.com/3d-models/aston-martin-dbs-0e75a0df3a284feb9fbc143febc0aec4",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-089/0e75a0df3a284feb9fbc143febc0aec4.glb",
+    "sha256": "d3f92c92dae8d5defca828a6ee79b7886aaea96ee83f7b43d598578f049d2233",
+    "touring": true
+  },
+  "mx5": {
+    "file": "mx5.glb",
+    "author": "Atlas",
+    "original": "Atlas (https://sketchfab.com/Atlasmodels)",
+    "source": "https://sketchfab.com/3d-models/miata-0f95e680f0274a3f84860f99a245c1e5",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-085/0f95e680f0274a3f84860f99a245c1e5.glb",
+    "sha256": "154b3c696cde9bd95694823097051507281b0361166decc88f3ce23f1e68764a",
+    "touring": true
+  },
+  "r35nismo": {
+    "file": "gt-r-nismo.glb",
+    "author": "JandroS",
+    "original": "JandroS (https://sketchfab.com/JandroS)",
+    "source": "https://sketchfab.com/3d-models/nissan-gtr-nismo-3b9783a52c754dbba6f7e08bb27c89a3",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-148/3b9783a52c754dbba6f7e08bb27c89a3.glb",
+    "sha256": "a1d229c7da94733fd996176e52eb87612e42c961ec0f03d829a942a66413762a",
+    "touring": true
+  },
+  "wrxsti": {
+    "file": "impreza-wrx.glb",
+    "author": "David_Holiday",
+    "original": "David_Holiday (https://sketchfab.com/David_Holiday)",
+    "source": "https://sketchfab.com/3d-models/subaru-impreza-wrx-07afb3b74d5e4c78832c6ab91e5d93a1",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-032/07afb3b74d5e4c78832c6ab91e5d93a1.glb",
+    "sha256": "7e7671c32b410cf19fc1374a1b2c6cf3cbc4cce478714e7e32a1f49649e1aa77",
+    "touring": true
   }
 }

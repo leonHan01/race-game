@@ -88,7 +88,8 @@ for (const [i,car] of VELOCITY_VEHICLES.entries()) {
   ctx.putImageData(img,0,0);
   const png=createCanvas(528,254), out=png.getContext('2d');
   out.imageSmoothingQuality='high';out.drawImage(canvas,0,0,528,254);
-  if (!rear) writeFileSync('public/editions/'+car.id+'.png', png.toBuffer('image/png'));
+  // SVJ has a dedicated Blender thumbnail. Keep it when refreshing the sheet.
+  if (!rear && !['svj', 'countach', 's13drift', 'r35nismo', 'wrxsti'].includes(car.id) && (!process.env.ONLY || process.env.ONLY === car.id)) writeFileSync('public/editions/'+car.id+'.png', png.toBuffer('image/png'));
   contact.drawImage(png,(i%2)*396,Math.floor(i/2)*191,396,190);
 }
 if (process.env.SHEET) writeFileSync(process.env.SHEET,sheet.toBuffer('image/png'));

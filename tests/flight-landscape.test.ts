@@ -3,27 +3,22 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
 import { Track } from '../src/simulation/track.ts';
-import { flightGates, FLIGHT_CLEARANCE, FLIGHT_MIN_ALTITUDE } from '../src/simulation/flight.ts';
-import { movingFlightGate } from '../src/simulation/air-obstacles.ts';
+import { flightGates, FLIGHT_MIN_ALTITUDE } from '../src/simulation/flight.ts';
 import { buildWorld } from '../src/render/world.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
-test('low-altitude routes and moving gate openings stay fully within the flyable height range', () => {
+test('low-altitude routes and gate openings stay fully within the flyable height range', () => {
   for (const stage of FLIGHT_STAGES) {
     const track = new Track(stage); const space = stage.flight!;
     for (const point of track.points) assert.ok(point.y - space.floor >= 30 && point.y - space.floor <= 55, stage.id);
-    for (let i = 0; i < space.gates; i++) for (let time = 0; time < 120; time += 1.7) {
-      const gate = movingFlightGate(track, i, time);
+    for (const gate of flightGates(track)) {
       assert.ok(gate.y - space.radius - 3.45 >= space.floor + FLIGHT_MIN_ALTITUDE, `${stage.id}: submerged gate`);
       assert.ok(gate.y + space.radius + 3.45 < space.ceiling, `${stage.id}: unreachable gate`);
-      const base = flightGates(track)[i];
-      assert.ok(Math.hypot(gate.x - base.x, gate.y - base.y, gate.z - base.z) <= space.radius - FLIGHT_CLEARANCE - 2 + 1e-8,
-        `${stage.id}: gate movement leaves no room for the car on the route`);
     }
   }
 });
 
-test('river surfaces face upward and nearby scenery leaves the full moving-gate corridor clear', () => {
+test('river surfaces face upward and nearby scenery leaves the full gate corridor clear', () => {
   const waterColors = new Set<number>();
   for (const stage of FLIGHT_STAGES) {
     const track = new Track(stage); const root = new THREE.Group(); buildWorld(root, track); root.updateMatrixWorld(true);

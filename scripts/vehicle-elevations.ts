@@ -12,6 +12,9 @@ import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, playerWhe
 import { disposeObject } from '../src/render/dispose.ts';
 import { Offroader } from '../src/render/offroader.ts';
 import { shadeCarGlass } from '../src/render/vehicle-glass.ts';
+import { fitVelocityBody } from '../src/render/velocity-body.ts';
+import { shapeSideProfile } from '../src/render/side-profile.ts';
+import { pressUndertray } from '../src/render/undertray.ts';
 
 const [out, ...selected] = process.argv.slice(2);
 if (!out) throw Error('Supply a destination folder');
@@ -24,11 +27,17 @@ async function load(v: VehicleDefinition) {
       : 'public' + (v.suspension ? '/offroad/' + v.id : roadAssetPath(v));
     const asset = await loader.parseAsync(Uint8Array.from(readFileSync(file + '.glb')).buffer, '');
     if (!v.suspension) {
+      if (v.velocity) fitVelocityBody(asset.scene, v);
+      const body = asset.scene.getObjectByName((v.edition ?? v.id) + '_body')!;
       asset.scene.traverse(node => {
+        if (node instanceof THREE.Mesh && node.parent === body && node.material.name === 'Graphite') {
+          pressUndertray(node.geometry, v);
+        }
         if (node instanceof THREE.Mesh && node.material.name === 'Tinted glass') {
           shadeCarGlass(node.geometry, node.material, v);
         }
       });
+      shapeSideProfile(body, v);
       return asset.scene;
     }
 
@@ -52,7 +61,7 @@ async function load(v: VehicleDefinition) {
   const materials = createVehicleMaterials('#b7c4cc','#ed692a');
   const group = new THREE.Group();
   group.scale.set(...v.scale);
-  group.add(buildVehicleBody(v, materials));
+  group.add(buildVehicleBody(v, materials, 'player', undefined, true));
   const {tyre, rim} = buildWheelGeometry('player', v.body);
   const {scale, centers} = wheelLayout(v);
   const axles = new THREE.Group();
@@ -153,7 +162,7 @@ function inspect(scene: THREE.Group) {
 
 const done = new Set<string>();
 for(const v of [...VEHICLES,...OFFROAD_VEHICLES]){
-  const id = v.edition ?? v.id;
+  const id = v.velocity ? v.id : v.edition ?? v.id;
   if(v.mode !== 'car' || done.has(id) || selected.length && !selected.includes(id)) continue;
   const scene = await load(v);
   scene.updateMatrixWorld(true);

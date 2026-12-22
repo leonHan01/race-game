@@ -4,6 +4,8 @@ export default defineConfig({
   server: {
     port: 5175,
     strictPort: true,
+    // Keep active races running until the player manually refreshes.
+    hmr: false,
   },
   build: {
     rollupOptions: {

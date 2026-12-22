@@ -6,6 +6,9 @@ import { eventStageAllowed } from '../src/content/events.ts';
 import { FREE_MAPS, getFreeMap } from '../src/content/free-maps.ts';
 import { CITIES, CITY_STAGES, CITY_CLEARANCE, HIKARI_PASS, nearestCityStreet, onCityStreet } from '../src/content/city-maps.ts';
 import { Track } from '../src/simulation/track.ts';
+import { landscapeNames, landscapeStage, supportsLandscape, type LandscapeSetting } from '../src/content/landscapes.ts';
+import { groundCoverFor } from '../src/render/ground-cover.ts';
+import { panoramaFor } from '../src/render/horizon.ts';
 import { stageWeather } from '../src/settings.ts';
 import { buildCity } from '../src/render/city.ts';
 import { buildVelocityMap, levelClearing } from '../src/render/velocity-maps.ts';
@@ -32,13 +35,38 @@ test('Velocity entries appear in the stage filter and all ten maps are searchabl
   assert.doesNotMatch(content.innerHTML + picker, /undefined|NaN/);
 });
 
+test('Velocity retains native scenery and matching horizons across all saved background choices', () => {
+  const horizons = {
+    tsukuba: 'woods', monza: 'woods', bahrain: 'desert', eifelring: 'woods', monaco: 'coast',
+    'red-mesa': 'wasteland', kelo: 'mountains', kirisame: 'autumn', hikari: 'coast', gotham: 'coast',
+  };
+  for (const [id, expected] of Object.entries(horizons)) {
+    const original = getStage(id);
+    for (const stage of [original, getFreeMap(id)]) {
+      assert.equal(stage.id, id);
+      assert.equal(stage.theme, original.theme);
+      assert.equal(stage.scenery, original.scenery);
+      assert.equal(supportsLandscape(stage), false);
+      if (id === 'kirisame') assert.equal(groundCoverFor(stage), 'autumn');
+      if (id === 'bahrain' || id === 'red-mesa') assert.equal(groundCoverFor(stage), 'sand');
+      if (id === 'kelo') assert.equal(groundCoverFor(stage), 'snow');
+      for (const preference of Object.keys(landscapeNames) as LandscapeSetting[]) {
+        const visual = landscapeStage(stage, preference);
+        assert.equal(visual, stage);
+        assert.equal(panoramaFor(visual), expected, id);
+      }
+      assert.deepEqual(stageWeather(stage, { night: true, rain: true }), { night: true, rain: true });
+    }
+  }
+  assert.equal(landscapeStage(getStage('pine'), 'fields').scenery?.landscape, 'fields');
+});
+
 test('Velocity mileage, bend clearance, surface types and event eligibility', () => {
   for (const [id, metres] of Object.entries(lengths)) {
     const stage = getStage(id), track = new Track(stage);
     assert.equal(stage.id, id);
     assert.ok(track.closed && Math.abs(track.length - metres) < .001);
-    assert.ok(eventStageAllowed('race', stage) && eventStageAllowed('drift', stage));
-    assert.equal(eventStageAllowed('stunt', stage), id === 'red-mesa');
+    assert.ok(eventStageAllowed('race', stage));
     assert.equal(getFreeMap(id).points, stage.points);
     for (let d = 0; d < track.length; d += 3) {
       assert.ok(Math.abs(track.curvature(d)) * (track.shoulderEdge + 4) < .8, id);
@@ -91,6 +119,9 @@ test('offline landmark batches are finite, the pad is level and city rooftops cl
       const bounds = new THREE.Box3().setFromObject(root);
       assert.ok(!bounds.isEmpty() && [...bounds.min, ...bounds.max].every(Number.isFinite), stage.id);
       if (stage.city) assert.ok(bounds.max.y < CITY_CLEARANCE - 10);
+      if (stage.id === 'monaco') assert.ok(root.getObjectByName('marina'));
+      if (stage.id === 'kelo') assert.ok(root.getObjectByName('frozen-lake'));
+      if (stage.id === 'hikari') assert.ok(root.getObjectByName('hikari-pass'));
       if (stage.id === 'kirisame') {
         const pad = root.getObjectByName('drift-pad') as THREE.Mesh<THREE.CircleGeometry>;
         assert.equal(pad.geometry.parameters.radius, 84);

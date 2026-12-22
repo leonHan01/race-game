@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { OFFROAD_STAGES, freeStage } from '../src/content/free-roam.ts';
 import { STAGES, DOWNHILL_STAGES } from '../src/content/stages.ts';
+import { ARCHIVED_STAGES } from '../src/content/archived-stages.ts';
 import { FLIGHT_STAGES } from '../src/content/flight-stages.ts';
 import { landscapeStage } from '../src/content/landscapes.ts';
 import { Track } from '../src/simulation/track.ts';
@@ -33,7 +34,8 @@ test('map collection keeps Blender exports indexed, coloured and within their so
 test('map details cover all routes and avoid the other side of tight bends', () => {
   const used = new Set<string>();
   const matrix = new THREE.Matrix4();
-  for (const source of [...STAGES, ...DOWNHILL_STAGES, ...FLIGHT_STAGES]) {
+  // The depot, volcanic rocks and park marquee now only appear on archived layouts.
+  for (const source of [...STAGES, ...DOWNHILL_STAGES, ...FLIGHT_STAGES, ...ARCHIVED_STAGES]) {
     const stage = landscapeStage(source,'auto');
     const track = new Track(source), root = new THREE.Group();
     try {

@@ -58,7 +58,6 @@ for (const vehicle of ['falcon', 'trail', 'ember', 'iron', 'north', 'lancer']) {
     assert.equal(race.integrity, 100);
     assert.equal(race.progress, 0);
     assert.equal(race.penalty, 0);
-    assert.equal(race.challenge.remaining, Infinity);
     assert.equal(race.ghost.finish(race), null);
     assert.equal(saveEventRecord(race), false);
     const after = { ...race.position }, distance = race.distance;
@@ -190,7 +189,7 @@ function selectionContext() {
   const track = new Track();
   const context = vm.createContext({
     Track, Race, RaceTimeline, eventSelection, getVehicle, AIRCRAFT, parseEvent, race: new Race(track), track,
-    settings: { ...settings, stageId: 'depot', flightStageId: 'canyon-wings' },
+    settings: { ...settings, stageId: 'dome', flightStageId: 'canyon-wings' },
     ui: {
       dialog: { open: false, dataset: { page: '' } },
       openDialog(page: string) { this.dialog.open = true; this.dialog.dataset.page = page; },
@@ -314,15 +313,15 @@ test('switching between free exploration and racing on the same route restores c
   const context = selectionContext();
   const { onAction, onSelect } = context.ui;
   onAction('event-free', 'classic');
-  onSelect('stage', 'depot');
+  onSelect('stage', 'dome');
   const free = context.race.track;
   assert.equal(free.definition.freeCourse, true);
   onAction('event-race', 'classic');
   assert.notEqual(context.race.track, free);
-  assert.equal(context.race.track.definition, getStage('depot'));
+  assert.equal(context.race.track.definition, getStage('dome'));
   assert.ok(context.race.opponents.cars.length > 0);
   onAction('event-free', 'downhill');
-  assert.equal(context.race.track.definition, getFreeMap('depot'));
+  assert.equal(context.race.track.definition, getFreeMap('dome'));
   onSelect('stage', 'mist-descent');
   assert.equal(context.race.downhillTraffic, undefined);
   onSelect('vehicle', 'falcon', 'flight');
@@ -333,7 +332,7 @@ test('switching between free exploration and racing on the same route restores c
   onSelect('vehicle', 'falcon', 'classic');
   assert.equal(context.race.vehicle, getVehicle('falcon'));
   assert.equal(context.race.stageId, 'fir-trail');
-  assert.equal(context.settings.stageId, 'depot');
+  assert.equal(context.settings.stageId, 'dome');
 });
 
 test('live free vehicle changes preserve the current course, position, heading and trip across all categories', () => {
@@ -432,7 +431,7 @@ test('live free map switches keep every vehicle category, trip totals and the re
     ['mtb', MOUNTAIN_BIKES[0], 'canyon-wings'],
     ['mountain', OFFROAD_VEHICLES[0], 'mud-flats'],
     ['downhill', LONGBOARDS[0], 'fir-trail'],
-    ['classic', VEHICLES.find(v => v.mode === 'motorcycle')!, 'depot'],
+    ['classic', VEHICLES.find(v => v.mode === 'motorcycle')!, 'dome'],
   ] as const) {
     onAction('garage');
     onSelect('vehicle', vehicle.id, mode);
@@ -465,7 +464,7 @@ test('live free map switches keep every vehicle category, trip totals and the re
     assert.equal(current.heading, spawn.heading);
     assert.deepEqual(context.timeline.pose.position, spawn.position);
     assert.equal(context.settings.freeStageId, destination);
-    assert.equal(context.settings.stageId, 'depot');
+    assert.equal(context.settings.stageId, 'dome');
     assert.equal(context.settings.flightStageId, 'canyon-wings');
     assert.equal(dialog.open, false);
     assert.equal(context.recording.paused, false);
@@ -637,7 +636,7 @@ test('free mode switches between air and ground while keeping both race routes, 
   onAction('home'); onAction('event-race');
   assert.equal(context.race.stageId, 'canyon-wings'); assert.equal(context.race.vehicleId, 'tomcat');
   onAction('mode-classic');
-  assert.equal(context.race.stageId, 'depot'); assert.equal(context.race.vehicleId, 'apex');
+  assert.equal(context.race.stageId, 'dome'); assert.equal(context.race.vehicleId, 'apex');
   onAction('mode-mountain'); onSelect('vehicle', 'bison');
   assert.equal(context.race.stageId, 'open-sky');
   onSelect('stage', 'granite-pass');
@@ -645,7 +644,7 @@ test('free mode switches between air and ground while keeping both race routes, 
   assert.equal(context.settings.mountainVehicleId, 'bison');
   assert.equal(context.settings.vehicleId, 'apex');
   onAction('event-race');
-  assert.equal(context.race.stageId, 'depot'); assert.equal(context.race.vehicleId, 'apex');
+  assert.equal(context.race.stageId, 'dome'); assert.equal(context.race.vehicleId, 'apex');
   onAction('mode-mountain');
   assert.equal(context.race.vehicleId, 'bison');
   onAction('event-free'); onAction('mode-downhill');

@@ -50,7 +50,6 @@ test('garage buttons use the matching image in each discipline, including shared
   };
   check([...cars, getVehicle('apex')]);
   check([...bikes, getVehicle('falcon')]);
-  check(cars, { eventId: 'drift' });
   check(OFFROAD_VEHICLES, { eventId: 'free', isFree: true, isMountain: true });
   check(LONGBOARDS, { isLongboard: true });
   check(MOUNTAIN_BIKES, { isMTB: true });

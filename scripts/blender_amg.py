@@ -54,6 +54,18 @@ def livery(c):
         hit = skin.ray_cast((-u,-z,1.5),(0,0,-1),1.1)[0]
         return -u,hit.z+h,z
 
+    # Black Series outer bonnet extractors, outside the safety-car lettering.
+    # Sample the crown so the slats stay flush over the front arch.
+    for side in sides:
+        def vent(u,z,h):
+            return hood(side*(u-.027*(z+1.55)),z,h)
+        patch(dark,[[vent(mix(lo,hi,t),z,.008) for t in steps(0,1,9)]
+                    for z,lo,hi in [(-1.649,.772,.799),(-1.607,.752,.841),
+                        (-1.501,.744,.858),(-1.127,.733,.863),(-1.092,.743,.843)]])
+        for i in range(5):
+            z = -1.563+.094*i
+            patch(black,[[vent(u,z+dz+.061*(u-.701),h) for u in steps(.758-.003*i,.841,10)]
+                         for dz,h in [(-.024,.009),(.008,.025),(.015,.026),(.024,.009)]])
     word('CROWDSTRIKE',lambda u,v:hood(u,-1.915+v+.124*u*u,.012),.137,1.044)
     formula(lambda u,v:hood(u,-1.531+v),.219)
     word('SAFETY CAR',lambda u,v:hood(u,-1.018+v),.063,1.13)

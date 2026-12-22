@@ -7,7 +7,7 @@ import { roadAssetPath, roadSpec, VEHICLES } from '../src/content/vehicles.ts';
 test('every garage car gets five distinct high-performance rivals, including a GT3 and a special edition', () => {
   const seen = new Set<string>();
   for (const player of VEHICLES.filter(car => car.mode === 'car')) {
-    for (const stage of ['pine', 'valley', 'forest-ring']) {
+    for (const stage of ['pine', 'valley', 'eifelring']) {
       const grid = rivalCarLineup(player.id, stage);
       assert.equal(grid.length, 5);
       assert.equal(new Set([player, ...grid].map(car => car.edition ?? car.id)).size, 6, player.id);

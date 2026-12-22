@@ -260,6 +260,8 @@ def rear_skirt(c,s):
                           (-.015,.041),(-.015,-.083)]])
         rings(black,rows)
         return
+    if c.model=='m4clubsport':
+        return club_diffuser(c,s,a)
     # A rolled fender shelf shades the vent above the rear deflector.
     pocket = []
     for t in steps(0,1,9):
@@ -308,3 +310,184 @@ def tail_details(c,end):
         patch(black,[arch(1.16,-.118),arch(1.11,.023),arch(1.065,.036),
                      arch(.929,.034),arch(.9,.009),arch(.89,-.093)])
         patch(alloy,[arch(1.074,.035),arch(1.048,.037)])
+
+
+def club_profile(c):
+    # 386 pixels between the hubs in the 683 x 292 side elevation.
+    # The rear bumper stops short of the wing. Keep the lamp datum fixed.
+    c.z = 2.365
+    c.arch = b.r+.022
+    c.nose,c.belt,c.slope,c.flare = .752,.959,.021,.084
+    c.a,c.c = -.79,1.934
+    c.roof = [(c.a,.998,.484),(-.278,1.239,.435),(.094,1.337,.1),
+              (.47,1.355,0),(.977,1.312,-.173),(1.47,1.161,-.351),(c.c,.992,-.25)]
+    c.shoulder = [(c.f,.747,.376),(-1.823,.872,.194),(-1.428,.93,.108),
+                  (-.79,.98,.016),(.5,.953,.054),(1.428,1.018,0),(c.z,.948,-.04)]
+    c.side_window = (-.478,1.406,.595)
+    c.single_pane = False
+    c.post_rake = .042
+    c.lower_seal,c.upper_seal = .014,.09
+    c.quarter_window = (.019,.53,.215)
+
+
+def club_flank(c,s):
+    from blender_coachwork import strip
+    from blender_sports_front import curve
+
+    def side(z,y,h):
+        return c.side(s,z,y,h)
+
+    shut = curve((-.608,.938),(-.722,.834),(-.653,.532),(-.644,.248),15)
+    shut += [(.461,.256),(.494,.27)]
+    shut += curve((.494,.27),(.692,.556),(.716,.793),(.641,.964),16)[1:]
+    rail(dark,[side(z,y,.006) for z,y in shut],.0029,5)
+    pod(black,side(.461,.827,.008),(.016,.042,.105),14)
+    pod(b.paint,side(.461,.835,.019),(.024,.021,.098),14)
+
+    # Follow the rolled wheel cut so the dark return cannot poke through
+    # the painted arch or bridge the opening when viewed from the nose.
+    patch(dark,[[side(z,mix(lo,hi,t),.023) for t in steps(0,1,12)]
+                for z,lo,hi in [(-1.442,.796,.799),(-1.336,.782,.799),
+                                (-1.248,.755,.798),(-1.17,.708,.797),
+                                (-1.108,.647,.797),(-1.064,.568,.797),
+                                (-1.029,.477,.795),(-1.012,.367,.793),
+                                (-.986,.355,.791),(-.951,.356,.783)]])
+    # The extractor is a tapered slot behind a painted wheel-arch extension.
+    for rows,mat in [
+        ([(-1.066,.813,.015),(-1.017,.804,.041),(-.83,.791,.059),(-.795,.767,.062)],b.paint),
+        ([(-1.015,.796,.02),(-.89,.783,.031),(-.805,.762,.038),(-.749,.808,.012)],dark)]:
+        patch(mat,[[side(z+v*shift,mix(y,.34,v),h+.016*sin(pi*v))
+                    for v in steps(0,1,12)] for (z,y,h),shift in zip(rows,(.074,.068,.088,.08))])
+    # The rear duct tapers into the rising side skirt.
+    patch(dark,[[side(z,y,.009) for z in (lo,hi)] for y,lo,hi in [
+        (.414,.751,.772),(.466,.765,.823),(.691,.807,.906),(.735,.821,.884)]])
+    patch(black,[[side(z+dz,y,h) for dz,h in [(-.035,-.006),(-.008,.025),(.008,.016)]]
+                 for y,z in [(.416,.751),(.461,.777),(.694,.813),(.742,.821)]])
+    # One continuous, flat outside wall for the sill lettering.
+    length = b.base-c.arch-.006
+    rows = []
+    for z in steps(-length,length,40):
+        top = .244+.126*ease((z-.255)/.755)
+        rows.append([side(z,top+.01,-.018),(s*.986,top,z),(s*1.011,top-.013,z),
+                     (s*1.011,.098,z),(s*1.027,.09,z),(s*1.027,.077,z),(s*.81,.077,z)])
+    rings(black,rows)
+    patch(b.paint,[[(s*1.014,h,z) for h in (.111,.204)] for z in steps(-.624,.925,16)])
+    # Recessed service latch and the jack point in front of the rear tyre.
+    strip(dark,lambda z,y,d:(s*(1.012+d),y,z),.872,.98,.255,.024,.002)
+    b.tube(alloy,(s*1.009,.244,.618),(s*1.017,.244,.618),.027,12)
+    b.tube(dark,(s*1.015,.244,.618),(s*1.02,.244,.618),.016,8)
+    # A formed alloy heat shield wraps the lateral exhaust outlet.
+    cy,cz = b.spec['exhaustY'],b.spec['sideExhaust']['z']
+    for r,x,mat in [(1,1.034,alloy),(.86,1.039,nickel)]:
+        patch(mat,[[(s*(x-.019*j),cy+(.107*r+.012*j)*sin(t),cz+(.092*r+.011*j)*cos(t))
+                   for t in steps(0,2*pi,28)] for j in (0,1)])
+    # Fold this fairing around the bumper as far as the splitter.
+    patch(b.paint,[[(s*u,h,z) for u,h in ((x-.105,.327),(x,.292),(x,.142),
+                   (x-.012,.117),(x-.092,.117))] for x,z in
+                   [(.584,-2.171),(.782,-2.125),(.907,-2.039),(.992,-1.952),(1.004,-1.848)]])
+    patch(black,[[side(z,.17,-.023),side(z,.129,.067),side(z,.095,.071),side(z,.093,-.072)]
+                 for z in steps(c.f,-b.base-c.arch-.01,15)])
+    rings(black,[[(s*x*span,h,z) for x,h in ((.17,.091),(.624,.091),(.654,.115),(.55,.148),(.16,.157))]
+                 for z,span in [(-2.26,.352),(-2.16,.94),(-2.037,1.306)]])
+    strip(black,lambda z,h,d:side(z+.6*(h-.667),h,d),-1.839,-1.792,.665,.068,.016)
+    # Turn the leading edge of the bonnet down onto the grille.
+    patch(b.paint,[[c.bumper(-1,s*u,v,h) for v,h in [
+        (.843,.005),(.888,.039),(.936,.029),(.984,.006)]]
+        for u in steps(.23,.53,12)])
+    # Bridge the bumper corner to the headlamp with a painted wedge.
+    patch(b.paint,[[c.bumper(-1,s*u,v,h) for v,h in
+                   [(lo,.012),(lo+.046,.03),(hi-.018,.026),(hi,.002)]]
+                   for u,lo,hi in [(.462,.786,.86),(.617,.855,.938),(.78,.91,.981),(.927,.94,.969)]])
+    # The black return on the forward arch ends at the bonnet outlet.
+    patch(black,[[side(z,y,.011) for y in (lo,hi)]
+                 for z,lo,hi in [(-1.846,.841,.845),(-1.669,.858,.901),
+                                 (-1.406,.873,.923),(-1.278,.878,.909),(-1.241,.877,.881)]])
+    # Air inlet in the polycarbonate rear quarter light.
+    def port(r,h):
+        ring=[]
+        for t in steps(0,2*pi,24):
+            z,y=1.095+r*cos(t),1.113+r*sin(t)
+            ring.append((s*(c.glass_width(z,y)+h),y,z))
+        return ring
+    patch(black,[port(.064,.003),port(.059,.015),port(.05,.016)])
+    patch(glass,[port(.05,.016),port(.002,.005)])
+
+
+def club_diffuser(c,s,a):
+    # Square carbon tunnel behind the rear tyre with an angled sticker panel.
+    rings(black,[[(s*x,y,z) for x,y in [(.764,.124),(1.008,.112),(1.012,.296+.104*t),
+                 (.994,.365+.112*t),(.868,.381+.119*t),(.777,.297)]]
+                 for t in steps(0,1,14) for z in [mix(a,2.343,t)]])
+    patch(b.paint,[[(s*1.016,.308+.077*t+h,z) for h in (0,.071)]
+                   for t in steps(0,1,8) for z in [mix(1.871,2.187,t)]])
+    patch(black,[[c.side(s,z-.234*(y-.62),y,.013) for z in (1.891,1.941)]
+                 for y in steps(.542,.677,5)])
+
+
+def club_wing(c):
+    from blender_gt3 import wing_section, wing_hardware, decal
+    from blender_sports_aero import upright
+    span,level,start,chord = .993,1.363,1.902,.57
+    wing_section(span,level,start,chord)
+    for s in sides:
+        # Open space beneath the blade, with two swept feet at each side.
+        foot = 1.956
+        wing_hardware(c,s,span,level,start,chord,False,.531,foot)
+        upright(s*.531,[(1.175,1.918),(1.422,1.895),(1.424,2.087),
+                        (1.382,2.085),(1.355,1.957)],.027)
+        for offset in (-.081,.046):
+            z = foot+offset
+            base = c.deck(z,s*.531/c.width(z,1))[1]-.016
+            upright(s*.531,[(base,z-.054),(base,z+.05),(level+.014,z+.236),
+                            (level+.017,z+.158)],.028)
+        upright(s*span,[(1.204,2.121),(1.417,2.121),(1.436,b.tail),
+                        (1.261,b.tail),(1.21,2.449)],.018)
+        decal(lambda u,v:(s*(span+.012),1.396-.152*v,2.326-s*.357*(u-.5)),
+              (1244,1490),3,(1542,1607))
+
+
+def club_cage(c):
+    for s in sides:
+        b.tube(black,(s*.574,.49,.506),(s*.552,1.25,.68),.026)
+        b.tube(alloy,(s*.552,1.25,.68),(s*.619,.868,1.572),.022)
+        b.tube(alloy,(s*.552,1.25,.68),(-s*.51,.66,1.187),.02)
+    b.tube(black,(-.552,1.25,.68),(.552,1.25,.68),.026)
+    for z,r,h in [(.618,.03,.042),(.862,.013,.024)]:
+        base = c.screen(z,0)[1]
+        b.tube(black,(0,base-.012,z),(0,base+h,z),r,12)
+    b.tube(black,(0,c.screen(.862,0)[1],.862),(0,1.65,.912),.003,6)
+    # Thin black windscreen surround following the two A-pillars.
+    for s in sides:
+        rail(black,[c.screen(z,s*.914,.005) for z in steps(c.a,c.roof[2][0],22)],.012,6)
+    # Raised GPS fairing on the back edge of the carbon roof.
+    pod(black,c.screen(1.02,0,.005),(.071,.024,.115))
+
+
+def club_wheel(w,rim,finish):
+    # Ten split spokes with a recessed centre lock. All markings rotate
+    # with the hub, leaving only the gold caliper on the steering knuckle.
+    for i in range(10):
+        a = i*pi/5
+        for s in sides:
+            rings(finish,[[(w*x,r*cos(t),r*sin(t))
+                           for dx,x in [(-1,.683),(-.71,front),(.71,front),(1,.683)]
+                           for t in [a+s*fork+dx*width]]
+                          for r,fork,width,front in [(.049,0,.155,.807),(.139,.034,.063,.932),
+                                                    (.202,.126,.039,.967),(rim-.006,.187,.029,.919)]])
+    # Rolled rim lip and centre fasteners.
+    b.lathe(alloy,[(.979*w,.25),(.993*w,.254),(.991*w,.258),(.968*w,.254)],56)
+    for i in range(5):
+        a = i*2*pi/5
+        y,z = .052*cos(a),.052*sin(a)
+        b.tube(nickel,(.943*w,y,z),(.986*w,y,z),.007,6)
+    for i in range(4):
+        patch(b.white if i%2 else roundel_blue,[[(w+.002,r*cos(a),r*sin(a))
+            for a in steps(i*pi/2,(i+1)*pi/2,5)] for r in (.001,.023)])
+    for angle in (0,pi):
+        def band(u,v,d=.002):
+            a = angle-u
+            return w+d,(.322+v)*cos(a),(.322+v)*sin(a)
+        patch(roundel_blue,[[band(u,v,0.001) for v in (-.022,.022)] for u in steps(-.706,.706,30)])
+        lettering('MICHELIN',.036,b.white,lambda u,v:band((u+v*.19)*4.65,v,.003),2,.001)
+        for s in sides:
+            patch(yellow,[[band(s*u+.6*v,v) for v in (-.019,.019)] for u in (.645,.707)])

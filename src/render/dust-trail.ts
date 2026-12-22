@@ -12,7 +12,7 @@ import type { Track, TrackFrame, TrackPoint } from '../simulation/track';
 import type { RiderFall } from '../simulation/downhill-traffic';
 import { fallGround, fallMotion, riderFlightTime } from '../longboard-fall';
 import type { freeGroundSampler } from './free-ground';
-import { bindDustAtlas, dustAtlas, DustCell, SMOKE_FLAG } from './dust-atlas';
+import { bindDustAtlas, dustAtlas, DustCell, SMOKE_FLAG, TYRE_FLAG } from './dust-atlas';
 import { FRAGMENT_COUNT, TyreFragments, type ImpactEffect } from './tyre-fragments';
 import { TyreMud } from './tyre-mud';
 import { BodyMud, PANEL_FLIGHT } from './body-mud';
@@ -52,6 +52,36 @@ function particle() {
 }
 
 type Particle = ReturnType<typeof particle>;
+
+// Fix the slip and wake directions at contact. Neighbouring puffs roll together
+// while the thin filaments separate from the denser layer along the road.
+function tyreSmoke(p: Particle, side: number, sin: number, cos: number, strength: number,
+  lateral: number, pace: number, night: boolean, low: boolean, load = 1) {
+  const curl = Math.sin(9 * p.birth + side);
+  const seed = Math.random(), wisp = seed < .23;
+  const pressure = THREE.MathUtils.clamp(load, 0, 1.45);
+  const cross = THREE.MathUtils.clamp(lateral * .42, -2.7, 2.7)
+    + side * (1.2 + strength * (wisp ? 2.8 : 1.25) + .55 * curl);
+  const back = .6 + pace * (1.8 + seed);
+  p.smokeSource = 'wheel';
+  p.dry = false;
+  p.impact = p.slide = 0;
+  p.cell = TYRE_FLAG | (wisp ? DustCell.veil : seed > .6 ? DustCell.curl : DustCell.plume);
+  p.tint.setScalar(night ? .52 : 1);
+  p.origin.y += .085;
+  p.velocity.set(back*sin + cross*cos, wisp ? .85 + strength : .25 + .4*seed, back*cos - cross*sin);
+  p.wind = (wisp ? .53 : .18) * (1 + .25 * curl);
+  p.angle = (seed - .5) * .58;
+  p.spin = side * (wisp ? -1.4 : .68 + .42 * curl);
+  p.rollRadius = (.12 + .32 * strength) * (.78 + .38 * seed) * (wisp ? .65 : 1);
+  p.rollX = side * cos;
+  p.rollZ = -side * sin;
+  p.life = .82 + .44 * strength + .1 * curl + (wisp ? .14 : 0);
+  p.size = (low ? 1.08 : .72) + .36 * pace + .28 * strength;
+  p.spread = (2.15 + 1.9 * strength + .45 * curl) * (wisp ? 1.25 : 1);
+  p.aspect = wisp ? .66 : .38;
+  p.opacity = Math.min(1, (.22 + .75 * strength) * Math.sqrt(pressure) * (wisp ? .59 : .94));
+}
 
 // Fine airborne grit breaks up at contact. Larger, independently rotating
 // stones and clods are emitted by TyreFragments from the same tyre path.
@@ -268,6 +298,7 @@ export class DustTrail {
     const lateral = Math.sin(pose.driftAngle) * pose.speed * .28;
     const drift = smoothstep(speed, 4, 16) * Math.max(smoothstep(Math.abs(pose.driftAngle), .04, .53),
       race.drifting ? .7 * slip : 0);
+    const carDrift = !reduced && race.vehicleMode === 'car' && (race.drifting || (slip > .15 && Math.abs(pose.driftAngle) > .08));
     const sin = Math.sin(pose.travelHeading), cos = Math.cos(pose.travelHeading);
     for (let i = 0; i < 2; i++) {
       const point = i ? right : left;
@@ -286,7 +317,7 @@ export class DustTrail {
       const wet = muddy || wading || weather?.rain;
       const smoke = !wet && paved && !shoulder;
       if (race.spectating || pose.airborne || lifted || Math.abs(treadSpeed) <= (wading || muddy ? .6 : 3) || (race.isLongboard && !shoulder)
-        || (smoke && slip <= 0.2)) {
+        || (smoke && !carDrift && slip <= 0.2)) {
         w.connected = false; w.fraction = w.phase; w.fragments = 0;
         continue;
       }
@@ -322,6 +353,7 @@ export class DustTrail {
         opacity *= 0.8;
       }
       const soil = (!paved || shoulder) && !snow && !grass && !wading;
+      const burnRubber = carDrift && !wet && !snow && !grass && !shoulder;
       if (soil && !wet) this.groundTint.lerp(powder(surface), .95);
       const rainSoil = weather?.rain && soil && !muddy && surface !== 'SAND';
       if ((muddy || rainSoil) && dt > 0) {
@@ -334,7 +366,8 @@ export class DustTrail {
       // overdraw, and low quality keeps its original emission budget.
       const extra = !low && soil && !wet ? smoothstep(speed, 36, 65) : 0;
       const slide = soil && !wet ? drift : 0;
-      const baseRate = Math.min(42, (5 + 24 * pace + 13 * slip + 9 * pressure) * density);
+      const baseRate = burnRubber && paved ? Math.min(DRIFT_RATE, 14 + .8 * speed + 10 * drift)
+        : Math.min(42, (5 + 24 * pace + 13 * slip + 9 * pressure) * density);
       // Keep the airborne veil alive when accelerating out of a slide.
       // Use larger, overlapping lobes instead of overwriting the ring faster.
       if (slide > .1 && dt > 0) this.tailUntil = this.time + DRIFT_LIFE;
@@ -345,6 +378,7 @@ export class DustTrail {
       if (!w.connected || w.previous.distanceToSquared(point) > 100) {
         w.previous.copy(point);
         w.fragments = 0;
+        if (burnRubber && dt > 0) w.fraction = 1;
       }
       // Meter individual solids separately from the smoke atlas. At maximum
       // slip both wheels together use 48 slots/s for a 1.5 s life.
@@ -374,21 +408,26 @@ export class DustTrail {
       while (w.fraction >= 1) {
         w.fraction--;
         const p = this.particles[this.cursor++ % PLUMES];
-        p.smokeSource = undefined;
         const n = w.sequence++;
+        // Backdate each puff to its own point along the wheel path, even on slow frames.
+        const lag = w.fraction / rate;
+        p.birth = this.time - lag;
+        p.origin.lerpVectors(point, w.previous, lag / dt);
+        const side = i ? 1 : -1;
+        // On loose roads keep the sheets and veils of dust in the same particle budget.
+        if (burnRubber && (paved || n % 2 === 0)) {
+          tyreSmoke(p, side, sin, cos, drift, lateral, pace, !!weather?.night, low, load);
+          continue;
+        }
+        p.smokeSource = undefined;
         p.dry = soil && !wet;
         p.slide = slide;
         p.rollRadius = 0;
         p.cell = layers[(n + (p.dry ? i * 4 : 0)) % layers.length];
         p.impact = p.wind = 0;
         p.aspect = .86;
-        // Backdate each puff to its own point along the wheel path, even on slow frames.
-        const lag = w.fraction / rate;
-        p.birth = this.time - lag;
-        p.origin.lerpVectors(point, w.previous, lag / dt);
         const ground = p.origin.y;
         p.origin.y += 0.25 * scale;
-        const side = i ? 1 : -1;
         const spray = lateral + side * (1.15 + 3.2 * slip + Math.random() * 1.4);
         const kick = pose.speed * (0.06 + Math.random() * 0.07) + spin * .43;
         const lift = Math.random();
@@ -469,8 +508,8 @@ export class DustTrail {
       }
       w.previous.copy(point); w.connected = true;
     }
-    if (!low && !weather?.rain && !paved && stage.surfaceCode !== 'SNOW' && pose.rivals?.length) {
-      this.trafficDust(race, pose, camera, dt, duneRoad, weather?.night ?? false);
+    if (!low && !weather?.rain && !(paved && reduced) && stage.surfaceCode !== 'SNOW' && pose.rivals?.length) {
+      this.trafficDust(race, pose, camera, dt, duneRoad, weather?.night ?? false, paved);
     }
     if (dt > 0 && race.isLongboard) {
       const shoe = brakeContacts?.length === 1;
@@ -694,10 +733,11 @@ export class DustTrail {
 
   // Distant racers need only a faint wake. Alternate the two rear contacts
   // and keep these in a small ring independent of the player's emission rate.
-  private trafficDust(race: Race, pose: VehiclePose, camera: THREE.Camera, dt: number, sand: boolean, night: boolean) {
+  private trafficDust(race: Race, pose: VehiclePose, camera: THREE.Camera, dt: number, sand: boolean, night: boolean, paved: boolean) {
     if (!dt) return;
     for (let i = 0; i < Math.min(pose.rivals.length, this.traffic.length); i++) {
       const car = pose.rivals[i], rival = race.opponents.cars[i];
+      if (paved && (!car.drifting || rival.vehicle.mode !== 'car')) continue;
       if (!rival.active || car.airborne || car.speed < 6 || this.delta.copy(car.position).distanceToSquared(camera.position) > 70*70) continue;
       const phase = this.traffic[i];
       this.traffic[i] = (phase + dt * Math.min(5, car.speed*.19)) % 2;
@@ -709,11 +749,18 @@ export class DustTrail {
       const arm = bike ? 0 : halfTrack(vehicle) * vehicle.scale[0] * side;
       const reach = vehicle.mode === 'bicycle' ? bikeGeometry(vehicle).halfBase : (bike ? BIKE_AXLES : AXLES)[1] * vehicle.scale[2];
       const p = this.particles[PLUMES + CHIPS + this.rivals++ % TRAFFIC];
-      p.origin.set(car.position.x + arm*c + reach*s, car.position.y + .23, car.position.z - arm*s + reach*c);
+      p.origin.set(car.position.x + arm*c + reach*s, car.position.y, car.position.z - arm*s + reach*c);
+      p.birth = this.time;
+      if (paved) {
+        tyreSmoke(p, side, Math.sin(car.heading), Math.cos(car.heading), smoothstep(Math.abs(car.driftAngle), .04, .48),
+          Math.sin(car.driftAngle) * car.speed * .28, Math.min(1, car.speed / 36), night, false, rival.ride?.load[side < 0 ? 2 : 3]);
+        continue;
+      }
+      p.origin.y += .23;
+      p.smokeSource = undefined;
       p.velocity.set(1.6*side*c + 2*s, 1.4 + Math.random(), 2*c - 1.6*side*s);
       p.dry = true;
       p.tint.copy(sand ? SAND : powder(race.track.definition.surfaceCode)).multiplyScalar(night ? .28 : .94);
-      p.birth = this.time;
       p.life = .92;
       p.angle = Math.random() - .5;
       p.spin = side;
@@ -762,6 +809,7 @@ export class DustTrail {
       if (contact) liveImpacts = true;
       if (count >= CAPACITY) continue;
       const t = age / p.life;
+      const tyre = (p.cell & TYRE_FLAG) !== 0;
       if (p.panel) {
         position.copy(p.origin).addScaledVector(p.velocity, age);
         position.y -= .5 * GRAVITY * age*age;
@@ -781,7 +829,7 @@ export class DustTrail {
         }
         // Behind a moving chase camera, most of a long trail can skip
         // the vortex math. Include its full arc and the smaller wind curl.
-        if (p.slide && this.delta.subVectors(position, camera.position).dot(this.direction)
+        if ((p.slide || tyre) && this.delta.subVectors(position, camera.position).dot(this.direction)
           + 2*p.rollRadius + .68*reach <= 1 + p.slide) continue;
         if (p.rollRadius) {
           // Roll out along the road, climb and fold back into the wake.
@@ -804,11 +852,12 @@ export class DustTrail {
       const depth = this.delta.subVectors(position, camera.position).dot(this.direction);
       if (depth <= (contact ? .55 : 1)) continue;
       const fade = p.impact ? smoothstep(age, p.impact*.75, p.life) : smoothstep(t, p.smokeSource ? .17 : .06 + .23*p.slide, 1);
-      const growth = t + .94*p.slide*t*(1-t);
+      const growth = t + (tyre ? .8 : .94*p.slide)*t*(1-t);
       const size = p.size + p.spread * growth * (2 - growth);
       // Small contact bursts can pass closer to the chase camera than the wake.
-      const near = contact ? .55 : 1 + p.slide * Math.max(1, size*.52 - 1);
-      const opacity = p.opacity * smoothstep(depth, near, contact ? 2.2 : p.smokeSource ? 2.85 : near + 3.5) * (1 - fade);
+      const near = contact ? .55 : tyre ? Math.max(1, size * .46) : 1 + p.slide * Math.max(1, size*.52 - 1);
+      const clear = contact ? 2.2 : p.smokeSource ? near + 1.85 : near + 3.5;
+      const opacity = p.opacity * smoothstep(depth, near, clear) * (1 - fade);
       if (opacity < 0.005) continue;
       // Conservative projected bounds for a rotated billboard. Skip the
       // instance upload when a long-lived cloud is entirely off screen.
@@ -820,11 +869,12 @@ export class DustTrail {
       // Camera-facing rotation followed by spin, without syncing Euler angles per puff.
       const angle = p.angle + p.spin * age / (1 + .31*p.slide*age);
       this.rotation.setFromAxisAngle(this.spinAxis, angle).premultiply(camera.quaternion);
-      this.scale.set(size, size * p.aspect, 1);
+      const aspect = tyre ? THREE.MathUtils.lerp(p.aspect, .91, smoothstep(age, 0, .48)) : p.aspect;
+      this.scale.set(size, size * aspect, 1);
       this.mesh.setMatrixAt(count, this.matrix.compose(position, this.rotation, this.scale));
       this.cells.setX(count, p.smokeSource ? p.cell | SMOKE_FLAG : p.cell);
       this.ages.setX(count, p.dry || p.smokeSource ? Math.sign(p.spin) * (.01 + .99*t) : 0);
-      const light = p.impact || p.smokeSource ? 1 : 1 + .38*t + backlight*(.12 + .42*t);
+      const light = tyre ? 1 + backlight*(.14 + .32*t) : p.impact || p.smokeSource ? 1 : 1 + .38*t + backlight*(.12 + .42*t);
       const warmth = p.dry ? 1 + t * .16 : 1;
       this.colors.setXYZW(count++, p.tint.r * light, p.tint.g * light * warmth, p.tint.b * light, opacity);
     }

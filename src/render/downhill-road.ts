@@ -12,7 +12,7 @@ import { buildOutcrops } from './pass-outcrops';
 
 const { smoothstep } = THREE.MathUtils;
 
-// All eight routes run from +Z down towards -Z. Project the uphill direction onto
+// Mountain passes run from +Z down towards -Z. Project the uphill direction onto
 // the local road normal so the mountainside changes hands through a switchback.
 export function uphillSide(rx: number, rz: number) {
   return THREE.MathUtils.clamp((rz + .48 * rx) * 2.3, -1, 1);
@@ -43,7 +43,8 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
   const kind = stage.scenery?.landscape;
   const soft = kind === 'fields' || kind === 'prairie' || kind === 'desert';
   const span = track.length + 230;
-  const sections = Math.ceil(span / banks.pitch);
+  // Match ribbonGeometry even if the measured length is a few ulps over a full span.
+  const sections = Math.ceil(span / banks.pitch - 1e-9);
   const stride = banks.cut[0].length;
   const rowOffsets = [0];
   for (const side of [-1, 1]) {
@@ -154,6 +155,7 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
     name: 'road-cut', vertexColors: true, side: THREE.DoubleSide,
   }));
   cut.material.userData.landscape = kind;
+  cut.material.userData.mossyStone = !!stage.mountainPass && !kind;
   cut.material.userData.bedding = groundCoverFor(stage);
   cut.name = 'mountain-cut';
   root.add(cut);

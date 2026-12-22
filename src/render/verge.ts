@@ -78,11 +78,11 @@ export function buildVerges(root: THREE.Object3D, track: Track, stage: StageDefi
     for (const side of [-1, 1]) {
       const d = (i + .07 + random() * .86) * track.length / count;
       const frame = track.sample(d);
-      const uphill = stage.downhill ? side * uphillSide(frame.rx, frame.rz) : 0;
+      const uphill = track.mountainPass ? side * uphillSide(frame.rx, frame.rz) : 0;
       const inside = Math.sign(track.curvature(d)) === -side;
       const prominent = random() < (inside ? .54 : .35) + .38 * uphill;
       const size = .72 + random() * (prominent && uphill > .4 ? .92 : .59);
-      const close = stage.downhill && (uphill > .3 || random() < .68);
+      const close = track.mountainPass && (uphill > .3 || random() < .68);
       const offset = close ? Math.max(2.15 + random() * .72, size * 1.95 + .27) : 5.4 + random() ** 2 * 10;
       const lane = side * (track.shoulderEdge + offset);
       const x = frame.x + frame.rx * lane, z = frame.z + frame.rz * lane;
@@ -92,7 +92,7 @@ export function buildVerges(root: THREE.Object3D, track: Track, stage: StageDefi
       place(prominent ? tall : short, x, y, z, random() * Math.PI * 2, size, .84 + random() * .47);
     }
   }
-  if (rugged && (stage.downhill || landscape === 'mountains')) {
+  if (rugged && (track.mountainPass || landscape === 'mountains')) {
     const lodges = batch('lodge', Math.ceil(track.length / 780));
     for (let d = 215; d < track.length; d += 780) {
       for (let attempt = 0; attempt < 10; attempt++) {

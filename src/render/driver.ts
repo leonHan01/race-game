@@ -27,6 +27,7 @@ export function driverSeat(vehicle: VehicleDefinition) {
     const seats: Record<string, [number, number, number]> = {
       g63: [-.382, 1.185, .07], defender: [-.382, 1.207, .07], landcruiser: [-.382, 1.175, .07],
       wrangler: [-.382, 1.182, .01], bronco: [-.382, 1.16, .07], jimny: [-.35, 1.087, .07],
+      broncor: [-.382, 1.284, .025],
       wrangler318: [-.368, 1.159, 1.382 - vehicle.suspension.halfBase],
       oryx: [-.39, .89, .044], aero: [-.39, 1.085, -.078], ridge: [-.39, 1.216, -.078],
       ibex: [-.382, 1.17, .07], bison: [-.382, 1.19, .07], titan: [-.382, 1.18, .07],

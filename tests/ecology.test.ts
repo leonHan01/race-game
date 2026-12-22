@@ -118,9 +118,9 @@ test('grass ribbons leave off-road lanes and creek banks open and restore their 
 });
 
 test('tree atlas UVs stay in bounds and the Blender trunks extend below the roots', () => {
-  for (const id of ['amber-ridge','alpine']) {
+  for (const id of ['kirisame','alpine']) {
     const canopy = roadsideCanopy(getStage(id));
-    const wood = treeTrunk(10,id === 'amber-ridge',false);
+    const wood = treeTrunk(10,id === 'kirisame',false);
     wood.computeBoundingBox();
     assert.ok(wood.boundingBox!.min.y < 0 && wood.boundingBox!.max.y > 4);
     assert.equal(canopy.attributes.uv.count,canopy.attributes.position.count);
@@ -136,7 +136,7 @@ test('tree atlas UVs stay in bounds and the Blender trunks extend below the root
 test('bedding uses a single shared tile for different climates and releases it on leaving the ground', () => {
   const sky = new ScenicSky(), texture = new THREE.Texture();
   const image = globalThis.Image, load = THREE.TextureLoader.prototype.load;
-  const stages = [getStage('amber-ridge'),getStage('dune-ring'),getStage('alpine'), ...OFFROAD_STAGES];
+  const stages = [getStage('kirisame'),getStage('crescent-dunes'),getStage('alpine'), ...OFFROAD_STAGES];
   const materials = stages.map(stage => {
     const m = new THREE.MeshLambertMaterial({name:'landscape'});
     m.userData.bedding = groundCoverFor(stage);

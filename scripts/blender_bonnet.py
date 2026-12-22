@@ -43,6 +43,11 @@ ducts['spire'] = ducts['chisel']
 
 def cut(c,skin,zs,us):
     model = getattr(c,'model',c.key)
+    if b.spec.get('gaha'):
+        # Broad, nearly rectangular extractors, with a single turning vane.
+        cut_openings(c,skin,zs,us,1,.089,[(.58,.251,.662),(.63,.224,.697),
+                                          (1.06,.303,.69),(1.134,.325,.66)])
+        return
     if model not in ducts:
         return
     cut_openings(c,skin,zs,us,*ducts[model])

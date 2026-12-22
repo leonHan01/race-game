@@ -633,7 +633,8 @@ test('edition geometry fits its bounds, clears the tread and exposes glass and a
       }
     }
     const club = id === 'brz' || id === 'grsupra' || id === 'supragt500';
-    assert.deepEqual(rows, new Set(vehicle.type === 'GT3' ? [0,1,2,3,4,5,6,7,8,9] : club ? [0,1,2,8] : [0,1,2]), id);
+    const panels = vehicle.type === 'GT3' ? [3,4,5,6,7,8,9] : club ? [8] : id === 'm4clubsport' ? [6] : [];
+    assert.deepEqual(rows, new Set([0,1,2,...panels]), id);
     for (const a of [new THREE.Vector3(0,0,1), new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0)]) {
       const ray = new THREE.Raycaster(driverSeat(vehicle).addScaledVector(a,-4),a,0,4);
       assert.equal(ray.intersectObject<Part>(body)[0]?.object.material.name, 'Tinted glass', id);
@@ -650,7 +651,7 @@ test('edition geometry fits its bounds, clears the tread and exposes glass and a
     // Preserve the measured nose and windscreen profiles. Stay clear of the centre seam
     // and allow small changes in triangulation, vents and badges.
     const noseMm = new Map([
-      ['ae86',668], ['senna',684], ['mustanggt3',860],
+      ['ae86',668], ['senna',684], ['mustanggt3',815],
       ['r8lms',701], ['huracan',658], ['gt3r',638],
       ['m720gt3',696], ['z06gt3',655], ['hevo2',641], ['nismogt3',800],
     ]).get(id);
@@ -660,6 +661,15 @@ test('edition geometry fits its bounds, clears the tread and exposes glass and a
       assert.ok(hit && Math.abs(hit.point.y * 1000 - mm) < 15, id + ' height at z=' + z);
     };
     if (noseMm) checkHeight(-1.92, noseMm);
+    if (id === 'mustanggt3') {
+      // No. 65 side reference, registered at x=182 and 475 over 2.72 m.
+      // Keep the bonnet below the cowl and the sloping glass above the deck.
+      checkHeight(-1.36,886);
+      checkHeight(-.40,1094);
+      checkHeight(.42,1277);
+      checkHeight(1.40,1084);
+      checkHeight(1.92,940);
+    }
     if (id === 'brz') {
       // Shape targets in mm, separate from the factory envelope. Probe both
       // the fender crest and the glass so a flat hood cannot hide a steep pillar.
@@ -728,11 +738,11 @@ function checkRearGuides(id: string, brake: Part) {
     mcgt3: [[392,748]], slsgt3: [[349,777]], vipergt3r: [[390,774]],
     rs01: [[123,265],[384,502],[669,817]], f488gt3: [[639,747]], morgangt3: [[476,531]],
     bentleygt3: [[604,803]],
-    m4gt3: [[340,770]], amggt3: [[380,804]], gt3r: [[90,800]],
+    m4gt3: [[340,770]], m4gaha: [[340,770]], amggt3: [[380,804]], gt3r: [[90,800]],
     nismogt3: [[440,517],[678,776]], r8lms: [[409,796]], f296: [[490,790]],
     z06gt3: [[413,528],[724,835]], rcfgt3: [[339,540],[622,870]],
     hevo2: [[404,463],[603,644],[785,824]], z4gt3: [[369,827]],
-    m720gt3: [[445,843]], vantagegt3: [[20,871]], mustanggt3: [[657,862]],
+    m720gt3: [[445,843]], vantagegt3: [[20,871]], mustanggt3: [[575,780]],
   };
   // Scan the Renault's three slopes independently of the intentional elbows.
   // On the Ford and Cadillac scan vertically along the outermost light.
@@ -945,7 +955,7 @@ test('GT3 light guides are smooth and symmetric, with visible numbers, rain ligh
     scene.updateMatrixWorld(true);
     const body = scene.getObjectByName(id + '_body')!;
     const ray = new THREE.Raycaster();
-    checkDiffuser(id,body,tail);
+    checkDiffuser(id,body,id === 'mustanggt3' ? tail - .1 : tail);
     checkExhaust(body,vehicle);
     const eye = new THREE.Vector3();
     frameVehicleFollow(vehicle,true,16/9,1,{ x: 0, z: 0 },0,0,-1,eye,new THREE.Vector3());
@@ -1038,6 +1048,30 @@ test('new competition wraps share the correct chassis, and the road versions rem
   assert.notEqual(roadAssetPath(getVehicle('m4gt388')), roadAssetPath(getVehicle('m4clubsport')));
 });
 
+test('GAHA has a separate M4 body with a passenger-side windscreen number and a full-span wing print', async () => {
+  const car = getVehicle('m4gaha');
+  assert.equal(roadAssetPath(car), '/editions/m4gaha');
+  assert.notEqual(roadAssetPath(car), roadAssetPath(getVehicle('m4gt3')));
+  const { scene } = await model(car);
+  const body = scene.getObjectByName('m4gaha_body')!;
+  const parts = body.children as Part[];
+  const paint = parts.find(p => p.material.name === 'Paint_m4gaha')!;
+  const { position, uv } = paint.geometry.attributes;
+  const number = new THREE.Box3(), wing = new THREE.Box3();
+  const point = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    if (uv.getX(i)*1536 > 251) continue;
+    const row = uv.getY(i)*1664;
+    point.fromBufferAttribute(position,i).add(body.position);
+    if (row > 1539 && row < 1612 && point.z < 0) number.expandByPoint(point);
+    if (row > 1621 && point.z > 2) wing.expandByPoint(point);
+  }
+  assert.ok(!number.isEmpty() && number.min.x > .4 && number.min.y > 1);
+  assert.ok(wing.min.x < -.9 && wing.max.x > .9);
+  assert.ok(parts.some(p => p.material.name === 'Tow strap'));
+  disposeObject(scene);
+});
+
 test('R8 side views expose the headlights and separate the short window and intake blades', async () => {
   const vehicle = getVehicle('r8sport15');
   assert.equal(roadAssetPath(vehicle), roadAssetPath(getVehicle('r8lms')));
@@ -1060,14 +1094,49 @@ test('R8 side views expose the headlights and separate the short window and inta
   disposeObject(scene);
 });
 
+test('G82 M4 aligns the wheels, side exits, roof and high wing with the 683 × 292 profile', async () => {
+  const vehicle = getVehicle('m4clubsport');
+  const { scene } = await model(vehicle);
+  scene.updateMatrixWorld(true);
+  const body = scene.getObjectByName('m4clubsport_body')!;
+  // Measure the delivered mesh in reference pixels, independent of preview scale.
+  const scale = 386 / 2.856;
+  const x = (z: number) => 318.5 + scale*z;
+  const y = (h: number) => 261 - scale*h;
+  try {
+    for (let i=0; i<4; i++) {
+      const hub = scene.getObjectByName('m4clubsport_hub'+i)!;
+      const tyre = new THREE.Box3().setFromObject(hub,true);
+      assert.ok(Math.abs(x(hub.position.z) - (i<2 ? 125.5 : 511.5)) < 1);
+      assert.ok(Math.abs(y(hub.position.y)-209) < 1);
+      assert.ok(Math.abs(y(tyre.min.y)-261) < 1 && Math.abs(y(tyre.max.y)-157) < 1);
+    }
+    const bounds = new THREE.Box3().setFromObject(body,true);
+    assert.ok(Math.abs(x(bounds.min.z)-9)<1 && Math.abs(x(bounds.max.z)-662)<1);
+    const down = new THREE.Raycaster(new THREE.Vector3(0,2,.47),new THREE.Vector3(0,-1,0));
+    assert.ok(Math.abs(y(down.intersectObject(body)[0].point.y)-72) < 2);
+    for (const side of [-1,1]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(2*side,1.33,2.32),new THREE.Vector3(-side,0,0));
+      const end = ray.intersectObject<Part>(body)[0];
+      assert.equal(end.object.material.name,'Paint_m4clubsport');
+      assert.ok(end.uv!.y*1664 > 1542 && end.uv!.y*1664 < 1607);
+      ray.ray.origin.set(2*side,1.105,2.34);
+      assert.equal(ray.intersectObject(body).length,0,'open space beneath the rear wing');
+    }
+    checkExhaust(body,vehicle);
+  } finally {
+    disposeObject(scene);
+  }
+});
+
 test('GT3 door numbers stay on visible paint on both doors, clear of the side intakes', async () => {
   // Panel centres on the 1000 × 300 flank artwork, including the mirrored island.
   for (const [id,x,y] of [
     ['gt3rworks',399,184], ['amgpetronas',446,179], ['r8sport15',398,181],
-    ['f296shell',411,182], ['hpertamina',414,186], ['m4works',403,181],
+    ['f296shell',411,182], ['hpertamina',414,186], ['m4works',403,181], ['m4clubsport',407,176],
     ['m720evo03',378,189], ['bentleygt3',403,181], ['vantageheritage',507,177],
     ['nismosilver',417,177], ['gt3rpinky',429,176], ['amgbull3',444,178],
-    ['r8azure',405,181], ['m4blue33',399,193], ['mustang64',427,178],
+    ['r8azure',405,181], ['m4blue33',399,193], ['m4gaha',401,187], ['mustanggt3',414,162], ['mustang64',427,178],
     ['vantageamr',603,179], ['temerario',381,186], ['nsxgt3',423,192],
     ['kz1r',412,176], ['exigegt3',448,184], ['venturigt3',438,178],
     ['tlxgt',418,186], ['atsvr',418,187], ['mcgt3',394,179],
@@ -1228,8 +1297,10 @@ test('rear graphics stay on the fascia and clear the flank artwork', async () =>
   }
 });
 
-test('pink and acid accents reach all four wheels and running lights without tinting the brake LEDs', async t => {
-  for (const [id, rim, lights] of [['m4panther',0xe956a3,0xff67c4],['gt3racid',0xb4d514,0xd6ff21]] as const) {
+test('edition accents reach all four wheels and running lights without tinting the brake LEDs', async t => {
+  for (const [id, rim, lights] of [
+    ['m4works',0x191b20,undefined], ['m4panther',0xe956a3,0xff67c4], ['gt3racid',0xb4d514,0xd6ff21], ['m4gaha',0x17191b,0xbc27ff],
+  ] as const) {
     const car = getVehicle(id), loaded = await model(car);
     const parts: Part[] = [];
     loaded.scene.traverse(o => { if (o instanceof THREE.Mesh) parts.push(o as Part); });
@@ -1244,7 +1315,11 @@ test('pink and acid accents reach all four wheels and running lights without tin
     const rims = parts.filter(o => o.material.name === 'Carbon rim');
     assert.equal(rims.length,4);
     for (const mesh of rims) assert.equal(mesh.material.color.getHex(),rim);
-    assert.equal(parts.find(o => o.material.name === 'Daylight')!.material.emissive.getHex(),lights);
+    if (id==='m4works') {
+      const calipers = parts.filter(o => o.material.name.startsWith('Ceramic caliper'));
+      assert.equal(calipers.length,4);
+      for (const mesh of calipers) assert.equal(mesh.material.color.getHex(),0xc99948);
+    } else assert.equal(parts.find(o => o.material.name === 'Daylight')!.material.emissive.getHex(),lights);
     assert.ok(brake.emissive.equals(original));
     disposeObject(root);
     t.mock.restoreAll();

@@ -18,7 +18,7 @@ export function shadeCarGlass(geometry: THREE.BufferGeometry, material: THREE.Me
   const longCab = id === 'mega' || id === 'relay';
   const shortCab = id === 'jimny' || id === 'bronco' || id === 'quartz' || id === 'falcon';
   const rearStart = longCab ? .325 : id === 'su7' ? .46 : shortCab ? .536 : .44;
-  const base = open ? .49 : id === 'm4' ? .83 : vehicle.racer ? .71 : vehicle.sports ? .65 : longCab ? .54 : .595;
+  const base = open ? .49 : id === 'm4' ? .83 : id === 'm4clubsport' ? .29 : vehicle.racer ? .71 : vehicle.sports ? .65 : longCab ? .54 : .595;
   const privacy = open ? 0 : longCab ? .316 : id === 'su7' ? .285 : utility ? .205 : vehicle.sports ? .105 : .075;
   const sideScale = 2 / Math.max(.001, max.x - min.x);
   const mid = (min.x + max.x) * .5;

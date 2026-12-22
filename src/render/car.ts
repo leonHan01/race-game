@@ -1,4 +1,5 @@
 import { rimMaterial } from './tyre-surface';
+import type { WheelTravel } from './wheel-travel';
 import { Driver } from './driver';
 import { contactShadow } from './ground-shadow';
 import { RoadCar, turnRoadWheels } from './road-car';
@@ -95,9 +96,9 @@ export class RallyCar {
     for (let i = 0; i < 4; i++) this.hubs[i].position.y = WHEEL_RADIUS + travel[i] / this.vehicle.scale[1];
   }
 
-  update(speed: number, steering: number, driftAngle: number, brake: boolean, handbrake: boolean, dt: number, throttle = false) {
-    turnRoadWheels(this.hubs, this.wheels, WHEEL_RADIUS * this.vehicle.scale[1],
-      speed * dt, steering, driftAngle, handbrake);
+  update(speed: number, steering: number, driftAngle: number, brake: boolean, handbrake: boolean, dt: number, throttle = false, motion?: WheelTravel) {
+    const scale = this.vehicle.scale[1], radius = WHEEL_RADIUS * scale;
+    turnRoadWheels(this.hubs, this.wheels, radius, motion ?? speed * dt, steering, driftAngle, handbrake, radius, scale);
     this.driver.update((this.hubs[0].rotation.y + this.hubs[1].rotation.y) / 2, driftAngle, speed, brake, throttle, dt);
     this.materials.brake.emissiveIntensity = brake || handbrake ? 2.8 : 0.3;
   }

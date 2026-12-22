@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SECTORS, type Track } from '../simulation/track';
 import models from './generated/pass-furniture.json';
 import type { PassSites } from './mountain-pass';
+import { buildPassRouteSigns } from './pass-route-signs';
 import { SceneryGroup } from './scenery-chunks';
 
 type Model = Exclude<keyof typeof models, 'beam'>;
@@ -99,6 +100,7 @@ export function buildPassSigns(root: THREE.Object3D, track: Track, sites: PassSi
     const plate = furnitureGeometry(('split' + i) as Model);
     panels.push(plate.applyMatrix4(mount(track.length * i / SECTORS, side, 34)));
   }
+  buildPassRouteSigns(root, track, sites, panels);
   const signs = new THREE.Mesh(mergeGeometries(panels)!, metal);
   signs.name = 'pass-boards';
   panels.forEach(plate => plate.dispose());

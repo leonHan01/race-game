@@ -10,10 +10,11 @@ import '@fontsource/barlow-condensed/latin-800-italic.css';
 import '@fontsource/barlow-condensed/latin-900-italic.css';
 import './style.css';
 import { Track } from './simulation/track';
-import { Race } from './simulation/race';
+import { FINISH_COAST_SECONDS, Race } from './simulation/race';
 import { RaceTimeline, PaintClock } from './presentation';
 import type { RallyRenderer } from './render/renderer';
 import { RallyAudio } from './audio';
+import { nightFinishTime } from './circuit-finish';
 import { GameRecorder } from './recording';
 import { Input, climbKeys } from './input';
 import { FreeCameraInput } from './free-camera-input';
@@ -30,7 +31,7 @@ import { saveEventRecord } from './event-records';
 const initialSelection = savedSelection(settings.mode);
 let track = new Track(initialSelection.stage);
 settings.mode = initialSelection.mode;
-let race = new Race(track, initialSelection.vehicle, settings.eventId, settings.pursuitRole);
+let race = new Race(track, initialSelection.vehicle, settings.eventId);
 race.mode = settings.mode; race.applyDrivingSettings(settings);
 race.reset();
 let timeline = new RaceTimeline(race);
@@ -148,7 +149,7 @@ function setRaceMode(mode: RaceMode) {
   }
   input.clear(); audio.reset();
   if (selection.stage !== track.definition) { track = new Track(selection.stage); view.setStage(track); }
-  race = new Race(track, selection.vehicle, settings.eventId, settings.pursuitRole); race.mode = selection.mode;
+  race = new Race(track, selection.vehicle, settings.eventId); race.mode = selection.mode;
   race.applyDrivingSettings(settings);
   race.reset();
   timeline = new RaceTimeline(race);
@@ -206,12 +207,10 @@ ui.onAction = (action, mode) => {
   else if (action === 'mode-classic' || action === 'mode-downhill' || action === 'mode-mtb' || action === 'mode-flight') {
     setRaceMode(action.slice(5) as RaceMode);
   }
-  else if (action.startsWith('event-') || action.startsWith('pursuit-')) {
+  else if (action.startsWith('event-')) {
     if (race.phase !== 'menu' || !view?.contextAvailable) return;
-    if (action.startsWith('event-')) settings.eventId = parseEvent(action.slice(6));
-    else { settings.eventId = 'pursuit'; settings.pursuitRole = action === 'pursuit-chase' ? 'chase' : 'escape'; }
-    // Resolve the discipline first so a challenge uses its own saved vehicle and route.
-    const target = mode ?? eventSelection(settings.eventId, race.isMountain ? 'classic' : settings.mode, race.stageId, race.vehicleId).mode;
+    settings.eventId = parseEvent(action.slice(6));
+    const target = mode ?? (settings.eventId === 'mixed' || race.isMountain ? 'classic' : settings.mode);
     setRaceMode(target); ui.closeDialog();
   }
   else if (action === 'showroom') {
@@ -323,7 +322,6 @@ ui.onSelect = (kind, id, categoryMode, cityStart) => {
       targetMode = 'classic';
       targetStage = settings.stageId;
     }
-    if (leavingFlight || (selected.mode !== 'car' && ['drift', 'stunt', 'pursuit'].includes(settings.eventId))) settings.eventId = 'race';
   }
   const { stage, vehicle, mode } = eventSelection(settings.eventId, targetMode, targetStage, kind === 'vehicle' ? id : race.mixedVehicleId ?? race.vehicleId);
   input.clear();
@@ -338,7 +336,7 @@ ui.onSelect = (kind, id, categoryMode, cityStart) => {
     if (stageChanged) track = new Track(stage);
     if (relocate) track.cityStart = cityStart;
     settings.mode = mode;
-    race = new Race(track, vehicle, settings.eventId, settings.pursuitRole);
+    race = new Race(track, vehicle, settings.eventId);
     race.mode = mode;
     if (previous) race.continueFreeRoam(previous);
     else {
@@ -414,7 +412,7 @@ input.onCommand = command => {
   if (command === 'KeyL' && race.isMountain) ui.onAction('low-range');
   if (command === 'KeyC' && (race.phase === 'racing' || race.phase === 'countdown' || race.spectating)) ui.onAction('camera');
   if (command === 'KeyQ' && race.isBoard && race.phase === 'racing') ui.onAction('switch-stance');
-  if (command === 'KeyR' && race.phase === 'racing' && !race.spectating && !race.challenge.combat) { race.recover(); timeline.reset(); view?.reset(true); dirty = true; }
+  if (command === 'KeyR' && race.phase === 'racing' && !race.spectating) { race.recover(); timeline.reset(); view?.reset(true); dirty = true; }
 };
 
 input.onResetView = () => {
@@ -478,7 +476,6 @@ function frame(now: number) {
   if (freeCamera && view?.freeCamera.update(dt, cameraInput.read(), track)) dirty = true;
   input.enabled = !race.spectating && (race.phase === 'racing' || race.phase === 'countdown');
   input.flightMode = race.isFlying || race.isMixedJet;
-  input.combatMode = Boolean(race.challenge.combat);
   input.longboardMode = race.isBoard;
   input.mtbMode = race.isMTB;
   const active = race.phase === 'racing' || race.phase === 'countdown'
@@ -493,9 +490,12 @@ function frame(now: number) {
       // Save immediately, even if the player restarts before the result dialog opens.
       const newRecord = race.crashed || race.spectating ? false : race.eventId === 'race' ? ghostRecords.save(race) : saveEventRecord(race);
       const finishGeneration = generation;
+      const fireworks = nightFinishTime(race, settings.night) !== undefined;
+      if (fireworks) race.finishCoastRemaining = FINISH_COAST_SECONDS;
+      const showFinish = race.eventId === 'race' || race.celebrating || fireworks;
       window.setTimeout(() => {
         if (generation === finishGeneration && race.phase === 'finished') recordResult(newRecord);
-      }, race.crashed ? 1200 : race.eventId === 'race' || race.celebrating ? 3000 : 700);
+      }, race.crashed ? 1200 : showFinish ? 3000 : 700);
       dirty = true;
     }
     // Downhill already shows its keys in the footer. Leave the first turn note unobstructed.

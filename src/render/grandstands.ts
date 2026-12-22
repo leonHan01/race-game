@@ -137,8 +137,9 @@ export function buildGrandstands(scene: THREE.Object3D, track: Track, lighting?:
   }
   root.add(stands, flags);
   const finale = circuitFinish(root, track, clock, night);
-  const fans = circuitCrowd(seats, layout.accent, clock, night, finale.time);
-  root.add(fans);
+  const crowd = circuitCrowd(seats, layout.accent, clock, night, finale.time);
+  root.add(crowd.mesh);
+  for (const prop of crowd.props) lighting?.addNightMesh(prop.mesh);
   const confetti = addCircuitConfetti(root, track, clock, night);
   scene.add(root);
 
@@ -151,5 +152,5 @@ export function buildGrandstands(scene: THREE.Object3D, track: Track, lighting?:
     }
     return false;
   }
-  return { clock, reserved, confetti, finale, crowd: { mesh: fans, count: fans.count } };
+  return { clock, reserved, confetti, finale, crowd };
 }

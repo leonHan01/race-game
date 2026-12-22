@@ -3,32 +3,7 @@ import type { VehiclePose } from '../presentation';
 import type { Race } from '../simulation/race';
 import type { Track } from '../simulation/track';
 import type { LongboardRider } from './longboard';
-import { SkidMarks } from './skid-marks';
-
-// A small repeating alpha mask. Longitudinal grooves and broken edges leave
-// the asphalt grain visible through the deposited rubber.
-function scuffTexture() {
-  const width = 64, height = 128;
-  const pixels = new Uint8Array(width * height * 4);
-  let seed = 17;
-  const noise = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
-  for (let x = 0; x < width; x++) {
-    const edge = Math.abs((x + .5) * 2 / width - 1);
-    const groove = .68 + .32 * noise();
-    for (let y = 0; y < height; y++) {
-      const soft = 1 - THREE.MathUtils.smoothstep(edge + .12 * (noise() - .5), .55, 1);
-      const value = soft * groove * (.75 + .25 * noise());
-      pixels[(width * y + x) * 4 + 1] = Math.round(255 * value); // alphaMap samples green
-    }
-  }
-  const texture = new THREE.DataTexture(pixels, width, height);
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
+import { scuffTexture, SkidMarks } from './skid-marks';
 
 /** The four wheel strokes share a pool with the single shoe scuff. */
 export class LongboardMarks extends SkidMarks {

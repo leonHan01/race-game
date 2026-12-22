@@ -1,6 +1,7 @@
 import type { VehicleDefinition } from '../content/vehicles';
 import type { StageDefinition } from '../content/stages';
-import type { Controls } from './race';
+import { difficultyProfile } from '../content/difficulties';
+import type { Controls, Race } from './race';
 import { vehicleBody } from './vehicle-collision';
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
@@ -16,6 +17,17 @@ export function rainGrip(stage: StageDefinition, rain: boolean, speed: number) {
   return 1 - loss * (1 + .45 * clamp01(Math.abs(speed) / 70));
 }
 
+// Shared by the driving step and the read-only corner preview.
+export function steeringRate(speed: number, steering: number, wet: number) {
+  return Math.sqrt(wet) * Math.sign(speed) * Math.min(Math.abs(speed) / 8, 1) * .95 * steering / (1 + Math.abs(speed) * .026);
+}
+
+export function travelGrip(race: Race, wet: number) {
+  const contact = race.ride && Math.abs(race.speed) > 8 ? race.ride.grip : 1;
+  const response = race.handbrake ? 1.6 : difficultyProfile(race.difficulty).grip - race.driftIntensity * 1.8;
+  return wet * contact * response * race.vehicle.grip * race.track.definition.grip;
+}
+
 export function lampState(mode: LightMode, night: boolean, rain: boolean, speed: number, brake: boolean, handbrake: boolean, throttle: boolean) {
   const reverse = speed < -.5;
   return {
@@ -25,12 +37,28 @@ export function lampState(mode: LightMode, night: boolean, rain: boolean, speed:
   };
 }
 
-// Origin is on the road between the wheels. The lowest corner of the
-// rotated chassis stays on the ground throughout the tip and recovery.
+// Minimum lift to keep the lowest corner of the rotated chassis on the road.
 export function rollLift(vehicle: VehicleDefinition, angle: number) {
   const body = vehicleBody(vehicle);
   return Math.abs(Math.sin(angle)) * body.halfWidth + Math.max(0, -Math.cos(angle)) * body.height;
 }
+
+// Side, roof, opposite side, tyres. Each new contact launches a smaller
+// parabolic hop. The unwrapped angle keeps it in sync at any playback rate.
+export function rollBounce(angle: number) {
+  const quarters = Math.abs(angle) / (Math.PI / 2);
+  const contacts = Math.floor(quarters);
+  if (!contacts) return 0;
+  const phase = quarters - contacts;
+  const peak = .09 * .84 ** (contacts - 1);
+  return peak * 4 * phase * (1 - phase);
+}
+
+export const MAX_ROLLOVER_TURNS = 6;
+const BLINK_PERIOD = .34;
+const HIDDEN_TIME = .14;
+// Three disappearances while the upright car is already driveable.
+const BLINK_DURATION = 2 * BLINK_PERIOD + HIDDEN_TIME;
 
 export class DrivingFeedback {
   front = 0;
@@ -41,16 +69,35 @@ export class DrivingFeedback {
   pops = 0;
   private shiftLock = 0;
   roll = 0;
+  private respawnRemaining = 0;
+  private rollTarget = 0;
+  private rollDuration = 0;
   private rollAge = 0;
-  private direction = 0;
-  private tipTime = 0;
   private cooldown = 0;
 
-  get overturned() { return this.direction !== 0; }
+  get overturned() { return this.rollTarget !== 0; }
+
+  // Decay the actual velocity left by the last contact. The remaining time
+  // ratio tapers it to zero at touchdown without cancelling later impulses.
+  slideSpeed(speed: number, dt: number) {
+    const remaining = this.rollDuration - this.rollAge;
+    return speed * Math.exp(-.45 * dt) * remaining / (remaining + dt);
+  }
+
+  get respawnHidden() {
+    const elapsed = BLINK_DURATION - this.respawnRemaining;
+    return this.respawnRemaining > 0 && elapsed >= 0 && elapsed % BLINK_PERIOD < HIDDEN_TIME;
+  }
+
+  blinkAfterRescue() {
+    this.respawnRemaining = BLINK_DURATION;
+    this.cooldown = 2;
+  }
 
   reset() {
     this.front = this.rear = this.flame = this.shiftLock = 0;
-    this.roll = this.rollAge = this.direction = this.cooldown = 0;
+    this.roll = this.rollTarget = this.rollAge = this.rollDuration = 0;
+    this.respawnRemaining = this.cooldown = 0;
     this.cruising = this.cruiseBlocked = false;
   }
 
@@ -64,29 +111,39 @@ export class DrivingFeedback {
 
   // Project the normal impulse onto the vehicle's own lateral axis. A
   // head-on stop, a glancing scrape and a slow parking bump cannot tip it.
-  impact(vehicle: VehicleDefinition, impulse: number, lateral: number) {
+  impact(vehicle: VehicleDefinition, impulse: number, lateral: number, approachSpeed = 0) {
     if (impulse > 1 && this.cruising) { this.cruising = false; this.cruiseBlocked = true; }
-    if (vehicle.mode !== 'car' || this.overturned || this.cooldown > 0 || Math.abs(lateral) < .58) return;
+    if (vehicle.mode !== 'car' || this.overturned || this.cooldown > 0 || Math.abs(lateral) < .82) return;
     const { halfWidth, height } = vehicleBody(vehicle);
     const sideSpeed = impulse * Math.abs(lateral);
-    const threshold = 14 + 11 * halfWidth / height;
+    const threshold = 25 + 18 * halfWidth / height;
     if (sideSpeed < threshold) return;
-    this.direction = Math.sign(lateral);
-    this.tipTime = Math.max(.42, .85 * threshold / sideSpeed);
+    // The impact triggers a roll. The player's speed before contact sets its
+    // length, so even a hard T-bone at a standstill only causes one turn.
+    const kmh = Math.abs(approachSpeed) * 3.6;
+    const turns = Math.min(MAX_ROLLOVER_TURNS, 1 + Math.floor(Math.max(0, kmh - 100) / 50));
+    this.rollTarget = Math.sign(lateral) * turns * 2 * Math.PI;
+    this.rollDuration = .42 + .5 * turns;
     this.rollAge = 0;
     this.flame = 0;
   }
 
+  /** True once, on the tick that needs a new road pose before reading input. */
   tick(dt: number) {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.shiftLock = Math.max(0, this.shiftLock - dt);
     this.flame = Math.max(0, this.flame - dt * 7);
-    if (!this.overturned) return;
+    this.respawnRemaining = Math.max(0, this.respawnRemaining - dt);
+    if (!this.overturned) return false;
     this.rollAge += dt;
-    const t = clamp01(this.rollAge / this.tipTime);
-    const recovery = clamp01((this.rollAge - this.tipTime - 2.5) / .65);
-    this.roll = this.direction * Math.PI * (t * (2 - t) - recovery * recovery * (3 - 2 * recovery));
-    if (recovery === 1) { this.direction = this.roll = 0; this.cooldown = 1; }
+    if (this.rollAge >= this.rollDuration) {
+      this.rollTarget = this.roll = 0;
+      return true;
+    }
+    const t = this.rollAge / this.rollDuration;
+    // Start at peak angular speed and slow continuously to rest at touchdown.
+    this.roll = this.rollTarget * t * (1.6 - .2 * t - .4 * t * t);
+    return false;
   }
 
   downshift(gear: number, next: number, speed: number, revs: number, electric: boolean) {

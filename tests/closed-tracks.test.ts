@@ -16,10 +16,10 @@ const venues = STAGES.filter(stage => stage.venue);
 const circuits = STAGES.filter(stage => stage.closed);
 
 test('circuit centre lines and both road edges close smoothly and wrap across the finish', () => {
-  assert.equal(TOURING_CIRCUITS.length, 4);
-  assert.ok(TOURING_CIRCUITS.every(stage => circuits.includes(stage) && !stage.venue && !stage.downhill));
+  assert.equal(TOURING_CIRCUITS.length, 2);
+  assert.ok(TOURING_CIRCUITS.every(stage => !circuits.includes(stage) && !stage.venue && !stage.downhill));
   assert.equal(CHALLENGE_CIRCUITS.length, 2);
-  assert.ok(CHALLENGE_CIRCUITS.every(stage => circuits.includes(stage) && !stage.venue && !stage.downhill));
+  assert.ok(CHALLENGE_CIRCUITS.every(stage => !circuits.includes(stage) && !stage.venue && !stage.downhill));
   assert.equal(COASTER_CIRCUITS.length, 3);
   assert.ok(COASTER_CIRCUITS.every(stage => !circuits.includes(stage) && stage.coaster && !stage.venue && !stage.downhill));
   for (const stage of circuits) {

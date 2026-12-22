@@ -11,6 +11,7 @@ import { ribbonGeometry } from '../src/render/road.ts';
 import { wheelWear } from '../src/render/road-surface.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { CircuitAudio } from '../src/circuit-audio.ts';
+import { crowdSound } from '../src/crowd-sound.ts';
 
 const circuits = STAGES.filter(stage => stage.grandstands);
 
@@ -81,14 +82,30 @@ test('the grandstand mix follows the listener, fades away, and disconnects only 
   const param = () => ({ value: 0, setTargetAtTime(value: number) { this.value = value; } });
   const gains: ReturnType<typeof param>[] = [], pan = param(), detached: unknown[] = [];
   const node = { connect: (next: unknown) => next, disconnect: (target: unknown) => detached.push(target) };
+  let playing = false;
+  const applause = { ...node, playbackRate: param(), start() { playing = true; }, stop() { playing = false; } };
   const context = {
+    createBufferSource: () => applause,
+    createBuffer(channels: number, length: number) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { getChannelData: (i: number) => data[i] };
+    },
     currentTime: 1, createGain() { const gain = param(); gains.push(gain); return { ...node, gain }; },
     createBiquadFilter: () => ({ ...node, frequency: param(), Q: param() }),
     createStereoPanner: () => ({ ...node, pan }), createDelay: () => ({ ...node, delayTime: param() }),
   } as unknown as AudioContext;
   const track = new Track(getStage('fuji'));
   const audio = new CircuitAudio(track, context, node as unknown as AudioNode, node as unknown as GainNode, node as unknown as AudioNode);
+  assert.ok(playing);
+  const bed = crowdSound(context);
+  assert.equal(bed, crowdSound(context));
+  const left = bed.getChannelData(0), right = bed.getChannelData(1);
+  assert.ok(left.every(x => Math.abs(x) < .5) && right.every(x => Math.abs(x) < .5));
+  assert.ok(left.some((x,i) => Math.abs(x - right[i]) > .03));
+  audio.update(track.position(1100), 0, undefined, 0, false);
+  const quiet = gains[0].value, slow = applause.playbackRate.value;
   audio.update(track.position(1100), 0, undefined, 60, false);
+  assert.ok(gains[0].value > quiet && applause.playbackRate.value > slow);
   assert.ok(pan.value < 0 && gains.every(g => g.value > 0));
   audio.update(track.position(600), 0, undefined, 60, false);
   assert.ok(gains.every(g => g.value === 0));
@@ -97,5 +114,6 @@ test('the grandstand mix follows the listener, fades away, and disconnects only 
   audio.silence();
   assert.ok(gains.every(g => g.value === 0));
   audio.dispose();
+  assert.ok(!playing);
   assert.equal(detached.filter(Boolean).length, 4);
 });

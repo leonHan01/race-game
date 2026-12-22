@@ -211,8 +211,8 @@ def wheel():
         a = d.phase + i*tau/count
         if b.key=='f458':
             # Five broad, arched paddles with a raised longitudinal ridge.
-            blade(d,metal,a,[(.223,0,25,.788),(.38,-.012,22,.91),(.68,-.025,15,.996),
-                             (.865,-.02,16,.994),(.972,0,24,.955)],chrome)
+            blade(d,metal,a,[(.223,0,35,.788),(.38,-.012,29,.91),(.68,-.025,21,.996),
+                             (.865,-.02,20,.994),(.972,0,29,.955)],chrome)
         elif b.key=='veyron':
             blade(d,metal,a,[(.24,0,16,.787),(.44,0,12,.93),(.79,0,12,.984),(.969,0,18,.958)])
         elif b.key=='gtr':

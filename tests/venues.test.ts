@@ -12,10 +12,10 @@ import { disposeObject } from '../src/render/dispose.ts';
 
 const venues = STAGES.filter(stage => stage.venue);
 
-test('three distinct indoor stages retain fully flat floors as the outdoor catalogue grows', () => {
-  assert.equal(venues.length, 3);
+test('two distinct indoor stages retain fully flat floors as the outdoor catalogue grows', () => {
+  assert.equal(venues.length, 2);
   assert.equal(new Set(STAGES.map(stage => stage.id)).size, STAGES.length);
-  assert.equal(new Set(venues.map(stage => stage.venue!.kind)).size, 3);
+  assert.equal(new Set(venues.map(stage => stage.venue!.kind)).size, 2);
   for (const stage of venues) {
     const track = new Track(stage); const bounds = track.venueBounds!;
     assert.ok(track.length > 1600 && track.length < 3200);

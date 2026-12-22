@@ -37,17 +37,16 @@ function setup() {
   const nitro = new Button('Nitro'); const tuck = new Button('Tuck'); const throttle = new Button('ArrowUp'); const steer = new Button('ArrowLeft');
   const standup = new Button('Standup'); const slide = new Button('Space');
   const ascend = new Button('Ascend'); const descend = new Button('Descend');
-  const fire = new Button('Fire'); const missile = new Button('Missile');
   const jump = new Button('BikeJump'), cruise = new Button('Digit1');
   const tricks = ['BikeWhip', 'BikeTabletop', 'BikeNoFooter', 'BikeFrontFlip', 'BikeBackFlip', 'BikeSpinLeft', 'BikeSpinRight'].map(control => new Button(control));
-  const buttons = [nitro, tuck, throttle, steer, standup, slide, ascend, descend, fire, missile, jump, cruise, ...tricks];
+  const buttons = [nitro, tuck, throttle, steer, standup, slide, ascend, descend, jump, cruise, ...tricks];
   const context = vm.createContext({
     window, AbortController, HTMLElement: Button, exports: {}, require: () => ({ idleControls }),
     document: { querySelectorAll: (selector: string) => buttons.filter(button => !selector.includes('.pressed') || button.classes.has('pressed')) },
   });
   vm.runInContext(source, context);
   const input: Input = new context.exports.Input(); input.enabled = true;
-  return { window, input, nitro, tuck, throttle, steer, standup, slide, ascend, descend, fire, missile, jump, cruise, tricks };
+  return { window, input, nitro, tuck, throttle, steer, standup, slide, ascend, descend, jump, cruise, tricks };
 }
 
 function dispatch(target: EventTarget, type: string, fields: Record<string, unknown> = {}) {
@@ -456,25 +455,6 @@ test('double taps, repeats and long Space holds keep braking on the ground witho
       race.update(1 / 60, input.read());
     }
   }
-});
-
-test('combat buttons and J/K allow simultaneous holds only during an air battle', () => {
-  const { window, input, fire, missile } = setup();
-  input.flightMode = true;
-  dispatch(window, 'keydown', { code: 'KeyJ' });
-  assert.equal(input.read().fire, undefined);
-  input.clear(); input.combatMode = true;
-  assert.ok(dispatch(window, 'keydown', { code: 'KeyJ' }).defaultPrevented);
-  dispatch(missile, 'pointerdown', { pointerId: 5, button: 0 });
-  assert.ok(input.read().fire && input.read().missile);
-  dispatch(window, 'keyup', { code: 'KeyJ' });
-  dispatch(missile, 'pointercancel', { pointerId: 5 });
-  assert.ok(!input.read().fire && !input.read().missile);
-  dispatch(fire, 'pointerdown', { pointerId: 6, button: 0 });
-  dispatch(window, 'keydown', { code: 'KeyK' });
-  assert.ok(input.read().fire && input.read().missile);
-  dispatch(window, 'blur');
-  assert.ok(!input.read().fire && !input.read().missile);
 });
 
 test('Q and E give momentary side views without changing driver controls', () => {

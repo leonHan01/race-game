@@ -17,7 +17,7 @@ const park = { sky: '#81b3d8', horizon: '#ffebcf', fog: '#d4decd', road: '#62677
 
 export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
   {
-    id: 'tsukuba', velocity: true, number: '31', name: '筑波赛道', english: 'TSUKUBA CIRCUIT', level: '入门',
+    id: 'tsukuba', velocity: true, number: '01', name: '筑波赛道', english: 'TSUKUBA CIRCUIT', level: '入门',
     description: '樱花树下的短环道。两次发卡弯后沿长直道加速，在最后的大弧线中保持速度。',
     ...asphalt, roadWidth: 19, goldSpeed: 29, weather: '18°C 春晴', scenery: { trees: 'broadleaf' },
     grandstands: { accent: '#388ad9', sections: [[45,-1,5],[50,1,3],[1280,1,3],[1530,-1,3]],
@@ -30,7 +30,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
     ]),
   },
   {
-    id: 'monza', velocity: true, number: '32', name: '蒙扎赛道', english: 'MONZA', level: '标准',
+    id: 'monza', velocity: true, number: '02', name: '蒙扎赛道', english: 'MONZA', level: '标准',
     description: '穿过公园看台前的长直道，重刹切入左右减速弯。林间两段高速弧线通向宽阔的末弯。',
     ...asphalt, roadWidth: 23, goldSpeed: 39, weather: '25°C 晴', scenery: { trees: 'broadleaf' },
     grandstands: { accent: '#df3235', sections: [[45,-1,8],[80,1,6],[680,-1,4],[4450,-1,3]],
@@ -45,7 +45,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
     ]),
   },
   {
-    id: 'bahrain', velocity: true, number: '33', name: '巴林赛道', english: 'BAHRAIN', level: '进阶',
+    id: 'bahrain', velocity: true, number: '03', name: '巴林赛道', english: 'BAHRAIN', level: '进阶',
     description: '沙漠落日下绕过环形观景塔，先攻长直道末端的回头弯，再连续变向爬上沙丘。',
     ...asphalt, roadWidth: 22, goldSpeed: 34, weather: '32°C 黄昏',
     grandstands: { accent: '#c53a56', sections: [[60,-1,8],[60,1,5],[660,-1,4],[3080,-1,3]],
@@ -60,7 +60,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
     ]),
   },
   {
-    id: 'eifelring', velocity: true, number: '34', name: '艾费尔环道', english: 'EIFELRING', level: '耐力',
+    id: 'eifelring', velocity: true, number: '04', name: '艾费尔环道', english: 'EIFELRING', level: '耐力',
     description: '越过城堡下的林海，沿山脊攀升再俯冲入谷。十公里的起伏公路上要给盲弯留出刹车距离。',
     ...asphalt, roadWidth: 19, goldSpeed: 32, weather: '14°C 林间薄雾', scenery: { trees: 'conifer', mountains: 'peak' },
     theme: { ...park, sky: '#8098af', fog: '#b6c9bc', ground: '#637b54', trees: '#2c5344', density: 1.1 },
@@ -75,7 +75,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
     ]),
   },
   {
-    id: 'monaco', velocity: true, number: '35', name: '摩纳哥街道赛道', english: 'MONACO', level: '专家',
+    id: 'monaco', velocity: true, number: '05', name: '摩纳哥街道赛道', english: 'MONACO', level: '专家',
     description: '从游艇港出发，上坡穿过酒店街区，绕下发卡弯。穿过海滨廊道后准备连续变向。',
     ...asphalt, roadWidth: 17, goldSpeed: 25, weather: '23°C 海风',
     theme: { ...park, sky: '#54a6c8', fog: '#b4d5df', ground: '#bcad9d', trees: '#6a8974', density: 0 },
@@ -87,7 +87,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
     ]),
   },
   {
-    id: 'red-mesa', velocity: true, number: '36', name: '红色台地', english: 'RED MESA', level: '进阶',
+    id: 'red-mesa', velocity: true, number: '06', name: '红色台地', english: 'RED MESA', level: '进阶',
     description: '沿红砂岩台地追逐热气球，浮土路上分布四座跳坡。起跳前摆正车头，落地后再转向。',
     surface: '沙地浮土', surfaceCode: 'LOOSE DIRT', grip: .84, roadWidth: 21, goldSpeed: 26, weather: '34°C 干热',
     scenery: { mountains: 'mesa' },
@@ -100,7 +100,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
     jumps: [155, 1450, 2440, 2975].map((distance, i) => ({ distance, height: [6.5, 7, 7.5, 6.5][i], approach: 44, landing: 56 })),
   },
   {
-    id: 'kelo', velocity: true, number: '37', name: '凯洛森林', english: 'KELO FOREST', level: '专家',
+    id: 'kelo', velocity: true, number: '07', name: '凯洛森林', english: 'KELO FOREST', level: '专家',
     description: '雪松与木屋之间的压雪环线。连续缓坡后紧接冰滑弯道，提前减速，避免带刹车急转。',
     surface: '压雪冰面', surfaceCode: 'SNOW', grip: .66, roadWidth: 18, goldSpeed: 22, weather: '−11°C 林间积雪',
     scenery: { trees: 'conifer' },
@@ -113,7 +113,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
     ]),
   },
   {
-    id: 'kirisame', velocity: true, number: '38', name: '雾雨山', english: 'KIRISAME HILLS', level: '进阶',
+    id: 'kirisame', velocity: true, number: '08', name: '雾雨山', english: 'KIRISAME HILLS', level: '进阶',
     description: '枫林灯笼引向山寺，连续折返适合练习漂移。自由探索时向起点左侧驶入圆形练习场。',
     ...asphalt, surface: '山道柏油', grip: 1.06, roadWidth: 20, goldSpeed: 25, weather: '15°C 山雾',
     scenery: { trees: 'broadleaf' },
@@ -129,7 +129,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
 
 export const GRAND_PRIX_CIRCUITS: readonly StageDefinition[] = ([
   {
-    id: 'silverstone', number: '39', name: '银石赛道', english: 'SILVERSTONE', level: '进阶',
+    id: 'silverstone', number: '09', name: '银石赛道', english: 'SILVERSTONE', level: '进阶',
     description: '从蓝色主看台前起跑，穿过宽阔的高速右弯。连续 S 弯里少打方向，尽早回正冲上后直道。',
     ...asphalt, roadWidth: 24, goldSpeed: 40, weather: '19°C 多云', scenery: { trees: 'broadleaf' },
     grandstands: { accent: '#2362bf', sections: [[60,-1,8],[45,1,6],[480,-1,4],[2800,-1,3],[4610,-1,4]],
@@ -146,7 +146,7 @@ export const GRAND_PRIX_CIRCUITS: readonly StageDefinition[] = ([
     ]),
   },
   {
-    id: 'spa', number: '40', name: '斯帕赛道', english: 'SPA FRANCORCHAMPS', level: '专家',
+    id: 'spa', number: '10', name: '斯帕赛道', english: 'SPA FRANCORCHAMPS', level: '专家',
     description: '在发卡弯外的看台前重刹，下坡冲入谷底，再沿左右组合弯爬上山脊。冲线前留意最后的减速弯。',
     ...asphalt, roadWidth: 22, goldSpeed: 37, weather: '15°C 山间薄雾', scenery: { trees: 'conifer', mountains: 'peak' },
     grandstands: { accent: '#e5a726', sections: [[35,-1,7],[45,1,5],[330,-1,3],[980,1,3],[6350,1,4]],
@@ -165,7 +165,7 @@ export const GRAND_PRIX_CIRCUITS: readonly StageDefinition[] = ([
     ]),
   },
   {
-    id: 'fuji', number: '41', name: '富士高速赛道', english: 'FUJI SPEEDWAY', level: '标准',
+    id: 'fuji', number: '11', name: '富士高速赛道', english: 'FUJI SPEEDWAY', level: '标准',
     description: '在红白看台之间全油门冲刺，长直道尽头重刹进一号弯。后半圈沿坡折返，末弯晚切弯心。',
     ...asphalt, roadWidth: 25, goldSpeed: 38, weather: '21°C 晴', scenery: { trees: 'conifer', mountains: 'peak' },
     grandstands: { accent: '#ed4336', sections: [[70,-1,9],[80,1,6],[1130,-1,4],[3400,-1,3]],

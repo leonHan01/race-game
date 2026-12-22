@@ -159,11 +159,11 @@ test('five longboard opponents finish the full descent within the board speed li
 test('mode switch updates track, rider, opponents and timeline and restores the saved motorcycle', () => {
   const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const callback = source.slice(source.indexOf('function setRaceMode('), source.indexOf('ui.onAction ='));
-  const selection = raceSelection('classic', 'depot', 'trail'); const track = new Track(selection.stage); const race = new Race(track, selection.vehicle);
+  const selection = raceSelection('classic', 'dome', 'trail'); const track = new Track(selection.stage); const race = new Race(track, selection.vehicle);
   const view = { contextAvailable: true, track, vehicle: race.vehicle, setStage(next: Track) { this.track = next; }, setVehicle(next: typeof LONGBOARD) { this.vehicle = next; }, reset() {} };
   const ui = { race, setSelection(next: Race) { this.race = next; } };
   const context = vm.createContext({ Track, Race, RaceTimeline, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), view, ui,
-    settings: { stageId: 'depot', vehicleId: 'trail', mode: 'classic', difficulty: 'medium', autoThrottle: false },
+    settings: { stageId: 'dome', vehicleId: 'trail', mode: 'classic', difficulty: 'medium', autoThrottle: false },
     input: { clear() {} }, audio: { reset() {} }, saveSettings() {}, performance: { now: () => 1 }, lastFrame: 0, dirty: false });
   vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);
   context.setRaceMode('downhill');
@@ -171,10 +171,10 @@ test('mode switch updates track, rider, opponents and timeline and restores the 
   assert.equal(view.vehicle, context.race.vehicle); assert.equal(view.track, context.race.track); assert.equal(ui.race, context.race);
   assert.deepEqual(context.timeline.pose.position, context.race.position);
   assert.ok(context.race.opponents.cars.every((car: { vehicle: typeof LONGBOARD }) => car.vehicle.mode === 'longboard'));
-  assert.equal(context.settings.stageId, 'depot'); assert.equal(context.settings.vehicleId, 'trail');
+  assert.equal(context.settings.stageId, 'dome'); assert.equal(context.settings.vehicleId, 'trail');
   const active = context.race; active.start(); context.setRaceMode('classic'); assert.equal(context.race, active);
   active.phase = 'menu'; context.setRaceMode('classic');
-  assert.equal(context.race.stageId, 'depot'); assert.equal(context.race.vehicleId, 'trail'); assert.equal(context.race.mode, 'classic');
+  assert.equal(context.race.stageId, 'dome'); assert.equal(context.race.vehicleId, 'trail'); assert.equal(context.race.mode, 'classic');
   assert.ok(context.race.opponents.cars.every((car: { vehicle: typeof LONGBOARD }) => car.vehicle.mode === 'motorcycle'));
 });
 

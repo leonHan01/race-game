@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { railLimit } from '../src/simulation/track-collision.ts';
 import assert from 'node:assert/strict';
 import { getVehicle, LONGBOARDS, VEHICLES, vehicleClearance } from '../src/content/vehicles.ts';
 import { getStage } from '../src/content/stages.ts';
@@ -245,7 +246,7 @@ test('a side impact remains inside either barrier and leaves the player heading 
       race.update(STEP, { ...idleControls(), throttle: true });
       for (const actor of [race, car]) {
         const road = race.track.project(actor.position.x, actor.position.z, actor.distance);
-        assert.ok(Math.hypot(actor.position.x - road.x, actor.position.z - road.z) + vehicleClearance(actor.vehicle) <= race.track.boundaryEdge + 1e-6);
+        assert.ok(Math.hypot(actor.position.x - road.x, actor.position.z - road.z) <= railLimit(race.track,actor,road) + 1e-6);
       }
     }
     close(race.heading, heading);

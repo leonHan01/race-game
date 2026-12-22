@@ -1,5 +1,6 @@
 // Only ship readings used by showroom names, including special edition liveries.
 const readings: Record<string, string> = {
+  锐: 'rui', 宽: 'kuan', 体: 'ti', 灯: 'deng',
   鸥: 'ou', 门: 'men', 柯: 'ke', 塞: 'sai', 帕: 'pa', 自: 'zi',
   阿: 'a', 奥: 'ao', 巴: 'ba', 白: 'bai', 版: 'ban', 薄: 'bo', 宝: 'bao', 保: 'bao',
   豹: 'bao', 暴: 'bao', 奔: 'ben', 本: 'ben', 笔: 'bi', 变: 'bian', 标: 'biao', 宾: 'bin',

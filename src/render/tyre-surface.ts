@@ -105,7 +105,18 @@ export const tyreColour = `
   #include <color_fragment>
   #ifdef USE_NORMALMAP
     float treadDepth = texture2D(normalMap, vNormalMapUv).a;
-    diffuseColor.rgb *= 1.0 - .58 * treadDepth;
+    // Both wheel layouts span four tread repeats. Keep the unwrapped U so
+    // the scrubbed shoulder and balance dot pass only once per revolution.
+    float shoulder = abs(vNormalMapUv.y - .5);
+    float scuff = (1. - smoothstep(.03, .23, abs(vNormalMapUv.x - 1.72)))
+      * (1. - smoothstep(.06, .17, abs(shoulder - .19)));
+    diffuseColor.rgb *= (1.0 - .68 * treadDepth) * (1. + .4 * scuff);
+    vec2 mark = (vec2(vNormalMapUv.x, shoulder) - vec2(2.63, .36)) / vec2(.018, .028);
+    float edge = length(mark);
+    float footprint = max(fwidth(mark.x), fwidth(mark.y));
+    float aa = clamp(footprint * .5, .08, 1.);
+    float ink = (1. - smoothstep(1. - aa, 1. + aa, edge)) * (1. - smoothstep(1., 2.5, footprint));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.57, .34, .065), ink);
   #endif`;
 
 export function shadeTread(shader: THREE.WebGLProgramParametersWithUniforms) {

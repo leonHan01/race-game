@@ -4,7 +4,7 @@ import type { Vector3 } from 'three';
 // Shared with the offline Blender camera. Distances are in metres from the
 // level road datum. The body origin sits on the rendered road surface.
 export const CHASE_FOV = 64;
-export const ROAD_SURFACE_OFFSET = .065;
+export { ROAD_SURFACE_OFFSET } from './road';
 export const LOOK_AHEAD = 20;
 export function chaseLift(vehicle: VehicleDefinition) {
   const chassis = vehicle.suspension;

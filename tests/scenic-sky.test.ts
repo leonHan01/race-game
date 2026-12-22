@@ -31,7 +31,7 @@ test('every outdoor route has an alpha panorama at the angular resolution expect
     assert.equal(image.readUIntLE(24, 3) + 1, 4096);
     assert.equal(image.readUIntLE(27, 3) + 1, 416);
   }
-  for (const id of ['canyon', 'canyon-descent', 'canyon-wings', 'mesa-ring', 'quarry']) {
+  for (const id of ['canyon', 'canyon-descent', 'canyon-wings', 'red-mesa', 'quarry']) {
     assert.equal(panoramaFor(getStage(id)), 'wasteland', id);
   }
   assert.equal(panoramaFor(getStage('maple-descent')), 'autumn');
@@ -89,18 +89,22 @@ test('bounded routes have slower skyline motion than the valley and coastlines c
   } finally { disposeObject(sky); }
 });
 
-test('downhill valley assets match the selected landscape and leave other modes alone', () => {
+test('mountain pass valleys match the selected landscape and stay off other routes', () => {
   const names = new Set<string>();
   for (const stage of stages) {
     for (const setting of ['auto', 'original', 'fields', 'mountains', 'prairie', 'desert', 'wasteland'] as const) {
       const name = valleyFor(landscapeStage(stage, setting));
-      if (stage.downhill) {
+      if (stage.downhill || stage.mountainPass) {
         assert.ok(name, stage.id);
         names.add(name);
         if (setting === 'desert' || setting === 'wasteland') assert.equal(name, 'valley-rock');
       } else assert.equal(name, undefined);
     }
   }
+  assert.equal(valleyFor(getStage('akina')), 'valley-amber');
+  assert.equal(valleyFor(getStage('akagi')), 'valley-pine');
+  assert.equal(valleyFor(getStage('myogi')), 'valley-pine');
+  assert.equal(valleyFor(getStage('usui')), 'valley-pine');
   assert.equal(valleyFor(getStage('maple-descent')), 'valley-amber');
   assert.equal(valleyFor(getStage('sunset-descent')), 'valley-gold');
   assert.equal(valleyFor(getStage('ridge-descent')), 'valley-pine');

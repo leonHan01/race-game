@@ -15,7 +15,7 @@ export function parseDifficulty(value: unknown): Difficulty {
   return 'medium';
 }
 
-// Road rivals can be tuned independently of player grip and challenge timers.
+// Road rivals can be tuned independently of player grip.
 // Launch speed and the clear speed margin are in m/s. Cooldown is in seconds.
 export const ROAD_AI = {
   easy: {

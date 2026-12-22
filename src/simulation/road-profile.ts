@@ -47,7 +47,7 @@ export class RoadProfile {
   private readonly wear: Float32Array;
 
   constructor(private readonly track: Track) {
-    const { surfaceCode: code, venue, downhill } = track.definition;
+    const { surfaceCode: code, venue } = track.definition;
     const rate = (period: number) => track.closed ? Math.round(track.length / period) / track.length : 1 / period;
     this.pitRate = rate(8);
     this.lapCells = track.closed ? Math.round(track.length / 8) : 0;
@@ -67,7 +67,7 @@ export class RoadProfile {
     const span = track.length + (track.closed ? 0 : venue ? 32 : 100) - this.start;
     const pitch = track.roadStep;
     this.rows = Math.ceil(span / pitch - 1e-9);
-    this.step = downhill ? span / this.rows : pitch;
+    this.step = track.mountainPass ? span / this.rows : pitch;
     this.rates = [.089, .047, .042, .057, .073, .037].map(r => rate(2 * Math.PI / r) * 2 * Math.PI);
     this.wear = new Float32Array(4 * (this.rows + 1));
   }
@@ -129,7 +129,7 @@ export class RoadProfile {
     const shift = shoulder ? 0 : w[i] + t * (w[j] - w[i]);
     const pressure = w[i+1] + t * (w[j+1] - w[i+1]);
     const damage = w[i+3] + t * (w[j+3] - w[i+3]);
-    if (shoulder && (track.definition.downhill || track.definition.venue)) return 0;
+    if (shoulder && (track.mountainPass || track.definition.venue)) return 0;
     let h = this.pit(x, d, shoulder ? 0 : damage);
     if (this.features) h += this.features.height(x, d);
     // A longer broken wave survives the tyre footprint at racing speed.

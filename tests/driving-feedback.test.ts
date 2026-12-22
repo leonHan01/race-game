@@ -1,15 +1,18 @@
 import test from 'node:test';
+import { railFootprint } from '../src/simulation/track-collision.ts';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { RallyAudio } from '../src/audio.ts';
 import { getStage } from '../src/content/stages.ts';
 import { getFreeMap } from '../src/content/free-maps.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
-import { DrivingFeedback, CRUISE_KMH, lampState, rainGrip, rollLift } from '../src/simulation/driving-feedback.ts';
+import { DrivingFeedback, CRUISE_KMH, lampState, rainGrip, rollBounce, rollLift } from '../src/simulation/driving-feedback.ts';
 import { Suspension } from '../src/simulation/suspension.ts';
 import { kerbHeight } from '../src/simulation/kerbs.ts';
 import { RoadRide } from '../src/simulation/road-ride.ts';
-import { resolveVehicleCollisions } from '../src/simulation/vehicle-collision.ts';
+import { resolveVehicleCollisions, vehicleBody } from '../src/simulation/vehicle-collision.ts';
+import { applyRollover } from '../src/render/rollover.ts';
+import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { DrivingLamps } from '../src/render/driving-lamps.ts';
 import { ExhaustFlames } from '../src/render/exhaust-flames.ts';
@@ -83,6 +86,18 @@ test('a six-wheel truck samples the kerb through its independent off-road suspen
   assert.ok(rig.travel.every(Number.isFinite) && rig.roll > 0);
 });
 
+test('moderate side impacts and fast oblique hits stay upright on either side', () => {
+  for (const side of [-1, 1]) {
+    const f = new DrivingFeedback();
+    f.impact(car, 34, side);
+    f.impact(car, 60, side * .78);
+    f.tick(.3);
+    assert.ok(!f.overturned && f.roll === 0);
+    f.impact(car, 41, side);
+    assert.ok(f.overturned);
+  }
+});
+
 test('a transverse impact tips the struck car, then the car recovers and resists immediate retriggering', () => {
   const f = new DrivingFeedback();
   f.impact(car, 90, .1);
@@ -98,18 +113,175 @@ test('a transverse impact tips the struck car, then the car recovers and resists
   f.impact(car, target.impact, target.sideImpulse! / target.impact);
   f.tick(.25);
   assert.ok(f.overturned && f.roll > 0 && rollLift(car, f.roll) > 0);
-  f.tick(1);
-  assert.equal(f.roll, Math.PI);
-  f.tick(3);
+  assert.equal(f.tick(1), true);
+  f.blinkAfterRescue();
   assert.ok(!f.overturned && f.roll === 0);
   f.impact(car, 60, -1);
   assert.equal(f.overturned, false);
-  f.tick(1);
+  f.tick(1.9);
+  f.impact(car, 60, -1);
+  assert.equal(f.overturned, false);
+  f.tick(.11);
   f.impact(car, 60, -1);
   f.tick(.1);
   assert.ok(f.roll < 0);
   f.reset();
   assert.ok(!f.overturned && f.roll === 0);
+});
+
+test('rolls slow continuously in the impact direction for one to six turns based on approach speed', () => {
+  for (const side of [-1, 1]) for (const [kmh, turns] of [[0,1], [149,1], [150,2], [200,3], [250,4], [300,5], [350,6], [500,6]]) {
+    const f = new DrivingFeedback();
+    f.impact(car, 60, side, kmh / 3.6);
+    let angle = 0, previousStep = Infinity;
+    for (let frame = 0; frame < 240; frame++) {
+      if (f.tick(1 / 60)) break;
+      const step = side * f.roll - angle;
+      assert.ok(!f.respawnHidden && step > 0 && step < previousStep);
+      previousStep = step;
+      angle = side * f.roll;
+    }
+    assert.ok(!f.overturned && !f.roll);
+    assert.ok(Math.abs(angle - turns * 2 * Math.PI) < .01, String(kmh));
+  }
+});
+
+test('faster rail impacts slide farther, keep moving through the last turn and recover where the slide ends', () => {
+  const track = new Track({ ...getStage('pine'), points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -2000 }] });
+  const limit = track.boundaryEdge - railFootprint(car).extent;
+  for (const side of [-1, 1]) {
+    let shorter = 0;
+    // Include equal turn counts at different speeds as well as longer rolls.
+    for (const speed of [60, 70, 80, 100]) {
+      const race = new Race(track, car);
+      race.phase = 'racing';
+      for (const rival of race.opponents.cars) rival.finishTime = 0;
+      race.placeOnTrack(30, side * (limit - .005));
+      race.speed = speed;
+      race.travelHeading = -side * .85;
+      race.update(1 / 60, idleControls());
+      assert.ok(race.feedback.overturned);
+      const start = race.distance;
+      let previous = start, remainingSpeed = race.speed;
+      const controls = { ...idleControls(), steering: side, throttle: true, nitro: true };
+      for (let i = 0; i < 240; i++) {
+        race.update(1 / 60, controls);
+        if (!race.feedback.overturned) break;
+        assert.ok(race.distance > previous && race.speed < remainingSpeed);
+        assert.ok(Math.abs(race.lane) <= limit + 1e-6);
+        assert.ok(!race.boosting && !race.steerVisual);
+        previous = race.distance;
+        remainingSpeed = race.speed;
+      }
+      assert.ok(previous - start > shorter);
+      shorter = previous - start;
+      assert.ok(race.feedback.respawnHidden && Math.abs(race.lane) < .001);
+      assert.ok(Math.abs(race.distance - previous) < .1);
+    }
+  }
+});
+
+test('a rollover restores forward alignment on the bend and accepts input on the first blink', () => {
+  const track = new Track(monza);
+  const race = new Race(track, car);
+  race.phase = 'racing';
+  for (const rival of race.opponents.cars) rival.finishTime = 0;
+  const d = track.length * .14;
+  race.placeOnTrack(d, 4, track.headingAt(d) + Math.PI);
+  race.nitro = 50;
+  race.feedback.impact(car, 60, -1, 0);
+  const drive = { ...idleControls(), throttle: true, steering: .5 };
+  for (let i = 0; i < 60 && race.feedback.overturned; i++) race.update(1 / 60, drive);
+  assert.ok(race.feedback.respawnHidden && !race.feedback.overturned);
+  assert.ok(Math.abs(race.lane) < .001 && Math.abs(race.distance - d) < .1);
+  assert.ok(Math.cos(race.heading - track.headingAt(d)) > .9999);
+  assert.ok(Math.cos(race.travelHeading - track.headingAt(d)) > .9999);
+  assert.ok(race.speed > 0 && race.steerVisual > 0);
+  assert.equal(race.penalty, 0);
+  race.update(1 / 60, { ...drive, nitro: true });
+  assert.ok(race.feedback.respawnHidden && race.boosting && race.nitro < 50);
+
+  race.placeOnTrack(race.nextCheckpointDistance + 18, -3);
+  race.feedback.impact(car, 60, 1);
+  for (let i = 0; i < 60; i++) race.update(1 / 60, idleControls());
+  assert.ok(race.distance < race.nextCheckpointDistance && race.splits.length === 0);
+  assert.ok(Math.abs(race.lane) < 1e-6 && !race.wrongWay);
+});
+
+test('city rollover uses the local street axis and preserves trip mileage', () => {
+  const race = new Race(new Track(getFreeMap('gotham')), car);
+  race.phase = 'racing';
+  race.distance = 1234;
+  race.position = { x: 140, y: 0, z: 5 };
+  race.heading = race.travelHeading = Math.PI / 2 + .22;
+  race.feedback.impact(car, 60, 1);
+  for (let i = 0; i < 60; i++) race.update(1 / 60, idleControls());
+  assert.deepEqual(race.position, { x: 140, y: 0, z: 0 });
+  assert.equal(race.heading, Math.PI / 2);
+  assert.equal(race.distance, 1234);
+});
+
+test('three blinks stay driveable at both low and high frame rates', () => {
+  for (const fps of [10, 30, 60]) {
+    const f = new DrivingFeedback();
+    f.blinkAfterRescue();
+    let hidden = false, blinks = 0;
+    for (let frame = 0; frame <= fps; frame++) {
+      assert.ok(!f.overturned && f.roll === 0);
+      if (f.respawnHidden && !hidden) blinks++;
+      hidden = f.respawnHidden;
+      f.tick(1 / fps);
+    }
+    assert.equal(blinks, 3);
+    assert.ok(!hidden);
+  }
+});
+
+test('manual rescue blinks upright, ignores fresh hits and clears immediately on reset', () => {
+  const f = new DrivingFeedback();
+  f.blinkAfterRescue();
+  assert.ok(f.respawnHidden && !f.overturned);
+  f.tick(.2);
+  assert.ok(!f.respawnHidden);
+  f.impact(car, 60, 1);
+  f.tick(.2);
+  assert.ok(f.respawnHidden && !f.overturned && f.roll === 0);
+  f.reset();
+  assert.ok(!f.respawnHidden && !f.overturned && f.roll === 0);
+});
+
+test('each side, roof or tyre impact starts a smaller hop, with no lift before the first hit', () => {
+  for (const side of [-1, 1]) {
+    const quarter = side * Math.PI / 2;
+    assert.equal(rollBounce(.75 * quarter), 0);
+    let previousPeak = .1;
+    for (let i = 1; i < 24; i++) {
+      assert.ok(rollBounce(i * quarter) < 1e-10);
+      const peak = rollBounce((i + .5) * quarter);
+      assert.ok(peak > 0 && peak < previousPeak);
+      assert.ok(rollBounce((i + .25) * quarter) < peak && rollBounce((i + .75) * quarter) < peak);
+      previousPeak = peak;
+    }
+    assert.ok(previousPeak < .005 && rollBounce(24 * quarter) < 1e-10);
+  }
+});
+
+test('the chassis bounces along the road normal without sliding sideways or clipping the surface', () => {
+  const { height, halfWidth } = vehicleBody(car);
+  const group = new THREE.Group();
+  const road = new THREE.Euler(.15, .8, -.1, 'YXZ');
+  const inverse = new THREE.Quaternion().setFromEuler(road).invert();
+  for (const bounce of [true, false]) for (let i = -24; i <= 24; i++) {
+    group.position.set(0, 0, 0);
+    group.rotation.copy(road);
+    const angle = i * Math.PI / 12;
+    applyRollover(group, car, angle, bounce);
+    const point = (x: number, y: number) => group.localToWorld(new THREE.Vector3(x, y, 0)).applyQuaternion(inverse);
+    assert.ok(Math.abs(point(0, height / 2).x) < 1e-8);
+    const corners = [-halfWidth, halfWidth].flatMap(x => [point(x, 0).y, point(x, height).y]);
+    const clearance = bounce ? rollBounce(angle) : 0;
+    assert.ok(Math.abs(Math.min(...corners) - clearance) < 1e-8);
+  }
 });
 
 test('only a high-rev fuel downshift sends a short, rate-limited pop and visible exhaust pulse', () => {

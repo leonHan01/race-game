@@ -11,7 +11,7 @@ crimson = material('Oxide red', 'ba2037', .46, .31)
 canvas = material('Olive canvas', '505840', 0, .86)
 sand = material('Bedroll', 'c9a782', 0, .8)
 ochre = material('Trail shield', 'e1bd61', .24)
-blue = material('Plate enamel', '235598', .23)
+plate_ink = material('Plate lettering', 'ffffff', 0, .42)
 
 
 def wheel():
@@ -45,49 +45,105 @@ def wheel():
 
 def plate(y,z,sign):
     box(silver,(0,y,z),(.456,.152,.024),.01)
-    box(blue,(0,y,z+sign*.013),(.438,.136,.006),.003)
-    lettering('F  F7500',.099,white,lambda u,v:(sign*u,y+v,z+sign*.018),2)
+    box(dark,(0,y,z+sign*.013),(.438,.136,.006),.003)
+    lettering('F  F7500',.099,plate_ink,lambda u,v:(sign*u,y+v,z+sign*.018),2)
+
+
+def headlamp(s):
+    # A smoked, dished reflector set back under the lip of the brow.
+    x,y = s*.518,.624
+    def arc(r,z):
+        return [(x+s*r*cos(a),y+r*sin(a),z) for a in steps(0,2*pi,36)]
+    tube(skirt,(x,y,-1.795),(x,y,-1.842),.146,36)
+    b.patch(black,[arc(.147,-1.831),arc(.144,-1.867),arc(.135,-1.881),
+                   arc(.123,-1.883),arc(.113,-1.872),arc(.108,-1.846)])
+    b.patch(alloy,[arc(.118,-1.879),arc(.115,-1.878),arc(.111,-1.868)])
+    b.patch(black,[arc(.112,-1.869),arc(.092,-1.857),arc(.066,-1.851),arc(.04,-1.85)])
+    for i in range(9):
+        a = pi+.38+i*.29
+        b.patch(alloy,[[(x+s*r*cos(t),y+r*sin(t),z) for t in [a,a+.12]]
+                       for r,z in [(.094,-1.86),(.107,-1.869)]])
+    tube(glass,(x,y,-1.844),(x,y,-1.854),.065,24)
+    lens(x,y,-1.854,.033)
+    # Smaller, unlit fog lamp in the lower corner of the surround.
+    x,y = s*.571,.396
+    tube(black,(x,y,-1.805),(x,y,-1.858),.056,24)
+    b.patch(skirt,[arc(.057,-1.854),arc(.052,-1.867),arc(.041,-1.867),arc(.036,-1.857)])
+    tube(glass,(x,y,-1.856),(x,y,-1.862),.038,20)
+    tube(alloy,(x,y,-1.862),(x,y,-1.866),.014,14)
+
+
+def grille():
+    # The upper blade is a single folded strip. The lower edge dips over
+    # the inboard corners of the lamps and returns up to the hood seam.
+    stations = [(.205,.716,.842,0),(.279,.713,.841,0),(.308,.694,.841,.001),
+                (.362,.642,.84,.002),(.378,.64,.839,.003),(.474,.681,.838,.005),
+                (.583,.742,.834,.008),(.633,.774,.826,.014),(.654,.793,.812,.022)]
+    rings(b.paint,[[(s*x,y,z+d) for y,z in
+          [(lo,-1.811),(lo,-1.889),(lo+.005,-1.897),(hi-.007,-1.899),
+           (hi,-1.891),(hi,-1.813)]] for s in sides for x,lo,hi,d in stations[::s]])
+    rail(skirt,[(s*x,lo,-1.892+d) for s in sides for x,lo,hi,d in stations[::s]],.009,7,normal=(0,0,1))
+    # Underfold between the badge and the top of the seven slots.
+    slab(black,[(x,y,-1.886) for x,y in [(-.335,.652),(-.284,.729),
+         (.284,.729),(.335,.652)]],(0,0,.088),.006)
+    lettering('Jeep',.11,white,lambda u,v:(-u,.785+v,-1.901),4,.001)
+    box(dark,(0,.505,-1.788),(.849,.437,.034),.016)
+    for y in steps(.331,.699,14):
+        box(black,(0,y,-1.807),(.798,.005,.006))
+    # Seven deep openings with rolled edges. Shorter outer slots follow
+    # the diagonal shoulders of the grille.
+    for i in range(8):
+        x = (i-3.5)*.086
+        top = .67 if abs(x)<.29 else .604
+        rings(black,[[(x+u*width,y,z) for u,z in
+              [(-1,-1.802),(-1,-1.858),(-.77,-1.871),(-.45,-1.874),
+               (.45,-1.874),(.77,-1.871),(1,-1.858),(1,-1.802)]]
+              for y,width in [(.295,.036),(.335,.015),(top-.046,.014),(top-.017,.017),(top,.039)]])
+    for s in sides:
+        # Rounded cheeks taper into the opening below each headlight.
+        rings(b.paint,[[(s*x,y,z) for x,z in [(inner,-1.783),(inner,-1.837),
+            (inner+.014,-1.86),(outer-.053,-1.855),(outer-.021,-1.844),
+            (outer-.004,-1.818),(outer,-1.79),(outer,-1.737),(inner,-1.737)]]
+            for y,inner,outer in [(.296,.442,.609),(.313,.43,.645),(.348,.422,.663),
+                  (.421,.415,.677),(.503,.369,.684),(.662,.228,.686),(.741,.188,.681),(.796,.192,.666)]])
+        rail(black,[(s*x,y,-1.866) for x,y in [(.432,.311),(.423,.401),(.414,.434),
+             (.38,.479),(.262,.604),(.213,.65),(.185,.661)]],.022,10,normal=(0,0,1))
+        headlamp(s)
+    # The perimeter seal turns down at the rounded corners of the hood.
+    rail(skirt,[(s*x,y,z) for s in sides for x,y,z in [
+         (.306,.855,-1.871),(.562,.853,-1.86),(.618,.846,-1.852),
+         (.655,.827,-1.845),(.68,.79,-1.834),(.691,.719,-1.826),
+         (.692,.589,-1.818),(.688,.512,-1.813)][::s]],.019,10,normal=(0,0,1))
 
 
 def front():
-    # Recessed radiator, seven slots and a folded brow over round projector lamps.
     box(skirt,(0,.478,-1.155),(1.148,.56,1.18),.055)
     box(b.paint,(0,.566,-1.718),(1.348,.56,.124),.058)
-    box(dark,(0,.493,-1.784),(.834,.405,.034),.016)
-    for y in steps(.347,.676,10):
-        box(alloy,(0,y,-1.805),(.788,.005,.006))
-    for i in range(8):
-        x = (i-3.5)*.11
-        rings(black,[[(x+u*width,y,z) for u,z in
-               [(-1,-1.798),(-1,-1.831),(-.68,-1.845),(0,-1.847),(.68,-1.845),(1,-1.831),(1,-1.798)]]
-               for y,width in [(.299,.043),(.336,.021),(.616,.02),(.681,.025),(.715,.046)]])
+    grille()
+    # Faceted stubby bumper with a recessed deck and welded hoop feet.
+    b.belt(black,[(.083,.422,-2.029,-1.68),(.143,.578,-2.079,-1.675),
+                  (.196,.609,-2.079,-1.675),(.276,.607,-2.079,-1.675),
+                  (.299,.547,-2.026,-1.69)],.008)
+    b.belt(tyre,[(.297,.486,-2.019,-1.778),(.308,.475,-2.008,-1.789)],.004)
+    path = [(.267,.477,-1.99),(.319,.471,-1.989),(.36,.451,-1.987),
+            (.399,.419,-1.981),(.519,.298,-1.954)]
+    rail(black,[(s*x,y,z) for s in sides for x,y,z in path[::s]],.033,14,normal=(0,0,1))
     for s in sides:
-        x = s*.52
-        box(b.paint,(x,.546,-1.781),(.342,.466,.116),.054)
-        tube(black,(x,.617,-1.822),(x,.617,-1.859),.15,32)
-        tube(glass,(x,.617,-1.855),(x,.617,-1.865),.131,32)
-        for mat,r,th in [(alloy,.133,.007),(led,.115,.005)]:
-            rail(mat,[(x+r*cos(a),.617+r*sin(a),-1.869) for a in steps(0,2*pi,32)],th,6,normal=(0,0,1))
-        lens(x,.606,-1.868,.064)
-        tube(black,(s*.569,.411,-1.834),(s*.569,.411,-1.86),.061,16)
-        lens(s*.569,.411,-1.859,.036)
-        slab(b.paint,[(s*u,y,-1.895) for u,y in
-             [(.246,.713),(.31,.852),(.675,.834),(.681,.788),(.392,.626)]],(0,0,.12),.011)
-        rail(skirt,[(s*.293,.722,-1.899),(s*.392,.626,-1.899),(s*.685,.79,-1.899)],.018)
-        rail(black,[(s*.434,.321,-1.846),(s*.434,.51,-1.846),(s*.305,.698,-1.862)],.027)
-    box(b.paint,(0,.789,-1.826),(.659,.156,.142),.021)
-    lettering('Jeep',.11,white,lambda u,v:(-u,.791+v,-1.899))
-    # Stubby steel bumper and hoop. The slot is the live winch cable origin.
-    b.belt(black,[(.082,.52,-2.032,-1.68),(.169,.627,-2.079,-1.675),
-                  (.29,.627,-2.079,-1.675),(.312,.58,-2.02,-1.69)],.013)
-    rail(black,[(x,y,-1.996) for x,y in [(-.55,.28),(-.38,.448),(-.31,.484),
-        (.31,.484),(.38,.448),(.55,.28)]],.035,12,normal=(0,0,1))
+        tube(skirt,(s*.51,.294,-1.954),(s*.51,.313,-1.954),.051,12)
+        slab(tyre,[(s*x,y,-2.081) for x,y in [(.223,.258),(.34,.264),(.488,.199),(.483,.165),(.223,.165)]],
+             (0,0,.023),.006)
+        # Oblong cutouts and countersunk fasteners on each bumper wing.
+        rings(dark,[[(s*(.335+.054*cos(a)),.208+.021*sin(a),z)
+                     for a in steps(0,2*pi,20)[:-1]] for z in [-2.08,-2.086]],round_section=True)
+        for x in [.239,.448]:
+            tube(alloy,(s*x,.186,-2.081),(s*x,.186,-2.089),.013,6)
+        for x in [.17,.369]:
+            tube(dark,(s*x,.308,-1.933),(s*x,.311,-1.933),.021,10)
+            tube(alloy,(s*x,.31,-1.933),(s*x,.314,-1.933),.011,6)
+    # Keep the fairlead aligned with the live winch cable origin.
     box(alloy,(0,.244,-2.081),(.431,.079,.023),.011)
     box(dark,(0,.244,-2.094),(.35,.043,.009),.004)
     plate(.128,-2.097,-1)
-    for s in sides:
-        for x in [.36,.497]:
-            tube(nickel,(s*x,.19,-2.077),(s*x,.19,-2.089),.026,6)
 
 
 def bonnet():
@@ -107,19 +163,33 @@ def bonnet():
     for i in range(7):
         box(skirt,((i-3)*.042,.957,-.912),(.026,.009,.139),.003)
     for s in sides:
+        # Swept vents narrow at the nose. Fold each blade down into the
+        # black well so the opening is visible at a shallow viewing angle.
+        well = [(.195,-1.627),(.279,-1.602),(.341,-1.547),(.398,-1.43),
+                (.417,-1.189),(.295,-1.189),(.25,-1.346)]
+        slab(skirt,[(s*x,.957,z) for x,z in well],(0,-.017,0),.003)
         for i in range(4):
-            z = -1.508+.081*i
-            box(skirt,(s*.323,.955,z),(.111,.009,.055),.004,.13*s,'Y')
-            rail(alloy,[(s*.272,.956,z+.024),(s*.284,.968,z+.011),
-                 (s*.361,.967,z+.003),(s*.373,.953,z-.011)],.006,6)
-        box(black,(s*.536,.929,-.983),(.105,.028,.168),.011)
-        tube(nickel,(s*.473,.952,-1.01),(s*.595,.952,-1.01),.013)
+            z = -1.529+.081*i
+            inner,outer = .229+.018*i,.324+.023*i
+            rings(b.paint,[[(s*x,y,z+d) for d,y in [(-.029,.956),(-.018,.965),
+                   (.023,.979),(.028,.976),(.028,.964),(.003,.955)]]
+                   for x in [inner,outer]])
+            tube(black,(s*inner,.968,z+.027),(s*outer,.968,z+.027),.006,6)
+        slab(black,[(s*x,.963,z) for x,z in [(.289,-1.088),(.399,-1.088),
+             (.428,-.934),(.284,-.934)]],(0,-.047,0),.008)
+        tube(alloy,(s*.288,.97,-.97),(s*.423,.97,-.97),.014)
+        box(skirt,(s*.354,.967,-1.014),(.046,.021,.075),.005)
         for i,m in enumerate([crimson,white,ochre]):
-            box(m,(s*.519,.922,-1.138-.033*i),(.125,.004,.031))
+            box(m,(s*.354,.958,-1.112-.032*i),(.114,.004,.031))
         lettering('RUBICON',.115,white,lambda u,v:(s*(.735-.06*s*u),.820+v,-1.298-s*u))
         rail(black,[(s*.673,.891,-1.716),(s*.705,.952,-1.653),(s*.729,1.492,-.259)],.009)
         tube(silver,(s*.705,.952,-1.653),(s*.711,1.119,-1.217),.015)
-        box(black,(s*.673,.899,-1.716),(.082,.08,.073),.01)
+        slab(black,[(s*x,y,-1.736) for x,y in [(.61,.887),(.682,.862),
+             (.712,.908),(.677,.947)]],(0,0,.056),.006)
+        tube(alloy,(s*.688,.92,-1.703),(s*.711,.92,-1.703),.015,8)
+        for i in range(9):
+            tube(alloy,(s*.705,.951+i*.006,-1.659+i*.016),
+                 (s*.706,.955+i*.006,-1.648+i*.016),.018,8)
         rail(skirt,[(s*x,.755,z) for x,z in [(.68,-1.796),(.704,-1.732),(.736,-1.17),(.766,-.709)]],.009)
         for z in [-1.689,-.839]:
             x = s*(.76+.06*(z+.84))
@@ -128,40 +198,27 @@ def bonnet():
     # White mountain silhouette and seven-slot stencil.
     for x,h in [(-.077,.085),(.018,.121),(.099,.059)]:
         slab(white,[(x-.087,.959,-1.222),(x,.959,-1.222+h),(x+.087,.959,-1.222)],(0,.002,0))
-    lettering('Jeep',.105,white,lambda u,v:(-u,.958,-1.365+v))
+    box(white,(0,.958,-1.365),(.336,.004,.113))
+    lettering('Jeep',.108,skirt,lambda u,v:(-u,.961,-1.365+v),3,.001)
     for i in range(7):
         box(white,((i-3)*.026,.958,-1.489),(.014,.004,.094))
     for s in sides:
         tube(white,(s*.134,.957,-1.463),(s*.134,.96,-1.463),.032,14)
 
 
-def flares(s):
-    # A rolled return follows the tyre shoulder. Tuck the ends into the
-    # sill and flare out over the crown to bring the wheels into the body.
-    for d in sides:
-        path = [(.584,.139,.853),(.647,.278,.899),(.716,.401,.957),
-                (.786,.496,1.011),(.857,.554,1.043),(.955,.594,1.067),
-                (1.061,.621,1.079),(1.198,.634,1.082),(1.342,.635,1.082),
-                (1.49,.624,1.078),(1.593,.601,1.067),(1.686,.568,1.045)]
-        if d>0:
-            path += [(1.753,.52,1.018),(1.819,.44,.985),(1.865,.357,.949),(1.911,.21,.891)]
-        else:
-            path += [(1.737,.546,1.022),(1.779,.522,.988)]
-        sections=[]
-        for z,h,w in path:
-            sections.append([(s*x,h+y,d*z) for x,y in [
-                (.498,-.031),(w-.058,-.036),(w-.021,-.032),(w-.005,-.022),
-                (w,-.007),(w-.003,.009),(w-.015,.023),(w-.043,.031),
-                (w-.129,.046),(.692,.049),(.498,.046)]])
-        rings(skirt,sections)
-        rail(black,[(s*w,h+.001,d*z) for z,h,w in path],.009,7)
-        for z,h,w in path[2::3]:
-            tube(alloy,(s*(w-.005),h-.01,d*z),(s*(w+.003),h-.01,d*z),.009,6)
-        if d<0:
-            box(black,(s*.847,.529,-1.773),(.277,.061,.04),.013)
-            box(led,(s*.816,.536,-1.794),(.191,.013,.008),.003)
-            box(amber,(s*.949,.531,-1.794),(.049,.037,.012),.005)
-    # Front cowl and rear quarter follow the new flares.
+def open_quarters(s):
+    # Bare wheel openings. The panels end flush with the body sides.
+    # Carry the front indicator on the grille cheek with no wing beneath it.
+    tube(black,(s*.644,.456,-1.807),(s*.644,.456,-1.857),.023,14)
+    tube(amber,(s*.644,.456,-1.857),(s*.644,.456,-1.863),.016,14)
+    # Close the gap under the hood with a recessed, vented engine panel.
+    rings(b.paint,[[(s*x,y,z) for x,y in [(w-.087,.626),(w-.02,.626),
+            (w,.645),(w,.734),(w-.034,.773),(w-.087,.773)]]
+            for z,w in [(-1.774,.664),(-1.63,.683),(-1.104,.718),(-.739,.745)]],.006)
+    for i in range(5):
+        z = -1.203+i*.064
+        x = .718+.068*(z+1.104)
+        box(skirt,(s*x,.687,z),(.013,.058,.028),.005,-.25)
     slab(b.paint,[(s*.681,y,z) for z,y in [(.26,.132),(.608,.132),(.756,.43),
          (.886,.561),(1.096,.634),(1.434,.65),(1.671,.586),(1.818,.431),
          (1.841,.812),(1.81,.845),(.26,.845)]],(s*.129,0,0),.012)
@@ -336,7 +393,7 @@ def rolled_mat(z):
         rail(canvas,[(x,y+r*cos(a),z+r*sin(a)) for x,r in profile],.003,5,normal=(0,1,0))
 
 
-def duffel(z):
+def duffel(z, half_depth):
     # Compression folds travel diagonally out from both straps. A flattened
     # underside keeps the bag on the rack rather than balanced on a point.
     def loop(x,scale,strap=False):
@@ -347,7 +404,7 @@ def duffel(z):
             gathered = exp(-((abs(x)-.31)/.14)**2)
             radius = scale if strap else scale+.026*fold*(.22+gathered)
             y = max(-.158,.17*c*(1+.34*d*d)*radius)
-            result.append((x,1.748+y,z+.198*d*(1+.26*c*c)*radius))
+            result.append((x,1.748+y,z+half_depth*d*(1+.26*c*c)*radius))
         return result
     profile = [(x,(.965+.024*sin(15*x)-.113*exp(-((abs(x)-.285)/.057)**2)
                    -.25*max(0,(abs(x)-.565)/.068)**2)) for x in steps(-.633,.633,44)]
@@ -401,9 +458,13 @@ def cargo_net(front, rear, middle):
 
 
 def roof(extension):
-    # Place equipment at its finished size, independent of the cabin stretch.
+    # Pack from both ends of the rack. The soft roll compresses between the two bundles.
     front,rear = -.346-extension,1.441+extension
-    middle = (front+.972+rear-.726)*.5
+    case_depth = .498
+    case_z = front+.378+case_depth*.5
+    rope_z = case_z+case_depth*.5+.117
+    poles_z = rear-.738
+    middle = (rope_z+poles_z)*.5
     for y in [1.563,1.697]:
         rail(black,[(x,y,z) for x,z in [(-.727,front+.08),(-.66,front),(.66,front),
               (.727,front+.08),(.727,rear-.066),(.66,rear),(-.66,rear),(-.727,rear-.066),(-.727,front+.08)]],.022,
@@ -422,7 +483,7 @@ def roof(extension):
     for x in steps(-.616,.616,6):
         box(skirt,(x,1.586,(front+rear)/2),(.052,.017,rear-front-.087),.004)
     # A bundle of collapsible tent poles with metal ferrules and tie bands.
-    z = middle+.273
+    z = poles_z
     for y,d in [(1.617,-.026),(1.617,.026),(1.663,0),(1.707,-.026),(1.707,.026),(1.751,0)]:
         tube(alloy,(-.608,y,z+d),(.608,y,z+d),.024,9)
         for sign in sides:
@@ -432,7 +493,7 @@ def roof(extension):
         box(skirt,(x,1.687,z),(.051,.188,.101),.012)
         box(ochre,(x,1.785,z),(.052,.009,.051),.004)
     # Recovery rope wound around a flat spool in the gap next to the bag.
-    z = middle-.28
+    z = rope_z
     tube(black,(-.551,1.732,z),(.551,1.732,z),.04,10)
     for x in steps(-.498,.498,5):
         tube(canvas,(x-.043,1.695,z),(x+.043,1.695,z),.064,14)
@@ -446,20 +507,79 @@ def roof(extension):
     for x in [-.376,.33]:
         box(skirt,(x,1.803,z),(.043,.101,.102),.012)
     rolled_mat(front+.194)
-    equipment_case(0,front+.657,1.2,.558,1.875,black)
-    duffel(middle)
+    equipment_case(0,case_z,1.2,case_depth,1.875,black)
+    duffel(middle,min(.198,(poles_z-rope_z)*.5-.072))
     equipment_case(-.226,rear-.385,.787,.576,1.853,black)
     equipment_case(.412,rear-.385,.423,.576,1.853,crimson,medical=True)
     cargo_net(front,rear,middle)
 
 
+def load_bay():
+    # Raised deck behind the seats. The drawers fill the space inside the
+    # cage, leaving the outer bars and ladder accessible from either side.
+    box(skirt,(0,.813,.875),(1.412,.074,1.113),.019)
+    box(black,(0,.958,.899),(1.286,.216,1.014),.024)
+    box(alloy,(0,1.069,.899),(1.306,.018,1.032),.005)
+    for s in sides:
+        for z in [.64,1.151]:
+            box(skirt,(s*.647,.956,z),(.022,.166,.475),.009)
+            box(black,(s*.659,.956,z),(.012,.143,.452),.005)
+            box(dark,(s*.668,.986,z),(.013,.059,.153),.006)
+            tube(alloy,(s*.68,.996,z-.066),(s*.68,.996,z+.066),.009,7)
+            for end in sides:
+                tube(nickel,(s*.664,.919,z+end*.192),(s*.673,.919,z+end*.192),.008,6)
+        # Rugged side-opening transit case with a lid seal and toggle latches.
+        x = s*.319
+        box(black,(x,1.196,.682),(.603,.234,.547),.035)
+        box(skirt,(x,1.279,.682),(.617,.027,.556),.007)
+        box(black,(x,1.323,.682),(.609,.07,.554),.021)
+        for z in [.489,.874]:
+            box(alloy,(s*.63,1.275,z),(.022,.082,.048),.006)
+            tube(silver,(s*.646,1.292,z-.026),(s*.646,1.292,z+.026),.007,6)
+        for z in [.44,.562,.797,.922]:
+            box(skirt,(s*.619,1.17,z),(.028,.142,.029),.006)
+        lettering('4WD',.079,silver,lambda u,v:(s*.623,1.185+v,.68-s*u),2)
+        # Lock the cases down to the tray with webbing and brass buckles.
+        for z in [.529,.832]:
+            rail(skirt,[(s*u,y,z) for u,y in [(.069,1.078),(.066,1.33),(.109,1.365),
+                   (.59,1.365),(.647,1.327),(.651,1.09),(.614,1.062)]],.016,6,normal=(0,0,1))
+            box(ochre,(s*.662,1.141,z),(.013,.041,.052),.003)
+            box(dark,(s*.67,1.141,z),(.008,.019,.03))
+    # A canvas tool roll lies crosswise on the rear shelf.
+    tube(canvas,(-.608,1.237,1.188),(.608,1.237,1.188),.158,24)
+    for s in sides:
+        tube(skirt,(s*.365,1.237,1.188),(s*.41,1.237,1.188),.163,24)
+        rail(black,[(s*.611,1.237+.133*cos(a),1.188+.133*sin(a))
+                    for a in steps(0,2*pi,20)],.008,6)
+
+
+def recovery_mount(s):
+    # Perforated jack rail, lifting shoe and removable handle on the cage.
+    for z in [.479,1.184]:
+        box(black,(s*.734,1.425,z),(.142,.122,.067),.011)
+        tube(alloy,(s*.799,1.424,z),(s*.822,1.424,z),.021,8)
+    box(black,(s*.789,1.411,.875),(.048,.072,1.02),.009)
+    for z in steps(.549,1.326,15):
+        box(dark,(s*.814,1.411,z),(.006,.033,.026),.002)
+    tube(alloy,(s*.812,1.473,.421),(s*.812,1.473,1.25),.018,10)
+    tube(skirt,(s*.812,1.473,.956),(s*.812,1.473,1.271),.022,10)
+    for z in [.624,1.107]:
+        box(black,(s*.817,1.454,z),(.061,.101,.038),.007)
+    box(crimson,(s*.817,1.404,.468),(.065,.099,.105),.009)
+    box(black,(s*.799,1.369,.401),(.119,.043,.146),.008)
+    tube(nickel,(s*.837,1.415,.467),(s*.857,1.415,.467),.016,6)
+
+
 def cargo():
+    load_bay()
     # Side ladders, strapped canvas pannier, rigid toolbox and auxiliary fuel.
     for s in sides:
-        for z in [1.02,1.378]:
+        recovery_mount(s)
+        for z in [.948,1.313]:
             rail(black,[(s*.71,1.571,z),(s*.815,1.452,z),(s*.839,.863,z),(s*.764,.822,z)],.024)
-        for y in steps(.927,1.444,4):
-            tube(black,(s*.837,y,1.021),(s*.837,y,1.382),.016)
+        for y in steps(.91,1.35,4):
+            tube(black,(s*.837,y,.948),(s*.837,y,1.313),.019)
+            tube(skirt,(s*.837,y,1.036),(s*.837,y,1.225),.023)
         x = s*.268
         box(crimson,(x,1.126,1.619),(.397,.623,.237),.056)
         box(black,(x,1.369,1.621),(.201,.061,.241),.016)
@@ -474,6 +594,17 @@ def cargo():
         rail(skirt,[(x,y,z) for x,y in [(-.785,1.284),(-.947,1.337),(-1.054,1.262),
               (-1.054,1.093),(-1.002,.928),(-.913,.852),(-.78,.852)]],.017)
         box(alloy,(-1.057,1.062,z),(.024,.047,.057),.005)
+    # Short folding spade secured diagonally to the outer canvas pocket.
+    tube(black,(-1.077,1.217,1.397),(-1.077,1.051,1.765),.021,10)
+    tube(alloy,(-1.077,1.15,1.544),(-1.077,1.092,1.673),.024,10)
+    rail(black,[(-1.077,y,z) for y,z in [(1.061,1.744),(1.122,1.785),(1.063,1.817),
+         (.99,1.784),(1.061,1.744)]],.013)
+    slab(skirt,[(-1.095,y,z) for y,z in [(1.114,1.379),(1.217,1.306),(1.306,1.342),
+         (1.329,1.454),(1.176,1.497)]],(.037,0,0),.009)
+    tube(alloy,(-1.099,1.189,1.463),(-1.099,1.241,1.346),.009,7)
+    for z in [1.531,1.678]:
+        y = 1.217-.45*(z-1.397)
+        rail(skirt,[(x,y+dy,z) for x,dy in [(-.987,.055),(-1.107,.033),(-1.107,-.031),(-.98,-.049)]],.009)
     box(alloy,(.835,1.176,1.543),(.238,.632,.466),.042)
     for z in [1.397,1.693]:
         box(black,(.956,1.176,z),(.032,.591,.049),.008)
@@ -592,7 +723,7 @@ def body():
     front()
     bonnet()
     for s in sides:
-        flares(s)
+        open_quarters(s)
     extend_to_axles(.1)    # Sills and rock sliders
     cockpit()
     extend_to_axles(.415)  # Behind the seat backs
@@ -600,11 +731,10 @@ def body():
         tube(black,(s*.757,.801,.327),(s*.698,1.49,.357),.046)
         tube(black,(s*.697,1.47,.357),(s*.738,.832,1.011),.039)
     tube(black,(-.706,1.484,.357),(.706,1.484,.357),.047)
-    extend_to_axles(.2)
     cargo()
     tail()
     bicycle()
-    extend_to_axles(.704)  # Rear-mounted gear moves with the tailgate
+    extend_to_axles(.2)    # Keep the entire load bay together behind the seats
     for s in sides:
         half_door(s,extension)
     roof(extension)
@@ -623,6 +753,12 @@ def preview(rig):
             b.camera.data.type = 'ORTHO'
             folder = b.out if b.draft else b.root/'docs/previews'
             b.render(folder/('wrangler318-'+view+'.png'),900,604,6.28,1.313,tilt,6)
+        rig.rotation_euler.z = 0
+        b.render(folder/'wrangler318-nose.png',860,962,3.82,1.188,.362,7,108)
+        b.camera.data.type = 'ORTHO'
+        rig.rotation_euler.z = radians(-103)
+        rig.location = rig.rotation_euler.to_matrix() @ b.Vector((.72,b.base-.23,0))
+        b.render(folder/'wrangler318-cargo.png',820,498,2.28,1.916,.102,7)
         rig.rotation_euler.z = radians(-66)
         rig.location = rig.rotation_euler.to_matrix() @ b.Vector((0,.55,0))
         b.render(folder/'wrangler318-roof.png',940,668,3.29,2.513,1.32,8)

@@ -4,6 +4,7 @@ import type { LongboardAppearance } from '../settings';
 import type { Track, TrackPoint } from './track';
 import { longboardPoseKeys, type LongboardPose } from './longboard-motion';
 import { MAX_GHOSTS } from '../content/ghosts';
+import { MAX_ROLLOVER_TURNS } from './driving-feedback';
 
 const SAMPLE_INTERVAL = 1 / 20;
 export const MAX_GHOST_FRAMES = 12000;
@@ -20,6 +21,7 @@ export interface GhostFrame extends BikeTrickPose {
   /** Optional for older recordings; unwrapped so full rolls survive interpolation. */
   flightRoll?: number;
   crashRoll?: number;
+  respawnHidden?: boolean;
   longboardPose?: LongboardPose;
 }
 export interface GhostRun {
@@ -44,6 +46,7 @@ function capture(race: Race, braking: boolean, cut: boolean): GhostFrame {
     ...(race.isMTB ? { pedalling: race.pushing, tucked: race.tucking, standingPedal: race.standingPedal } : {}),
     ...(race.airborne && race.bikeTrick ? { bikeTrick: race.bikeTrick, trickAmount: race.trickAmount } : {}),
     ...(race.crashRoll ? { crashRoll: race.crashRoll } : {}),
+    ...(race.feedback.respawnHidden ? { respawnHidden: true } : {}),
     ...(race.isFlying ? { flightRoll: race.flightRoll } : {}),
     ...(race.isBoard ? { longboardPose: { ...race.longboardPose } } : {}) };
 }
@@ -71,6 +74,7 @@ export class RaceGhost {
     if (!this.valid) return;
     const last = this.frames.at(-1);
     if (!force && race.phase !== 'finished' && last && Boolean(last.boosting) === race.boosting
+      && Boolean(last.respawnHidden) === race.feedback.respawnHidden
       && race.elapsed - last.time < this.interval - 1e-8) return;
     const frame = capture(race, braking, cut);
     if (last && last.time === frame.time && !cut) {
@@ -80,6 +84,7 @@ export class RaceGhost {
     // Preserve both sides of rescue teleports so they never become swept motion.
     if (this.frames.length >= MAX_GHOST_FRAMES) {
       this.frames = this.frames.filter((frame, i, frames) => i % 2 === 0 || i === frames.length - 1 || frame.cut || frames[i + 1]?.cut
+        || frame.respawnHidden !== frames[i - 1]?.respawnHidden || frame.respawnHidden !== frames[i + 1]?.respawnHidden
         || frame.boosting !== frames[i - 1]?.boosting || frame.boosting !== frames[i + 1]?.boosting);
       this.interval *= 2;
       if (this.frames.length >= MAX_GHOST_FRAMES) { this.valid = false; this.frames = []; }
@@ -136,7 +141,9 @@ export class RaceGhost {
     pose.braking = a.braking; pose.handbrake = a.handbrake; pose.cut = a.cut;
     pose.boosting = a.boosting ?? false;
     if (a.pedalling !== undefined) { pose.pedalling = a.pedalling; pose.tucked = a.tucked; pose.standingPedal = a.standingPedal; }
-    pose.crashRoll = (a.crashRoll ?? 0) + ((b.crashRoll ?? 0) - (a.crashRoll ?? 0)) * alpha;
+    pose.respawnHidden = a.respawnHidden;
+    pose.crashRoll = a.respawnHidden ? a.crashRoll ?? 0
+      : (a.crashRoll ?? 0) + ((b.crashRoll ?? 0) - (a.crashRoll ?? 0)) * alpha;
     pose.flightRoll = (a.flightRoll ?? 0) + ((b.flightRoll ?? 0) - (a.flightRoll ?? 0)) * alpha;
     if (pose.longboardPose && a.longboardPose && b.longboardPose) {
       for (const key of longboardPoseKeys) {
@@ -168,7 +175,8 @@ export function validGhostRun(value: unknown): value is GhostRun {
       || (frame.bikeTrick !== undefined && !BIKE_TRICKS.includes(frame.bikeTrick))
       || (frame.trickAmount !== undefined && (!Number.isFinite(frame.trickAmount) || frame.trickAmount < 0 || frame.trickAmount > 1))
       || (frame.tucked !== undefined && typeof frame.tucked !== 'boolean')
-      || (frame.crashRoll !== undefined && (!Number.isFinite(frame.crashRoll) || Math.abs(frame.crashRoll) > Math.PI))
+      || (frame.crashRoll !== undefined && (!Number.isFinite(frame.crashRoll) || Math.abs(frame.crashRoll) > MAX_ROLLOVER_TURNS * 2 * Math.PI))
+      || (frame.respawnHidden !== undefined && typeof frame.respawnHidden !== 'boolean')
       || (frame.flightRoll !== undefined && !Number.isFinite(frame.flightRoll))
       || frame.time < previousTime || frame.time < 0 || frame.time > run.duration!) return false;
     for (const key of scalarKeys) if (!Number.isFinite(frame[key])) return false;

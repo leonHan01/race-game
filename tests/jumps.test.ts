@@ -12,7 +12,7 @@ const STEP = 1 / 60;
 const jumpStages = STAGES.filter(stage => stage.jumps?.length);
 const throttle = { ...idleControls(), throttle: true };
 
-function jumpRace(stage = jumpStages[0], vehicle = VEHICLES[1]) {
+function jumpRace(stage = getStage('meadow'), vehicle = VEHICLES[1]) {
   const track = new Track(stage); const race = new Race(track, vehicle);
   race.phase = 'racing'; race.placeOnTrack(stage.jumps![0].distance - stage.jumps![0].approach - 8); race.speed = 45;
   return race;
@@ -23,7 +23,7 @@ function takeOff(race: Race) {
 }
 
 test('jump stages have complete, smooth crests and safe runouts before the finish', () => {
-  assert.deepEqual(jumpStages.map(stage => stage.id), ['meadow', 'quarry', 'skyline', 'highland-crest', 'triple-jump-ring', 'cloudfall-run', 'red-mesa']);
+  assert.deepEqual(jumpStages.map(stage => stage.id), ['red-mesa', 'meadow', 'quarry']);
   for (const stage of jumpStages) {
     const track = new Track(stage); const base = new Track({ ...stage, jumps: [] });
     assert.ok(!stage.venue && track.length > 2000 && track.notes.length >= 2);

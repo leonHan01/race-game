@@ -7,6 +7,8 @@ import { Track } from '../src/simulation/track.ts';
 import { ribbon, ribbonGeometry } from '../src/render/road.ts';
 import { growthAt } from '../src/render/ground-cover.ts';
 import { bindRoadSurface, surfaceTile, wheelWear } from '../src/render/road-surface.ts';
+import { updateRouteArrows } from '../src/render/route-arrows.ts';
+import type { Race } from '../src/simulation/race.ts';
 import { buildIndoorVenue } from '../src/render/venue.ts';
 import { buildFreeWorld } from '../src/render/free-world.ts';
 import { trailDistance } from '../src/render/free-ground.ts';
@@ -19,6 +21,34 @@ function shaderFor(material: THREE.MeshStandardMaterial) {
   material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
   return shader;
 }
+
+test('route arrows scroll with race time and stop at the finish', () => {
+  const state = new THREE.Vector4();
+  const race = { phase: 'countdown', countdown: 1, distance: 0, lane: -2, speed: -1,
+    track: { closed: true, length: 1200 } } as Race;
+  const pose = { distance: 0, elapsed: 0, speed: -1 };
+  updateRouteArrows(state, race, pose, false);
+  assert.ok(state.z < 0 && state.w > 0);
+  const reach = state.w;
+  race.phase = 'racing'; race.countdown = 0; pose.elapsed = 1;
+  race.distance = 1181; pose.distance = 1180;
+  updateRouteArrows(state, race, pose, false);
+  assert.ok(state.z > 0);
+  assert.deepEqual([state.x, state.y, state.w], [1180, 0, 20]);
+  const frozen = state.clone();
+  race.phase = 'paused';
+  updateRouteArrows(state, race, pose, false);
+  assert.ok(state.equals(frozen));
+  race.phase = 'racing';
+  updateRouteArrows(state, race, pose, true);
+  assert.equal(state.z, 0);
+  assert.equal(state.w, 20);
+  for (const hidden of [{ isFree: true }, { isAircraft: true }, { spectating: true }, { phase: 'menu' }, { phase: 'finished' }]) {
+    state.w = reach;
+    updateRouteArrows(state, { ...race, ...hidden } as Race, pose, false);
+    assert.equal(state.w, 0);
+  }
+});
 
 test('road detail wraps at the finish line and does not change surface geometry', () => {
   const programs = new Map<string, string>();
@@ -39,6 +69,17 @@ test('road detail wraps at the finish line and does not change surface geometry'
       assert.equal(wear.count, uv.count);
       assert.ok(wear.array.every(Number.isFinite));
       const { fragmentShader, uniforms } = shaderFor(material);
+      assert.equal(uniforms.routeArrows, material.userData.routeArrows);
+      assert.equal(uniforms.routeArrows.value.w, 0);
+      assert.match(fragmentShader, /float across = abs\(metres\.x\)/);
+      assert.ok(uniforms.routeTint.value.isColor);
+      assert.ok(uniforms.bendTint.value.isColor);
+      assert.notEqual(uniforms.routeTint.value, uniforms.bendTint.value);
+      assert.ok(uniforms.routeSections.value.isVector3);
+      assert.match(fragmentShader, /min\(tip - routeSections.x, routeSections.y - tip\)/);
+      assert.match(fragmentShader, /mix\(baseArrow, bendTint, warning\)/);
+      assert.ok(fragmentShader.indexOf('float ahead = metres.y') > fragmentShader.indexOf('#include <tonemapping_fragment>'));
+      assert.equal(fragmentShader.includes('lineWear.x'), !!stage.grandstands);
       const wetRoad = !stage.venue && stage.surfaceCode !== 'SNOW';
       assert.equal(fragmentShader.includes('float pool ='), wetRoad);
       if (wetRoad) {
@@ -51,13 +92,14 @@ test('road detail wraps at the finish line and does not change surface geometry'
       assert.equal(fragmentShader.includes('float ice ='), stage.surfaceCode === 'SNOW');
       const circuit = !!stage.grandstands || stage.id === 'monaco';
       assert.equal(fragmentShader.includes('float yellow ='), !stage.venue && !circuit && stage.surfaceCode === 'ASPHALT');
+      assert.equal(fragmentShader.includes('.15 / footprint'), !!stage.mountainPass);
       assert.equal(fragmentShader.includes('float kerb ='), circuit);
       if (circuit) {
         const repeats = uniforms.kerbRate.value * track.length;
         assert.ok(Math.abs(repeats - Math.round(repeats)) < 1e-8);
       }
       if (stage.surfaceCode === 'LOOSE DIRT') {
-        assert.equal(fragmentShader.includes('float windComb ='), ['dune-ring', 'dune-switchbacks', 'crescent-dunes'].includes(stage.id));
+        assert.equal(fragmentShader.includes('float windComb ='), stage.id === 'crescent-dunes');
         assert.match(fragmentShader, /float pressed =/);
         assert.match(fragmentShader, /float puddle =/);
       }
@@ -68,7 +110,7 @@ test('road detail wraps at the finish line and does not change surface geometry'
         assert.deepEqual(wear.array.slice(-8), wear.array.slice(0, 8));
         const scale = uniforms.tileScale.value;
         const skew = uniforms.tileSkew.value;
-        for (const rate of [scale.y, scale.w, skew.x, skew.y, uniforms.pitScale.value.y, uniforms.jointRate.value,
+        for (const rate of [scale.y, scale.w, skew.x, skew.y, uniforms.arrowRate.value, uniforms.pitScale.value.y, uniforms.jointRate.value,
           uniforms.rippleRate.value / (2 * Math.PI)]) {
           const repeats = rate * track.length;
           assert.ok(Math.abs(Math.round(repeats) - repeats) < 1e-8, stage.id);
@@ -92,7 +134,7 @@ test('downhill manga smooths pavement before painting bends and leaves shoulders
     const rain = fragmentShader.indexOf('float pool =');
     assert.ok(smooth > 0 && smooth < bars && bars < rain);
     assert.match(fragmentShader, /if \(mangaRoad\) gl_FragColor\.a = \.75/);
-    assert.doesNotMatch(shaderFor(shoulder).fragmentShader, /mangaRoad/);
+    assert.doesNotMatch(shaderFor(shoulder).fragmentShader, /mangaRoad|routeArrows/);
   } finally {
     road.dispose(); shoulder.dispose(); tile.map.dispose();
   }
@@ -211,6 +253,7 @@ test('indoor floor and road share one tile, retaining lamp pools and venue paint
       assert.ok(road.map && floor.map === road.map);
       assert.notEqual(road.customProgramCacheKey(), floor.customProgramCacheKey());
       const route = shaderFor(road), slab = shaderFor(floor);
+      assert.ok(route.uniforms.routeArrows && !slab.uniforms.routeArrows);
       assert.equal(route.uniforms.lampGrid.value, slab.uniforms.lampGrid.value);
       assert.match(route.fragmentShader, /stripe \* intact/);
       assert.match(slab.fragmentShader, /float joint =/);

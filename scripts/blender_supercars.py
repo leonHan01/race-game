@@ -46,12 +46,26 @@ class Supercar(SportsCar):
             self.shoulder = [(self.f,.624,.473),(-1.617,.779,.212),(-1.116,.827,0),
                              (-.18,.829,.014),(1.219,.871,0),(self.z,self.tail,-.112)]
         else:
-            # A low front wing and a rising, nearly full-width rear deck.
-            self.shoulder = [(self.f,.54,.486),(-1.61,.765,.228),(-1.26,.797,0),
-                             (-.57,.799,.019),(.23,.838,.078),(1.42,.92,.009),
-                             (self.z,.896,-.154)]
+            # Road 458. Keep the GT cars using the family template above.
+            # The short quarter light ends well ahead of the rear wheel.
+            self.side_window = (-.909,.681,.268)
+            self.post_rake = .009
+            self.painted_rocker = True
+            self.shoulder = [(self.f,.54,.486),(-1.61,.765,.228),
+                             (-1.21,.793,-.02),(-.65,.769,-.006),(.19,.784,.023),
+                             (.745,.845,.14),(1.395,.914,0),(1.817,.903,-.063),
+                             (self.z,.896,-.04)]
 
     def window_band(self,z):
+        if self.key=='f458':
+            # The two seals converge at the tip of the sail panel. The
+            # lower edge rises at the post while the upper edge rolls down.
+            low = hermite([(-.909,.819,-.07),(-.694,.809,.013),(-.22,.832,.079),
+                           (.219,.872,.117),(.423,.919,.328),(.681,1.005,.282)],z)
+            high = hermite([(-.909,.834,.604),(-.576,1.013,.47),(-.248,1.1,.107),
+                            (-.04,1.112,0),(.295,1.094,-.103),(.681,1.021,-.285)],z)
+            high = min(high,self.roof_edge(z)-.017)
+            return min(low,high-.009),high
         if self.key!='aventador':
             return super().window_band(z)
         # Rake the front edge into a narrow mirror triangle. The rear
@@ -65,9 +79,9 @@ class Supercar(SportsCar):
 
     def height(self,z):
         if self.key=='f458':
-            return hermite([(self.f,self.nose,.542),(-1.92,.691,.258),(-1.43,.801,.223),
-                            (-1.21,.848,.139),(.54,.883,.058),(1.463,.93,0),
-                            (self.z,self.tail,-.151)],z)
+            return hermite([(self.f,self.nose,.542),(-1.92,.691,.258),(-1.43,.773,.111),
+                            (-1.21,.793,.046),(.48,.813,.06),(1.463,.924,0),
+                            (self.z,self.tail,-.052)],z)
         if self.key=='p1':
             # Carry the canopy tangent through the spine between the raised haunches.
             return hermite([(self.f,self.nose,.581),(-1.92,.64,.29),(-1.374,.716,.095),
@@ -87,7 +101,13 @@ class Supercar(SportsCar):
         waist = ease((1.193-abs(z))/.66)
         pinch = bell((z-.203)/.73)*bell((t-.518)/.313)
         if self.key=='aventador':
-            return (w+.042*front-.092*bell((z+2.029)/.239)-.028*pinch
+            # One rising shoulder between the bumper, projector and wheel.
+            # The former Gaussian tuck pinched the wing behind the lamp.
+            if z < -1.585:
+                shoulder = hermite([(self.f,.8664,.145), (self.f+.096,.88016,.133),
+                                    (-1.885,.943,.112), (-1.585,.959,0)],z)
+                return w - Coach.width(self,z,1) + shoulder
+            return (w-.028*pinch
                     -.044*bell((z-1.91)/.246)+.023*waist*bell((z+.186)/.488))
         if self.key=='veyron':
             return (w+.052*front-.081*bell((z+1.975)/.183)-.059*ease((z-b.base)/.806)
@@ -100,7 +120,12 @@ class Supercar(SportsCar):
         # Start tapering in front of the tyre instead of waiting for the
         # bumper seam. Fade back into the original lamp mounting section.
         tuck = .046*bell((z+1.98)/.212)*ease((z-self.f)/.201)
-        return (w+waist*(.027+.011*bell((t-.69)/.211)-.018*bell((t-.384)/.149))
+        # A shallow crease runs below the mirror and climbs over the
+        # rear wheel. Form it in the skin so the reflection stays continuous.
+        ridge = .824-.075*ease((z+.78)/.98)+.148*ease((z-.19)/.814)
+        fold = .011*bell((t-ridge)/.071)-.006*bell((t-ridge+.127)/.12)
+        fold += .011*bell((t-.685)/.24)
+        return (w+waist*(.027+fold-.009*bell((t-.384)/.173))
                 +.048*front-tuck-.018*bell((z-1.776)/.19)+.022*ease((z-1.48)/.56))
 
     def glass_width(self,z,h):
@@ -122,7 +147,12 @@ class Supercar(SportsCar):
             centre = self.height(z)-self.fender(z)+.018
             ridge = mix(centre,.031,max(0,min(1,(x-.447)/.361)))
             ridge -= .028*ease((-z-1.19)/.619)*max(0,1-abs(x-.42)/.393)
-            return mix(ridge,0,max(0,(x-.808)/.192))
+            fold = mix(ridge,0,max(0,(x-.808)/.192))
+            # Round the return outboard of the headlamp, keeping the crease
+            # alongside the bonnet and a common edge with the bumper.
+            if x <= .808 or z >= -1.585:
+                return fold
+            return mix(fold,.031*(1-ease((x-.808)/.192)),ease((-z-1.585)/.30))
         base = Coach.crown(self,z,u)
         x = abs(u)
         forward = ease((-z-.815)/.674)*(1-x**14)
@@ -130,7 +160,8 @@ class Supercar(SportsCar):
             return base+forward*(.009*bell((x-.809)/.159)-.017*(1-x*x)**3)
         if self.key=='f458':
             # Preserve a shallow channel inboard of the headlamp spines.
-            return base+forward*(.012*bell((x-.811)/.129)-.017*bell((x-.577)/.143))
+            dip = .063*ease((.737-x)/.282)*ease((-z-1.939)/.425)
+            return base+forward*(.012*bell((x-.811)/.129)-.017*bell((x-.577)/.143))-dip
         return base+forward*(.009*bell((x-.716)/.196)+.012*bell(x/.281))
 
     def setback(self,d,u,v):
@@ -138,7 +169,10 @@ class Supercar(SportsCar):
             # Recess the high central outlet and fold the tail above the diffuser.
             pocket = .036*ease((.306-abs(u))/.165)*ease((v-.553)/.13)
             if self.key=='f458':
+                # A rounded bumper cheek wraps around the ends of the mesh
+                # grilles. Leave the circular lamp carriers where they sit.
                 pocket += .023*bell((v-.604)/.095)*ease((abs(u)-.15)/.15)
+                pocket -= .126*ease((abs(u)-.726)/.274)*ease((.82-v)/.227)*ease(v/.25)
             if self.key=='aventador':
                 pocket += .027*ease((v-.46)/.121)*ease((.743-v)/.139)*abs(u)
             if self.key=='p1':
@@ -151,7 +185,37 @@ class Supercar(SportsCar):
             curve += .048*ease((abs(u)-.168)/.217)
         opening = ease((abs(u)-.29)/.23)*bell((v-.337)/.249)
         depth = .062 if self.key in ('p1','aventador') else .026
-        return curve+.048*max(0,1-v/.23)**2+.126*max(0,(v-.584)/.416)**2+depth*opening
+        # Bring the centre of the nose forward inside the fixed headlamps.
+        roll = .126
+        if self.key=='f458':
+            roll -= .102*ease((.641-abs(u))/.32)
+            curve -= .058*ease((abs(u)-.69)/.31)*ease((.819-v)/.291)
+        return curve+.048*max(0,1-v/.23)**2+roll*max(0,(v-.584)/.416)**2+depth*opening
+
+    def build(self):
+        start = len(b.bm.verts)
+        super().build()
+        if self.key=='f458':
+            # Turn the diffuser up behind the wheel. Carry the fences, pan
+            # and valance together, stopping below the three rigid outlets.
+            for v in list(b.bm.verts)[start:]:
+                _,back,h = v.co
+                turn = ease((-back-1.684)/.369)*ease((.259-h)/.176)
+                v.co.z += .075*turn
+                v.co.y += .095*turn
+
+    def wing_mirror(self,s,z):
+        if self.key!='f458':
+            return super().wing_mirror(s,z)
+        # A swept, painted stalk grows out of the forward door corner.
+        b.rings(b.paint,[[(s*(x+dx*w),y,c+dz*r) for dx,dz in
+                         [(-1,-.4),(-.6,-1),(.64,-1),(1,-.3),(.83,.85),(-.75,1)]]
+                         for x,y,c,w,r in [(.93,.729,z-.026,.048,.067),
+                                           (.971,.782,z-.012,.029,.048),
+                                           (1.009,.835,z+.046,.031,.047)]])
+        pod(b.paint,(s*1.007,.845,z+.059),(.104,.059,.094),20)
+        pod(black,(s*1.01,.839,z+.112),(.088,.041,.045),16)
+        pod(nickel,(s*1.01,.839,z+.124),(.082,.035,.035),16)
 
     def arch_liner(self,s,x,y,z):
         if z>0 or self.key=='veyron':
@@ -162,6 +226,34 @@ class Supercar(SportsCar):
             hood = self.deck(z,distance/self.width(z,1))[1]
             return s*distance,min(y,hood-.024),z
         return [inner(.491),inner(.597),inner(.683),(x,y,z)]
+
+    def door(self,s):
+        if self.key!='f458':
+            return super().door(s)
+        # The pull is tucked under the quarter window. The shut line turns
+        # forward at the bottom and follows the top of the rocker.
+        def skin(z,y,h=.006):
+            return self.side(s,z,y,h)
+        edge = [skin(-.898+.034*t,.772-.508*t) for t in steps(0,1,14)]
+        edge += [skin(-.864+.047*(1-cos(t)),.264-.05*sin(t)) for t in steps(.1,pi/2,6)]
+        edge += [skin(z,.214+.019*(z+.817)) for z in steps(-.80,.144,20)]
+        edge += [skin(.144+.11*sin(t),.32-.088*cos(t)) for t in steps(.1,1.35,8)]
+        edge += [skin(.251+.085*t+.039*sin(pi*t),.305+.481*t) for t in steps(.02,1,18)]
+        rail(dark,edge,.0026,5)
+        z,y = .335,.89
+        rail(dark,[edge[-1],(s*(self.glass_width(z,y)+.003),y,z)],.0025,5)
+        pod(dark,skin(.273,.746,.005),(.014,.016,.073),12)
+        pod(b.paint,skin(.276,.752,.014),(.017,.014,.067),14)
+        # Enamel wing shield, in the narrow panel behind the arch.
+        from blender_sports_wheels import finishes
+        for material,size,h in [(dark,1,.006),(finishes['f458'],.87,.008)]:
+            vertices = [skin(-.978+z*size,.722+y*size,h) for z,y in
+                        [(-.034,.036),(.034,.036),(.031,-.008),(.02,-.029),
+                         (0,-.046),(-.02,-.029),(-.031,-.008)]]
+            b.piece(material,vertices,[tuple(range(len(vertices)))])
+        for path in [[(-.013,.013),(-.006,.02),(.002,.006),(.01,-.006),(.007,-.021)],
+                     [(.007,-.007),(-.006,-.004),(-.016,.002)],[(.01,-.006),(.018,.008)]]:
+            rail(dark,[skin(-.978+s*z,.72+y,.011) for z,y in path],.004,5)
 
     def intakes(self,s):
         def door(z,t,h):
@@ -198,19 +290,31 @@ class Supercar(SportsCar):
                 rows.append((z,.147+.607*(1-sqrt(max(0,1-t**3))),.993-.112*t**3))
             panel(alloy,door,rows,.009)
             rail(nickel,[door(z,lo,.017) for z,lo,_ in rows],.009,6)
-            # Slim crescent at the rear edge of the contrasting door skin.
-            panel(dark,door,[(.512,.366,.396),(.632,.455,.493),(.744,.542,.667),
-                             (.817,.631,.818),(.853,.784,.827)],.021)
+            # A rolled intake lip curves up out of the lower chrome strip.
+            crescent = [(.417,.274,.29),(.569,.32,.419),(.705,.39,.617),
+                        (.807,.521,.815),(.859,.656,.879),(.884,.797,.88)]
+            panel(dark,door,crescent,.021,8)
+            patch(nickel,[[door(z,lo+dt,h) for dt,h in
+                           [(-.025,.013),(-.003,.042),(.016,.024)]] for z,lo,_ in crescent])
+            for z,lo,hi in crescent[1:-1]:
+                rail(alloy,[door(z-.05*t,lo+t*(hi-lo),.03) for t in steps(.13,.91,6)],.005,5)
+            pod(nickel,door(.347,.907,.019),(.01,.011,.073),12)
+            # Flush circular filler cap with a machined outer ring.
+            cap = self.side(s,1.044,.751,.013)
+            for mat,r,dx in [(black,.087,.004),(chrome,.081,.009),(alloy,.066,.012)]:
+                tube(mat,cap,(cap[0]+s*dx,cap[1],cap[2]),r,24)
             rail(nickel,[door(z,hi,.015) for z,lo,hi in rows],.006,5)
             rail(dark,[door(.463-.185*t,.987-.737*t,.014) for t in steps(0,1,16)],.004,5)
         else:
-            patch(b.paint,[[door(-.854+1.732*t,.247+.571*t**1.71+dv,h)
-                           for dv,h in [(-.081,.001),(-.019,.011),(.006,.013),(.031,.003)]]
-                           for t in steps(0,1,25)])
-            panel(dark,door,[(.41,.129,.14),(.652,.126,.274),(.852,.142,.437)],.012)
-            # Roll the lower sill into the triangular rear brake duct.
-            patch(b.paint,[[door(z,t+dt,h) for dt,h in [(-.024,.019),(.011,.041),(.05,.004)]]
-                           for z,t in [(.397,.136),(.538,.215),(.652,.277),(.852,.438)]])
+            # The Italia has a painted return in front of the rear arch.
+            # Sweep the highlight up to the door edge, then down to the tyre.
+            patch(b.paint,[[door(z,t*k,h) for k,h in
+                            [(1.14,-.005),(.99,.009),(.78,.019),(.24,.042),(.015,.035)]]
+                           for z in steps(-.918,.918,40)
+                           for t in [.13+.043*ease((z+.918)/1.15)-.124*ease((z-.306)/.409)]])
+            patch(black,[[door(z,t,h) for t,h in [(.018,.036),(.001,.038),(0,-.09)]]
+                         for z in steps(-.92,.92,24)])
+            return
         patch(black,[[door(z,t,h) for t,h in [(.122,.002),(.055,.069),(.014,.061)]]
                      for z in steps(-.864,.862,17)])
 
@@ -245,6 +349,33 @@ class Supercar(SportsCar):
                     patch(alloy,[[(side*.057+r*cos(t),y+level+r*sin(t),z+.001)
                                   for t in steps(0,2*pi,14)] for r in (.024,.029)])
 
+    def w16(self):
+        # The twin valve covers follow the rear deck camber, straddling the spine.
+        patch(dark,[[self.deck(z,u,.012) for u in steps(-.38,.38,18)]
+                    for z in steps(1.243,1.844,14)])
+        for s in sides:
+            for mat,section in [
+                (alloy,[(.062,.014),(.091,.075),(.248,.061),(.285,.016)]),
+                (nickel,[(.107,.075),(.135,.084),(.187,.082),(.211,.068)])]:
+                patch(mat,[[self.deck(z,s*u,h) for u,h in section]
+                           for z in steps(1.274,1.797,13)])
+            for z in steps(1.294,1.772,8):
+                rail(black,[self.deck(z,s*u,h) for u,h in
+                            [(.07,.039),(.091,.078),(.249,.066),(.278,.03)]],.005,5)
+                tube(chrome,self.deck(z,s*.233,.061),self.deck(z,s*.233,.074),.01,6)
+            # Polished oval air intakes with inset throats and radiused lips.
+            def ring(z,w,h,dy):
+                x,y,_ = self.deck(z,s*.482,dy)
+                return [(x+w*cos(a),y+h*sin(a),z) for a in steps(0,2*pi,24)]
+            patch(nickel,[ring(*p) for p in [
+                (1.278,.11,.058,.091),(1.26,.123,.07,.091),(1.29,.137,.087,.087),
+                (1.42,.139,.097,.066),(1.602,.11,.065,.031),(1.726,.053,.03,-.016)]])
+            patch(dark,[ring(1.278,.11,.058,.091),ring(1.326,.086,.043,.083),
+                        ring(1.337,0,0,.083)])
+            x,y,z = self.deck(1.27,s*.482,.091)
+            tube(alloy,(x-.115,y,z),(x+.115,y,z),.006,8)
+        lettering('W16',.071,nickel,lambda u,v:self.deck(1.548+u,v,.038))
+
     def tail_trim(self):
         def end(u,v,h):
             return self.bumper(1,u,v,h)
@@ -271,9 +402,8 @@ class Supercar(SportsCar):
         start = self.c+.139
         if self.key=='veyron':
             foil(b.paint,.735,.819,1.824,.216,.036,.039)
-            for s in sides:
-                pod(nickel,self.deck(1.481,s*.474,.045),(.105,.084,.261))
-                pod(dark,self.deck(1.338,s*.474,.084),(.088,.053,.142))
+            self.w16()
+            return
         if self.key=='f458':
             start = self.c+.019
             patch(glass,[[self.deck(z,u,.008) for u in steps(-.496,.496,18)]
@@ -282,8 +412,37 @@ class Supercar(SportsCar):
                 for z in steps(start,self.z-.213,4):
                     strip(black,lambda u,v,h:self.deck(v,s*u,h),.542,.701,z,.02,.009,n=8)
             return
-        for i in range(6):
-            z = mix(start,self.z-.137,i/5)
-            span = .344 if self.key=='veyron' else .623-.046*i if self.key=='aventador' else .484
-            patch(black,[[self.deck(z+dz,u,h) for u in steps(-span,span,14)]
-                         for dz,h in [(-.038,.007),(.021,.028),(.036,.005)]])
+        if self.key=='aventador':
+            # The LP700 engine sits under a segmented cover, with side air
+            # channels and cross-braces over the two banks of intake runners.
+            patch(glass,[[self.screen(z,u,.005) for u in steps(-.593,.593,23)]
+                         for z in steps(.716,1.666,25)])
+            for s in sides:
+                rail(black,[self.screen(z,s*.607,.013) for z in steps(.693,1.672,28)],.019,8)
+                rail(nickel,[self.screen(.793+.688*t,s*(.459-.918*t),.012)
+                             for t in steps(0,1,22)],.009,6)
+                for j in range(6):
+                    z = .932+.087*j
+                    rail(black,[self.screen(z+.016*u,s*u,.015) for u in steps(.155,.427,7)],.015,8)
+            for i in range(3):
+                z = .823+i*.316
+                patch(black,[[self.screen(z+.116*abs(u)+dz,u,h) for u in steps(-.608,.608,23)]
+                             for dz,h in [(-.058,.008),(-.009,.038),(.017,.042),(.033,.008)]])
+            for i in range(4):
+                z = mix(start,self.z-.137,i/3)
+                span = .606-.064*i
+                patch(black,[[self.deck(z+dz+.061*abs(u),u,h) for u in steps(-span,span,21)]
+                             for dz,h in [(-.038,.007),(.021,.028),(.036,.005)]])
+        elif self.key=='p1':
+            # The P1's tail tapers around a narrow central spine. Open the
+            # louvres into two banks between it and the wing stanchions.
+            for s in sides:
+                for i in range(7):
+                    z = mix(start,self.z-.14,i/6)
+                    edge = .428-.117*(i/6)**2
+                    patch(dark,[[self.deck(z+dz-.096*u,s*u,h) for u in steps(.043,edge,13)]
+                                for dz,h in [(-.048,.006),(.029,.009)]])
+                    patch(black,[[self.deck(z+dz-.096*u,s*u,h) for u in steps(.049,edge,13)]
+                                 for dz,h in [(-.031,.01),(.012,.034),(.023,.032),(.025,.006)]])
+                rail(black,[self.deck(mix(start-.025,self.z-.134,t),s*.042,.012)
+                            for t in steps(0,1,28)],.008,6)

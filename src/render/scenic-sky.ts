@@ -1,7 +1,8 @@
 import { groundCoverShader, groundDrift } from './ground-cover';
+import { passTile } from './pass-textures';
 import { graniteStream } from './granite-water';
 import * as THREE from 'three';
-import type { StageDefinition } from '../content/stages';
+import { isMountainPass, type StageDefinition } from '../content/stages';
 import type { Weather } from '../settings';
 import { climbTrails } from '../simulation/climb-trails';
 import { RUT_LEVEL, RUT_UNITS, type MudRuts } from './mud-ruts';
@@ -10,6 +11,17 @@ import { PASS_SUN } from './road-shade';
 import { noiseField } from './noise-field';
 import { rangeHills } from './range-hills';
 import { horizonGeometry, panoramaFor, valleyFor, type Panorama, type Valley } from './horizon';
+
+// Keep the sun direction aligned with the baked road shade. Balance direct
+// and diffuse light for the different seasons and valley exposures in daylight.
+const passLight: Partial<Record<StageDefinition['id'], {
+  sun: string; direct: number; diffuse: number; mist: number; clarity: number;
+}>> = {
+  akina: { sun: '#ffd19f', direct: 3.91, diffuse: 2.05, mist: .27, clarity: .56 },
+  akagi: { sun: '#fff0d9', direct: 3.48, diffuse: 2.39, mist: .24, clarity: .65 },
+  myogi: { sun: '#ffebce', direct: 4.12, diffuse: 2.07, mist: .17, clarity: .95 },
+  usui:  { sun: '#ffedd4', direct: 3.29, diffuse: 2.43, mist: .33, clarity: .49 },
+};
 
 // One repeatable single-channel field for clouds, terrain and water, shared across stages.
 function weatherNoise() {
@@ -302,6 +314,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
   private hills?: ReturnType<typeof rangeHills>;
   private bands: Partial<Record<'panorama' | 'valley', { name: Panorama | Valley, texture: THREE.Texture }>> = {};
   private groundTile?: THREE.Texture;
+  private mossyStone?: ReturnType<typeof passTile>;
   private cascadeTile?: THREE.Texture;
   private currentTile?: THREE.Texture;
   private readonly currentReady = { value: false };
@@ -380,6 +393,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     { night, rain }: Weather = { night: false, rain: false }) {
     this.visible = !stage.venue;
     const { theme, weather, venue } = stage;
+    const pass = isMountainPass(stage);
     const granite = stage.id === 'granite-pass';
     const range = panoramaFor(stage);
     const landscape = stage.scenery?.landscape;
@@ -398,23 +412,28 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     }
     ambient.intensity = 2.5;
     const dust = landscape === 'wasteland';
-    const warm = dust || landscape === 'fields' || /夕照|落日|晚霞|晨光/.test(weather);
+    const warm = dust || landscape === 'fields' || /夕照|落日|晚霞|晨光|黄昏/.test(weather);
     const overcast = !landscape && /阴|多云|山雾/.test(weather);
     const aurora = !landscape && stage.id === 'aurora-ring' && !rain;
+    const daylight = !landscape && !night && !rain ? passLight[stage.id] : undefined;
     const u = this.material.uniforms;
     // A 22 km skyline moves more slowly than the nearer pass. Free roam
     // rebases the camera, so only its world-aligned geometry supplies motion.
     u.rangeParallax.value = stage.freeRoam ? 0 : 1 / (2 * Math.PI * 22000);
     u.horizonFade.value = range === 'coast' ? .019 : range === 'prairie' ? .045 : .036;
     u.rangeHeight.value = stage.coaster && !landscape ? .62 : stage.flight ? .72
-      : stage.downhill && range === 'mountains' ? .68 : range === 'wasteland' ? .85 : stage.downhill ? .9 : 1;
+      : pass && range === 'mountains' ? .68 : range === 'wasteland' ? .85 : pass ? .9 : 1;
     u.night.value = night;
     u.rain.value = rain;
     u.warmSky.value = warm && !night && !rain;
-    u.clearPass.value = !stage.downhill || night || rain || overcast ? 0 : warm || range === 'wasteland' ? .32 : 1;
+    u.clearPass.value = !pass || night || rain || overcast ? 0 : warm || range === 'wasteland' ? .32 : 1;
     u.dust.value = dust && !rain && !night;
-    u.valleyMist.value = granite ? .46 : !stage.downhill ? 0 : rain ? .79
+    u.valleyMist.value = granite ? .46 : !pass ? 0 : rain ? .79
       : stage.id === 'mist-descent' && !landscape ? .7 : overcast ? .51 : dust || landscape === 'desert' ? .16 : .24;
+    if (daylight) {
+      u.clearPass.value = daylight.clarity;
+      u.valleyMist.value = daylight.mist;
+    }
     let seed = 0;
     for (const char of stage.id) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) >>> 0;
     u.phase.value = (seed % 997) / 997;
@@ -429,7 +448,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     if (!warm && !overcast && !aurora) u.top.value.lerp(new THREE.Color('#1d68ad'), .28);
     if (aurora) u.bottom.value.set('#817eac');
     const fog = night ? (rain ? '#354761' : '#253659') : rain ? '#879baa'
-      : stage.downhill && landscape === 'prairie' ? '#afc9d2' : theme.fog;
+      : pass && landscape === 'prairie' ? '#afc9d2' : theme.fog;
     u.haze.value.set(fog);
     sun.position.set(-220, dust ? 163 : warm ? 105 : aurora ? 150 : 330, -450);
     sun.color.set(dust ? '#ffae65' : aurora ? '#bdd5ff' : warm ? '#ffbc83' : overcast ? '#e4efff' : '#ffe5bc');
@@ -448,7 +467,12 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       ambient.groundColor.set(night ? '#293454' : '#656d75');
       ambient.intensity = night ? 1.12 : 2.3;
     }
-    if (stage.downhill) sun.position.set(PASS_SUN.x, PASS_SUN.y, PASS_SUN.z);
+    if (daylight) {
+      sun.color.set(daylight.sun);
+      sun.intensity = daylight.direct;
+      ambient.intensity = daylight.diffuse;
+    }
+    if (pass) sun.position.set(PASS_SUN.x, PASS_SUN.y, PASS_SUN.z);
     u.sunDirection.value.copy(sun.position).normalize(); u.sunlight.value.copy(sun.color);
     if (rain) u.sunlight.value.multiplyScalar(0.08);
     this.ridges.geometry.dispose();
@@ -497,6 +521,10 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       this.cascadeTile = undefined;
       this.flowMap.value = null;
     }
+    if (this.mossyStone && !used.has(this.mossyStone.map)) {
+      this.mossyStone.map.dispose();
+      this.mossyStone = undefined;
+    }
     if (this.groundTile && !used.has(this.groundTile)) {
       this.groundTile.dispose();
       this.groundTile = undefined;
@@ -533,6 +561,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     const creek = water && material.userData.creek;
     const cascade = creek && material.userData.cascade;
     const aerial = water && material.userData.aerial;
+    const bridge = water && material.userData.footbridge;
     const currents = aerial || (creek && !cascade);
     const { weather, clockTime, lightweight, sunDirection, sunlight, bottom, valleyMist } = this.material.uniforms;
     const passRange: number | undefined = material.userData.passRange;
@@ -631,7 +660,8 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       return;
     }
     if (material.name === 'bark') {
-      material.customProgramCacheKey = () => 'bark' + rangeKey;
+      const birch = !!material.userData.birch;
+      material.customProgramCacheKey = () => (birch ? 'birch' : 'bark') + rangeKey;
       material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, { weather, lightweight });
         shader.vertexShader = 'varying vec3 wood; varying float trunkHeight;\n' + shader.vertexShader.replace(
@@ -650,7 +680,13 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
               float root = 1. - smoothstep(.05, 1.8, wood.y + .85 * knot);
               float surfaceHeight = .021 * grain - .012 * fissure + .009 * knot;
               ${reliefNormal}
-              diffuseColor.rgb *= max(.32, 1.08 + .85 * knot + .53 * grain - .48 * fissure);
+              ${birch ? `
+              // Horizontal lenticels, torn dark edges and older bark at the roots.
+              float fleck = texture2D(weather, vec2(wood.x + wood.z * .53, wood.y * 5.1 + .24 * knot)).r;
+              float split = smoothstep(.63,.82, fleck + .16 * knot) * (1. - smoothstep(.04,.22,fwidth(wood.y)));
+              diffuseColor.rgb *= mix(vec3(1.16,1.18,1.2),vec3(.16,.13,.12),split);
+              diffuseColor.rgb *= 1. + .34 * knot - .73 * fissure * root;` : `
+              diffuseColor.rgb *= max(.32, 1.08 + .85 * knot + .53 * grain - .48 * fissure);`}
               diffuseColor.rgb *= mix(vec3(1.), vec3(.55, .72, .47), root);
             }`);
         mist(shader, 'trunkHeight');
@@ -802,6 +838,13 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     const cliff = material.name === 'road-cut';
     const rock = material.name === 'bedrock';
     const masonry = material.name === 'pass-stone';
+    if (material.userData.mossyStone && !this.mossyStone) {
+      this.mossyStone = passTile('mossy_rock_diff', texture => {
+        if (this.mossyStone?.map === texture) this.needsPaint = true;
+      });
+    }
+    const stoneScan = material.userData.mossyStone ? this.mossyStone : undefined;
+    if (stoneScan) used?.add(stoneScan.map);
     const detailed = cliff || rock || masonry || Boolean(material.userData.terrainDetail);
     if ((granite || detailed) && !this.groundTile && typeof Image !== 'undefined') {
       this.groundTile = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/ground.png', texture => {
@@ -896,11 +939,16 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       : landscape === 'prairie' ? `
           float gust = sin(dot(field, vec2(117., 31.)) * (6.283185307 / 4096.) + patchTint * 7. - clockTime * 1.6);
           diffuseColor.rgb *= 1. + vec3(.19, .095, .02) * smoothstep(.25, .95, gust + detailTint);` : '';
-    material.customProgramCacheKey = () => cascade ? 'mountain-cascade' : creek ? 'mountain-current' : aerial ? 'aerial-water' : water ? 'sunlit-water'
-      : `ground-${material.name}-${floor}-${landscape}-${detailed}-${granite}-${marsh}-${!!surfaceReady}-${!!material.userData.groveShade}${rangeKey}`;
+    material.customProgramCacheKey = () => cascade ? 'mountain-cascade' : creek ? 'mountain-current' : aerial ? 'aerial-water' : bridge ? 'lake-footbridge' : water ? 'sunlit-water'
+      : `ground-${material.name}-${floor}-${landscape}-${detailed}-${granite}-${marsh}-${!!surfaceReady}-${!!material.userData.groveShade}-${!!stoneScan}${rangeKey}`;
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, { weather, clockTime, lightweight, sunDirection, sunlight, bottom });
       mist(shader, 'landscapePosition.y');
+      if (stoneScan) {
+        shader.uniforms.stoneScan = { value: stoneScan.map };
+        shader.uniforms.stoneReady = stoneScan.ready;
+        shader.fragmentShader = 'uniform sampler2D stoneScan; uniform bool stoneReady;\n' + shader.fragmentShader;
+      }
       if (material.userData.groveShade) {
         shader.uniforms.groveShade = { value: material.userData.groveShade };
         shader.fragmentShader = 'uniform sampler2D groveShade;\n' + shader.fragmentShader.replace(
@@ -956,6 +1004,13 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         shader.vertexShader = 'varying float bedrock;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\nbedrock = uv.x;');
         shader.fragmentShader = 'varying float bedrock;\n' + shader.fragmentShader;
+      }
+      if (bridge) {
+        shader.uniforms.bridgeDeck = { value: bridge.deck };
+        shader.uniforms.bridgeOffset = { value: bridge.offset };
+        shader.vertexShader = 'uniform float bridgeOffset; varying vec2 lakeXZ;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nlakeXZ = position.xz - vec2(0., bridgeOffset);');
+        shader.fragmentShader = 'uniform vec4 bridgeDeck; varying vec2 lakeXZ;\n' + shader.fragmentShader;
       }
       if (cascade) {
         shader.uniforms.flowMap = this.flowMap;
@@ -1031,6 +1086,18 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             vec3 micro = axis.x * texture2D(groundTile, uvw.zy).rgb
               + axis.y * texture2D(groundTile, uvw.xz).rgb
               + axis.z * texture2D(groundTile, uvw.xy).rgb - .5;`}
+            ${stoneScan ? `
+            // Preserve moss colour on ledges and keep fractures continuous across
+            // steep banks and the sides of the buttresses without mesh UV seams.
+            if (stoneReady) {
+              vec3 st = landscapePosition * (431. / 4096.) + .043 * vec3(detailTint, grit, patchTint);
+              vec3 facet = axis.x * texture2D(stoneScan, st.zy).rgb
+                         + axis.y * texture2D(stoneScan, st.xz).rgb
+                         + axis.z * texture2D(stoneScan, st.xy).rgb;
+              float mineral = dot(facet, vec3(.24, .62, .14)) - .424;
+              micro.r = mix(micro.r, mineral * 1.5, .61);
+              diffuseColor.rgb *= mix(vec3(1.),clamp(facet * vec3(2.36,2.31,2.58),.36,1.58),.74 * rockMask);
+            }` : ''}
             float groundGrain = mix(micro.g, micro.b, ${landscape === 'desert' || landscape === 'wasteland' ? '1.' : 'dry'});
             // Height in metres. Share the filtered texels between the
             // material tint and its lighting, including on vertical rock faces.
@@ -1152,6 +1219,26 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
           outgoingLight = mix(outgoingLight, sunlight*vec3(.72,.83,.81),foam);
           ripple += .56*(riffle.r-.5);
           swell += .31*(riffle.g-.5);
+        }` : ''}
+        ${bridge ? `
+        // Intersect the reflected viewing ray with the vertical plane of the
+        // footbridge. Reuse the wave field instead of rendering another camera.
+        if (!lightweight && abs(eye.z) > .035 && eye.y > 0.) {
+          float travel = lakeXZ.y / eye.z;
+          float hitX = lakeXZ.x - travel * eye.x + .65 * ripple;
+          float span = bridgeDeck.x;
+          if (travel > 0. && abs(hitX) < span) {
+            float t = .5 + .5 * hitX / span;
+            float deckY = mix(bridgeDeck.z, bridgeDeck.w, t) + bridgeDeck.y * sin(t * 3.14159265);
+            float hitY = travel * eye.y + swell * 1.6 + ripple * .64;
+            float deck = 1. - smoothstep(.27, .72, abs(hitY - deckY + .22));
+            float rail = 1. - smoothstep(.11, .46, abs(hitY - deckY - 1.18));
+            float pier = (1. - smoothstep(.45, 1., abs(hitX - floor(hitX * 2. / span + .5) * span * .5)))
+                       * (1. - step(deckY, hitY));
+            vec3 red = vec3(.45,.083,.038) * (.27 + .73 * sunlight);
+            outgoingLight = mix(outgoingLight, mix(red, vec3(.072,.058,.05), max(deck,pier)),
+                                .63 * max(rail, max(deck, pier)));
+          }
         }` : ''}
         vec3 waterNormal = normalize(vec3(ripple * 0.33, 1., swell * 0.52));
         float sparkle = max(0., dot(reflect(-eye, waterNormal), sunDirection));

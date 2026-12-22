@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
+import { auxiliaryLens, mapLampProfiles } from './lamp-profile';
 import { applyDiffuser, emitters, stopIntensity } from './vehicle-lamps';
 import { LampGlow } from './showroom-glow';
 
@@ -12,6 +13,8 @@ function bicycleLights(root: THREE.Group) {
   const housing = new THREE.MeshStandardMaterial({ color: '#19232b' });
   const indicator = new THREE.MeshStandardMaterial({ color: '#4b2006', emissive: amber, roughness: .19 });
   const lens = new THREE.SphereGeometry(1,12,8);
+  mapLampProfiles(lens);
+  applyDiffuser(indicator, 'amber');
   const mounts = [-1,1].map(end => {
     const front = end < 0;
     const parent = root.getObjectByName(front ? 'Fork' : 'Frame')!;
@@ -22,6 +25,7 @@ function bicycleLights(root: THREE.Group) {
     const color = front ? white : red;
     const bulb = new THREE.Mesh(lens,
       new THREE.MeshStandardMaterial({ color: front ? '#36404c' : '#72121b', emissive: color, roughness: .19 }));
+    applyDiffuser(bulb.material, front ? 'head' : 'brake');
     bulb.scale.set(.047,.018,.012);
     bulb.position.z = end*.026;
     const signals = new THREE.Group();
@@ -52,8 +56,8 @@ function bicycleLights(root: THREE.Group) {
 
 // Switch the light behind the original lens. Both colours pass through the
 // same flutes and specular highlights, including while the doors are moving.
-function wireLens(material: THREE.MeshStandardMaterial, flash: THREE.Uniform<number>) {
-  applyDiffuser(material);
+function wireLens(material: THREE.MeshStandardMaterial, flash: THREE.Uniform<number>, brake: boolean) {
+  applyDiffuser(material, brake ? 'brake' : material.name === 'Amber' ? 'amber' : 'head');
   const diffuse = material.onBeforeCompile;
   material.onBeforeCompile = function(shader,renderer) {
     diffuse.call(this,shader,renderer);
@@ -82,6 +86,7 @@ function optics(lenses: Lens[], vehicle: VehicleDefinition, flash: THREE.Uniform
   const bike = vehicle.mode === 'motorcycle';
   const signals = new LampGlow(), headlights = new LampGlow(), tail = new LampGlow();
   for (const {geometry} of lenses) {
+    mapLampProfiles(geometry);
     const count = geometry.getAttribute('position').count;
     // Opposite signs leave a dark gap even on single triangles spanning both sides.
     geometry.setAttribute('indicatorWeight',new THREE.Int8BufferAttribute(new Int8Array(count),1,true));
@@ -91,8 +96,10 @@ function optics(lenses: Lens[], vehicle: VehicleDefinition, flash: THREE.Uniform
     const depth = bike ? .72 : .62 * (front ? spec?.nose ?? 2.16 : spec?.tail ?? 2.12);
     const main = lenses.filter(lens => lens.material.name !== 'Amber' && isStop(lens) !== front);
     const markers = lenses.filter(lens => lens.material.name === 'Amber');
-    const primary = main.find(lens => lens.material.name === 'Daylight') ?? main[0];
-    const color = front ? white.clone().lerp(primary.material.emissive,.78) : red;
+    // The dipped beam, coloured running light and auxiliary lamps need
+    // separate haloes even when their guides share the same housing.
+    const colors = new Map(main.map(lens => [lens, front ?
+      white.clone().lerp(lens.material.emissive,.94) : red]));
     let width = 0, inner = Infinity;
     for (const {geometry} of main) {
       const pos = geometry.getAttribute('position');
@@ -114,10 +121,16 @@ function optics(lenses: Lens[], vehicle: VehicleDefinition, flash: THREE.Uniform
     });
     for (const sign of [-1,1]) {
       const guide = new Map<number,THREE.Vector3>(), turn = new Map<number,THREE.Vector3>();
-      const sample = (points: Map<number,THREE.Vector3>, p: THREE.Vector3) => {
-        const key = Math.floor(Math.abs(p.x)/(bike ? .065 : .115));
+      const tints = new Map<number,THREE.Color>();
+      const sample = (points: Map<number,THREE.Vector3>, p: THREE.Vector3, tint?: THREE.Color) => {
+        // Quantise in both directions to cover tall pillar lights and roof pods.
+        const cell = bike ? .065 : .105;
+        const key = Math.floor(Math.abs(p.x)/cell) + 64*Math.floor(p.y/cell);
         const last = points.get(key);
-        if (!last || end*(p.z-last.z) > 0) points.set(key,p.clone());
+        if (last && end*(p.z-last.z) <= 0) return;
+        if (last) last.copy(p);
+        else points.set(key,p.clone());
+        if (tint) tints.set(key,tint);
       };
       const p = new THREE.Vector3();
       for (const lens of [...main,...markers]) {
@@ -135,19 +148,22 @@ function optics(lenses: Lens[], vehicle: VehicleDefinition, flash: THREE.Uniform
           const weight = marker ? Number(x > width*.48) : dedicated ? 0 :
             THREE.MathUtils.smoothstep(x,width-span,width-span*.36);
           indicatorWeight.setX(i,sign*weight);
-          if (!marker && x > width*.22) sample(guide,p);
+          if (!marker && x > width*.22) sample(guide,p,colors.get(lens));
           if (weight > .55) sample(turn,p);
         }
       }
       const normal = front ? headlights : tail;
       const scale = bike ? .65 : 1;
-      for (const v of guide.values()) {
+      const reflected = new THREE.Color(0);
+      for (const [key,v] of guide) {
         // Suppress only the glare that would wash out a nearby amber emitter.
         let dim = 0;
         for (const t of turn.values()) {
           dim = Math.max(dim,1-THREE.MathUtils.smoothstep(v.distanceTo(t)/scale,.04,.205));
         }
-        normal.add(v,color,end,.37*scale,-.25*scale,(front ? .66 : .43)/Math.sqrt(guide.size),dim);
+        const color = tints.get(key)!;
+        reflected.add(color);
+        normal.add(v,color,end,.32*scale,-.21*scale,(front ? .58 : .41)/Math.sqrt(guide.size),dim);
       }
       for (const v of turn.values()) signals.add(v,amber,end,.29*scale,-.22*scale,.83/Math.sqrt(turn.size));
       const pool = (points: Map<number,THREE.Vector3>, layer: LampGlow, tint: THREE.Color, beam: boolean) => {
@@ -158,7 +174,7 @@ function optics(lenses: Lens[], vehicle: VehicleDefinition, flash: THREE.Uniform
         layer.add(source,tint,end,(beam ? 1.08 : .77)*scale,beam ? 1.32 : .68,
           beam ? .26 : layer === signals ? .32 : .16);
       };
-      pool(guide,normal,color,front);
+      pool(guide,normal,reflected.multiplyScalar(1/Math.max(1,guide.size)),front);
       pool(turn,signals,amber,false);
     }
   }
@@ -185,7 +201,7 @@ export function showroomLights(root: THREE.Group, vehicle: VehicleDefinition) {
   if ((vehicle.edition ?? vehicle.id) === 'kite') {
     const light = new THREE.MeshStandardMaterial({color: '#d1edff', emissive: '#badfff'});
     for (const side of [-1,1]) {
-      const part = new THREE.Mesh(new THREE.BoxGeometry(.18,.026,.035).translate(side*.77,-.239,-2.54),light);
+      const part = new THREE.Mesh(auxiliaryLens(.18,.026,.035).translate(side*.77,-.239,-2.54),light);
       lenses[0].parent!.add(part);
       lenses.push(part);
     }
@@ -196,24 +212,25 @@ export function showroomLights(root: THREE.Group, vehicle: VehicleDefinition) {
   const bulbs = Array.from(new Set(lenses.map(lens => lens.material)),material => {
     const brake = lenses.some(lens => lens.material === material && isStop(lens));
     const marker = material.name === 'Amber';
-    wireLens(material,pulse);
+    wireLens(material,pulse,brake);
     const color = material.color.clone();
     // Keep the original colour of endurance lamps and edition-specific DRLs.
     const peak = Math.max(material.emissive.r,material.emissive.g,material.emissive.b,.01);
     if (!marker) material.emissive.multiplyScalar((brake ? .98 : 1)/peak);
     const intensity = brake || marker ? material.emissiveIntensity :
-      material.name === 'Beam' ? 5.6 : material.name === 'Amber DRL' ? 1.9 : 3.6;
+      material.name === 'Beam' ? 3.2 : material.name === 'Amber DRL' ? 1.75 : 2.25;
     return {material,color,intensity,brake};
   });
   return (on: boolean, flash: boolean, braking: boolean) => {
     pulse.value = flash ? 1 : 0;
     for (const {material,color,intensity,brake} of bulbs) {
       const stop = brake && braking;
-      material.color.copy(color).multiplyScalar(stop || on ? .62 : brake ? .18 : .052);
+      material.color.copy(color).multiplyScalar(stop || on ? .62 : brake ? .44 : .22);
       material.emissiveIntensity = stop ? stopIntensity : on ? intensity : 0;
     }
     glow.front.visible = on;
     glow.rear.visible = on || braking;
+    glow.rear.material.uniforms.uPower.value = braking ? 1.45 : .52;
     glow.signals.visible = flash;
   };
 }

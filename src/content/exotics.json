@@ -12,22 +12,32 @@
     "exhaustX": 0, "exhaustY": 0.448, "exhaustInset": 0.006
   },
   "chiron": {
+    "driver": { "x": -0.36, "y": 0.927, "z": 0.06 },
     "halfTrack": 0.855, "halfBase": 1.355, "radius": 0.354, "width": 0.285,
     "rearAxle": { "halfTrack": 0.827, "radius": 0.372, "width": 0.355 },
     "nose": 2.36, "tail": 2.184, "bodyWidth": 2.038, "height": 1.212, "color": "166ad5",
     "exhaustX": 0.104, "exhaustY": 0.305, "exhaustInset": 0.006
   },
   "huayra": {
+    "driver": { "x": -0.34, "y": 0.901, "z": 0.035 },
     "halfTrack": 0.844, "halfBase": 1.398, "radius": 0.331, "width": 0.255,
     "rearAxle": { "halfTrack": 0.831, "radius": 0.367, "width": 0.335 },
     "nose": 2.397, "tail": 2.208, "bodyWidth": 2.036, "height": 1.169, "color": "b59567",
     "exhaustX": 0.052, "exhaustY": 0.673, "exhaustInset": 0.005
   },
+  "svj": {
+    "halfTrack": 0.861, "halfBase": 1.35, "radius": 0.339, "width": 0.255,
+    "rearAxle": { "halfTrack": 0.838, "radius": 0.362, "width": 0.335 },
+    "nose": 2.471, "tail": 2.309, "bodyWidth": 2.03, "height": 1.136, "color": "f26318",
+    "driver": { "x": -0.355, "y": 0.872, "z": 0.034 },
+    "exhaustX": 0.28, "exhaustY": 0.623, "exhaustInset": 0.092
+  },
   "p918": {
     "halfTrack": 0.833, "halfBase": 1.365, "radius": 0.346, "width": 0.265,
     "rearAxle": { "halfTrack": 0.806, "radius": 0.364, "width": 0.325 },
     "nose": 2.398, "tail": 2.245, "bodyWidth": 1.94, "height": 1.167, "color": "c2c8ce",
-    "exhaustX": 0.414, "exhaustY": 0.945, "exhaustInset": 1.044
+    "driver": { "x": -0.345, "y": 0.902, "z": 0.04 },
+    "exhaustX": 0.301, "exhaustY": 1.024, "exhaustInset": 1.368
   },
   "f40": {
     "halfTrack": 0.797, "halfBase": 1.225, "radius": 0.31, "width": 0.245,
@@ -90,5 +100,145 @@
     "nose": 2.15, "tail": 2.147, "bodyWidth": 1.69, "height": 1.27, "color": "e8edf3",
     "driver": { "x": -0.33, "y": 0.991, "z": 0.332 },
     "exhaustX": 0.53, "exhaustY": 0.271, "exhaustInset": 0.025
+  },
+  "countach": {
+    "halfTrack": 0.86, "halfBase": 1.35, "radius": 0.344, "width": 0.255,
+    "rearAxle": { "halfTrack": 0.834, "radius": 0.365, "width": 0.355 },
+    "nose": 2.51, "tail": 2.36, "bodyWidth": 2.099, "height": 1.139, "color": "eee9d7",
+    "driver": { "x": -0.345, "y": 0.874, "z": -0.008 },
+    "exhaustX": 0.229, "exhaustY": 0.397, "exhaustInset": 0.048
+  },
+  "s13drift": {
+    "halfTrack": 0.744, "halfBase": 1.2375, "radius": 0.312, "width": 0.235,
+    "rearAxle": { "halfTrack": 0.75, "radius": 0.319, "width": 0.255 },
+    "nose": 2.174, "tail": 2.296, "bodyWidth": 1.76, "height": 1.29, "color": "a055e4",
+    "driver": { "x": -0.346, "y": 0.991, "z": 0.04 },
+    "exhaustX": 0.504, "exhaustY": 0.284, "exhaustInset": 0.016
+  },
+  "centenario": {
+    "halfTrack": 0.862, "halfBase": 1.35, "radius": 0.342, "width": 0.255,
+    "rearAxle": { "halfTrack": 0.839, "radius": 0.367, "width": 0.355 },
+    "nose": 2.539, "tail": 2.385, "bodyWidth": 2.062, "height": 1.143, "color": "474e5c",
+    "driver": { "x": -0.356, "y": 0.868, "z": 0.014 },
+    "exhaustX": 0.105, "exhaustY": 0.36, "exhaustInset": 0.058
+  },
+  "zonda": {
+    "halfTrack": 0.838, "halfBase": 1.3925, "radius": 0.336, "width": 0.285,
+    "rearAxle": { "halfTrack": 0.822, "radius": 0.366, "width": 0.345 },
+    "nose": 2.53, "tail": 2.357, "bodyWidth": 2.01, "height": 1.166, "color": "256bbc",
+    "driver": { "x": -0.333, "y": 0.888, "z": -0.105 },
+    "exhaustX": 0.052, "exhaustY": 0.641, "exhaustInset": 0.096
+  },
+  "gemera": {
+    "halfTrack": 0.8235, "halfBase": 1.5, "radius": 0.35, "width": 0.295,
+    "rearAxle": { "halfTrack": 0.8135, "radius": 0.364, "width": 0.315 },
+    "nose": 2.43, "tail": 2.545, "bodyWidth": 1.988, "height": 1.295, "color": "afbac5",
+    "driver": { "x": -0.34, "y": 1.017, "z": 0.09 },
+    "exhaustX": 0.58, "exhaustY": 0.78, "exhaustInset": 0.18
+  },
+  "amgone": {
+    "halfTrack": 0.8395, "halfBase": 1.36, "radius": 0.339, "width": 0.285,
+    "rearAxle": { "halfTrack": 0.8145, "radius": 0.36, "width": 0.335 },
+    "nose": 2.42, "tail": 2.336, "bodyWidth": 2.01, "height": 1.261, "color": "b4c1cd",
+    "driver": { "x": -0.34, "y": 0.943, "z": 0.09 },
+    "exhaustX": 0.081, "exhaustY": 0.4, "exhaustInset": 0.06
+  },
+  "miura": {
+    "halfTrack": 0.7495, "halfBase": 1.25, "radius": 0.32, "width": 0.215,
+    "rearAxle": { "halfTrack": 0.7295, "radius": 0.325, "width": 0.255 },
+    "nose": 2.155, "tail": 2.205, "bodyWidth": 1.76, "height": 1.06, "color": "e9b811",
+    "driver": { "x": -0.34, "y": 0.782, "z": 0.09 },
+    "exhaustX": 0.531, "exhaustY": 0.263, "exhaustInset": 0.035
+  },
+  "one1": {
+    "halfTrack": 0.8425, "halfBase": 1.331, "radius": 0.34, "width": 0.265,
+    "rearAxle": { "halfTrack": 0.8025, "radius": 0.36, "width": 0.345 },
+    "nose": 2.298, "tail": 2.202, "bodyWidth": 1.996, "height": 1.15, "color": "d8d9d6",
+    "driver": { "x": -0.34, "y": 0.872, "z": -0.08 },
+    "exhaustX": 0.066, "exhaustY": 0.4, "exhaustInset": 0.09
+  },
+  "rimac": {
+    "halfTrack": 0.7995, "halfBase": 1.375, "radius": 0.335, "width": 0.265,
+    "rearAxle": { "halfTrack": 0.7995, "radius": 0.335, "width": 0.265 },
+    "nose": 2.28, "tail": 2.268, "bodyWidth": 1.91, "height": 1.07, "color": "196ad9",
+    "driver": { "x": -0.34, "y": 0.792, "z": 0.09 },
+    "exhaustX": 0, "exhaustY": 0, "exhaustInset": 0
+  },
+  "cayman": {
+    "halfTrack": 0.755, "halfBase": 1.242, "radius": 0.337, "width": 0.245,
+    "rearAxle": { "halfTrack": 0.73, "radius": 0.352, "width": 0.295 },
+    "nose": 2.236, "tail": 2.22, "bodyWidth": 1.801, "height": 1.269, "color": "fbbd15",
+    "driver": { "x": -0.34, "y": 0.991, "z": 0.09 },
+    "exhaustX": 0.43, "exhaustY": 0.28, "exhaustInset": 0.036
+  },
+  "turbo930": {
+    "halfTrack": 0.757, "halfBase": 1.1355, "radius": 0.315, "width": 0.215,
+    "rearAxle": { "halfTrack": 0.737, "radius": 0.319, "width": 0.255 },
+    "nose": 2.055, "tail": 2.236, "bodyWidth": 1.775, "height": 1.32, "color": "a12524",
+    "driver": { "x": -0.34, "y": 1.042, "z": 0.09 },
+    "exhaustX": 0.537, "exhaustY": 0.285, "exhaustInset": 0.09
+  },
+  "vulcan": {
+    "halfTrack": 0.8545, "halfBase": 1.3955, "radius": 0.341, "width": 0.305,
+    "rearAxle": { "halfTrack": 0.8345, "radius": 0.36, "width": 0.345 },
+    "nose": 2.47, "tail": 2.337, "bodyWidth": 2.06, "height": 1.186, "color": "287652",
+    "driver": { "x": -0.34, "y": 0.908, "z": 0.09 },
+    "exhaustX": 0.717, "exhaustY": 0.289, "exhaustInset": 0.174
+  },
+  "veneno": {
+    "halfTrack": 0.887, "halfBase": 1.35, "radius": 0.344, "width": 0.255,
+    "rearAxle": { "halfTrack": 0.837, "radius": 0.367, "width": 0.355 },
+    "nose": 2.53, "tail": 2.49, "bodyWidth": 2.075, "height": 1.165, "color": "88919a",
+    "driver": { "x": -0.34, "y": 0.887, "z": -0.08 },
+    "exhaustX": 0.16, "exhaustY": 0.375, "exhaustInset": 0.106
+  },
+  "r8": {
+    "halfTrack": 0.8245, "halfBase": 1.325, "radius": 0.332, "width": 0.245,
+    "rearAxle": { "halfTrack": 0.7945, "radius": 0.35, "width": 0.305 },
+    "nose": 2.235, "tail": 2.191, "bodyWidth": 1.94, "height": 1.24, "color": "bd191a",
+    "driver": { "x": -0.34, "y": 0.962, "z": 0.09 },
+    "exhaustX": 0.622, "exhaustY": 0.279, "exhaustInset": 0.112
+  },
+  "fordgt": {
+    "halfTrack": 0.856, "halfBase": 1.355, "radius": 0.335, "width": 0.245,
+    "rearAxle": { "halfTrack": 0.816, "radius": 0.36, "width": 0.325 },
+    "nose": 2.476, "tail": 2.287, "bodyWidth": 2.003, "height": 1.11, "color": "1163d5",
+    "driver": { "x": -0.34, "y": 0.832, "z": -0.08 },
+    "exhaustX": 0.2, "exhaustY": 0.553, "exhaustInset": 0.101
+  },
+  "m570s": {
+    "halfTrack": 0.822, "halfBase": 1.335, "radius": 0.328, "width": 0.225,
+    "rearAxle": { "halfTrack": 0.792, "radius": 0.353, "width": 0.285 },
+    "nose": 2.305, "tail": 2.225, "bodyWidth": 1.915, "height": 1.202, "color": "f76712",
+    "driver": { "x": -0.34, "y": 0.924, "z": 0.09 },
+    "exhaustX": 0.64, "exhaustY": 0.333, "exhaustInset": 0.144
+  },
+  "dbs": {
+    "halfTrack": 0.8095, "halfBase": 1.37, "radius": 0.34, "width": 0.245,
+    "rearAxle": { "halfTrack": 0.7845, "radius": 0.354, "width": 0.295 },
+    "nose": 2.295, "tail": 2.427, "bodyWidth": 1.91, "height": 1.28, "color": "496279",
+    "driver": { "x": -0.34, "y": 1.002, "z": 0.09 },
+    "exhaustX": 0.617, "exhaustY": 0.26, "exhaustInset": 0.11
+  },
+  "mx5": {
+    "halfTrack": 0.7945, "halfBase": 1.155, "radius": 0.304, "width": 0.225,
+    "rearAxle": { "halfTrack": 0.7845, "radius": 0.312, "width": 0.245 },
+    "nose": 1.921, "tail": 2.059, "bodyWidth": 1.86, "height": 1.229, "color": "cc2033",
+    "driver": { "x": -0.34, "y": 0.951, "z": 0.09 },
+    "exhaustX": 0.465, "exhaustY": 0.234, "exhaustInset": 0.093
+  },
+  "r35nismo": {
+    "halfTrack": 0.797, "halfBase": 1.39, "radius": 0.349, "width": 0.255,
+    "rearAxle": { "halfTrack": 0.782, "radius": 0.355, "width": 0.285 },
+    "nose": 2.435, "tail": 2.255, "bodyWidth": 1.895, "height": 1.37, "color": "edf1f5",
+    "driver": { "x": -0.34, "y": 1.092, "z": 0.09 },
+    "exhaustX": 0.599, "exhaustY": 0.32, "exhaustInset": 0.112
+  },
+  "wrxsti": {
+    "halfTrack": 0.7545, "halfBase": 1.2625, "radius": 0.321, "width": 0.235,
+    "rearAxle": { "halfTrack": 0.7545, "radius": 0.321, "width": 0.235 },
+    "nose": 2.206, "tail": 2.259, "bodyWidth": 1.79, "height": 1.438, "color": "1748dc",
+    "driver": { "x": -0.34, "y": 1.16, "z": 0.09 },
+    "exhaustX": 0.541, "exhaustY": 0.288, "exhaustInset": 0.07
   }
 }

@@ -1,9 +1,13 @@
 import test from 'node:test';
+import { railFootprint } from '../src/simulation/track-collision.ts';
+import { getAircraft } from '../src/content/aircraft.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as THREE from 'three';
 import { RallyRenderer } from '../src/render/renderer.ts';
+import { WheelTravel } from '../src/render/wheel-travel.ts';
+import { RouteArrowColors } from '../src/render/route-arrows.ts';
 import { DustTrail, type HelmetPlumes } from '../src/render/dust-trail.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
@@ -30,15 +34,17 @@ import { flightBank } from '../src/simulation/flight.ts';
 
 // Exercise the production scene/camera update with GPU submission and assets omitted.
 // No browser, canvas, WebGL context, or game server is created.
-function cameraHarness(track: Track): RallyRenderer {
+function cameraHarness(track: Track, race?: Race): RallyRenderer {
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#b7b9a7', 140, 800);
   return Object.assign(Object.create(RallyRenderer.prototype), {
     track, contextAvailable: true, spectatorOccluders: [], freeCamera: new FreeCamera(),
+    wheelTravel: new WheelTravel(), routeArrows: new THREE.Vector4(), routeColors: new RouteArrowColors(),
+    weather: { night: false, rain: false },
     scene, scenery: { treeCount: 0, chunks: new SceneryChunks(scene) },
     camera: new THREE.PerspectiveCamera(64, 1, 0.12, 6500),
     sprintView: new SprintView(), flightView: new FlightView(), flightCue: new FlightCue(),
     car: track.definition.flight ? new FighterJet(getVehicle('falcon')) : { group: new THREE.Group(), update() {}, setLivery() {} },
-    rivals: { update() {} },
+    rivals: { group: new THREE.Group(), lineup: race?.opponents.cars, update() {} },
     rearLeft: new THREE.Vector3(), rearRight: new THREE.Vector3(),
     targetPosition: new THREE.Vector3(), targetLook: new THREE.Vector3(),
     sky: { position: new THREE.Vector3(), material: { uniforms: { manga: { value: false } } }, update() {} },
@@ -242,14 +248,14 @@ test('opposite rail scrapes share one batch, trail a reversing car, freeze on pa
     { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -500 }, { x: 0, y: 0, z: -1000 },
   ] });
   const race = new Race(track);
-  const view = cameraHarness(track);
+  const view = cameraHarness(track, race);
   const draw = () => view.render(race, idleControls(), 1 / 60);
   try {
     race.phase = 'racing';
-    race.placeOnTrack(100, track.boundaryEdge - vehicleClearance(race.vehicle) - .005, .15);
+    race.placeOnTrack(100, track.boundaryEdge - railFootprint(race.vehicle,.15).extent - .005, .15);
     race.speed = -7;
     const rival = race.opponents.cars[0];
-    const lane = -track.boundaryEdge + vehicleClearance(rival.vehicle) + .01;
+    const lane = -track.boundaryEdge + railFootprint(rival.vehicle).extent + .01;
     Object.assign(rival, { distance: 115, lane, targetLane: lane, speed: 35, planIn: 3 });
     rival.heading = track.positionInto(rival.position, rival.distance, lane);
     rival.collisionVelocity.x = -3;
@@ -263,8 +269,10 @@ test('opposite rail scrapes share one batch, trail a reversing car, freeze on pa
       batch.getMatrixAt(i, m);
       return new THREE.Vector3().setFromMatrixPosition(m);
     });
-    assert.ok(points.some(p => p.x > 0 && p.z < race.position.z));
-    assert.ok(points.some(p => p.x < 0 && p.z > rival.position.z));
+    const rear = race.scrapes.get('player')!, front = race.scrapes.get(rival.id)!;
+    assert.ok(rear.z > race.position.z && front.z < rival.position.z);
+    assert.ok(points.some(p => p.x > 0 && p.z < rear.z));
+    assert.ok(points.some(p => p.x < 0 && p.z > front.z));
     const frozen = batch.instanceMatrix.array.slice();
     race.pause();
     draw();
@@ -423,8 +431,8 @@ test('orbit follows each discipline, clears terrain and restores the selected ca
       [getStage('open-range'), getVehicle('apex'), 'free'],
       [DOWNHILL_STAGE, LONGBOARD, 'race'],
       [MTB_STAGE, MTB, 'race'],
-      [getStage('cloud-gates'), getVehicle('falcon'), 'air-obstacles'],
-      [getStage('open-sky'), getVehicle('falcon'), 'air-combat'],
+      [getStage('cloud-gates'), getVehicle('falcon'), 'race'],
+      [getStage('open-sky'), getAircraft('falcon'), 'free'],
     ] as const) {
       const track = new Track(stage), race = new Race(track, vehicle, event);
       const view = cameraHarness(track);
@@ -847,7 +855,7 @@ test('a high-speed fall keeps the rider and loose board in frame on a downhill b
 
 test('MTB rail recoil is lighter than a board strike and respects reduced motion', () => {
   const kick = (track: Track, reduced: boolean) => {
-    const race = new Race(track, track.definition.bikeTrail ? MTB : LONGBOARD), view = cameraHarness(track);
+    const race = new Race(track, track.definition.bikeTrail ? MTB : LONGBOARD), view = cameraHarness(track, race);
     Object.assign(view, { motionPreference: { matches: reduced } });
     race.phase = 'paused';
     race.railBrush = { start: 0, lastContact: 0, impulse: 1, impactSpeed: 18 };
@@ -867,7 +875,7 @@ test('a rail strike kicks once with impact speed while sparks keep streaming alo
   const track = new Track({ ...DOWNHILL_STAGE, points: [
     { x: 0, y: 100, z: 0 }, { x: 0, y: 50, z: -1000 }, { x: 0, y: 0, z: -2000 },
   ] });
-  const race = new Race(track, LONGBOARD), view = cameraHarness(track);
+  const race = new Race(track, LONGBOARD), view = cameraHarness(track, race);
   const board = new LongboardRider();
   Object.assign(view, { car: board });
   view.scene.add(board.group);

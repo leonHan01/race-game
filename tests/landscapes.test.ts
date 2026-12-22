@@ -10,7 +10,7 @@ import { buildFreeWorld } from '../src/render/free-world.ts';
 import { ScenicSky } from '../src/render/scenic-sky.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
-const examples = { quarry: 'wasteland', valley: 'prairie', pine: 'mountains', meadow: 'fields', 'dune-ring': 'desert' } as const;
+const examples = { quarry: 'wasteland', valley: 'prairie', pine: 'mountains', meadow: 'fields', 'crescent-dunes': 'desert' } as const;
 
 test('automatic landscapes and saved overrides preserve the route, weather and road surface', () => {
   for (const [id, landscape] of Object.entries(examples)) {

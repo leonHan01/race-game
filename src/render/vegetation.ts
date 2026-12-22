@@ -5,7 +5,7 @@ import type { Track } from '../simulation/track';
 import type { StageDefinition } from '../content/stages';
 import spruce from './generated/spruce.json';
 import { terrainNoise } from '../simulation/ground';
-import { isMesa } from './horizon';
+import { isMesa, panoramaFor } from './horizon';
 import { foliageNormals, understoryMaterial, understoryPatch } from './ecology';
 
 // A single shared trunk mesh. The fluted root collar continues under the
@@ -212,16 +212,16 @@ export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDe
   sample: (x: number, z: number, slope?: THREE.Vector2) => number, distance: (x: number, z: number) => number,
   shade: (x: number, z: number, radius: number, strength: number) => void, random: () => number,
   ledges?: THREE.InstancedMesh, crests: readonly { x: number; z: number }[] = []) {
-  const meadow = stage.downhill && (stage.scenery?.landscape === 'prairie' || stage.scenery?.landscape === 'fields');
+  const meadow = track.mountainPass && (stage.scenery?.landscape === 'prairie' || stage.scenery?.landscape === 'fields');
   const limit = meadow ? Math.min(5600, Math.ceil(track.length * .54))
-    : stage.downhill ? Math.min(8300, Math.ceil(track.length * 1.47))
+    : track.mountainPass ? Math.min(8300, Math.ceil(track.length * 1.47))
     : Math.min(6200, Math.ceil(track.length * stage.theme.density * .72));
   const trees = new THREE.InstancedMesh(sapling(),
     new THREE.MeshLambertMaterial({ name: 'foliage', side: THREE.DoubleSide, vertexColors: true }), limit);
   trees.name = 'mountain-forest';
   const spruce = usesSpruce(stage) || (!stage.scenery?.trees && !/jade|amber|maple|bamboo/.test(stage.id));
   const deciduous = new THREE.Color(stage.theme.trees)
-    .lerp(new THREE.Color(stage.weather.includes('秋晴') ? '#a3743b' : '#728048'), .48).multiplyScalar(1.51);
+    .lerp(new THREE.Color(panoramaFor(stage) === 'autumn' ? '#a3743b' : '#728048'), .48).multiplyScalar(1.51);
   if (meadow) deciduous.multiply(new THREE.Color(.41, .52, .61));
   trees.material.userData[spruce ? 'conifers' : 'broadleaf'] = true;
   trees.count = 0;
@@ -261,7 +261,7 @@ export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDe
   const slope = new THREE.Vector2();
   // Vary the length of the stand and leave side shoots along the contour.
   // Shorter groups in open meadow distribute the same pool across more sites.
-  const pass = stage.downhill;
+  const pass = track.mountainPass;
   for (let i = 0; i < limit / (pass ? 4 : 10) && trees.count < limit; i++) {
     const d = track.length * (pass ? i * .618034 % 1 : random());
     const side = pass ? (i % 2 ? 1 : -1) : (random() < .5 ? -1 : 1);

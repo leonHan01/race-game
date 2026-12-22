@@ -2,7 +2,6 @@ import { CITY_CLEARANCE } from '../content/city-maps';
 import type { FlightCue } from '../render/flight-view';
 import type { Race } from '../simulation/race';
 import { flightGates, FLIGHT_SPEED_MULTIPLIER, FLIGHT_NITRO_SPEED_BONUS_KMH, FLIGHT_MISSED_GATE_PENALTY } from '../simulation/flight';
-import { movingFlightGate } from '../simulation/air-obstacles';
 import { FLIGHT_STAGES } from '../content/flight-stages';
 import { AIRCRAFT } from '../content/aircraft';
 import { getAirframe, airframeWingSweep } from '../content/airframes';
@@ -72,7 +71,7 @@ export function updateFlightHUD(race: Race, cue?: FlightCue) {
   document.querySelectorAll<HTMLButtonElement>('.flight-actions button').forEach(button => { button.disabled = race.phase !== 'racing'; });
   if (race.isMixedJet || race.track.definition.freeRoam) return;
   const index = Math.min(race.splits.length, race.checkpointCount - 1);
-  const gate = race.eventId === 'air-obstacles' ? movingFlightGate(race.track, index, race.elapsed) : flightGates(race.track)[index];
+  const gate = flightGates(race.track)[index];
   const rise = gate.y - race.position.y;
   const distance = Math.hypot(gate.x - race.position.x, gate.y - race.position.y, gate.z - race.position.z);
   const desired = Math.atan2(-(gate.x - race.position.x), -(gate.z - race.position.z));
@@ -106,7 +105,7 @@ export function flightDialog(type: string, race: Race, formatTime: (time: number
   if (type === 'controls') return `<span class="eyebrow">FLIGHT / PILOT BRIEFING</span><h2>看准空门，控制高度。</h2><p class="dialog-intro">与五位飞行员同场低空竞速。金色双环标记下一座目标空门。</p><div class="controls-list">${[
     ...(race.isFlyingRider ? flyingRiderControls : [['W / ↑', '加速前进'], ['S / ↓', '空中减速 · 可以悬停'], ['A / D · ← / →', '快速转弯 · 松开后回平'], ['按住 SPACE', '上升 · 松开后逐渐稳住高度'], ['双击 SPACE', '360° 翻滚 · 默认向右，按住左方向则向左'], ['Q', '下降 · 松开后逐渐稳住高度'], ['SHIFT', '消耗能量加速 · 松开自动充能']]),
     ['R', '救援回航线 · 罚时 5 秒'], ['C', '跟随 / 低位视角'], ['ESC / P', '暂停 / 继续'],
-  ].map(([key, action]) => `<div><kbd>${key}</kbd><strong>${action}</strong></div>`).join('')}</div><p class="driver-tip">航线共有 ${race.checkpointCount} 座空门，正确穿过可免罚。每漏过一门自动罚时 ${FLIGHT_MISSED_GATE_PENALTY} 秒，并切换到下一目标，无需掉头补穿；最后一道门也适用。带翼圆圈表示沿当前速度和方向飞到门环时的落点。预计 4 秒内到达时，青色表示能穿过，橙色表示需要调整。移动门按预计到达时的位置判断。飞行器可相互穿越，避免拥挤碰撞。机身触及地面或水面会立即坠毁，本局失败且不保存完赛成绩；最高高度为 ${race.track.definition.flight!.ceiling} 米。触屏使用上升、下降和加速按钮。成绩、机型与地图选择独立保存。</p>${back}`;
+  ].map(([key, action]) => `<div><kbd>${key}</kbd><strong>${action}</strong></div>`).join('')}</div><p class="driver-tip">航线共有 ${race.checkpointCount} 座空门，正确穿过可免罚。每漏过一门自动罚时 ${FLIGHT_MISSED_GATE_PENALTY} 秒，并切换到下一目标，无需掉头补穿；最后一道门也适用。带翼圆圈表示沿当前速度和方向飞到门环时的落点。预计 4 秒内到达时，青色表示能穿过，橙色表示需要调整。飞行器可相互穿越，避免拥挤碰撞。机身触及地面或水面会立即坠毁，本局失败且不保存完赛成绩；最高高度为 ${race.track.definition.flight!.ceiling} 米。触屏使用上升、下降和加速按钮。成绩、机型与地图选择独立保存。</p>${back}`;
   if (type === 'stage') return `<span class="eyebrow">FLIGHT / ${FLIGHT_STAGES.length} AIR COURSES</span><h2>下一站，飞向哪里。</h2><p class="dialog-intro">${disabled ? '当前比赛已暂停；返回主菜单后可切换航线。' : '河谷、峡湾与落日湿地，沿离地约 30–50 米的航线低空穿行。'}</p><div class="catalog-grid">${FLIGHT_STAGES.map(stage => {
     const preview = stagePreview(stage); const selected = stage.id === race.stageId;
     return `<button class="catalog-card ${selected ? 'selected' : ''}" data-stage="${stage.id}" ${disabled} aria-pressed="${selected}" style="--terrain:${stage.theme.ground};--route:${stage.theme.road}"><span class="catalog-top"><span>${stage.number} / ${stage.english}</span><b>${stage.level}</b></span>${preview.html}<strong>${stage.name}</strong><span class="catalog-description">${stage.description}</span><span class="catalog-specs">${(preview.length / 1000).toFixed(2)} KM · ${stage.flight!.gates} 座空门 · 直径 ${stage.flight!.radius * 2} M</span><span class="catalog-record">金牌 ${formatTime(preview.length / stage.goldSpeed)} · 当前机型最佳 ${formatTime(bestTime({ ...race, stageId: stage.id, vehicleId: race.vehicleId }))}</span><span class="catalog-choice">${selected ? '已选择 ✓' : '选择此航线 →'}</span></button>`;

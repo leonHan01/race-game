@@ -8,9 +8,15 @@ import { LIVERIES, settings } from '../src/settings.ts';
 import { showroomModels, showroomPage } from '../src/ui/showroom-ui.ts';
 import { photoPanel, showroomPhotos } from '../src/ui/showroom-photos.ts';
 import { showroomBrands, showroomFinish, showroomOptions, showroomPaths } from '../src/ui/showroom-catalog.ts';
+import { bindShowroomPicker } from '../src/ui/showroom-picker.ts';
+import { showroomFlags, saveShowroomFlags } from '../src/ui/showroom-flags.ts';
+import { showroomSource, showroomSourceLight } from '../src/ui/showroom-source.ts';
+import sources from '../scripts/exotic_sources.json';
+import components from '../scripts/touring_sources.json';
 import { showroomFilter, showroomSearchKeys } from '../src/ui/showroom-search.ts';
 import { VehicleShowroom, frameShowroom } from '../src/render/showroom.ts';
 import { fitVelocityBody } from '../src/render/velocity-body.ts';
+import { shapeSideProfile } from '../src/render/side-profile.ts';
 import { Driver } from '../src/render/driver.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-model.ts';
@@ -57,6 +63,8 @@ test('showroom groups all paint choices by displayed model', () => {
   assert.equal(seen.size, showroomModels.length);
   const path = (id: string) => showroomPaths[showroomModels.findIndex(v => v.id === id)];
   assert.equal(path('gt3rpinky').model.name, '911 GT3 R');
+  assert.equal(path('m4gaha').model.name, 'M4 GT3 GAHA RACING');
+  assert.notEqual(path('m4gaha').model, path('m4gt3').model);
   assert.ok(path('gt3rpinky').model.finishes.some(f => f.name === '22 樱花'));
   assert.equal(path('gt3rsmist').finishes[0].name, '雾蓝灰 · 香槟金轮毂');
   assert.equal(path('g63').brand, path('amgbull3').brand);
@@ -97,11 +105,11 @@ test('showroom search covers the catalogue with full pinyin, initials and mixed 
   assert.deepEqual(results('梅赛德斯 AMG GT3 EVO'), [getVehicle('amgbull3').name]);
   assert.equal(results('fenhong shachi')[0], getVehicle('gt3rpinky').name);
   assert.equal(results('leinuo rs01')[0], getVehicle('rs01').name);
-  assert.deepEqual(results('kenisaige'), ['柯尼塞格 Jesko Absolut', '柯尼塞格 Jesko', '柯尼塞格 Agera RS']);
+  assert.deepEqual(results('kenisaige'), ['柯尼塞格 Jesko Absolut', '柯尼塞格 Jesko', '柯尼塞格 Agera RS', '柯尼塞格 Gemera', '柯尼塞格 One:1']);
   assert.deepEqual(results('mazida rx7'), ['马自达 RX-7 FD', '马自达 RX-7 FC']);
   assert.deepEqual(results('ouyimen'), ['奔驰 300 SL 鸥翼门']);
   assert.deepEqual(results('nsx1990'), ['本田 NSX 1990']);
-  assert.deepEqual(results('帕加尼'), ['帕加尼 Huayra']);
+  assert.deepEqual(results('帕加尼'), ['帕加尼 Huayra', '帕加尼 Zonda Revolución']);
   assert.deepEqual(results('无此车型'), []);
 });
 
@@ -112,6 +120,18 @@ test('showroom photo sets use distinct local images and keep the correct body ac
     const set = showroomPhotos(vehicle);
     assert.ok(set, vehicle.id);
     const views = Object.values(set.views);
+    if (set.supplement) {
+      assert.equal(vehicle.mode, 'car', vehicle.id);
+      assert.equal(set.views.top, undefined, vehicle.id);
+      const panel = photoPanel(set);
+      assert.match(panel, /正俯视 · 暂缺/);
+      assert.doesNotMatch(panel, /popovertarget="photo-top"/);
+      assert.ok(panel.includes('查看' + set.supplement.label), vehicle.id);
+      views.push(set.supplement);
+    }
+    if (vehicle.mode === 'car' && set.views.top) {
+      assert.match(set.views.top.label ?? '', /正俯视/, vehicle.id);
+    }
     assert.equal(new Set(views.map(v => v.file)).size, views.length, vehicle.id);
     for (const view of views) {
       if (files.has(view.file)) continue;
@@ -124,10 +144,24 @@ test('showroom photo sets use distinct local images and keep the correct body ac
   assert.equal(photos('gt3rpinky'), photos('gt3rsakura'));
   assert.notEqual(photos('laferrari').subject, photos('f458').subject);
   assert.match(photoPanel(photos('tomahawkx')), /暂无实拍/);
-  assert.match(photoPanel(photos('swift')), /斜俯/);
+  assert.match(photoPanel(photos('chiron')), /Bugatti Chiron · 正俯视/);
   const panel = photoPanel(photos('clipper'));
   assert.deepEqual([...panel.matchAll(/class="photo-preview" popovertarget="photo-(\w+)"/g)].map(m => m[1]),
     ['front', 'side', 'rear', 'top']);
+});
+
+test('Mustang GT3 side view keeps the projected axle spacing close to the reference', () => {
+  const camera = new THREE.PerspectiveCamera(32,1,.05,100);
+  const bounds = new THREE.Box3(new THREE.Vector3(-1.164,0,-2.4),new THREE.Vector3(1.164,1.31,2.55));
+  const stage = { top: 0, width: 1376, height: 470 };
+  frameShowroom(camera,bounds,-Math.PI/2,0,1,1376,470,stage,true);
+  camera.updateMatrixWorld(true);
+  const project = (x: number,z: number) => new THREE.Vector3(x,.348,z).project(camera).x;
+  const wheelbase = project(-1,1.36)-project(-1,-1.36);
+  const length = project(-1,2.55)-project(0,-2.4);
+  assert.ok(Math.abs(533*wheelbase/length-293)<3);
+  frameShowroom(camera,bounds,0,.24,1,1376,470,stage);
+  assert.equal(camera.near,.05);
 });
 
 test('all corners fit the usable viewport throughout a full orbit on phone and desktop', () => {
@@ -217,6 +251,7 @@ test('the helmet stays under the roof and behind the windscreen across the fleet
       const bytes = readFileSync(new URL('../public' + path + '.glb', import.meta.url));
       shell = (await loader.parseAsync(Uint8Array.from(bytes).buffer, '')).scene;
       if (vehicle.velocity) fitVelocityBody(shell, vehicle);
+      shapeSideProfile(shell.getObjectByName((vehicle.edition ?? id) + '_body')!, vehicle);
       if (vehicle.suspension) shell.position.y = -vehicle.suspension.radius;
     } else {
       shell = buildVehicleBody(vehicle, createVehicleMaterials('#fff', '#ccc'), 'player', undefined, true);
@@ -255,14 +290,11 @@ test('the helmet stays under the roof and behind the windscreen across the fleet
   }
 });
 
-test('the studio sleeps when idle, supports touch zoom and releases each preview on exit', () => {
-  const gradient = { addColorStop() {} };
-  const ctx = { createRadialGradient: () => gradient, createLinearGradient: () => gradient,
-    save() {}, restore() {}, scale() {}, transform() {}, moveTo() {}, lineTo() {}, fill() {}, strokeText() {},
-    fillRect() {}, fillText() {}, beginPath() {},
-    arc() {}, stroke() {}, translate() {}, rotate() {} };
+function showroomDOM() {
   class Element extends EventTarget {
     pressed = false;
+    flagged = false;
+    textContent = '';
     hidden = false;
     value = '';
     innerHTML = '';
@@ -280,7 +312,10 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     click() { this.fire('click'); }
     dataset: {view?: string} = {};
     setPointerCapture() {}
-    setAttribute(key: string, value: string) { if (key === 'aria-pressed') this.pressed = value === 'true'; }
+    setAttribute(key: string, value: string) {
+      if (key === 'aria-pressed') this.pressed = value === 'true';
+      if (key === 'data-flagged') this.flagged = value === 'true';
+    }
     getBoundingClientRect() { return { top: 130, width: 1027, height: 550 }; }
     querySelector(selector: string) {
       if (selector === '.photo-zoom:popover-open') return this.popoverOpen ? this : null;
@@ -311,15 +346,140 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     Object.defineProperty(event, 'target', { value: focused });
     root.dispatchEvent(event);
   };
-  const choices = showroomModels.map(model => Object.assign(new Element(), { innerHTML: model.name }));
-  const elements = new Map([['.showroom-stage', stage], ['.showroom-current', current], ['#showroom-list', picker], ['input', search],
+  const choices = showroomModels.map(model => Object.assign(new Element(), { innerHTML: showroomSourceLight(model) + model.name }));
+  const flag = new Element(), filter = new Element();
+  const elements = new Map([['.showroom-flag', flag], ['.showroom-flag-filter', filter],
+    ['.showroom-stage', stage], ['.showroom-current', current], ['#showroom-list', picker], ['input', search],
     ['.showroom-more', more], ['#showroom-more-brands', extraBrands], ['.showroom-photos', photos]]);
-  const buttons = ['next','demo','driver','reset','auto','lights','hazards','doors'].map(view => {
+  const buttons = ['next','demo','driver','reset','auto','lights','hazards','doors','hood','trunk'].map(view => {
     const button = new Element(); button.dataset.view = view;
     elements.set('[data-view=' + view + ']', button);
     return button;
   });
-  const [next, demo, closeUp, reset, auto, lights, hazards, doors] = buttons;
+  return { root, stage, current, picker, search, photos, tabs, panels, choices, more, extraBrands,
+    buttons, flag, filter, keydown, focused: () => focused };
+}
+
+test('green lights distinguish adapted models from measurement references and unused candidates', () => {
+  const html = showroomPage();
+  const adapted = new Set([...Object.keys(sources), ...Object.keys(components), 'rx7fd']);
+  const rows = new Map([...html.matchAll(/<button data-model="([^"]+)"[^>]*>(.*?)<\/button>/g)]
+    .map(match => [match[1],match[2]]));
+  for (const car of showroomModels) {
+    assert.equal(showroomSource(car) === '开源改造', adapted.has(car.velocity ? car.id : car.edition ?? car.id), car.id);
+    assert.equal(rows.get(car.id)?.includes('class="showroom-source"'), !!showroomSource(car), car.id);
+  }
+  for (const id of ['senna','gtr','veyron','gt3rpinky']) assert.match(rows.get(id)!, /开源参考/);
+  for (const id of ['laferrari','rs992','jetv8']) assert.doesNotMatch(rows.get(id)!, /开源/);
+});
+
+test('original racer badges follow the displayed model and paint, excluding Velocity conversions', () => {
+  const originals = new Set(['kite', 'chisel', 'quartz', 'anvil', 'laurel', 'clipper', 'spire', 'mammoth']);
+  const { root, current, choices, tabs, panels } = showroomDOM();
+  const ac = new AbortController();
+  const picker = bindShowroomPicker(root as unknown as HTMLDialogElement, ac.signal, () => {}, () => {});
+  try {
+    for (const [index, vehicle] of showroomModels.entries()) {
+      const original = originals.has(showroomPaths[index].model.id);
+      assert.equal(choices[index].innerHTML.includes('原创赛车'), original, vehicle.id);
+      if (!original) continue;
+      for (const finish of showroomOptions(index)) {
+        picker.update(finish);
+        assert.match(current.innerHTML, /原创赛车/, vehicle.id);
+      }
+    }
+    const index = (id: string) => showroomModels.findIndex(v => v.id === id);
+    picker.update(showroomFinish(index('chisel'), 0));
+    tabs[1].click();
+    assert.match(panels[1].innerHTML, /原创赛车/);
+    picker.update(showroomFinish(index('f12022'), 0));
+    assert.doesNotMatch(current.innerHTML, /原创赛车/);
+  } finally {
+    ac.abort();
+  }
+});
+
+test('red flags persist per displayed model, coexist with green and can be reviewed and cleared', () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  let record = '["stale-id",42]';
+  let blocked = false;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: () => record,
+    setItem: (key: string, value: string) => {
+      assert.equal(key,'dustline-showroom-flags');
+      if (blocked) throw Error('storage disabled');
+      record = value;
+    },
+  } });
+  const ac = new AbortController();
+  const index = (id: string) => showroomModels.findIndex(v => v.id === id);
+  function open(id: string) {
+    const dom = showroomDOM();
+    const picker = bindShowroomPicker(dom.root as unknown as HTMLDialogElement, ac.signal,
+      finish => picker.update(finish), () => {});
+    picker.update(showroomFinish(index(id), 0));
+    return dom;
+  }
+  try {
+    const first = open('gt3rpinky');
+    assert.equal(first.filter.textContent, '红灯 0');
+    first.tabs[1].click();
+    assert.match(first.panels[1].innerHTML, /开源参考/);
+    first.flag.click();
+    assert.ok(first.flag.pressed && first.current.flagged);
+    assert.match(first.current.innerHTML, /开源参考/);
+    assert.equal(first.panels[1].options.filter(b => b.flagged).length, 1);
+    assert.ok(first.choices[index('gt3rsakura')].flagged);
+    first.choices[index('svj')].click();
+    assert.ok(!first.flag.pressed && !first.current.flagged);
+    first.flag.click();
+    const second = open('svj');
+    assert.ok(second.flag.pressed && second.current.flagged);
+    assert.match(second.current.innerHTML, /开源改造/);
+    second.filter.click();
+    assert.equal(second.filter.textContent, '红灯 2');
+    assert.equal(second.choices.filter(b => !b.hidden).length, 2);
+    second.search.value = '911';
+    second.search.fire('input');
+    const matches = second.choices.filter(b => !b.hidden);
+    assert.equal(matches.length, 1);
+    matches[0].click();
+    assert.ok(second.flag.pressed && second.filter.pressed);
+    second.flag.click();
+    assert.ok(second.choices.every(b => b.hidden));
+    assert.deepEqual([...showroomFlags()], ['svj']);
+    second.search.value = '';
+    second.search.fire('input');
+    second.choices[index('svj')].click();
+    second.flag.click();
+    assert.equal(second.filter.textContent, '红灯 0');
+    assert.ok(!second.current.flagged);
+    assert.match(second.current.innerHTML, /开源改造/);
+    assert.equal(record, '[]');
+    blocked = true;
+    second.flag.click();
+    assert.ok(open('svj').flag.pressed);
+    assert.match(second.flag.textContent, /仅本次/);
+    blocked = false;
+    saveShowroomFlags(new Set());
+    record = 'invalid';
+    assert.equal(showroomFlags().size, 0);
+  } finally {
+    ac.abort();
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else Reflect.deleteProperty(globalThis,'localStorage');
+  }
+});
+
+test('the studio sleeps when idle, supports touch zoom and releases each preview on exit', () => {
+  const gradient = { addColorStop() {} };
+  const ctx = { createRadialGradient: () => gradient, createLinearGradient: () => gradient,
+    save() {}, restore() {}, scale() {}, transform() {}, moveTo() {}, lineTo() {}, fill() {}, strokeText() {},
+    fillRect() {}, fillText() {}, beginPath() {},
+    arc() {}, stroke() {}, translate() {}, rotate() {} };
+  const { root, stage, current, picker, search, photos, tabs, panels, choices, more, extraBrands,
+    buttons, keydown, focused } = showroomDOM();
+  const [next, demo, closeUp, reset, auto, lights, hazards, doors, hood, trunk] = buttons;
   let studio: THREE.Scene;
   let backdrop: THREE.Texture | undefined;
   let backdropReleases = 0;
@@ -410,23 +570,23 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     current.click();
     assert.equal(picker.hidden, true);
     current.click();
-    assert.equal(focused, tabs[0]);
+    assert.equal(focused(), tabs[0]);
     assert.equal(picker.hidden, false);
     draw(1900);
     keydown('ArrowUp');
-    assert.equal(focused, more);
+    assert.equal(focused(), more);
     panels[0].pick(more);
     assert.equal(extraBrands.hidden, false);
     tabs[0].focus();
     keydown('ArrowUp');
-    assert.equal(focused, panels[0].options.at(-1));
+    assert.equal(focused(), panels[0].options.at(-1));
     panels[0].pick(showroomBrands.findIndex(brand => brand.name === 'KITE'));
     assert.match(panels[1].innerHTML, /F9/);
     tabs[0].click();
     panels[0].pick(more);
     assert.equal(extraBrands.hidden, true);
     panels[0].pick(showroomBrands.findIndex(brand => brand.name === '保时捷'));
-    assert.equal(focused, tabs[1]);
+    assert.equal(focused(), tabs[1]);
     assert.match(panels[1].innerHTML, /911 GT3 R/);
     assert.doesNotMatch(panels[1].innerHTML, /GT-R R35/);
     assert.ok(choices[0].pressed);
@@ -438,7 +598,7 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     panels[1].scrollTop = 24;
     models[0].focus();
     panels[1].pick(0);
-    assert.equal(focused, models[0]);
+    assert.equal(focused(), models[0]);
     assert.equal(panels[1].options, models);
     assert.equal(panels[1].scrollTop, 24);
     assert.ok(models[0].pressed && !panels[1].hidden && panels[2].hidden);
@@ -451,7 +611,7 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     assert.ok(panels[1].hidden && !panels[2].hidden);
     assert.match(panels[2].innerHTML, /暮紫渐变/);
     keydown('Home');
-    assert.equal(focused, tabs[0]);
+    assert.equal(focused(), tabs[0]);
     panels[0].pick(showroomBrands.findIndex(brand => brand.name === 'SWIFT'));
     panels[1].pick(0);
     draw(1950);
@@ -494,14 +654,14 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     keydown('Enter', { isComposing: true });
     assert.ok(choices[0].pressed);
     keydown('ArrowDown');
-    assert.equal(focused, choices[index]);
+    assert.equal(focused(), choices[index]);
     keydown('ArrowUp');
-    assert.equal(focused, search);
+    assert.equal(focused(), search);
     keydown('Enter');
     assert.ok(choices[index].pressed);
     assert.equal(picker.hidden, false);
     assert.equal(panels[2].hidden, false);
-    assert.equal(focused, tabs[2]);
+    assert.equal(focused(), tabs[2]);
     assert.match(panels[2].innerHTML, /暮紫渐变/);
     keydown('Escape');
     assert.equal(picker.hidden, true);
@@ -530,8 +690,29 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     const atRest = frames.length;
     draw(4100);
     assert.equal(frames.length,atRest);
+    hood.click(); draw(4200); draw(4490);
+    const bonnet = studio!.getObjectByName('showroom-hood')!;
+    const halfway = bonnet.rotation.x;
+    assert.ok(halfway > 0 && hood.pressed && !trunk.pressed);
+    hood.click(); draw(4500);
+    near(bonnet.rotation.x,halfway);
+    draw(4800);
+    assert.ok(!bonnet.visible);
+    hood.click(); trunk.click(); draw(4900); draw(5500);
+    assert.ok(bonnet.visible && studio!.getObjectByName('showroom-trunk')!.visible);
+    assert.ok(frames.at(-1)!.eye.z > 0);
+    const original = paint!;
+    panels[2].pick(2);
+    draw(5600);
+    assert.ok(bonnet.visible && hood.pressed && trunk.pressed);
+    assert.equal(paint!,original);
+    assert.equal(paint!.color.getHexString(),LIVERIES[1].color.slice(1));
+    assert.ok(bonnet.children[0].children.some(m => m instanceof THREE.Mesh && m.material === paint!));
+    const idle = frames.length;
+    draw(5700);
+    assert.equal(frames.length,idle);
     choices[0].click();
-    assert.ok(lights.pressed && !hazards.pressed && !doors.pressed);
+    assert.ok(lights.pressed && !hazards.pressed && !doors.pressed && !hood.pressed && !trunk.pressed);
     room.dispose(); next.fire('click'); choices[index].fire('click');
     assert.equal(backdropReleases, 1);
     assert.equal(disposed, 2);

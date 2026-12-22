@@ -128,9 +128,14 @@ def m4(face,hood):
                 for a in steps(0,2*pi,10)]
     patch(alloy,[boss(.027,.036),boss(.023,.052),boss(.017,.053)])
     patch(dark,[boss(.017,.053),boss(.002,.048)])
-    for v in (.197,.235,.273,.311):
+    for v in (() if b.spec.get('gaha') else (.197,.235,.273,.311)):
         ribbon(alloy,kidney,[(.087,v),(.328,v)],.032,.006)
-    if b.spec.get('gt3'):
+    if b.spec.get('gaha'):
+        insert(face,[(.397,.062,.41),(.448,.052,.55),(.54,.059,.511),
+                     (.635,.104,.35),(.69,.147,.176)],.036,cuts=6)
+        ribbon(black,face,[(.526,.539),(.82,.618),(.927,.63),(.949,.55),(.958,.21)],.018,.009)
+        louvres(kidney,[.754],.063,.39,.035,.008)
+    elif b.spec.get('gt3'):
         insert(face,[(.37,.076,.23),(.438,.07,.494),(.522,.067,.509),
                      (.636,.075,.471),(.753,.087,.133)],.032,cuts=6)
         ribbon(black,face,[(.434,.273),(.662,.273)],.043,.018)
@@ -143,19 +148,35 @@ def m4(face,hood):
         patch(black,[[face(x+dx,y,h) for dx,h in [(-.02,.019),(0,.044),(.008,.042)]]
                      for x,y in path])
         ribbon(alloy,face,path,.045,.004)
-    # Two thin vertical canards and a cupped return on the outer splitter.
-    for u in (.919,.98):
-        ribbon(black,face,[(u-.052,.06),(u,.193),(u-.009,.484),
-                           (u-.044,.59)],.03,.014)
-    patch(black,[[face(u,v,h) for v,h in [(lo,.008),(lo,.053),(hi,.045)]]
-                 for u,lo,hi in [(.389,.117,.13),(.59,.022,.123),(.831,.026,.13),
-                                 (.902,.061,.193),(.958,.117,.233)]])
-    ribbon(alloy,face,[(.389,.12),(.59,.025),(.831,.029),(.902,.064),(.958,.12)],.055,.006)
-    patch(black if b.editions else yellow,[[face(u,v,h) for v,h in [(.031,.085),(.077,.069)]]
-                  for u in steps(0,.553,8)])
+    if b.editions and not b.spec.get('gt3'):
+        # The club shell uses a flush air curtain and a white lower valance.
+        insert(face,[(.771,.35,.552),(.805,.33,.572),(.852,.2,.534),(.885,.198,.449)],.02)
+    else:
+        # Two thin vertical canards and a cupped return on the outer splitter.
+        for u in (() if b.spec.get('gaha') else (.919,.98)):
+            ribbon(black,face,[(u-.052,.06),(u,.193),(u-.009,.484),
+                               (u-.044,.59)],.03,.014)
+        patch(black,[[face(u,v,h) for v,h in [(lo,.008),(lo,.053),(hi,.045)]]
+                     for u,lo,hi in [(.389,.117,.13),(.59,.022,.123),(.831,.026,.13),
+                                     (.902,.061,.193),(.958,.117,.233)]])
+        ribbon(alloy,face,[(.389,.12),(.59,.025),(.831,.029),(.902,.064),(.958,.12)],.055,.006)
+        patch(black if b.editions else yellow,[[face(u,v,h) for v,h in [(.031,.085),(.077,.069)]]
+                      for u in steps(0,.553,8)])
     for u in (() if b.editions else (.583,.663,.743)):
         ribbon(yellow,face,[(u+.019,.607),(u,.568),(u+.022,.535)],.008,.008)
     # A pair of slanted light guides on each smoked lens, beside the optics.
+    if b.spec.get('gaha'):
+        insert(face,[(.442,.764,.788),(.49,.75,.83),(.562,.727,.863),(.704,.741,.92),
+                     (.81,.768,.963),(.93,.84,.986),(.987,.895,.967)],.014,centre=glass,cuts=5)
+        violet = b.bpy.data.materials.get('Violet reflector') or b.material('Violet reflector','8214ed',.16,.24)
+        for u,v in [(.592,.809),(.776,.843)]:
+            optic(face,u,v+.016,.032,.37,.23,.024)
+            guide = [(u-.082,v+.043),(u-.073,v-.019),(u-.044,v-.05),
+                     (u+.021,v-.048),(u+.069,v-.02),(u+.087,v+.084)]
+            path = rounded(guide,.39)
+            rail(violet,[face(x,y,.025) for x,y in path],.021,8)
+            rail(led,[face(x,y,.044) for x,y in path],.0078,6)
+        return
     insert(face,[(.449,.749,.779),(.496,.721,.809),(.587,.697,.841),(.704,.706,.879),
                  (.795,.725,.918),(.905,.783,.931),(.982,.883,.91)],.013,centre=glass,cuts=3)
     for u,v in [(.58,.768),(.758,.799)]:
@@ -394,10 +415,12 @@ def gtr(face,hood):
     insert(face,[(.591,.099,.201),(.672,.1,.494),(.844,.113,.549),
                  (.903,.148,.548),(.954,.187,.428),(.969,.221,.253)],.022)
     louvres(face,[.208,.382],.674,.905,.033,.023,.016)
-    if not b.spec.get('gt3'):
-        # On the road bumper the DRL sits in the upper half of a tall
-        # dark pocket. Leave the opening below the strip unobstructed.
-        running_light(face,[(u,.419+.156*(u-.68)) for u in steps(.698,.89,8)],.041,.012)
+    # Short projector fins fan out into the tip of the road lamp.
+    for i in range(3):
+        u = .821+.028*i
+        v = .875+.02*i
+        ribbon(led,face,[(u,v),(u+.018,v+.036)],.036,.006)
+    running_light(face,[(u,.419+.156*(u-.68)) for u in steps(.698,.89,8)],.041,.012)
     ribbon(alloy,face,[(.354,.487),(.398,.563),(.463,.72),(.532,.857)],.037,.034)
     ribbon(nickel,face,[(.353,.491),(.413,.623),(.461,.729),(.532,.855)],.042,.015)
 
@@ -429,16 +452,18 @@ def f458(face,hood):
 
 
 def aventador(face,hood):
-    # Projector below the fork in the Y, with a sharply clipped outer corner.
-    insert(hood,[(-.052,.432,.468),(-.018,.461,.692),(.029,.505,.869),
-                 (.127,.576,.979),(.236,.692,.955),(.384,.826,.921),
-                 (.458,.893,.896)],.014,centre=glass)
-    optic(hood,.096,.801,.044,.7,.22,.032,14)
-    fork = (.141,.723)
-    stem = curve((-.026,.506),(.009,.566),(.071,.645),fork,7)
-    running_light(hood,stem+curve(fork,(.21,.782),(.296,.831),(.372,.875),7)[1:],.035,.009)
-    running_light(hood,curve(fork,(.161,.791),(.177,.879),(.184,.925),5),.035,.009)
-    ribbon(alloy,hood,[(.013,.693),(.021,.822),(.111,.934)],.023,.007)
+    # Clipped lower edge and swept outer corner. Keep the lens and
+    # both branches on the same wing coordinates as the surround.
+    surround = [(-.031,.757,.818),(-.024,.651,.901),(-.012,.585,.946),
+                (.036,.567,.957),(.139,.573,.96),(.208,.594,.96),
+                (.402,.861,.947),(.446,.927,.941)]
+    insert(hood,rounded(surround,.25),.014,centre=glass,cuts=8,bevel=(.035,.042))
+    optic(hood,.096,.801,.0375,.7,.22,.034,24)
+    fork = (.017,.854)
+    stem = curve((-.008,.638),(-.004,.701),(.009,.785),fork,12)
+    running_light(hood,stem+curve(fork,(.11,.885),(.242,.905),(.346,.923),18)[1:],.026,.009)
+    running_light(hood,curve(fork,(.04,.784),(.08,.688),(.169,.635),12),.026,.009)
+    ribbon(alloy,hood,curve((.18,.645),(.236,.709),(.288,.793),(.34,.85),8),.019,.004)
     insert(face,[(.243,.496,.537),(.423,.134,.647),(.819,.089,.793),
                  (.972,.088,.434)],.023,cuts=7)
     ribbon(alloy,face,[(.302,.544),(.563,.662),(.807,.748),(.944,.398)],.042,.012)
@@ -475,12 +500,17 @@ def veyron(face,hood):
                  (.693,.176,.523),(.842,.202,.52),(.906,.261,.47),(.911,.321,.418)],.024)
     for v in [.245,.312,.379,.446]:
         ribbon(black,face,[(u,v+.067*(u-.4)) for u in steps(.408,.857,9)],.028,.005)
+    for u in steps(.435,.823,12):
+        ribbon(alloy,face,[(u,.212),(u+.019,.457)],.029,.002)
     # A shared silver reflector surrounds the three projector barrels.
     insert(face,[(.353,.669,.687),(.409,.671,.872),(.484,.675,.946),
                  (.737,.691,.974),(.884,.704,.957),(.923,.722,.91),
                  (.937,.746,.845)],.015,rim=alloy,centre=nickel)
     for u,v,r in [(.48,.808,.039),(.653,.813,.043),(.823,.823,.039)]:
         optic(face,u,v,r,.281,.3,.028,10)
+    for u in steps(.437,.879,12):
+        v = .709+.072*(u-.43)
+        tube(led,face(u,v,.028),face(u,v,.036),.007,8)
     ribbon(nickel,face,curve((.421,.682),(.559,.676),(.85,.686),(.926,.79),13),.031,.006)
 
 
@@ -586,6 +616,8 @@ def front_end(c):
     elif c.key=='gtr':
         insert(face,[(-.593,.176,.505),(-.536,.081,.763),(-.466,.074,.847),(-.358,.074,.862),
                      (0,.078,.847),(.358,.074,.862),(.466,.074,.847),(.536,.081,.763),(.593,.176,.505)],.023,cuts=8)
+        from blender_sports_rear import lattice
+        lattice(face,-.494,.494,.121,.457,.029,26,5)
         for v in [.171,.264,.358,.446]:
             ribbon(alloy,face,[(u,v) for u in steps(-.507,.507,13)],.034,.009)
         ribbon(nickel,face,[(u,.493) for u in steps(-.36,.36,12)],.041,.018)
@@ -624,6 +656,8 @@ def front_end(c):
             start,finish = .746,.716
         elif c.key=='m4':
             start,finish = (.622,.628) if b.spec.get('gt3') else (.568,.345)
+            if b.spec.get('gaha'):
+                start,finish = .747,.757
         elif c.key=='p1':
             start,finish = .395,.486
         # Carry the bonnet shut line over sharp creases without losing segments

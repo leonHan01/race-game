@@ -32,7 +32,8 @@ const palettes: Record<Landscape, Omit<StageDefinition['theme'], 'road' | 'shoul
 };
 
 export function supportsLandscape(stage: StageDefinition) {
-  return !stage.city && !stage.venue && !stage.flight && !stage.offroad;
+  // Velocity landmarks are authored against each map's own terrain, foliage and sky.
+  return !stage.velocity && !stage.city && !stage.venue && !stage.flight && !stage.offroad;
 }
 
 export function landscapeFor(stage: StageDefinition, setting: LandscapeSetting) {

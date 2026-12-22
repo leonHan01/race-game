@@ -1,14 +1,20 @@
-import type { SprayPattern } from '../content/spray-patterns';
-import { applySpray, sprayHalfHeight } from './vehicle-spray';
+import { sharedById, type PaintChoice } from '../content/shared-wraps';
+import { sharedEditionTexture, teamPanels } from './shared-wrap';
+import { isSprayPattern } from '../content/spray-patterns';
+import { applySpray, sprayTexture, gt3Prints, sprayHalfHeight } from './vehicle-spray';
 import * as THREE from 'three';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { teamWraps, type TeamWrap } from '../content/team-wraps';
 
 const white = '#fafaff', ink = '#111622', red = '#d81a2b', gold = '#ffcf29';
+const printRegions = Object.values(gt3Prints);
+const doorInsets: Record<string,number> = {
+  valkyrie:.27, scg003c:.12, missionx:.12, fvision75:.27, morgangt3:.19,
+};
 
 // Like the club editions, lay out the car nose to tail in 1000 units.
 // y=0 is the bonnet centre, 200 the shoulder and 416 the rocker panel.
-function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: VehicleDefinition) {
+function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: VehicleDefinition, shared: boolean) {
   const { inks: [base, rear, trim, type], layout, number, team } = design;
   const moto = vehicle.mode === 'motorcycle';
   const light = type.startsWith('#f');
@@ -41,6 +47,16 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
     ctx.fillText(value,0,0,width);
   }
 
+  if (vehicle.id === 'broncor' && !shared) {
+    // The horse, numbers and camouflage are part of the shell. Only the
+    // red panels receive the team print, with pinstripes above the arches.
+    rect(base,0,-416,1000,832);
+    for (const side of [-1,1]) {
+      rect(trim,741,side*203,136,side*2);
+      rect(rear,741,side*206,136,side*3);
+    }
+    return;
+  }
   if (vehicle.mode === 'bicycle') {
     // Only the enamel is printable. Keep original frame logos, forks and welds.
     rect(fade(260,810),0,-416,1000,832);
@@ -147,7 +163,7 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
       decal(x,y,() => text(label,c,h,w,edge));
     const y = moto ? 280 : vehicle.id === 'p1' ? 269 : 294;
     const center = moto ? 434 : vehicle.id === 'p1' ? 447 : 489;
-    if (layout === 'heritage') {
+    if (layout === 'heritage' && number) {
       decal(center,y,() => {
         if (vehicle.id === 'p1') ctx.scale(.79,.79);
         disc(ink,0,0,56); disc(white,0,0,53);
@@ -155,7 +171,7 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
       });
       if (vehicle.id !== 'p1') mark(707,226,team,type,17,119,base);
     } else if (layout === 'pro') {
-      mark(450,y,number,light ? trim : '#949da7',99,139);
+      mark(450,y,number || team,light ? trim : '#949da7',99,139);
       mark(497,352,team,type,16,129);
       mark(763,217,'PRO',trim,19,62);
     } else if (layout === 'fade') {
@@ -165,12 +181,12 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
     } else if (layout === 'pearl') {
       mark(center,y,team,type,68,244);
       mark(758,219,'MOTORSPORT',white,13,103,rear);
-    } else if (layout !== 'club') {
+    } else if (layout !== 'club' || shared) {
       const raceRed = layout === 'works';
       const x = moto ? 459 : vehicle.id === 'ibex' || vehicle.id === 'gtr' ? 535 : 523;
       const plateX = moto ? 311 : vehicle.id === 'ibex' ? 406 : vehicle.id === 'gtr' ? 390 : 371;
       const main = layout === 'stars' ? white : raceRed ? red : type;
-      decal(plateX,y,() => {
+      if (number) decal(plateX,y,() => {
         rect(ink,-36,-42,72,84); rect(white,-34,-40,68,80);
         rect(raceRed ? red : ink,-34,-40,68,15);
         ctx.translate(0,-32); text(layout === 'raid' ? 'RALLY' : 'GT WORLD',white,10,59);
@@ -199,7 +215,7 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
     deck(layout === 'pearl' ? 177 : vehicle.id === 'p1' ? 99 : vehicle.id === 'g6' ? 130 : 163,true,() => {
       if (vehicle.id === 'p1') {
         text(team,ink,25,89);
-      } else if (layout === 'heritage') {
+      } else if (layout === 'heritage' && number) {
         disc(ink,0,0,58); disc(white,0,0,55); text(number,ink,69,92);
       } else {
         const darkHood = layout === 'pearl';
@@ -210,20 +226,22 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
   }
   if (number && (layout !== 'club' || vehicle.suspension)) {
     deck(536,false,() => {
-      if (layout === 'heritage') { disc(white,0,0,71); text(number,ink,87,116); }
+      if (layout === 'heritage' && number) { disc(white,0,0,71); text(number,ink,87,116); }
       else text(number,layout === 'pro' ? trim : white,72,132,ink);
     });
   }
   deck(886,false,() => text(team,white,18,157,ink));
 }
 
-function wrapTexture(design: TeamWrap, vehicle: VehicleDefinition, compact: boolean) {
+function wrapTexture(design: TeamWrap, vehicle: VehicleDefinition, compact: boolean, shared = false) {
   const canvas = document.createElement('canvas');
-  const scale = compact || vehicle.mode === 'bicycle' ? .25 : vehicle.mode === 'motorcycle' ? 1 : 1.5;
-  canvas.width = 1000*scale; canvas.height = 832*scale;
+  const scale = compact || vehicle.mode === 'bicycle' ? .25 : vehicle.mode === 'motorcycle' || vehicle.id === 'broncor' ? 1 : 1.5;
+  const half = shared ? sprayHalfHeight(vehicle) : 416;
+  canvas.width = 1000*scale; canvas.height = 2*half*scale;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(scale,scale); ctx.translate(0,416);
-  artwork(ctx,design,vehicle);
+  ctx.scale(scale,scale); ctx.translate(0,half);
+  artwork(ctx,design,vehicle,shared);
+  if (half > 416) teamPanels(ctx,design);
   const texture = new THREE.CanvasTexture(canvas);
   texture.name = 'team-wrap';
   texture.flipY = false;
@@ -237,6 +255,12 @@ function wrapTexture(design: TeamWrap, vehicle: VehicleDefinition, compact: bool
 // bodies on the road. Keep the longitudinal stripes running down the bumpers.
 export function projectWrap(geometry: THREE.BufferGeometry, vehicle: VehicleDefinition, attribute = 'uv') {
   const half = attribute === 'sprayUv' ? sprayHalfHeight(vehicle) : 416;
+  const atlas = half > 416 ? geometry.getAttribute('uv') : undefined;
+  const shell = attribute === 'sprayUv' ? vehicle.edition ?? vehicle.id : undefined;
+  const singleSeater = shell === 'kite';
+  // Deep undercuts fold the shoulder projection back over the printed
+  // numbers. Start the side projection further inboard on those bodies.
+  const inset = shell ? doorInsets[shell] ?? 0 : 0;
   const pos = geometry.getAttribute('position');
   const uv = new THREE.Uint16BufferAttribute(new Uint16Array(pos.count*2), 2, true);
   const road = roadSpec(vehicle), trail = vehicle.suspension;
@@ -259,22 +283,33 @@ export function projectWrap(geometry: THREE.BufferGeometry, vehicle: VehicleDefi
     } else if (vehicle.mode === 'motorcycle') {
       u = (z+1.45)/2.9;
       v = .5 + Math.sign(x)*THREE.MathUtils.smoothstep(Math.abs(x),0,.115)*(.34-(y-1.11)*.57);
+    } else if (singleSeater) {
+      // The exposed flanks are narrow sidepods, dropping from 0.69 m
+      // to the undercut at 0.24 m. Keep the nose on the centre stripe.
+      u = (z+nose)/length;
+      const side = THREE.MathUtils.smoothstep(Math.abs(x),.22,.52);
+      // Ease the print over the airbox instead of stretching a single
+      // row of petals across the whole engine cover.
+      const flank = y > .55 ? Math.max(.025,.1185-.21*(y-.55)) : Math.min(.49,.377-.47*y);
+      v = .5 + Math.sign(x)*THREE.MathUtils.lerp(.49*Math.abs(x),flank,side);
     } else {
       u = (z+nose)/length;
-      const side = THREE.MathUtils.smoothstep(Math.abs(x)/width, .58, .9);
+      const offset = inset && inset * (1-THREE.MathUtils.smoothstep(Math.abs(u-.51),.18,.29));
+      const side = THREE.MathUtils.smoothstep(Math.abs(x)/width, .58-offset, .9-offset);
       const drop = THREE.MathUtils.clamp((shoulder-y)/(shoulder-sill), 0, 1);
       v = .5 + Math.sign(x)*THREE.MathUtils.lerp(.24*Math.abs(x)/width, .24 + drop*.25, side);
     }
     if (half > 416) {
       v = .5 + (v - .5) * 416 / half;
-      // Mustang GT3 has a separate endplate and window timing panel in
-      // its paint mesh. Map each to a reserved area outside the body print.
-      if (Math.abs(x) > 1.021 && y > .89 && z > 2.15) {
-        u = .5 + (z - 2.2925) * .42;
-        v = .5 + Math.sign(x) * (441 - (y - .9575)*340) / (2*half);
-      } else if (Math.abs(x) > .66 && Math.abs(x) < .73 && y > .73 && y < .85 && z > .29 && z < .54) {
-        u = .25 + (z - .415) * .39;
-        v = .5 + Math.sign(x) * (441 - (y - .79)*390) / (2*half);
+      // Only the dedicated decal islands occupy the bottom of the atlas.
+      if (atlas && atlas.getY(i) > 1538/1664) {
+        const px = atlas.getX(i)*1536, py = atlas.getY(i)*1664;
+        for (const [left,top,right,bottom,cx,cy,w] of printRegions) {
+          if (px < left-1 || px > right+1 || py < top-1 || py > bottom+1) continue;
+          u = (cx + ((px-left)/(right-left)-.5)*w)/1000;
+          v = .5 + (cy + ((py-top)/(bottom-top)-.5)*40)/(2*half);
+          break;
+        }
       }
     }
     uv.setXY(i, THREE.MathUtils.clamp(u, 0, 1), THREE.MathUtils.clamp(v, 0, 1));
@@ -285,7 +320,7 @@ export function projectWrap(geometry: THREE.BufferGeometry, vehicle: VehicleDefi
 /** Run after the stock colour is set, including after a GLB or a rider swap.
  * Resolve the live material because mud shading can clone it during a race. */
 export function applyTeamWrap(root: THREE.Group, vehicle: VehicleDefinition, finish: 'team' | 'rival' | 'stock',
-  spray: SprayPattern = 'none', photo = true) {
+  spray: PaintChoice = 'none', photo = true, onReady?: (failed: boolean) => void) {
   const design = teamWraps[vehicle.id];
   if (typeof document === 'undefined' || vehicle.mode === 'longboard') return;
   const id = vehicle.edition ?? vehicle.id;
@@ -293,10 +328,16 @@ export function applyTeamWrap(root: THREE.Group, vehicle: VehicleDefinition, fin
   const paint = body ? body.children.find(part => part instanceof THREE.Mesh && part.material.name === 'Paint_' + id)
     : root.getObjectByName(vehicle.mode === 'bicycle' ? 'Paint' : vehicle.mode === 'motorcycle' ? 'motorcycle-paint' : 'vehicle-paint');
   if (!(paint instanceof THREE.Mesh) || !(paint.material instanceof THREE.MeshStandardMaterial)) return;
-  if (paint.name === 'vehicle-paint') {
-    for (const part of root.getObjectsByProperty('name', 'vehicle-number')) part.visible = finish === 'stock' && spray === 'none';
+  const generated = paint.name === 'vehicle-paint';
+  if (generated || vehicle.racer) {
+    const showNumber = generated ? finish === 'stock' && spray === 'none' : isSprayPattern(spray);
+    for (const part of root.getObjectsByProperty('name', 'vehicle-number')) part.visible = showNumber;
   }
   const material = paint.material;
+  // The stock No. 65 atlas already has the photo-aligned door artwork.
+  // Avoid laying a second, generic horse and number over the original.
+  if (vehicle.id === 'mustanggt3' && material.map && photo &&
+      (spray === 'endurance' || spray === 'edition:mustanggt3')) spray = 'none';
   if (spray !== 'none' && !paint.geometry.hasAttribute('sprayUv')) {
     // Edition UVs belong to an authored atlas. Never overwrite them. Doors
     // opened before the first spray share the body's expanded vertex buffer.
@@ -314,7 +355,13 @@ export function applyTeamWrap(root: THREE.Group, vehicle: VehicleDefinition, fin
       }
     });
   }
-  applySpray(material, vehicle, spray, photo);
+  applySpray(material, spray, photo, () => {
+    if (spray === 'none') return null;
+    if (isSprayPattern(spray)) return sprayTexture(spray, vehicle, photo);
+    const wrap = sharedById.get(spray)!;
+    return wrap.team ? wrapTexture(wrap.team, vehicle, false, true)
+      : sharedEditionTexture(wrap, vehicle, paint.geometry.hasAttribute('uv'));
+  }, onReady);
   if (!design || vehicle.edition) return;
   if (finish === 'stock') {
     if (material.map?.name === 'team-wrap') {

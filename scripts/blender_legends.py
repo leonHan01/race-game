@@ -68,7 +68,7 @@ def shell(stations, floor, trim, gap=.049):
 
     def row(z):
         w,top,edge,low,side = flank(z)
-        depth = .419*ease((z+.602)/.084)*ease((.573-z)/.082)
+        depth = .419*ease((z+.269)/.084)*ease((.68-z)/.082)
         crown = [(0,top-depth),(.32,top-.006-depth),(.6,top-.021-depth),(.734,top-.017-depth),
                  (.757,mix(top,edge,.32)-.012),(.822,mix(top,edge,.915)),(.871,edge),
                  (.917,edge-.007),(.959,mix(low,edge,.932)),(.989,mix(low,edge,.821))]
@@ -107,26 +107,27 @@ def stripes(section,z0,z1,x,width,mat):
 
 def laurel():
     paint = b.paint
-    section,width = shell([(-1.943,.501,.483,.462),(-1.88,.69,.551,.622),(-1.749,.797,.607,.745),
-                     (-1.203,.878,.712,.816),(-.617,.835,.791,.73),(.01,.803,.758,.687),
-                     (.571,.834,.758,.756),(1.195,.881,.762,.859),(1.762,.808,.705,.734),
-                     (1.997,.69,.617,.573),(2.048,.474,.521,.48)],.165,chrome)
-    stripes(section,-1.943,-.608,.029,.092,white)
-    stripes(section,.595,2.047,.029,.092,white)
+    section,width = shell([(-1.943,.468,.556,.505),(-1.88,.689,.604,.657),(-1.749,.794,.663,.744),
+                     (-1.203,.856,.757,.805),(-.617,.792,.839,.802),(-.307,.786,.853,.801),
+                     (.01,.782,.781,.752),(.531,.831,.789,.776),(.816,.904,.802,.827),
+                     (1.195,.923,.815,.871),(1.677,.906,.774,.831),(1.908,.842,.693,.726),
+                     (2.012,.723,.592,.639),(2.048,.477,.534,.51)],.183,chrome,.038)
+    stripes(section,-1.943,-.286,.029,.092,white)
+    stripes(section,.689,2.047,.029,.092,white)
     # A rolled oval grille surround, deep black mesh and two bumperettes.
     def mouth(k,z):
-        return [(.46*k*cos(a),.337+.142*k*sin(a),z+.062*cos(a)**2) for a in steps(0,2*pi,40)]
+        return [(.46*k*cos(a),.407+.158*k*sin(a),z+.062*cos(a)**2) for a in steps(0,2*pi,40)]
     patch(paint,[mouth(1.23,-1.927),mouth(1.113,-1.991),mouth(1,-2.004)])
     patch(chrome,[mouth(1,-2.004),mouth(.958,-2.016),mouth(.899,-2.014),mouth(.87,-2.003)])
-    strip(dark,lambda u,y,h:(u,y,-2.002+.062*(u/.46)**2),-.409,.409,.337,.126,0,power=2,n=30)
+    strip(dark,lambda u,y,h:(u,y,-2.002+.062*(u/.46)**2),-.409,.409,.407,.14,0,power=2,n=30)
     for i in range(-12,13):
         x = i*.031
-        h = .119*sqrt(1-(x/.398)**2)
+        h = .132*sqrt(1-(x/.398)**2)
         z = -2.006+.062*(x/.46)**2
-        tube(alloy,(x,.337-h,z),(x,.337+h,z),.0028,6)
+        tube(alloy,(x,.407-h,z),(x,.407+h,z),.0028,6)
     for j in range(-2,3):
         h = .396*sqrt(1-(j/3)**2)
-        rail(alloy,[(x,.337+j*.039,-2.007+.062*(x/.46)**2) for x in steps(-h,h,12)],.003,5)
+        rail(alloy,[(x,.407+j*.043,-2.007+.062*(x/.46)**2) for x in steps(-h,h,12)],.003,5)
     for s in sides:
         rail(chrome,fairing([(s*.449,.245,-1.99),(s*.616,.255,-1.955),
                              (s*.75,.269,-1.866),(s*.79,.29,-1.752)]),.021)
@@ -139,41 +140,51 @@ def laurel():
                            for x in steps(.222,.396,6)])
         # Narrow inset hood seam follows the changing height of the crown.
         rail(black,[(s*.534*section(z)[0],section(z)[1]-.013,z)
-                    for z in steps(-1.75,-.657,22)],.003,5)
-    tube(chrome,(.467,.732,1.109),(.467,.772,1.109),.083,24)
-    tube(alloy,(.467,.773,1.109),(.467,.781,1.109),.065,24)
-    box(chrome,(.467,.787,1.11),(.022,.012,.096),.004)
+                    for z in steps(-1.75,-.441,22)],.003,5)
+    tube(chrome,(.543,.787,1.109),(.543,.843,1.109),.083,24)
+    tube(alloy,(.543,.844,1.109),(.543,.852,1.109),.065,24)
+    box(chrome,(.543,.858,1.11),(.022,.012,.096),.004)
     # Curved laminated screen with a polished surround.
     def screen(u,t):
-        return (u*(.654-.046*t),.751+.417*t-.038*u*u,-.689+.304*t+.157*u*u)
+        return (u*(.694-.115*t),.789+.384*t-.052*u*u,-.326+.284*t+.133*u*u)
     patch(window,[[screen(u,t) for u in steps(-1,1,20)] for t in steps(0,1,4)])
+    # Small wind deflectors hinged at the two screen posts.
+    for s in sides:
+        def deflector(t,v):
+            x,y,z = screen(s,t)
+            return x+s*(.012+.056*v),y,z+v*(.154-.045*t)
+        patch(window,[[deflector(t,v) for v in (0,1)] for t in steps(.09,.92,5)])
+        for t in (.185,.779):
+            tube(chrome,screen(s,t),deflector(t,.19),.007)
     for t in [0,1]:
         rail(chrome,[screen(u,t) for u in steps(-1,1,20)],.016)
     box(black,(0,.426,-.015),(1.208,.126,1.076),.041)
-    box(black,(0,.687,-.52),(1.187,.143,.148),.029)
+    box(black,(0,.687,-.339),(1.187,.143,.148),.029)
     for s in sides:
         x = s*.34
         tube(chrome,screen(s,0),screen(s,1),.017)
         # Pleated seat centres inside curved bolsters, with piping.
-        pod(black,(x,.731,.39),(.232,.304,.088))
-        pod(black,(x,.998,.415),(.147,.108,.075))
+        pod(black,(x,.642,.424),(.232,.188,.083))
+        pod(black,(x,.812,.434),(.14,.052,.072))
         for j in range(-3,4):
-            pod(b.rubber,(x+j*.04,.736,.311),(.023,.173,.024),8)
+            pod(b.rubber,(x+j*.04,.654,.351),(.023,.128,.024),8)
         for sign in sides:
             rail(black,fairing([(x+sign*.181,.49,-.105),(x+sign*.199,.52,.243),
-                                (x+sign*.195,.814,.314),(x+sign*.133,.926,.372)]),.042)
+                                (x+sign*.195,.759,.314),(x+sign*.133,.822,.38)]),.042)
         for i in [-1,1]:
             u = x+.088*i
             tube(chrome,(u,.691,-.481),(u,.691,-.442),.066,18)
             tube(black,(u,.691,-.442),(u,.691,-.438),.058,18)
             tube(white,(u,.691,-.437),(u+.026,.725,-.437),.0027)
-        rail(black,[(s*.76*section(z)[0],section(z)[1]-.021,z) for z in steps(-.56,.549,16)],.015)
-        hoop = [(x-.208,.735,.514),(x-.208,1.035,.514)]
-        hoop.extend((x-.208*cos(a),1.035+.208*sin(a),.514) for a in steps(0,pi,16)[1:])
-        rail(chrome,hoop+[(x+.208,.735,.514)],.025)
-        tube(chrome,(x,1.186,.515),(x,.741,1.017),.019)
-        tube(chrome,(s*.691,.753,-.619),(s*.826,.897,-.625),.014)
-        b.oval(chrome,(s*.863,.896,-.627),(.084,.053,.068),12)
+        rail(black,[(s*.76*section(z)[0],section(z)[1]-.021,z) for z in steps(-.31,.639,16)],.015)
+        # Single driver hoop and a rearward diagonal stay, as on the Cobra.
+        if s < 0:
+            hoop = [(x-.166,.544,.663),(x-.166,1.032,.514)]
+            hoop.extend((x-.166*cos(a),1.032+.166*sin(a),.514) for a in steps(0,pi,20)[1:])
+            rail(chrome,hoop+[(x+.166,.544,.663)],.018)
+            tube(chrome,(x-.066,1.18,.514),(x+.108,.748,1.057),.014)
+        tube(chrome,(s*.628,.763,-.275),(s*.692,.838,-.298),.009)
+        b.oval(chrome,(s*.71,.843,-.301),(.048,.033,.045),12)
         # Raised round lamps sit in tapered pods above the front arches.
         rings(paint,[[(s*cx+rx*cos(a),y+ry*sin(a),z) for a in steps(0,2*pi,24)[:-1]]
                      for z,cx,y,rx,ry in [(-1.955,.632,.584,.14,.14),(-1.922,.636,.58,.156,.16),
@@ -190,7 +201,13 @@ def laurel():
             z = -.677+i*.048
             rail(dark,[surface(z+.035*t,.439+.143*t,.002) for t in steps(0,1,4)],.012,6)
             rail(chrome,[surface(z-.011+.035*t,.439+.143*t,.009) for t in steps(0,1,4)],.004,5)
-        rail(chrome,[surface(z,.272,.002) for z in steps(-.77,.77,30)],.01)
+        # The bright side pipe emerges behind the front arch and turns
+        # outward before the rear wheel. Keep the central sill visible.
+        rail(chrome,fairing([(s*.681,.326,-.743),(s*.796,.31,-.713),
+                            (s*.83,.236,-.608),(s*.835,.222,-.483)]),.039,10)
+        tube(chrome,(s*.832,.222,-.512),(s*.843,.222,.542),.048,14)
+        rail(chrome,[(s*.843,.222,.534),(s*.862,.222,.612),(s*.907,.222,.651)],.039,12)
+        tube(dark,(s*.906,.222,.65),(s*.909,.222,.653),.032,12)
         path = fairing([(-.406,.691),(-.411,.462),(-.346,.321),(.183,.313),
                         (.396,.349),(.495,.559),(.503,.695)],cuts=6)
         rail(black,[surface(z,y,.002) for z,y in path],.0035,5)
@@ -203,8 +220,10 @@ def laurel():
         rail(dark,[lid(z,k) for z,k in fairing([(1.175,.001),(1.192,.346),(1.26,.391),
             (1.695,.386),(1.872,.344),(1.922,.261),(1.923,.001)],cuts=5)],.003,5)
         rail(chrome,[lid(z,.244) for z in steps(1.141,1.249,6)],.011,8)
-        round_light(s*.61,.473,2.054,.082,red)
-        round_light(s*.61,.331,2.058,.045,amber)
+        # Vertical capsule tail lens set into the curved rear haunch.
+        for mat,rx,ry,z in [(chrome,.055,.091,2.025),(b.ruby,.046,.082,2.035),
+                            (red,.036,.069,2.043)]:
+            pod(mat,(s*.63,.532,z-.023),(rx,ry,.028),14)
         rail(chrome,fairing([(s*.203,.316,2.073),(s*.44,.314,2.068),(s*.719,.299,1.993),
                      (s*.784,.307,1.82)],cuts=8),.022,12)
     box(black,(0,.385,2.054),(.436,.148,.049),.012)
@@ -474,6 +493,14 @@ def mammoth():
 def body():
     if b.key == 'laurel':
         laurel()
+        # Short front apron and longer, rounded boot. Start beyond the
+        # rolled arch lips to keep both tyre openings concentric.
+        for v in b.bm.verts:
+            z = -v.co.y
+            if z < -1.6:
+                v.co.y -= .118*(-z-1.6)/.416
+            elif z > 1.6:
+                v.co.y -= .092*(z-1.6)/.495
     elif b.key == 'mammoth':
         mammoth()
     else:

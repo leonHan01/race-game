@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Landscape } from '../content/landscapes';
-import type { StageDefinition } from '../content/stages';
+import { isMountainPass, type StageDefinition } from '../content/stages';
 import type { Weather } from '../settings';
 
 export function isMesa(stage: StageDefinition) {
@@ -12,7 +12,7 @@ export type Panorama = Landscape | 'woods' | 'autumn' | 'coast';
 export type Valley = 'valley-pine' | 'valley-amber' | 'valley-gold' | 'valley-rock';
 
 export function valleyFor(stage: StageDefinition, range = panoramaFor(stage)): Valley | undefined {
-  if (!stage.downhill || !range) return undefined;
+  if (!isMountainPass(stage) || !range) return undefined;
   if (range === 'desert' || range === 'wasteland') return 'valley-rock';
   if (range === 'fields') return 'valley-gold';
   if (range === 'autumn') return 'valley-amber';
@@ -24,6 +24,9 @@ export function valleyFor(stage: StageDefinition, range = panoramaFor(stage)): V
 export function panoramaFor(stage: StageDefinition): Panorama | undefined {
   if (stage.venue) return undefined;
   if (stage.scenery?.landscape) return stage.scenery.landscape;
+  if (stage.city || stage.id === 'monaco') return 'coast';
+  if (stage.id === 'bahrain') return 'desert';
+  if (stage.id === 'kirisame') return 'autumn';
   if (stage.offroad === 'mud' || stage.id === 'open-sky' || stage.flight?.landscape === 'wetland') return 'coast';
   if (stage.surfaceCode === 'SNOW' || stage.offroad === 'granite') return 'mountains';
   if (stage.id.includes('dune')) return 'desert';
@@ -53,6 +56,7 @@ function profile(count: number, random: () => number) {
 export function horizonGeometry(stage: StageDefinition, seed: number, sun: THREE.Vector3, haze: THREE.Color, { night, rain }: Weather) {
   const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const { theme } = stage;
+  const pass = isMountainPass(stage);
   const landscape = panoramaFor(stage) ?? 'woods';
   const snowy = landscape === 'mountains';
   const mesa = landscape === 'wasteland';
@@ -93,17 +97,17 @@ export function horizonGeometry(stage: StageDefinition, seed: number, sun: THREE
       const x = Math.sin(angle), z = -Math.cos(angle);
       // In the low downhill camera each ridge spans much of the sky. Light
       // broad slopes together instead of stretching one bright sample to the valley.
-      const span = stage.downhill || mesa ? 4 : 2;
+      const span = pass || mesa ? 4 : 2;
       const slope = (heights[(i + span) % count] - heights[(i + count - span) % count]) / Math.sqrt(span);
       const light = THREE.MathUtils.clamp(0.5 + (dunes ? 15 : 7) * slope * (-z * sun.x + x * sun.z), 0, 1);
       const h = mesa ? .26 + .47 * THREE.MathUtils.smoothstep(heights[i], .47, .63) + heights[i] * .17 : heights[i];
-      const crest = scale * (0.14 + h) * (1 - layer * 0.275) * (stage.downhill ? .66 : 1);
+      const crest = scale * (0.14 + h) * (1 - layer * 0.275) * (pass ? .66 : 1);
       const variation = random();
-      const snowLine = stage.downhill ? .38 + .035 * Math.sin(angle * 13 + layer) + .02 * variation : .42 + variation * .18;
+      const snowLine = pass ? .38 + .035 * Math.sin(angle * 13 + layer) + .02 * variation : .42 + variation * .18;
       const rows = [0, crest * 0.45, crest * (dunes ? .94 : .8), crest];
       for (let j = 0; j < rows.length; j++) {
         const y = rows[j];
-        if (stage.downhill || mesa) {
+        if (pass || mesa) {
           const flank = angle + .095 * (1 - y / crest) * Math.sin(5 * angle + layer);
           positions.push(radius * Math.sin(flank), radius * y, -radius * Math.cos(flank));
         } else positions.push(radius * x, radius * y, radius * z);

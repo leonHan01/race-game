@@ -13,9 +13,8 @@ import { UI } from '../src/ui/ui.ts';
 
 const STEP = 1 / 60;
 
-test('two festival routes offer distinct layouts and remain discoverable in the appropriate catalogues', () => {
-  assert.equal(FESTIVAL_STAGES.length, 2);
-  assert.equal(new Set(FESTIVAL_STAGES.map(stage => JSON.stringify(stage.points))).size, 2);
+test('Aurora remains searchable in the outdoor, circuit and challenge catalogues', () => {
+  assert.deepEqual(FESTIVAL_STAGES.map(stage => stage.id), ['aurora-ring']);
   for (const stage of FESTIVAL_STAGES) {
     assert.equal(getStage(stage.id), stage); assert.ok(STAGES.includes(stage));
     assert.equal(Boolean(stage.downhill), false, 'these routes belong in the car and motorcycle catalogue');
@@ -23,16 +22,17 @@ test('two festival routes offer distinct layouts and remain discoverable in the 
     assert.ok(track.length > 6000 && track.length < 12000, stage.id);
     assert.ok(track.notes.length >= 20, `${stage.id}: needs corners beyond the feature sections`);
   }
-  const race = new Race(new Track(FESTIVAL_STAGES[0]));
+  const race = { phase: 'menu', eventId: 'race', mode: 'classic', stageId: STAGES[0].id,
+    track: new Track(STAGES[0]), vehicleId: 'falcon', difficulty: 'medium' } as unknown as Race;
   const expected: Record<string, string[]> = {
     all: FESTIVAL_STAGES.map(stage => stage.id), outdoor: FESTIVAL_STAGES.map(stage => stage.id),
     adventure: FESTIVAL_STAGES.map(stage => stage.id),
     circuit: ['aurora-ring'],
-    jumps: ['cloudfall-run'], indoor: [], endurance: [],
+    jumps: [], indoor: [], endurance: [],
   };
   for (const [filter, stages] of Object.entries(expected)) {
     const content = { innerHTML: '' };
-    const ui = { stageFilter: filter, get: () => content, dialog: { dataset: {}, open: true, querySelectorAll: () => [] } };
+    const ui = { stageFilter: filter, get: () => content, dialog: { dataset: {}, open: true, querySelector: () => null, querySelectorAll: () => [] } };
     UI.prototype.openDialog.call(ui as unknown as UI, 'stage', race);
     const ids = [...content.innerHTML.matchAll(/data-stage="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(ids.filter(id => FESTIVAL_STAGES.some(stage => stage.id === id)), stages, filter);
@@ -60,7 +60,7 @@ test('cars and motorcycles can complete all four Comet jumps in sequence at boos
 });
 
 test('Cloudfall has a controllable long descent, a straight valley jump and braking room before the bends', () => {
-  const stage = getStage('cloudfall-run'); const track = new Track(stage);
+  const stage = ARCHIVED_STAGES.find(stage => stage.id === 'cloudfall-run')!; const track = new Track(stage);
   const base = new Track({ ...stage, jumps: [] });
   assert.equal(stage.points[0].y - stage.points.at(-1)!.y, 412);
   for (let d = 0; d < track.length; d += 5) assert.ok(Math.abs(base.grade(d)) < 0.28, `excessive slope at ${d}`);

@@ -1,11 +1,17 @@
 import { featuredBrandCount, showroomBrands, showroomModels, showroomOptions, showroomPaths, type ShowroomFinish } from './showroom-catalog';
 import { showroomFilter, showroomSearchKeys } from './showroom-search';
+import { saveShowroomFlags, showroomFlags } from './showroom-flags';
+import { showroomSource, showroomSourceLight } from './showroom-source';
 import { vehicleThumbnail } from './vehicle-thumbnail';
 
 export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   select: (finish: ShowroomFinish) => void, resize: () => void) {
   const picker = root.querySelector<HTMLElement>('#showroom-list')!;
   const current = root.querySelector<HTMLButtonElement>('.showroom-current')!;
+  const flag = root.querySelector<HTMLButtonElement>('.showroom-flag')!;
+  const filter = picker.querySelector<HTMLButtonElement>('.showroom-flag-filter')!;
+  const flags = showroomFlags();
+  let flaggedOnly = false;
   const search = picker.querySelector<HTMLInputElement>('input')!;
   const results = picker.querySelector<HTMLElement>('.showroom-results')!;
   const empty = results.querySelector<HTMLElement>('[role=status]')!;
@@ -20,6 +26,41 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   let draft: ShowroomFinish;
   let level = 0;
   let visible: HTMLButtonElement[] = [];
+
+  function mark(button: HTMLButtonElement, id: string) {
+    const on = flags.has(id);
+    button.setAttribute('data-flagged', String(on));
+    button.setAttribute('aria-description', on ? '已标记为不够逼真' : '');
+  }
+
+  function refreshFlags(changedId?: string) {
+    filter.textContent = '红灯 ' + flags.size;
+    choices.forEach((button, i) => {
+      const id = showroomPaths[i].model.id;
+      if (changedId ? id === changedId : flags.has(id)) mark(button, id);
+    });
+    if (level === 1 && results.hidden && draft) {
+      const models = showroomPaths[draft.index].brand.models;
+      visible.forEach((button, i) => mark(button, models[i].id));
+    }
+  }
+  refreshFlags();
+
+  function updateFlagButton() {
+    const id = showroomPaths[selected.index].model.id;
+    flag.setAttribute('aria-pressed', String(flags.has(id)));
+    mark(current, id);
+  }
+
+  flag.addEventListener('click', () => {
+    const id = showroomPaths[selected.index].model.id;
+    if (!flags.delete(id)) flags.add(id);
+    const saved = saveShowroomFlags(flags);
+    flag.textContent = saved ? '不够逼真' : '不够逼真（仅本次）';
+    updateFlagButton();
+    refreshFlags(id);
+    if (flaggedOnly && !picker.hidden) searchModels();
+  }, { signal });
 
   function visibleBrands() {
     if (more.hidden) return brandButtons;
@@ -37,7 +78,7 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   }
 
   function commit(finish: ShowroomFinish) {
-    const fromSearch = !results.hidden;
+    const fromSearch = !results.hidden && !flaggedOnly;
     if (finish !== selected || finish !== draft) select(finish);
     else if (fromSearch) {
       draft = selected;
@@ -53,6 +94,8 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
 
   function show(next: number, focusTab = true) {
     level = next;
+    flaggedOnly = false;
+    filter.setAttribute('aria-pressed', 'false');
     search.value = '';
     results.hidden = true;
     const { brand, model } = showroomPaths[draft.index];
@@ -65,8 +108,11 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
     });
     const panel = panels[level];
     if (level === 1) {
-      panel.innerHTML = brand.models.map(item => `<button aria-pressed="${item === model}">
-        ${vehicleThumbnail(showroomModels[item.finishes[0].index])}<span>${item.name}</span><b>${item.finishes.length} 款涂装</b></button>`).join('');
+      panel.innerHTML = brand.models.map(item => {
+        const vehicle = showroomModels[item.finishes[0].index];
+        return `<button aria-pressed="${item === model}">
+          ${vehicleThumbnail(vehicle)}${showroomSourceLight(vehicle)}<span>${item.name}</span><b>${item.finishes.length} 款涂装</b></button>`;
+      }).join('');
     } else if (level === 2) {
       panel.innerHTML = showroomOptions(draft.index).map(item => `<button aria-pressed="${item === draft}">
         ${item.color ? `<i style="background:${item.color}"></i>` : vehicleThumbnail(showroomModels[item.index])}<span>${item.name}</span></button>`).join('');
@@ -75,6 +121,7 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
       brandButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(showroomBrands[i] === brand)));
       visible = visibleBrands();
     } else visible = Array.from(panel.querySelectorAll<HTMLButtonElement>('button'));
+    if (level === 1) visible.forEach((button, i) => mark(button, brand.models[i].id));
     panel.scrollTop = 0;
     resize();
     if (focusTab) tabs[level].focus();
@@ -113,18 +160,28 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   // Search results may identify a specific edition rather than the entire model.
   choices.forEach((button, i) => button.addEventListener('click', () =>
     commit(showroomPaths[i].finishes[0]), { signal }));
-  search.addEventListener('input', () => {
-    if (!search.value.trim()) return show(level, false);
+  function searchModels() {
+    if (!flaggedOnly && !search.value.trim()) return show(level, false);
     panels[level].hidden = true;
     results.hidden = false;
     const matches = showroomFilter(search.value);
+    const seen = new Set<string>();
     visible = choices.filter((button, i) => {
-      button.hidden = !matches(keys[i]);
+      const id = showroomPaths[i].model.id;
+      button.hidden = !matches(keys[i]) || (flaggedOnly && (!flags.has(id) || seen.has(id)));
+      if (flaggedOnly && !button.hidden) seen.add(id);
       return !button.hidden;
     });
+    empty.textContent = flaggedOnly && !flags.size ? '还没有红灯标记，点击「不够逼真」即可添加' : '没有匹配的车辆';
     empty.hidden = !visible.length;
     results.scrollTop = 0;
     resize();
+  }
+  search.addEventListener('input', searchModels, { signal });
+  filter.addEventListener('click', () => {
+    flaggedOnly = !flaggedOnly;
+    filter.setAttribute('aria-pressed', String(flaggedOnly));
+    searchModels();
   }, { signal });
 
   return {
@@ -133,9 +190,14 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
       const { brand, model } = showroomPaths[finish.index];
       const previous = draft && showroomPaths[draft.index];
       selected = draft = finish;
+      updateFlagButton();
       if (!picker.hidden) {
         // Update in place so the active list keeps its focus and scroll position.
-        if (level === 1 && results.hidden && previous?.brand === brand) {
+        if (flaggedOnly) {
+          labelTab(tabs[0], brand.name);
+          labelTab(tabs[1], model.name);
+          labelTab(tabs[2], finish.name);
+        } else if (level === 1 && results.hidden && previous?.brand === brand) {
           labelTab(tabs[1], model.name);
           labelTab(tabs[2], finish.name);
           visible.forEach((button, i) => button.setAttribute('aria-pressed', String(brand.models[i] === model)));
@@ -148,7 +210,9 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
       const choice = choices[finish.index];
       choice.setAttribute('aria-pressed', 'true');
       current.innerHTML = choice.innerHTML;
-      current.setAttribute('aria-label', '选择欣赏车辆，当前为 ' + showroomModels[finish.index].name);
+      const vehicle = showroomModels[finish.index];
+      const source = showroomSource(vehicle);
+      current.setAttribute('aria-label', '选择欣赏车辆，当前为 ' + vehicle.name + (source ? '，' + source : ''));
     },
     handleKey(event: KeyboardEvent) {
       const { key, target } = event;
@@ -164,7 +228,7 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
       const tab = tabs.indexOf(target as HTMLButtonElement);
       if (target === search && key === 'Enter') {
         event.preventDefault();
-        if (!event.repeat) (search.value.trim() ? visible[0] : choices[selected.index])?.click();
+        if (!event.repeat) (results.hidden ? choices[selected.index] : visible[0])?.click();
       } else if ((target === search || tab >= 0) && (key === 'ArrowDown' || key === 'ArrowUp')) {
         event.preventDefault();
         visible.at(key === 'ArrowDown' ? 0 : -1)?.focus();

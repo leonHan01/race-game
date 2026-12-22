@@ -330,7 +330,7 @@ test('representative long-course views submit less than half the scene geometry 
   const triangles = (mesh: THREE.Mesh) => (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3
     * (mesh instanceof THREE.InstancedMesh ? mesh.count : 1);
   try {
-    for (const id of ['pine', 'canyon-staircase', 'triple-jump-ring', 'ridge-descent'] as const) {
+    for (const id of ['pine', 'crescent-dunes', 'jade-serpent', 'ridge-descent'] as const) {
       const root = new THREE.Group(); const track = new Track(getStage(id)); const scenery = buildWorld(root, track);
       root.updateMatrixWorld(true);
       let total = 0;

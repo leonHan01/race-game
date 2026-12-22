@@ -1,8 +1,11 @@
 {
+  "mustanggt3": {"rim":"#747e8d"},
   "gt3rpinky": {"rim":"#16141c"},
   "amgbull3": {"rim":"#181822","lights":"#ffcf38"},
   "r8azure": {"rim":"#fafaff","lights":"#fff042"},
+  "m4works": {"rim":"#191b20","caliper":"#c99948"},
   "m4blue33": {"rim":"#1a1921","lights":"#ffdd23"},
+  "m4gaha": {"rim":"#17191b","lights":"#bc27ff"},
   "nsxgt3": {"rim":"#b5b9c1"},
   "kz1r": {"rim":"#acb3b9"},
   "exigegt3": {"rim":"#d4cabe"},

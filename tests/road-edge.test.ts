@@ -1,9 +1,10 @@
 import test from 'node:test';
+import { railFootprint } from '../src/simulation/track-collision.ts';
 import assert from 'node:assert/strict';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
 import { getStage } from '../src/content/stages.ts';
-import { getVehicle, VEHICLES, LONGBOARDS, vehicleClearance, type VehicleDefinition } from '../src/content/vehicles.ts';
+import { getVehicle, VEHICLES, LONGBOARDS, type VehicleDefinition } from '../src/content/vehicles.ts';
 
 const STEP = 1 / 60;
 const throttle = { ...idleControls(), throttle: true };
@@ -38,7 +39,7 @@ test('all vehicles keep road-centre performance at both usable edges on wide, na
       { x: 0, y: 10, z: 0 }, { x: 0, y: 10, z: -500 }, { x: 0, y: 10, z: -1000 },
     ] });
     for (const vehicle of [...VEHICLES, ...LONGBOARDS]) {
-      const edgeLane = Math.min(track.roadWidth / 2, track.boundaryEdge - vehicleClearance(vehicle) - 0.01);
+      const edgeLane = Math.min(track.roadWidth / 2, track.boundaryEdge - railFootprint(vehicle).extent - 0.01);
       const centre = prepare(track, vehicle, 0);
       const edges = [-1, 1].map(side => prepare(track, vehicle, side * edgeLane));
       for (let i = 0; i < 120; i++) {

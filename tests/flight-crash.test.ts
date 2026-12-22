@@ -14,8 +14,8 @@ import { FlightCrashEffect } from '../src/render/flight-crash.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
 const STEP = 1 / 60;
-const flight = (stage = FLIGHT_STAGES[0], event: 'race' | 'survival' | 'air-obstacles' | 'elimination' = 'race') => {
-  const race = new Race(new Track(stage), undefined, event); race.start(); race.phase = 'racing'; return race;
+const flight = (stage = FLIGHT_STAGES[0]) => {
+  const race = new Race(new Track(stage)); race.start(); race.phase = 'racing'; return race;
 };
 
 test('aircraft can fly below eight metres but contact immediately crashes every air route', () => {
@@ -24,7 +24,7 @@ test('aircraft can fly below eight metres but contact immediately crashes every 
     for (let i = 0; i < 30; i++) race.update(STEP, idleControls());
     assert.equal(race.crashed, false); assert.equal(race.position.y, stage.flight!.floor + 4);
     for (let i = 0; i < 180 && !race.crashed; i++) race.update(STEP, { ...idleControls(), lift: -1, nitro: true });
-    assert.equal(race.crashed, true, stage.id); assert.equal(race.phase, 'finished'); assert.equal(race.challenge.outcome, 'lost');
+    assert.equal(race.crashed, true, stage.id); assert.equal(race.phase, 'finished');
     assert.equal(race.integrity, 0); assert.equal(race.speed, 0); assert.equal(race.boosting, false);
     assert.equal(race.airborne, false); assert.equal(race.flight.verticalSpeed, 0); assert.equal(race.finishCoastRemaining, 0);
     assert.ok(race.position.y >= stage.flight!.floor && race.position.y < stage.flight!.floor + 2);
@@ -33,7 +33,7 @@ test('aircraft can fly below eight metres but contact immediately crashes every 
     race.update(5, { ...idleControls(), lift: 1, throttle: true, nitro: true }); race.recover(); race.resume();
     assert.equal(JSON.stringify([race.position, race.elapsed, race.penalty, race.splits, race.opponents.cars]), snapshot);
     race.start(); assert.equal(race.crashed, false); assert.equal(race.integrity, 100); assert.equal(race.airborne, true);
-    assert.equal(race.challenge.outcome, 'playing'); assert.equal(race.position.y, race.track.sample(0).y);
+    assert.equal(race.position.y, race.track.sample(0).y);
   }
 });
 
@@ -63,20 +63,20 @@ test('the steeper turn bank crashes a low wingtip even when the belly remains cl
   }
 });
 
-test('crash outcomes never save race or challenge records or present a successful finish', () => {
+test('crash outcomes never save records or present a successful finish', () => {
   const previous = globalThis.localStorage; const data = new Map<string, string>();
   globalThis.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) } as Storage;
   try {
     const records = new GhostRecords();
-    for (const event of ['race', 'survival', 'air-obstacles', 'elimination'] as const) {
-      const race = flight(event === 'elimination' ? FLIGHT_STAGES[2] : FLIGHT_STAGES[0], event);
+    for (const stage of FLIGHT_STAGES) {
+      const race = flight(stage);
       race.position.y = 2; race.speed = 120;
       for (let i = 0; i < 180 && !race.crashed; i++) race.update(STEP, { ...idleControls(), lift: -1 });
-      assert.equal(race.crashed, true, event); assert.equal(race.challenge.outcome, 'lost');
+      assert.equal(race.crashed, true, stage.id);
       assert.equal(race.ghost.finish(race), null); assert.equal(records.save(race), false); assert.equal(saveEventRecord(race), false);
       assert.equal(competitionDialog('results', race, String), null);
       const result = flightDialog('results', race, String)!;
-      assert.match(result, /飞机坠毁/); assert.match(result, /重新起飞/); assert.doesNotMatch(result, /金牌|新的个人最佳|挑战完成/);
+      assert.match(result, /飞机坠毁/); assert.match(result, /重新起飞/); assert.doesNotMatch(result, /金牌|新的个人最佳/);
     }
     assert.equal(data.size, 0);
   } finally { if (previous) globalThis.localStorage = previous; else delete (globalThis as { localStorage?: Storage }).localStorage; }
@@ -97,16 +97,14 @@ test('ground contact is deterministic across display rates and respects countdow
   race.update(STEP, { ...idleControls(), lift: -1 }); assert.equal(race.crashed, false);
 });
 
-test('a crash beside the final checkpoint cannot become a finish or start another elimination lap', () => {
-  for (const event of ['race', 'elimination'] as const) {
-    const race = flight(FLIGHT_STAGES[2], event);
-    race.splits = Array.from({ length: race.checkpointCount - 1 }, (_, i) => ({ time: 1, total: i + 1, delta: 0 }));
-    race.elapsed = 20; race.placeOnTrack(race.track.length - 0.01); race.position.y = 0; race.speed = 250;
-    race.update(STEP, { ...idleControls(), lift: -1, nitro: true });
-    assert.equal(race.crashed, true); assert.equal(race.phase, 'finished'); assert.equal(race.challenge.outcome, 'lost');
-    assert.equal(race.splits.length, race.checkpointCount - 1); assert.equal(race.challenge.laps, 0);
-    assert.equal(race.ghost.finish(race), null);
-  }
+test('a crash beside the final checkpoint cannot become a finish', () => {
+  const race = flight(FLIGHT_STAGES[2]);
+  race.splits = Array.from({ length: race.checkpointCount - 1 }, (_, i) => ({ time: 1, total: i + 1, delta: 0 }));
+  race.elapsed = 20; race.placeOnTrack(race.track.length - 0.01); race.position.y = 0; race.speed = 250;
+  race.update(STEP, { ...idleControls(), lift: -1, nitro: true });
+  assert.equal(race.crashed, true); assert.equal(race.phase, 'finished');
+  assert.equal(race.splits.length, race.checkpointCount - 1);
+  assert.equal(race.ghost.finish(race), null);
 });
 
 test('crash effect is bounded, finishes without advancing race time and resets for another flight', () => {

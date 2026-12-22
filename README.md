@@ -4,7 +4,7 @@
 
 A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly fighter jets through low-altitude gates.
 
-**66 routes · 9 event types · 51 base race cars · 25 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
+**43 routes · 2 race types · 67 base race cars · 26 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
 
 Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver speech are in Chinese. Races run locally against AI; preferences, records and replays are stored in your browser.
 
@@ -42,11 +42,11 @@ The build goes to `dist/`; preview prints its own URL. Deploy the contents of `d
 
 ## Choose a race
 
-Start with the current setup or open **选择玩法** to choose a race, free exploration or a challenge. Select the route or vehicle name at the bottom to see map details, switch routes, change vehicles or pick a livery. The **?** button opens the controls for the current event.
+Start with the current setup or open **选择玩法** to choose a race or free exploration. Select the route or vehicle name at the bottom to see map details, switch routes, change vehicles or pick a livery. The **?** button opens the controls for the current event.
 
 | Driving mode | Content | Driving style |
 | --- | --- | --- |
-| Classic racing / 经典竞速 | 49 routes, 51 base cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Classic racing / 经典竞速 | 26 routes, 67 base cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
 | Mountain biking / 山地自行车 | 6 trails, 22 bicycles | Six-rider downhill race with pedalling, tucking, braking and jumps |
 | Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, nitro, tucking, foot braking and slides |
 | Flight races / 低空飞行竞速 | 3 air courses, 16 fighter jets, a skyboard, a flying carpet, a somersault cloud and a flying sword | Manual steering and altitude control; missed gates add 5 seconds automatically |
@@ -124,9 +124,11 @@ Choose any preset under **选择玩法 → 自由探索**, then open **选择载
 - [Four mid-engine supercars](docs/sports.md) follow the GT-R. The Ferrari 458 Italia suits controlled slides, the Lamborghini Aventador holds the line on corner exits, the McLaren P1 brakes hard and the Bugatti Veyron excels on straights.
 - [Seven more sports cars and supercars](docs/exotics.md) follow the Veyron. Try the Jesko Absolut on long straights, the Jesko or 918 Spyder on winding roads, and the RX-7 FD for drifting.
 - [Seven imported sports cars](docs/exotics-imports.md) include the Gallardo, Sesto Elemento, Agera RS, original NSX, 300 SL, Z Proto and RX-7 FC.
+- [Fourteen more sports cars](docs/sports-touring.md) join the garage, with dedicated NISMO and WRX bodies and four updated trim sets.
+- [Centenario and Zonda Revolución](docs/sports-collection.md) join the garage alongside seven updated cars.
 - [Four original race cars](docs/racers.md) include a single-seater, a wide-body GT, a short-wheelbase rally hatch and a drift pickup.
 - [The second set of race cars](docs/legends.md) adds a vintage roadster, a longtail endurance car, a hillclimb special and a cab-over racing truck.
-- **Mountain off-road (山地越野)** offers [25 off-road vehicles, including the Mercedes-AMG G 63, Land Rover Defender 110, Toyota Land Cruiser 300, Jeep Wrangler and Wrangler 318, Ford Bronco, Suzuki Jimny and six crawlers](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
+- **Mountain off-road (山地越野)** offers [26 off-road vehicles, including the Mercedes-AMG G 63, Land Rover Defender 110, Toyota Land Cruiser 300, Jeep Wrangler and Wrangler 318, Ford Bronco and Bronco R #2069, Suzuki Jimny and six crawlers](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
 - **山地越野 → 选择地图 → 芦湾泥地** opens Reed Marsh. Follow the cyan flags or use `G` to switch between shallow mud, a deep trench and staggered ridges. Each wheel sinks independently. Deep mud, slow travel and wheelspin increase the risk of getting stuck. The HUD shows the deepest wheel in centimetres. Each tyre leaves a groove in the mud with raised edges that grow as the wheel sinks. Recent tracks survive recovery and lane switches. Restarting clears them. Try low range (`L`), front and rear differential locks (`Z` and `X`) or the winch (`H`) near a flagpole. The game remembers your off-road map and vehicle.
 - **Free roam (自由驰骋)** lets cars and motorcycles jump the rolling crests of the Open Range. Hold `W` straight from the start for a first jump at about 145 m. Approach slowly to stay grounded, or line up your landing before takeoff.
 - **Free flight (自由飞行)** works over every map. Fly and roll in any direction with automatic terrain clearance and a 900 m altitude ceiling.
@@ -135,27 +137,12 @@ On the Sky Islands, ground vehicles start on land and can cross the water at sea
 
 ### Events
 
-Changing the event automatically selects compatible content when needed. Standard racing supports historical ghosts. Six-racer events also support spectating. Other events have their own objectives and records.
+Changing the event automatically selects compatible content when needed. Standard racing supports historical ghosts and spectating. Mixed racing keeps separate best times.
 
 | Event | Compatible content | Objective |
 | --- | --- | --- |
 | Standard race / 标准竞速 | All driving modes | Race five AI opponents for finishing position |
-| Mixed racing / 混合竞速 | 34 outdoor roads and six vehicle classes | Cross the same checkpoints and finish line as five AI racers |
-| Elimination / 末位淘汰赛 | Closed ground or air courses; no longboards | Last place is eliminated every 30 seconds; keep lapping until one racer remains |
-| Time survival / 极限续时赛 | All driving modes; solo | Reach checkpoints for progressively smaller time extensions and finish before time expires |
-| Drift score / 漂移积分赛 | Cars on ground circuits; solo | Score forward-moving drifts for 90 seconds, build up to ×5 and bank a combo after 1.2 seconds without scoring a drift |
-| Stunt challenge / 特技闯关 | Cars on routes with at least 3 jumps; solo | Complete a 35 m jump, 1 second of airtime, then a 25 m jump landing within 4 m of the centreline, using different ramps |
-| Air combat / 空战模式 | Any aircraft on Sky Islands | Clear three waves of three drones before the timer or aircraft condition runs out |
-| Air obstacles / 空中障碍赛 | Any aircraft, solo | Pass moving gates and avoid red obstacles before time or vehicle condition runs out |
-| Pursuit / 追逐逃脱 | Cars on open ground routes | Escape five pursuers or chase one target; choose your role in the event selector |
-
-In drift events, damage or recovery discards the unbanked combo. Stunts require a safe landing and must be completed before the finish or timeout. Air gates award **300 points** within 12 m of the centre and **100 points** elsewhere inside the opening; an obstacle hit costs **200 points, 3 seconds and 20 condition points**. Pursuit locks accumulate within **14 m**: 3 seconds catches the target when chasing, while 4 seconds loses the race when escaping. Moving away gradually reduces the lock; recovery does not clear it.
-
-### Air combat
-
-Select **选择玩法 → 赛事挑战 → 空战模式**. The aircraft enters at cruising speed. Turn with A/D and change altitude with Space/Q on jets or E/Z on the skyboard, carpet, cloud or sword. Hold J to fire when the reticle turns cyan. A gold target frame means a missile is ready to track that drone. Press K to launch when the four-second cooldown is clear. Touch buttons provide both attacks. Turn, change altitude or roll away from incoming red orbs (double-tap Space on jets or press F on the skyboard, carpet, cloud or sword). There are no gates or route recovery in this mode.
-
-Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% condition. Clearing all nine drones adds 10 points per whole second left and 5 per remaining percentage point of condition. The normal time limit is 90 seconds.
+| Mixed racing / 混合竞速 | Outdoor roads without jumps and six vehicle classes | Cross the same checkpoints and finish line as five AI racers |
 
 ## Controls
 
@@ -172,7 +159,6 @@ Each drone awards 1,000 points and each dodge awards 100. Hits cost 20% conditio
 | Hold `G` | — | Unlimited nitro | — |
 | `Q` | Hold for left profile (cars) | 180° stance switch | Descend |
 | `E` | Hold for right profile (cars) | — | — |
-| `J` / `K` | — | — | Air combat only · hold to fire pulses / launch a locked missile |
 | Hold `X` | — | Stand-up speed check | — |
 | `C` | Cycle four vehicle views | Cycle four longboard views | Switch air camera |
 | `R` | Recover to the route, with a 5-second penalty | Same | Recover before the next gate |
@@ -183,7 +169,7 @@ For cars and motorcycles, press `C` or tap the camera button to cycle through **
 
 In every mode, **scroll up to zoom in or down to zoom out**. Hold the middle mouse button and drag horizontally to orbit 360° or vertically to tilt. Press **`Enter`** to ease back to the original angle and distance while the camera keeps following the racer. This also works in spectator mode.
 
-Touch controls provide the corresponding driving buttons. Automatic throttle or automatic pushing assists acceleration; steering stays manual. Recovery also deducts 5 seconds from timed challenges.
+Touch controls provide the corresponding driving buttons. Automatic throttle or automatic pushing assists acceleration; steering stays manual.
 
 Cars and motorcycles reverse at up to **30 km/h**. Hold forward throttle to stop reversing before moving ahead. On a longboard, hold `Space` to brake. The rider uses a hand-down slide at 100 km/h or above and automatically switches to a stand-up slide below 100 km/h. Use `Q` or the 180° button above roughly 11 km/h to change stance. See the [longboard action guide](docs/longboard-actions.md) for the slide and stance system.
 
@@ -246,6 +232,22 @@ The first ten car slots feature the [Velocity series](docs/velocity.md). Search 
 | Mercedes-Benz 300 SL Gullwing | Classic RWD straight-six | 260 km/h | 215 | 275 |
 | Nissan Z Proto | Twin-turbo RWD coupe | 254 km/h | 405 | 475 |
 | Mazda RX-7 FC | Classic twin-rotor coupe | 239 km/h | 205 | 265 |
+| Lamborghini Centenario LP 770-4 | AWD V12 supercar | 351 km/h | 770 | 690 |
+| Pagani Zonda Revolución | RWD V12 track car | 361 km/h | 800 | 730 |
+| Koenigsegg Gemera | AWD supercar | 400 km/h | 1700 | 2100 |
+| Mercedes-AMG Project ONE | AWD supercar | 353 km/h | 1063 | 900 |
+| Lamborghini Miura 1966 | RWD supercar | 277 km/h | 350 | 355 |
+| Koenigsegg One:1 | RWD supercar | 422 km/h | 1360 | 1371 |
+| Rimac Concept One | AWD electric supercar | 356 km/h | 1224 | 1600 |
+| Porsche 718 Cayman GT4 | RWD sports car | 314 km/h | 420 | 420 |
+| Porsche 911 Turbo (930) | RWD sports car | 248 km/h | 260 | 343 |
+| Aston Martin Vulcan | RWD supercar | 330 km/h | 820 | 800 |
+| Lamborghini Veneno | AWD supercar | 354 km/h | 750 | 690 |
+| Audi R8 V10 | AWD sports car | 329 km/h | 610 | 560 |
+| Ford GT | RWD supercar | 347 km/h | 656 | 746 |
+| McLaren 570S | RWD supercar | 328 km/h | 570 | 600 |
+| Aston Martin DBS | RWD sports car | 316 km/h | 517 | 570 |
+| Mazda MX-5 Miata Widebody | RWD sports car | 219 km/h | 184 | 205 |
 | KITE F9 | RWD single-seater | 342 km/h | 718 | 515 |
 | CHISEL GT3 | RWD mid-engine GT | 288 km/h | 585 | 635 |
 | QUARTZ 4R | AWD short-wheelbase rally hatch | 218 km/h | 325 | 465 |
@@ -309,7 +311,7 @@ Hangar previews, player models and historical ghosts use the matching design; AI
 
 Steering responds quickly, reverses promptly and retains more authority at high speed. Full input banks the aircraft about **40°**; releasing it levels the wings quickly while keeping the new heading. The camera banks gently into turns and stays upright during rolls. A low wingtip can still cause a crash. Double-tap `Space` on a jet or press `F` on the skyboard, carpet, cloud or sword for a **360° roll lasting about 0.9 seconds**: right by default, or left while holding `A` / `←`. Another roll can start after it finishes. Ground or water contact during a roll still crashes the aircraft.
 
-They start with full boost energy and recharge **12% per second** when boost is released. Altitude is controlled manually; releasing ascent or descent settles the hover. Gate checks include height, direction and the circular opening. Missing a gate automatically adds **5 seconds** and advances the target, including the final gate; no return is required. Each gate is penalized only once. Misses earn no gate points or survival time bonus, and timed challenges also deduct 5 seconds from the remaining time. Jets can pass through each other; touching the ground or water immediately crashes the aircraft and ends the run. Crashes do not save a best time or replay; restart to fly again.
+They start with full boost energy and recharge **12% per second** when boost is released. Altitude is controlled manually; releasing ascent or descent settles the hover. Gate checks include height, direction and the circular opening. Missing a gate automatically adds **5 seconds** and advances the target, including the final gate; no return is required. Each gate is penalized only once. Jets can pass through each other; touching the ground or water immediately crashes the aircraft and ends the run. Crashes do not save a best time or replay; restart to fly again.
 
 ### Longboards
 
@@ -338,18 +340,21 @@ All six undamaged boards top out at **297 km/h** normally and **367 km/h** with 
 
 Select **Velocity** in Classic Racing to see eight circuits. Search for `Velocity` in Free Roam to find those courses plus Hikari City and Gotham City. See the [map guide and route diagrams](docs/velocity-maps.md).
 
-The **66 routes** comprise 49 car/motorcycle routes, 6 mountain bike trails, 8 longboard descents and 3 air courses. Route lengths below are approximate, measured along the route.
+The **43 routes** comprise 26 car/motorcycle routes, 6 mountain bike trails, 8 longboard descents and 3 air courses. Route lengths below are approximate, measured along the route.
 
-The 49 ground routes include **46 outdoor routes and 3 indoor venues**. Overlapping catalog tags cover **33 circuits**, **12 jump courses** and **4 coaster-park courses**. The in-game catalog shows route previews, surface, difficulty, length, medal targets and elevation where applicable.
+The 26 ground routes include **24 outdoor routes and 2 indoor venues**. Overlapping catalog tags cover **15 circuits** and **3 jump courses**. The in-game catalog shows route previews, surface, difficulty, length, medal targets and elevation where applicable.
 
+- **SS 26 Usui Pass (碓冰峠下坡)** — Select 技术挑战 in Classic Racing or 公路 in Free Roam. Follow the descending curve numbers on this 6.60 km interpretation of old Route 18. The 370 m descent passes the four brick arches of Megane Bridge and finishes beside Lake Usui. [See the photo references for all four Gunma passes](docs/gunma-passes.md).
+- **SS 25 Mt. Myogi (妙义山下坡)** — Select 技术挑战 in Classic Racing or 公路 in Free Roam. This original 5.20 km descent drops 280 m through the forest below the cliffs of Route 196. Brake for a right hairpin halfway down and a left just past the tunnel.
+- **SS 24 Mt. Akagi (赤城山下坡)** — Select 技术挑战 in Classic Racing or 公路 in Free Roam. This original early summer descent takes inspiration from [Route 4 and the birch pastures of Mount Akagi](https://www.maebashi-cvb.com/feature/akagi). The course drops 420 m over 6.20 km. Take a right hairpin and then a left before the bridge. Fast S bends lead to the tunnel, with a tight left beyond the exit.
+- **SS 23 Mt. Akina (秋名山下坡)** — Select 技术挑战 in Classic Racing or 公路 in Free Roam. This original 5.60 km descent takes inspiration from [Gunma Route 33 between Mount Haruna and Ikaho](https://jafmate.jp/drive/driveroute_20231120.html). The road drops 360 m. At 2.3 km, follow the blue numbered boards through five hairpins, starting with a left and alternating all the way to the tunnel.
 - **Grandstand circuits** — In Classic Racing, select **超跑看台** for arcade adaptations of Silverstone, Spa, Fuji, Monza, Tsukuba and Bahrain. Try Fuji for top speed, Silverstone for fast direction changes and Spa for braking on hills.
 - **Learn the controls:** Green Valley and the enclosed Hangar Run.
-- **Mountain and endurance driving:** Pine Ridge, Jade Serpent, Highland Crest and Canyon Staircase.
-- **Indoor racing:** Hangar Run, Rally Dome and Depot Sprint, with roofs, walls and a shared start/finish.
-- **Coaster parks:** Sky Plunge, Cyclone Helix, Candy Waveway and Comet Hop combine climbs, plunges, spirals or consecutive jumps.
-- **Technical challenges:** Pinball Gallery's repeated chicanes, Aurora Keyhole's snowy bends and Cloudfall Run's 412 m descent.
+- **Mountain and endurance driving:** Pine Ridge, Jade Serpent and Frost Pass.
+- **Indoor racing:** Hangar Run and Rally Dome, with roofs, walls and a shared start/finish.
+- **Technical challenges:** Crescent Dunes' tight infield, Quarry Run's jumps and Aurora Keyhole's snowy bends.
 
-Standard ground races require **5 checkpoints in order** and run one lap on circuits. Elimination and drift events continue into additional laps. Catalog categories overlap and are filters, not extra routes.
+Standard ground races require **5 checkpoints in order** and run one lap on circuits. Catalog categories overlap and are filters, not extra routes.
 
 ### Longboard descents
 
@@ -374,9 +379,9 @@ All eight paved mountain roads descend from the summit to the valley, with steep
 | Canyon Wings / 峡湾穿梭 | 7.46 km | 14 | Low river turns between layered sandstone cliffs |
 | Sunset Skyway / 落日天环 | 6.74 km | 16 | Low wetland circuit, broad waterways and sunset sandbanks |
 
-All three routes run roughly **30–50 m above the surface**, with flight ceilings of **90–96 m**. Smaller gates and their moving variants stay above the minimum flight height. Rivers, shorelines, trees and rocks provide nearby visual references; paired surface lights trace the route. Scenery uses static instances and spatial culling, with fewer trees at low quality and no extra texture downloads or real-time shadow maps.
+All three routes run roughly **30–50 m above the surface**, with flight ceilings of **90–96 m**. Gate openings stay above the minimum flight height. Rivers, shorelines, trees and rocks provide nearby visual references; paired surface lights trace the route. Scenery uses static instances and spatial culling, with fewer trees at low quality and no extra texture downloads or real-time shadow maps.
 
-The gold double ring marks the next gate. The winged circle projects your current velocity onto the gate plane. Within four seconds of arrival it turns mint when aligned and orange when a correction is needed. It accounts for gate motion, but you still need to avoid red obstacles. A rapid descent triggers an earlier pull-up warning.
+The gold double ring marks the next gate. The winged circle projects your current velocity onto the gate plane. Within four seconds of arrival it turns mint when aligned and orange when a correction is needed. A rapid descent triggers an earlier pull-up warning.
 
 The field of view and wind noise increase with airspeed. High quality adds wingtip vapor to the chase camera during turns and boosts. Low quality disables the trails. The system’s reduced-motion preference disables trails, camera banking and dynamic field of view.
 
@@ -386,7 +391,7 @@ Six-racer standard events include **five AI opponents**. In **游戏设置 → �
 
 All four levels build nitro by drifting and boost on clear straights and corner exits. Easy leaves more space, Medium looks for overtakes, Hard clips apexes and uses shorter straights, and Master starts with a full tank and brakes later. Traffic, braking, jumps and impacts interrupt boosts.
 
-Standard-race best times are separated by **driving mode, route, vehicle, difficulty and throttle setting**. Challenge records also distinguish the event and pursuit role; scored events favour points, then lower time. Preferences and result records use local storage. Complete historical trajectories use IndexedDB, with a session fallback when persistent storage is unavailable.
+Standard-race best times are separated by **driving mode, route, vehicle, difficulty and throttle setting**. Mixed races use a separate best time for each combination. Preferences and result records use local storage. Complete historical trajectories use IndexedDB, with a session fallback when persistent storage is unavailable.
 
 By default, a standard race replays the **five fastest compatible historical runs on the same route**, regardless of vehicle, difficulty or throttle setting. Ghosts are coloured cyan, gold, pink, green and violet and reproduce movement, jumps, stance changes and recorded boosts without collisions or affecting live standings. Only completed runs with saved trajectories can be replayed.
 
@@ -402,7 +407,7 @@ Saves stay in the current browser and site origin. There is no account or cloud 
 
 ## Settings and performance
 
-- **选择地图 → 赛道背景** defaults to following the route. Try Quarry Run for rusting oil derricks, Green Valley for prairie wind turbines, Pine Ridge for snowy peaks, Meadow Hills for farms, and Crescent Dunes for sandstone pillars. Choose any of the five landscapes or the original scenery for outdoor racing, longboarding and free driving. In free exploration, select the Open Range and reopen **选择地图** to change its scenery. The preference is saved. Indoor venues, flight courses, the Sky Islands and both off-road maps keep their own scenery.
+- **选择地图 → 赛道背景** defaults to following the route. Try Quarry Run for rusting oil derricks, Green Valley for prairie wind turbines, Pine Ridge for snowy peaks, Meadow Hills for farms, and Crescent Dunes for sandstone pillars. Choose any of the five landscapes or the original scenery for outdoor racing, longboarding and free driving. In free exploration, select the Open Range and reopen **选择地图** to change its scenery. The preference is saved. Velocity maps, indoor venues, flight courses, the Sky Islands and both off-road maps keep their own scenery. Velocity maps retain their landmarks, vegetation, terrain and horizons in both racing and free exploration.
 - Under **游戏设置 → 驾驶偏好**, toggle **夜晚模式** (night) and **下雨模式** (rain) independently or together. Both preferences are saved. Indoor venues stay dry with their original lighting. On outdoor roads, rain reduces grip for cars and motorcycles. Allow more room to brake and slow down earlier for corners. Wet and dry runs share record categories. Lightweight quality draws fewer raindrops.
 - [Driving feedback](docs/driving-feedback.md) includes front and rear grip estimates, directional kerb bumps and audio, side-impact rollovers and downshift afterfire. Press `N` to cycle low beams. Brake and reverse lights operate independently. In Hikari City and Gotham City, hold `1` for gentle cruising and steer manually.
 - **Graphics** default to high quality at a target of 60 fps. Ground courses feature real-time soft shadows near the camera. Paint and glass reflect the current lighting, and raindrops ripple across puddles on outdoor roads without snow. Lightweight mode disables real-time shadows, reduces pixel density and vegetation, and targets 30 fps. Actual frame rates depend on the device.
@@ -429,7 +434,7 @@ Simulation uses a fixed **60 Hz** step with interpolated presentation. Track que
 ```text
 src/
 ├── content/          Routes, vehicles, difficulty and event definitions
-├── simulation/       Driving, flight, AI, collisions, challenges and ghosts
+├── simulation/       Driving, flight, AI, collisions and ghosts
 ├── render/           Three.js scenery, vehicles, cameras and effects
 ├── ui/               Menus, HUD, catalogs and event results
 ├── main.ts           Application lifecycle and integration
@@ -438,7 +443,7 @@ src/
 ├── free-camera-input.ts
 ├── audio.ts          Engine audio and pace-note speech
 ├── settings.ts       Preferences and standard-race records
-├── event-records.ts   Challenge records
+├── event-records.ts   Mixed race times
 └── ghost-records.ts   Persistent historical trajectories
 tests/                Node.js simulation, input and geometry checks
 scripts/              Performance benchmark and asset-preview helpers
@@ -449,7 +454,7 @@ For content changes, start with [route definitions](src/content/stages.ts), [fli
 
 ## Scope and troubleshooting
 
-This is a local arcade game with AI, without online multiplayer or a backend service. It does not simulate a complete tyre or suspension model, rollovers, or collisions with every decorative object. Air obstacles have their own collision rules.
+This is a local arcade game with AI, without online multiplayer or a backend service. It does not simulate a complete tyre or suspension model, rollovers, or collisions with every decorative object.
 
 If graphics cannot initialise, check WebGL 2 and hardware acceleration. On a slower device, choose lightweight graphics and keep only one game tab open. Co-driver speech depends on browser and system voices. A port conflict requires freeing port `5175`; the development server does not switch ports automatically.
 

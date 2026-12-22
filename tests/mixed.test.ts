@@ -87,7 +87,6 @@ for (const vehicle of originalStarters) test('mixed grid completes all checkpoin
   assert.ok(cars.every(car => car.distance > 140));
   assert.equal(race.standings.length, 6);
   assert.equal(race.rank, 1 + cars.filter(c => c.finishTime !== null && c.finishTime < race.elapsed).length);
-  assert.equal(race.challenge.outcome, race.rank === 1 ? 'won' : 'complete');
   assert.equal(race.celebrating, race.isLongboard);
   assert.equal(race.finishCoastRemaining > 0, race.isLongboard);
   const results = competitionDialog('results', race, String)!;
@@ -153,7 +152,7 @@ test('mixed garage swaps all classes and remembers them separately from normal e
   const track = new Track();
   const context = vm.createContext({
     Track, Race, RaceTimeline, eventSelection, getVehicle, AIRCRAFT, parseEvent, race: new Race(track), track,
-    settings: { ...settings, stageId: 'depot', vehicleId: 'apex', flightVehicleId: 'tomcat' },
+    settings: { ...settings, stageId: 'dome', vehicleId: 'apex', flightVehicleId: 'tomcat' },
     ui: { closeDialog() {}, setSelection() {}, toast() {}, dialog: {open: true, dataset: {page:'garage'}} },
     view: { contextAvailable: true, setStage() {}, setVehicle() {}, reset() {} },
     saveSettings() {}, audio: { reset() {} }, input: { clear() {} },
@@ -200,7 +199,7 @@ test('mixed garage swaps all classes and remembers them separately from normal e
   assert.equal(context.race.isAircraft, true);
   assert.match(competitionDialog('garage', context.race, String)!, /data-vehicle="falcon" data-mode="flight"\s+aria-pressed="true"/);
   onAction('event-race', 'classic');
-  assert.equal(context.race.stageId, 'depot');
+  assert.equal(context.race.stageId, 'dome');
   assert.equal(context.race.vehicleId, 'apex');
   onAction('event-race', 'flight');
   assert.equal(context.race.vehicleId, 'tomcat');

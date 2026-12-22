@@ -1,4 +1,6 @@
-import { rollLift } from '../simulation/driving-feedback';
+import { applyRollover } from './rollover';
+import { WheelTravel } from './wheel-travel';
+import { ROAD_SURFACE_OFFSET } from './road';
 import * as THREE from 'three';
 import type { Race } from '../simulation/race';
 import type { GhostFrame, GhostRun } from '../simulation/ghost';
@@ -44,6 +46,7 @@ export class GhostVehicle {
   private readonly roadCar?: RoadCar;
   private readonly jet?: ReturnType<typeof buildFighterJet>;
   private readonly wheels: THREE.Group[] = [];
+  private readonly wheelTravel?: WheelTravel;
   private readonly material = new THREE.MeshBasicMaterial({
     color: '#89e9f2', transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false,
   });
@@ -54,6 +57,7 @@ export class GhostVehicle {
   constructor(readonly vehicle: VehicleDefinition, readonly index = 0, readonly flying = false,
     readonly appearance?: LongboardAppearance) {
     this.color = GHOST_COLORS[index] ?? GHOST_COLORS[0]; this.material.color.set(this.color);
+    if (!flying && vehicle.mode === 'car') this.wheelTravel = new WheelTravel();
     if (flying) {
       this.jet = buildFighterJet(getAirframe(vehicle.id), this.color, this.color, this.material);
       this.group = new THREE.Group(); this.group.add(this.jet.group);
@@ -125,7 +129,10 @@ export class GhostVehicle {
     textures.forEach(texture => texture.dispose());
   }
 
-  reset() { this.mtb?.reset(); this.group.visible = false; this.time = 0; this.riderTime = -1; this.exhaust?.reset(); this.jet?.setSpeed(0); }
+  reset() {
+    this.wheelTravel?.reset(); this.mtb?.reset(); this.group.visible = false; this.time = 0; this.riderTime = -1;
+    this.exhaust?.reset(); this.jet?.setSpeed(0);
+  }
 
   update(race: Race, elapsed: number, playerPosition: { x: number; y: number; z: number }, reduced = false,
     frustum?: THREE.Frustum, eye?: THREE.Vector3) {
@@ -133,15 +140,17 @@ export class GhostVehicle {
     if (elapsed < this.time) this.exhaust?.reset();
     const dt = race.phase === 'racing' ? Math.max(0, Math.min(0.1, elapsed - this.time)) : 0; this.time = elapsed;
     const separation = pose ? Math.hypot(pose.position.x - playerPosition.x, pose.position.y - playerPosition.y, pose.position.z - playerPosition.z) : Infinity;
-    this.group.visible = pose !== null && (race.spectating || separation < 230);
+    this.group.visible = pose !== null && (race.spectating || separation < 230) && (reduced || !pose.respawnHidden);
     if (this.rider && pose && this.group.visible) {
       this.bounds.center.copy(pose.position);
       this.group.visible = (race.spectating || separation > .45) && (!frustum || frustum.intersectsSphere(this.bounds));
     }
-    if (!this.group.visible || !pose) { this.riderTime = -1; this.exhaust?.reset(); return; }
+    if (!this.group.visible || !pose) { this.riderTime = -1; this.wheelTravel?.reset(); this.exhaust?.reset(); return; }
+    if (!dt || pose.cut) this.wheelTravel?.reset();
+    const motion = this.wheelTravel?.sample(pose.position, pose.yaw, pose.airborne || !!pose.crashRoll);
     // Keep the player's vehicle readable when the two trajectories overlap.
     if (!this.rider) this.material.opacity = race.spectating ? 0.75 : THREE.MathUtils.lerp(0.07, 0.28, THREE.MathUtils.clamp(separation / 6, 0, 1));
-    this.place(race, pose);
+    this.place(race, pose, reduced);
     this.jet?.setSpeed(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt,
       pose.boosting, false, pose.longboardPose, reduced);
     if (this.rider) {
@@ -162,12 +171,15 @@ export class GhostVehicle {
           this.marker.position.y += .32;
         }
       }
-    } else if (this.roadCar) this.roadCar.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
+    } else if (this.roadCar) this.roadCar.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, false, motion);
     else if (this.mtb) this.mtb.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, pose.standingPedal ? 'standing' : !!pose.pedalling, !!pose.tucked, pose.airborne, reduced, 1, pose);
     else if (this.bike) this.bike.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
     else this.wheels.forEach((wheel, i) => {
-      if (!race.isFlying && (!pose.handbrake || i < 2)) wheel.rotation.x -= pose.speed * dt / (WHEEL_RADIUS * this.vehicle.scale[1]);
       wheel.rotation.y = i < 2 ? THREE.MathUtils.clamp(-pose.steering * 0.3 - pose.driftAngle * 0.95, -0.52, 0.52) : 0;
+      if (race.isFlying || (pose.handbrake && i >= 2)) return;
+      const scale = this.vehicle.scale[1];
+      const distance = motion ? motion.distance(wheel.position.x * scale, wheel.position.z * scale, wheel.rotation.y) : pose.speed * dt;
+      wheel.rotation.x -= distance / (WHEEL_RADIUS * scale);
     });
     if (this.mtb) {
       if (pose.boosting && !pose.airborne && race.phase === 'racing') this.exhaust = this.mtb.tailExhaust(this.color);
@@ -185,10 +197,10 @@ export class GhostVehicle {
     else if (race.phase === 'racing') this.exhaust?.update(pose.boosting ?? false, pose.speed, dt, reduced, pose.driftAngle);
   }
 
-  private place(race: Race, pose: GhostFrame) {
-    this.group.position.set(pose.position.x, pose.position.y + 0.065, pose.position.z);
-    this.group.rotation.set(pose.pitch, pose.yaw, race.isFlying ? flightBank(pose.steering) + (pose.flightRoll ?? 0) : pose.crashRoll ?? 0, 'YXZ');
-    if (pose.crashRoll) this.group.position.y += rollLift(this.vehicle, pose.crashRoll);
+  private place(race: Race, pose: GhostFrame, reduced: boolean) {
+    this.group.position.set(pose.position.x, pose.position.y + (this.wheelTravel ? ROAD_SURFACE_OFFSET : .065), pose.position.z);
+    this.group.rotation.set(pose.pitch, pose.yaw, race.isFlying ? flightBank(pose.steering) + (pose.flightRoll ?? 0) : 0, 'YXZ');
+    if (pose.crashRoll && !race.isFlying) applyRollover(this.group, this.vehicle, pose.crashRoll, !reduced && !pose.airborne);
     if (!this.rider && !race.track.hasJumps) return;
     const heading = race.track.headingAt(pose.distance);
     if (this.rider) {
