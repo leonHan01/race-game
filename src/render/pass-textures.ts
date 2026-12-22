@@ -1,6 +1,15 @@
 import * as THREE from 'three';
+import type { StageDefinition } from '../content/stages';
 
-type TileName = 'asphalt_02_diff' | 'forest_floor_diff' | 'mossy_rock_diff' | 'brick_wall_09_diff' | 'brick_wall_09_nor_gl';
+// Keep the same mineral surface from the parent rock down to loose scree.
+// Damp gullies support more moss than exposed ridges.
+export function passStone(material: THREE.Material, stage: StageDefinition) {
+  if (!stage.mountainPass || stage.scenery?.landscape) return;
+  material.userData.mossyStone = true;
+  material.userData.stoneWet = stage.id === 'usui' ? 1 : stage.id === 'akagi' ? .7 : stage.id === 'akina' ? .51 : .36;
+}
+
+type TileName = 'asphalt_02_disp' | 'mossy_rock_disp' | 'asphalt_02_diff' | 'forest_floor_diff' | 'mossy_rock_diff' | 'brick_wall_09_diff' | 'brick_wall_09_nor_gl';
 
 // Shader inputs use the scan as a variation around an existing colour.
 // Only the bridge uses absolute sRGB albedo. All assets ship with the game.

@@ -66,6 +66,20 @@ export class Track {
   get hasJumps() { return Boolean(this.definition.jumps?.length); }
   get roadStep() { return this.definition.venue || this.definition.bikeTrail || this.hasJumps ? 2 : 5; }
 
+  // Open ribbons end 130 m behind the start and 100 m past the finish.
+  private beyondRunout(distance: number) {
+    return this.closed ? 0 : Math.max(0, -130 - distance, distance - this.length - 100);
+  }
+
+  outsideCourse(x: number, z: number, road: TrackProjection) {
+    if (Math.abs(road.lane) <= this.boundaryEdge && !this.beyondRunout(road.distance)) return false;
+    // Kirisame's practice circle connects to the start straight on the left.
+    const pad = this.definition.driftPad;
+    if (pad && ((x >= pad.x && x <= 0 && Math.abs(z) <= this.roadWidth / 2)
+      || Math.hypot(x - pad.x, z) <= pad.radius)) return false;
+    return true;
+  }
+
   constructor(readonly definition: StageDefinition = getStage('pine')) {
     const controls = definition.points;
     const curve = roadCurve(controls, this.closed);
@@ -268,8 +282,7 @@ export class Track {
     projection ??= this.projectInto(this.surfaceProjection, x, z);
     // Blend down to the heightfield instead of dropping 1.1 m at the shoulder edge.
     if (this.definition.freeCourse) {
-      // Open ribbons end 130 m behind the start and 100 m past the finish.
-      const beyond = this.closed ? 0 : Math.max(0, -130 - projection.distance, projection.distance - this.length - 100);
+      const beyond = this.beyondRunout(projection.distance);
       const blend = shoulderBlend(Math.max(Math.abs(projection.lane), this.shoulderEdge + beyond), this.shoulderEdge);
       if (!blend) return projection.y;
       const ground = this.courseGround?.(x, z) ?? projection.y + terrainOffset(x, z, Math.min(80, Math.abs(projection.lane)));

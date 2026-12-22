@@ -1,3 +1,4 @@
+import { finishCoachwork } from './finish-panels';
 import { shapeSideProfile } from './side-profile';
 import { separateCoachNumbers } from './coach-numbers';
 import { fitVelocityBody } from './velocity-body';
@@ -154,6 +155,7 @@ export class RoadCar {
       }
       if (vehicle.velocity) fitVelocityBody(scene, vehicle);
       const replaced = new Set<THREE.Material>();
+      finishCoachwork(scene.getObjectByName(id + '_body')!, id);
       scene.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
         if (!ghost && node.material.name === 'Graphite' && node.parent?.name === id+'_body') pressUndertray(node.geometry,vehicle);

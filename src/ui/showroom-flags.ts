@@ -24,3 +24,43 @@ export function saveShowroomFlags(flags: Set<string>) {
     return false;
   }
 }
+
+const endpoint = '/__showroom/satisfied';
+const satisfactionKey = 'dustline-showroom-satisfied';
+
+// Static deployments have no project to write to. Keep those marks separate.
+export function satisfactionStore() {
+  let project = typeof location !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  function parse(ids: unknown) {
+    if (!Array.isArray(ids)) throw Error('Invalid satisfaction list');
+    return new Set<string>(ids.filter(id => known.has(id)));
+  }
+  return {
+    get project() { return project; },
+    async load() {
+      if (project) {
+        const response = await fetch(endpoint, { cache: 'no-store' });
+        if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+          return parse(await response.json());
+        }
+        if (!response.ok && response.status !== 404) throw Error('Cannot load satisfaction list');
+        project = false;
+      }
+      return parse(JSON.parse(localStorage.getItem(satisfactionKey) ?? '[]'));
+    },
+    async save(id: string, on: boolean) {
+      if (project) {
+        const response = await fetch(endpoint + '?id=' + encodeURIComponent(id), {
+          method: on ? 'PUT' : 'DELETE', keepalive: true,
+        });
+        if (!response.ok) throw Error('Cannot update satisfaction list');
+        return parse(await response.json());
+      }
+      const ids = await this.load();
+      if (on) ids.add(id);
+      else ids.delete(id);
+      localStorage.setItem(satisfactionKey, JSON.stringify([...ids]));
+      return ids;
+    },
+  };
+}

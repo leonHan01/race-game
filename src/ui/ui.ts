@@ -1,3 +1,4 @@
+import { bindRimPicker, rimPicker } from './rim-picker';
 import { CRUISE_KMH, lightLabels } from '../simulation/driving-feedback';
 import { bindSprayPicker, sprayPicker } from './spray-picker';
 import { CITIES, HIKARI_PASS } from '../content/city-maps';
@@ -753,7 +754,7 @@ export class UI {
       : race.handbrake ? (race.vehicleMode === 'motorcycle' ? '松开后刹后加速' : '松开手刹后加速')
       : race.nitro >= 100 ? '氮气已满 · 按住释放' : '按住加速 · 漂移补充');
     const sliding = race.driftIntensity > 0.2;
-    const boardState = longboardDriveState(race);
+    const boardState = !race.feedback.overturned && longboardDriveState(race);
     if (boardState) this.set('drive-state', boardState);
     else if (!race.isAircraft) this.set('drive-state', race.feedback.overturned ? '侧翻 · 即将自动复位 / R 救援'
       : race.feedback.cruising ? `巡航 ${CRUISE_KMH} KM/H · 手动转向`
@@ -908,10 +909,12 @@ export class UI {
     if (type === 'garage' && race.phase === 'menu') {
       const mode = riderMode(race.vehicleMode);
       const entry = race.isAircraft || race.isMixed || race.isLongboard ? '' : showroomEntry;
+      const rims = race.isAircraft || race.isLongboard ? '' : rimPicker();
       const spray = race.isAircraft || race.isLongboard ? '' : sprayPicker(settings.spray, settings.sprayPhoto);
       const wardrobe = race.isLongboard || race.isMTB ? outfitPicker(race.isMTB ? '骑手服装' : '滑手服装') : '';
       this.dialog.querySelector('.catalog-grid')?.insertAdjacentHTML('beforebegin',
-        `<div class="garage-tools">${liveryPicker(race)}${entry}${spray}${wardrobe}${helmetPicker(mode)}</div>`);
+        `<div class="garage-tools">${liveryPicker(race)}${entry}${rims}${spray}${wardrobe}${helmetPicker(mode)}</div>`);
+      if (rims) bindRimPicker(this.dialog, () => this.onSetting('livery'))(race.vehicleId);
       if (spray) bindSprayPicker(this.dialog, (id, photo) => {
         settings.sprayPhoto = photo;
         settings.spray = id;

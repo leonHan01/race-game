@@ -88,7 +88,7 @@ for (const vehicle of originalStarters) test('mixed grid completes all checkpoin
   assert.equal(race.standings.length, 6);
   assert.equal(race.rank, 1 + cars.filter(c => c.finishTime !== null && c.finishTime < race.elapsed).length);
   assert.equal(race.celebrating, race.isLongboard);
-  assert.equal(race.finishCoastRemaining > 0, race.isLongboard);
+  assert.equal(race.finishCoastRemaining > 0, !isMixedAircraft(vehicle));
   const results = competitionDialog('results', race, String)!;
   for (const entry of grid) assert.ok(results.includes(entry.name));
 });

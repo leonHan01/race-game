@@ -75,7 +75,14 @@ def flank(fn,race):
                   for k,d in ((0,.032),(.02,.062),(.074,.064),(.12,.023))]
                  for z in steps(-.822,.942,36)])
     if race:
-        ribbon(alloy,fn,[(.413,.266),(.639,.379),(.822,.281),(.971,.222)],.029,.028)
+        # Creased Z-shaped takeoff from the rocker into the rear wheel pod.
+        opening = [(-.084,.168,.183),(.236,.206,.334),(.548,.295,.58),
+                   (.807,.174,.733),(.934,.143,.47)]
+        insert(fn,opening,.023,cuts=8)
+        patch(b.paint,[[fn(z,hi+t,d if 0<z<.9 else -.004) for t,d in
+                        ((-.008,.029),(.008,.054),(.058,.04),(.128,.001))]
+                       for z,lo,hi in opening])
+        ribbon(alloy,fn,[(.438,.522),(.787,.755),(.92,.516)],.045,.014)
     else:
         patch(nickel,[[fn(z,k,d) for k,d in ((.078,.064),(.09+.048*t,.067),(.107+.123*t,.042))]
                       for t in steps(0,1,22) for z in [mix(-.76,.397,t)]])

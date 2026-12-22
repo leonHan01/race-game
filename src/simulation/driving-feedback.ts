@@ -113,19 +113,24 @@ export class DrivingFeedback {
   // head-on stop, a glancing scrape and a slow parking bump cannot tip it.
   impact(vehicle: VehicleDefinition, impulse: number, lateral: number, approachSpeed = 0) {
     if (impulse > 1 && this.cruising) { this.cruising = false; this.cruiseBlocked = true; }
-    if (vehicle.mode !== 'car' || this.overturned || this.cooldown > 0 || Math.abs(lateral) < .82) return;
+    if (vehicle.mode !== 'car' || Math.abs(lateral) < .82) return;
     const { halfWidth, height } = vehicleBody(vehicle);
     const sideSpeed = impulse * Math.abs(lateral);
     const threshold = 25 + 18 * halfWidth / height;
     if (sideSpeed < threshold) return;
-    // The impact triggers a roll. The player's speed before contact sets its
-    // length, so even a hard T-bone at a standstill only causes one turn.
+    this.startRoll(lateral, approachSpeed);
+  }
+
+  // Leaving a free course needs the same motion even without a collision.
+  startRoll(lateral: number, approachSpeed: number) {
+    if (this.overturned || this.cooldown > 0) return false;
     const kmh = Math.abs(approachSpeed) * 3.6;
     const turns = Math.min(MAX_ROLLOVER_TURNS, 1 + Math.floor(Math.max(0, kmh - 100) / 50));
-    this.rollTarget = Math.sign(lateral) * turns * 2 * Math.PI;
+    this.rollTarget = (lateral < 0 ? -1 : 1) * turns * 2 * Math.PI;
     this.rollDuration = .42 + .5 * turns;
     this.rollAge = 0;
     this.flame = 0;
+    return true;
   }
 
   /** True once, on the tick that needs a new road pose before reading input. */

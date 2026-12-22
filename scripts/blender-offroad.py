@@ -3653,7 +3653,7 @@ for key,spec in specs.items():
     if draft and not road and not subset and key not in touring and '--models-only' not in sys.argv:
         continue
     crawler = key in crawlers
-    axles = [-1,1,0] if spec.get("axles")==3 else [-1,1]
+    axles = [-1,1,spec.get("middleAxleZ",0)/spec["halfBase"]] if spec.get("axles")==3 else [-1,1]
     collection = add_collection(key.upper())
     monster,truck,wagon,sport = [key==k for k in ['titan','bison','atlas','strata']]
     sport = sport or key=='aero'
@@ -3813,6 +3813,13 @@ for key,spec in specs.items():
         bpy.ops.export_scene.gltf(filepath=str(asset_folder(key)/(key+'.glb')),export_format='GLB',
             use_selection=True,export_yup=True,export_texcoords=editions,export_extras='credits' in shell_object,export_vertex_color='ACTIVE',export_animations=False,export_cameras=False)
         pack_shading(asset_folder(key)/(key+'.glb'), spec)
+        if library=='exotics-touring' and key in ('dbs','wrxsti','m570s','fordgt'):
+            from finish_touring_sides import finish
+            finish(asset_folder(key),asset_folder(key),key)
+        if key=='m4gaha':
+            import m4_pixel
+            path = asset_folder(key)/(key+'.glb')
+            m4_pixel.build(path,path)
     if key in ('m4','m4clubsport'):
         # Match the runtime privacy tint in studio views. The GLB retains
         # the shared glass name used for per-vertex shading in RoadCar.

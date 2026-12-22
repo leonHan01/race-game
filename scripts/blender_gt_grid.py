@@ -140,6 +140,12 @@ def flank(c,s):
         low = .559 if upper else .198
         rows = [(a,low,low+.058),(mix(a,limit,.44),low+.026,.788),
                 (limit-.104,low+.14,.882),(limit,low+.265,.857)]
+        if m=='exigegt3':
+            rows = [(.23,.234,.259),(.373,.267,.582),(.498,.311,.797),
+                    (limit-.052,.448,.861),(limit,.547,.821)]
+            patch(b.paint,[[side(z,v+t,d) for t,d in
+                            ((-.092,.002),(-.04,.027),(-.012,.039),(.009,.022))]
+                           for z,v,_ in rows])
         if m=='rs01':
             rows = [(-.331,.763,.862),(.053,.151,.849),(.397,.234,.826),(.537,.528,.757)]
         insert(side,rounded(rows,.32),.019,cuts=8)
@@ -150,9 +156,15 @@ def flank(c,s):
     elif m=='morgangt3':
         # The Aero's front wing flows down into a long horizontal running
         # board. Its trailing edge meets the rear arch just above the pipe.
-        for off,mat,r in ((0,b.paint,.031),(-.036,black,.009)):
-            rail(mat,[side(z,.216+off+.578*((limit-z)/(2*limit))**2,.022)
-                      for z in steps(-limit,.499,38)],r,8)
+        def wing(z):
+            return .232+.601*((limit-z)/(2*limit))**2
+        def fillet(z):
+            return b.ease((z+limit)/.262)*b.ease((.499-z)/.176)
+        patch(b.paint,[[side(z,wing(z)+t,(d+.004)*fillet(z)-.004) for t,d in
+                        ((-.102,.001),(-.032,.049),(-.009,.061),(.013,.058),
+                         (.069,.035),(.157,.009),(.164,.001))]
+                       for z in steps(-limit,.499,38)])
+        rail(black,[side(z,wing(z)-.032,.056*fillet(z)-.006) for z in steps(-limit,.499,38)],.006,6)
     elif m in ('grgt3','xkrgt3','slsgt3','vipergt3r','g55gt3','c7gt3r','atsvr'):
         low = .153 if m=='g55gt3' else .421
         insert(side,[(-limit,low,.84),(-limit+.131,low+.019,.837),

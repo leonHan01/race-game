@@ -27,6 +27,10 @@ const optics = `
   float bore = vLampProfile.w;
   float radial = clamp((radius - bore) / max(0.01, 1.0 - bore), 0.0, 1.0);
   float rim = vLampProfile.z > 0.5 ? radial : max(abs(aperture.x), abs(aperture.y));
+  // A round light pipe is already convex. Its luminous core follows the
+  // visible chord through the tube even at a hairpin in the running light.
+  float pipeLens = 1.0 - step(0.08, abs(vLampProfile.z + 0.5));
+  rim = mix(rim, 1.0 - facing * facing, pipeLens);
   vec2 footprint = fwidth(aperture) / max(0.01, 1.0 - bore);
   float coverage = 1.0 - smoothstep(0.11, 0.46, max(footprint.x,footprint.y));
   float circular = step(0.5, vLampProfile.z);
@@ -52,13 +56,19 @@ const optics = `
   // A recessed source, annular reflector and dark retaining lip. Smooth the
   // aperture back to its mean energy when it covers only a couple of pixels.
   vec2 pupil = aperture - 0.19 * eyeLamp.xy;
-  float focus = exp(-5.5 * dot(pupil,pupil));
+  float focus = exp(-7.0 * dot(pupil,pupil));
   float bevel = 1.0 - smoothstep(0.73, 1.01, rim);
   if (bore > 0.0) bevel *= smoothstep(0.0, 0.21, radial);
-  float annulus = 1.0 - smoothstep(0.0, 0.14, abs(radius - 0.78));
-  float bowl = 0.44 + 2.35 * focus + 0.48 * annulus;
+  // A recessed projector has a retaining groove inside the bright bezel.
+  // A red stop lens instead diffuses across the reflector up to its edge.
+  float lensEdge = length(pupil);
+  float bezel = 1.0 - smoothstep(0.025, 0.10, abs(radius - 0.83));
+  float cup = 1.0 - smoothstep(0.52, 0.72, lensEdge);
+  float bowl = mix(0.13 + 0.64 * cup + 2.05 * focus + 0.48 * bezel,
+                   0.78 + 0.39 * cup + 0.51 * bezel, rear);
   float tube = 1.0 - abs(2.0 * radial - 1.0);
   float guide = mix(0.74 + 0.64 * (1.0 - rim * rim), 0.66 + 0.81 * tube, circular);
+  guide += 0.29 * (1.0 - smoothstep(0.0, 0.46, rim)) * (1.0 - circular);
   float core = mix(guide, bowl, projector);
   float border = mix(1.0, 0.23 + 0.77 * bevel, shaped);
   prism *= mix(1.0, core, shaped) * border;
@@ -69,13 +79,16 @@ const optics = `
   // polished cover stays colourless, so its highlights never flash amber.
   float reflector = mix(0.27, 0.48, rear) * border * (0.86 + 0.66 * (prism - 1.0));
   vec3 substrate = diffuseColor.rgb * max(0.07, reflector);
-  substrate += vec3(0.10,0.15,0.20) * projector * coverage * annulus * (1.0 - rear);
+  float optic = projector * coverage * (1.0 - rear);
+  substrate *= 1.0 - 0.78 * optic * cup;
+  substrate += vec3(0.20,0.23,0.26) * optic * bezel * (0.72 + 0.28 * aperture.y);
+  substrate += vec3(0.025,0.060,0.11) * optic * cup * (1.0 - focus);
   diffuseColor.rgb = mix(diffuseColor.rgb, substrate, activeLens);
 
   // Crown the outer cover. The gradient of the sag in view space bends the
   // reflected environment smoothly even on a planar, two-triangle cap.
   float crown = bore > 0.0 ? 2.0 * radial - 1.0 : rim;
-  float sag = -0.0022 * mix(0.32, 1.0, projector) * crown * crown;
+  float sag = -0.0022 * mix(0.32, 1.0, projector) * crown * crown * (1.0 - pipeLens);
   vec3 dxLamp = dFdx(-vViewPosition), dyLamp = dFdy(-vViewPosition);
   vec3 sxLamp = cross(dyLamp,normal), syLamp = cross(normal,dxLamp);
   float detLamp = dot(dxLamp, sxLamp);

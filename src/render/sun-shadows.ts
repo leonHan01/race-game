@@ -85,12 +85,12 @@ export class SunShadows {
   }
 
   // ScenicSky writes the direction into the light position on every theme change.
-  configure(weather: Weather, indoor: boolean) {
+  configure(weather: Weather, indoor: boolean, strength?: number) {
     this.sun.target.position.set(0, 0, 0);
     this.direction.copy(this.sun.position).normalize();
     this.right.crossVectors(this.sun.shadow.camera.up, this.direction).normalize();
     this.up.crossVectors(this.direction, this.right);
-    this.sun.shadow.intensity = indoor ? .62 : weather.rain ? .36 : weather.night ? .56 : .88;
+    this.sun.shadow.intensity = strength ?? (indoor ? .62 : weather.rain ? .36 : weather.night ? .56 : .88);
   }
 
   follow(camera: THREE.Camera) {

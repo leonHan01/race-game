@@ -288,13 +288,17 @@ class Coach:
         # Sample the Aventador's tightly rolled front corners on both
         # sides of the lamp seam. Keep the arch returns on their own grid.
         aventador = b.key == 'aventador' and not b.editions
+        italia = b.key=='f458' and not b.editions
         if aventador:
-            vs = sorted(vs+[.765,.812,.869,.921,.968])
-            us = sorted(us+[(a+c)/2 for a,c in zip(us,us[1:]) if 1.06 < abs(a+c) < 1.97])
+            vs = sorted(vs+[.869,.921])
+            us = sorted(us+[(a+c)/2 for a,c in zip(us,us[1:]) if 1.4 < abs(a+c) < 1.94])
         # The body cut, liner and rolled lip must use the same angular grid.
         def arch_angles(axle):
             return steps(-pi/2,pi/2,44 if race else 26 if self.lm or axle<0 else 40)
-        zs = steps(self.f,-a-.0003,24 if race or aventador else 10)
+        # Give the Italia enough stations to round the headlamp return
+        # without touching the adjacent arch or increasing the whole mesh.
+        nose_steps = 24 if race else 20 if aventador else 15 if italia else 10
+        zs = steps(self.f,-a-.0003,nose_steps)
         for axle in [-b.base,b.base]:
             opening = front_opening if axle<0 else rear_opening
             zs += [axle+opening*sin(t) for t in arch_angles(axle)]
@@ -346,7 +350,7 @@ class Coach:
         # Weld only the common skin edges, before fitting the arch returns.
         boundary = [v for v in list(b.bm.verts)[count:] if v.is_boundary]
         bmesh.ops.remove_doubles(b.bm,verts=boundary,dist=.00002)
-        if race:
+        if race or italia:
             bmesh.ops.recalc_face_normals(b.bm,faces=list(b.bm.faces)[first:])
             self.fair_skin(list(b.bm.verts)[count:])
         box(black,(0,self.sill+.053,0),(1.062,.111,2*min(-self.f,self.z)-.46),.018)

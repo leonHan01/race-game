@@ -6,7 +6,7 @@ import type { CircuitLighting } from './circuit-lighting';
 
 // Level a small clearing beside the flat start straight, keeping its driving surface on the terrain mesh.
 function clearing(stage: StageDefinition) {
-  if (stage.id === 'kirisame') return { x: -108, radius: 84 };
+  if (stage.driftPad) return stage.driftPad;
   if (stage.id === 'kelo') return { x: -124, radius: 88 };
   if (stage.id === 'monaco') return { x: -131, radius: 105 };
 }
@@ -22,7 +22,7 @@ export function levelClearing(stage: StageDefinition, positions: Float64Array) {
 }
 
 export function buildVelocityMap(scene: THREE.Object3D, track: Track, ground: (x: number, z: number) => number,
-  otherSite?: (x: number, z: number) => boolean, lighting?: CircuitLighting) {
+  otherSite?: (x: number, z: number) => boolean, lighting?: CircuitLighting, chimneys?: THREE.Vector3[]) {
   const stage = track.definition, id = stage.id;
   const props = new MapProps();
   // Small grid shared by all planting passes, independent of the number of buildings.
@@ -55,6 +55,10 @@ export function buildVelocityMap(scene: THREE.Object3D, track: Track, ground: (x
     const disk = new THREE.Mesh(new THREE.CircleGeometry(site.radius, 80), new THREE.MeshStandardMaterial({ color, roughness: pad ? .93 : .28 }));
     disk.position.set(site.x, y + .045, 0); disk.rotation.x = -Math.PI / 2;
     disk.name = pad ? 'drift-pad' : harbour ? 'marina' : 'frozen-lake';
+    if (harbour) {
+      disk.material.name = 'water';
+      disk.material.userData.marina = true;
+    }
     scene.add(disk);
     if (pad) {
       for (const r of [14, 32, 54, 79]) {
@@ -163,10 +167,13 @@ export function buildVelocityMap(scene: THREE.Object3D, track: Track, ground: (x
       const d = i * 36;
       if (!place(d, side * 36, 19)) continue;
       const h = 16 + (i * 13 % 31);
-      props.add('box', ['#f6deba','#db9f80','#e3dacd'][i % 3], 0, h / 2 - 5, 0, 21, h + 10, 26);
+      props.add('box', ['#ffdca5','#e79974','#f9cdad'][i % 3], 0, h / 2 - 5, 0, 21, h + 10, 26);
       for (let y = 4; y < h; y += 4) {
         props.add('box', '#567987', -side * 10.6, y, 0, .4, 2, 22);
         props.add('box', '#fbf1de', -side * 11, y - 1, 0, 3, .5, 25);
+        if (y === 4 || y === 12) for (const z of [-8, 0, 8]) {
+          props.add('box', i % 2 ? '#cf5840' : '#277e84', -side * 11.8, y + 1.3, z, 2.8, .19, 6.6, .19 * side);
+        }
       }
     }
     for (let d = 1810; d <= 2010; d += 10) {
@@ -199,8 +206,15 @@ export function buildVelocityMap(scene: THREE.Object3D, track: Track, ground: (x
     for (let i = 0; i < 16; i++) if (place(70 + i * 245, i % 2 ? -37 : 37, 13)) {
       props.add('box', '#90472f', 0, 1, 0, 13, 8, 14);
       props.add('roof', '#f3f3fb', 0, 7, 0, 23, 6, 23);
-      props.add('box', '#655755', 4, 7, 0, 1.5, 5, 1.5);
-      for (const z of [-4, 3]) props.add('light', '#ffd991', i % 2 ? 6.5 : -6.5, 3, z, .25, 1.8, 2.5);
+      props.add('box', '#655755', 4, 8.4, 0, 1.5, 6, 1.5);
+      props.add('box', '#e5efff', 4, 11.42, 0, 1.9, .32, 1.9);
+      chimneys?.push(props.point(4, 11.6, 0));
+      const side = i % 2 ? 1 : -1;
+      for (const z of [-4, 3]) {
+        props.add('light', '#ffbd63', side * 6.5, 3, z, .25, 1.8, 2.5);
+        props.add('box', '#543b33', side * 6.68, 3, z, .16, 1.9, .13);
+        props.add('box', '#fcf4f2', side * 6.72, 2, z, .7, .21, 2.9);
+      }
     }
   } else if (id === 'kirisame') {
     if (place(145, 64, 24)) {
@@ -213,6 +227,8 @@ export function buildVelocityMap(scene: THREE.Object3D, track: Track, ground: (x
     for (let i = 0; i < 145; i++) if (place(i * 23, i % 2 ? -18 : 18, 2)) {
       props.add('box', '#563a31', 0, 1.6, 0, .32, 4.2, .32);
       props.add('light', '#ff994f', 0, 3.4, 0, 1.2, 1.6, 1.2);
+      for (const y of [2.65, 4.17]) props.add('box', '#482924', 0, y, 0, 1.42, .15, 1.42);
+      for (const x of [-.58, .58]) for (const z of [-.58, .58]) props.add('box', '#522f24', x, 3.4, z, .13, 1.58, .13);
       props.add('roof', '#393238', 0, 4.45, 0, 2.4, .8, 2.4);
     }
   }

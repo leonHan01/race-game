@@ -1,3 +1,4 @@
+import { passStone } from './pass-textures';
 import { rockGeometry, rootPatch, understoryMaterial, understoryPatch } from './ecology';
 import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
@@ -35,7 +36,10 @@ export function buildHillside(root: THREE.Object3D, track: Track, stage: StageDe
       name: shrub ? 'foliage' : 'bedrock', vertexColors: true,
       side: name === 'fern' ? THREE.DoubleSide : THREE.FrontSide,
     });
-    if (!shrub) material.userData.landscape = dry ? 'wasteland' : kind;
+    if (!shrub) {
+      material.userData.landscape = dry ? 'wasteland' : kind;
+      passStone(material, stage);
+    }
     material.userData.drawDistance = name === 'fern' ? 82 : name === 'scarp' ? (track.mountainPass ? 245 : 330) : 155;
     const geometry = name === 'fern' ? understoryGeometry('fern') : patchGeometry(name);
     const capacity = name === 'fern' ? 900 : brush ? 2400 : 300;

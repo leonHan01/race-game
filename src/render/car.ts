@@ -52,7 +52,9 @@ export class RallyCar {
       wheel.rotation.y = playerWheelYaw(center);
       const tyre = new THREE.Mesh(geometry.tyre, this.materials.rubber);
       tyre.name = 'Tyre';
-      wheel.add(tyre, new THREE.Mesh(geometry.rim, rim));
+      const casting = new THREE.Mesh(geometry.rim, rim);
+      casting.name = 'Rim';
+      wheel.add(tyre, casting);
       this.wheels.push(wheel); axles.add(axle);
       this.hubs.push(axle);
     }

@@ -10,7 +10,7 @@ import exotics from './exotics.json';
 import electric from './electric.json';
 import offroad from './offroad.json';
 
-export type OffroadSpec = typeof offroad.ibex & { crawler?: boolean; axles?: number; sideExhaust?: typeof offroad.g63.sideExhaust };
+export type OffroadSpec = typeof offroad.ibex & { crawler?: boolean; axles?: number; middleAxleZ?: number; sideExhaust?: typeof offroad.g63.sideExhaust };
 export type RoadAxle = Pick<typeof sports.m4, 'halfTrack' | 'radius' | 'width'>;
 export type VehicleMode = 'bicycle' | 'car' | 'motorcycle' | 'longboard';
 type EditionModel = keyof typeof editions;
@@ -45,6 +45,8 @@ export interface VehicleDefinition {
   };
   suspension?: OffroadSpec;
   edition?: EditionModel | VelocityShell;
+  // A fitted body can share its donor's rig and material names.
+  bodyAsset?: EditionId;
   velocity?: VelocitySetup;
   gears?: number;
   electric?: typeof electric.model3 & { driver?: typeof sports.amggt.driver; roofHeight?: number };
@@ -68,7 +70,7 @@ export const roadSpec = (vehicle: VehicleDefinition) => fuelRoadSpec(vehicle) ??
 export const roadRearAxle = (vehicle: VehicleDefinition) => vehicle.racer?.rearAxle ?? vehicle.sports?.rearAxle;
 export const roadAssetPath = (vehicle: VehicleDefinition) => vehicle.velocity ? `/${vehicle.velocity.folder}/${vehicle.edition}`
   : vehicle.edition === 'kite' ? '/racers/kite'
-  : vehicle.edition ? `/editions/${vehicle.edition}` : `/${vehicle.racer ? 'racers' : vehicle.audi ? 'audi' : vehicle.sports ? 'sports' : 'electric'}/${vehicle.id}`;
+  : vehicle.edition ? `/editions/${vehicle.bodyAsset ?? vehicle.edition}` : `/${vehicle.racer ? 'racers' : vehicle.audi ? 'audi' : vehicle.sports ? 'sports' : 'electric'}/${vehicle.id}`;
 
 export const PROCEDURAL_VEHICLES: readonly MotorVehicle[] = [
   { id: 'swift', mode: 'car', name: 'SWIFT F2', type: '前驱小钢炮', drive: 'FWD', body: 'hatch',
@@ -99,10 +101,10 @@ export const PROCEDURAL_VEHICLES: readonly MotorVehicle[] = [
     description: '长车顶、独立后侧窗和车顶冲浪板。高速弯抓地稳定，出弯加速有力，发卡弯需提前减速。', power: 395, weight: 1650, ...motors.coast,
     acceleration: 15.2, braking: 37, steering: 0.94, grip: 1.24, drift: 0.75, durability: 1.28, offroadDrag: 0.93, scale: [0.884,0.86,1.15] },
   { id: 'dune', mode: 'car', name: 'DUNE XR', type: '四驱沙漠赛车', drive: 'AWD', body: 'raid',
-    description: '短座舱、外露防滚架和车顶辅助灯。粗胎能应付松软路肩，低速转向比重型越野车灵活。', power: 430, weight: 1470, ...motors.dune,
+    description: '短座舱、带散热百叶的斜背后舱和车顶辅助灯。粗胎能应付松软路肩，低速转向比重型越野车灵活。', power: 430, weight: 1470, ...motors.dune,
     acceleration: 16.2, braking: 32, steering: 0.99, grip: 1.03, drift: 1.12, durability: 1.66, offroadDrag: 0.38, scale: [0.977,1.015,1.11] },
   { id: 'solar', mode: 'car', name: 'SOLAR S2', type: '后驱双座敞篷车', drive: 'RWD', body: 'roadster',
-    description: '开放式座舱、双防滚环与短车尾。车身轻巧，连续变向快，弯中大油门容易甩尾。', power: 235, weight: 985, ...motors.solar,
+    description: '黑色软篷、双防滚环与短车尾。车身轻巧，连续变向快，弯中大油门容易甩尾。', power: 235, weight: 985, ...motors.solar,
     acceleration: 14.8, braking: 38, steering: 1.24, grip: 0.98, drift: 1.18, durability: 0.79, offroadDrag: 1.17, scale: [0.807,0.756,0.96] },
   { id: 'relay', mode: 'car', name: 'RELAY V5', type: '前驱高顶厢式赛车', drive: 'FWD', body: 'van',
     description: '前移驾驶舱、高顶货厢与对开尾门。直线稳定、车身耐撞，急弯前要留足制动距离。', power: 310, weight: 1890, ...motors.relay,
@@ -362,6 +364,7 @@ export const EDITION_VEHICLES: readonly MotorVehicle[] = (Object.keys(editions) 
   const entry = editions[edition];
   const { name, type, drive, weight, power, description, liveries, spec } = entry;
   const variantNames: Record<string, string> = 'variantNames' in entry ? entry.variantNames : {};
+  const bodyVariants: Record<string, { nose: number; tail: number; height: number; roofHeight: number }> = 'variantBodies' in entry ? entry.variantBodies : {};
   const gt = type === 'GT3', classic = edition === 'ae86', hatch = edition === 'a3sport';
   const body = classic ? 'retro' : hatch ? 'hatch' : ('roofHeight' in spec ? spec.roofHeight : spec.height) < 1.21 ? 'supercar' : 'coupe';
   const ratio = power / weight;
@@ -374,7 +377,8 @@ export const EDITION_VEHICLES: readonly MotorVehicle[] = (Object.keys(editions) 
     grip: classic ? .91 : gt ? 1.48 : drive === 'AWD' ? 1.34 : 1.23,
     drift: classic ? 1.55 : drive === 'AWD' ? .8 : 1.04, durability: weight > 1600 ? 1.04 : .91,
     offroadDrag: hatch ? 1.16 : 1.46,
-    ...('exhaustX' in spec ? { sports: spec } : { electric: spec }),
+    ...(bodyVariants[id] && { bodyAsset: id as EditionId }),
+    ...('exhaustX' in spec ? { sports: bodyVariants[id] ? { ...spec, ...bodyVariants[id] } : spec } : { electric: spec }),
   }));
 });
 const singleSeater = RACING_VEHICLES.find(car => car.id === 'kite')!;

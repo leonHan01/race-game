@@ -161,7 +161,8 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
     };
     const mark = (x: number,y: number,label: string,c: string,h: number,w: number,edge?: string) =>
       decal(x,y,() => text(label,c,h,w,edge));
-    const y = moto ? 280 : vehicle.id === 'p1' ? 269 : 294;
+    const italia = vehicle.id === 'f458';
+    const y = moto ? 280 : vehicle.id === 'p1' ? 269 : italia ? 289 : 294;
     const center = moto ? 434 : vehicle.id === 'p1' ? 447 : 489;
     if (layout === 'heritage' && number) {
       decal(center,y,() => {
@@ -183,8 +184,9 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
       mark(758,219,'MOTORSPORT',white,13,103,rear);
     } else if (layout !== 'club' || shared) {
       const raceRed = layout === 'works';
-      const x = moto ? 459 : vehicle.id === 'ibex' || vehicle.id === 'gtr' ? 535 : 523;
-      const plateX = moto ? 311 : vehicle.id === 'ibex' ? 406 : vehicle.id === 'gtr' ? 390 : 371;
+      // The Italia's door spans 347–590 on the side atlas at decal height.
+      const x = moto ? 459 : italia ? 509 : vehicle.id === 'ibex' || vehicle.id === 'gtr' ? 535 : 523;
+      const plateX = moto ? 311 : italia ? 389 : vehicle.id === 'ibex' ? 406 : vehicle.id === 'gtr' ? 390 : 371;
       const main = layout === 'stars' ? white : raceRed ? red : type;
       if (number) decal(plateX,y,() => {
         rect(ink,-36,-42,72,84); rect(white,-34,-40,68,80);
@@ -193,12 +195,13 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
         ctx.translate(0,36); text(number,ink,50,60);
         rect(gold,-34,25,68,11); ctx.translate(0,31); text('PIRELLI',red,10,54);
       });
-      mark(x,y-4,team,main,layout === 'stars' ? 40 : 47,vehicle.id === 'ibex' ? 160 : 191,raceRed && light ? ink : undefined);
+      mark(x,y-4,team,main,layout === 'stars' ? 40 : 47,italia ? 154 : vehicle.id === 'ibex' ? 160 : 191,raceRed && light ? ink : undefined);
       mark(x,y+28,layout === 'raid' ? 'ALL TERRAIN' : 'RACING   TEAM',raceRed ? ink : main,12,137);
     }
     if (!moto && !vehicle.suspension?.crawler && vehicle.id !== 'amggt' && vehicle.id !== 'm4') {
-      mark(916,300,'MOTUL',white,13,55,ink);
-      mark(916,317,'BBS',white,12,30,ink);
+      const sponsorX = italia ? 947 : 916;
+      mark(sponsorX,300,'MOTUL',white,13,italia ? 43 : 55,ink);
+      mark(sponsorX,317,'BBS',white,12,30,ink);
       if (layout !== 'club') mark(480,385,'BILSTEIN    ·    RAYS    ·    NGK',white,10,149,ink);
     }
     ctx.restore();

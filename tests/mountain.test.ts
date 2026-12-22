@@ -12,7 +12,7 @@ import { disposeObject } from '../src/render/dispose.ts';
 import { Offroader, OFFROAD_INNER_LOCK } from '../src/render/offroader.ts';
 import { SUMMIT_Z, trailX } from '../src/simulation/mountain.ts';
 import { idleControls, Race } from '../src/simulation/race.ts';
-import { Suspension, side, axle, wheelIndices } from '../src/simulation/suspension.ts';
+import { Suspension, side, axle, axleZ, wheelIndices } from '../src/simulation/suspension.ts';
 import { Track } from '../src/simulation/track.ts';
 import { freeDialog } from '../src/ui/free-ui.ts';
 
@@ -514,7 +514,8 @@ for (const vehicle of OFFROAD_VEHICLES) {
         const dx = Math.abs(pos.getX(j)) - spec.halfTrack;
         const y = pos.getY(j) + spec.lift;
         const z = Math.abs(pos.getZ(j));
-        const dz = spec.axles === 3 && z < spec.halfBase/2 ? z : z - spec.halfBase;
+        const outer = Math.abs(z-spec.halfBase);
+        const dz = spec.axles === 3 ? Math.min(outer,Math.abs(pos.getZ(j)-axleZ(spec,4))) : outer;
         const dy = Math.max(0, y - spec.bump, -y - spec.droop);
         if (dy >= spec.radius || Math.abs(dz) > spec.radius + spec.width * .5) continue;
         for (const a of pos.getZ(j) < 0 ? angles : rearAngles) {
@@ -584,13 +585,13 @@ for (const vehicle of OFFROAD_VEHICLES) {
   test(vehicle.id + ' Blender hubs match suspension, steering and world contact positions', async () => {
     const file = readFileSync(new URL('../public/offroad/' + vehicle.id + '.glb', import.meta.url));
     const gltf = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
-    const hubs = corners.map(i => gltf.scene.getObjectByName(vehicle.id + '_hub' + i)!);
-    for (const i of corners) {
+    const hubs = wheelIndices(spec).map(i => gltf.scene.getObjectByName(vehicle.id + '_hub' + i)!);
+    for (const i of wheelIndices(spec)) {
       for (const [part, child] of hubs[i].children.entries()) {
         assert.ok(child instanceof THREE.Mesh && child.geometry === (hubs[0].children[part] as THREE.Mesh).geometry);
       }
       near(hubs[i].position.x, side(i) * spec.halfTrack);
-      near(hubs[i].position.z, axle(i) * spec.halfBase);
+      near(hubs[i].position.z, axleZ(spec,i));
       near(hubs[i].position.y, spec.radius);
       const bounds = new THREE.Box3().setFromObject(hubs[i]);
       near(bounds.min.y, 0, .004);

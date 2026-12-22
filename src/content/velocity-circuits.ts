@@ -114,6 +114,7 @@ export const VELOCITY_CIRCUITS: readonly StageDefinition[] = ([
   },
   {
     id: 'kirisame', velocity: true, number: '08', name: '雾雨山', english: 'KIRISAME HILLS', level: '进阶',
+    driftPad: { x: -108, radius: 84 },
     description: '枫林灯笼引向山寺，连续折返适合练习漂移。自由探索时向起点左侧驶入圆形练习场。',
     ...asphalt, surface: '山道柏油', grip: 1.06, roadWidth: 20, goldSpeed: 25, weather: '15°C 山雾',
     scenery: { trees: 'broadleaf' },

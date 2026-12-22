@@ -1,6 +1,7 @@
 import { understoryMaterial, understoryPatch } from './ecology';
 import { mapGeometry } from './map-details';
-import { addInfield, addSpectators, venueFinish, venueGeometry } from './venue-details';
+import { indoorCrowd } from './circuit-crowd';
+import { addInfield, venueFinish, venueGeometry } from './venue-details';
 import * as THREE from 'three';
 import type { Track } from '../simulation/track';
 import { bindRoadSurface, surfaceTile, wheelWear } from './road-surface';
@@ -12,6 +13,7 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
   if (!venue || !bounds) throw new Error('An indoor stage is required');
   const root = new THREE.Group(); root.name = `venue-${venue.kind}`; scene.add(root);
   const details: THREE.InstancedMesh[] = [];
+  const standClock = { value: 0 };
   const open = track.definition.freeRoam;
   const { minX, maxX, minZ, maxZ, floor, height } = bounds;
   const width = maxX - minX; const length = maxZ - minZ;
@@ -25,6 +27,8 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
   const dark = material('#41453f'); const light = new THREE.MeshBasicMaterial({ color: venue.light });
   const roofMaterial = material({ hangar: '#63757d', dome: '#35425a', depot: '#43524f' }[venue.kind]);
   const bounce = new THREE.Color({ hangar: '#ffc179', dome: '#8dcaff', depot: '#acecdd' }[venue.kind]);
+  const fixtureTint = bounce.clone();
+  let glazing: THREE.MeshBasicMaterial | undefined;
   light.color.multiplyScalar(2.45);
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const transform = new THREE.Object3D();
@@ -124,6 +128,7 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
     glass.setAttribute('position', new THREE.Float32BufferAttribute(panes, 3));
     glass.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); glass.setIndex(indices);
     const windows = new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    glazing = windows.material;
     windows.name = 'venue-windows'; root.add(windows);
   }
   for (let row = 0; row <= rows; row++) {
@@ -265,10 +270,25 @@ export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
     const mesh = new THREE.InstancedMesh(geometry, model || fixture ? finish : batch.material, batch.matrices.length);
     mesh.name = name;
     batch.matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix)); root.add(mesh);
-    if (model === 'seat') details.push(addSpectators(root, batch.matrices));
+    if (model === 'seat') {
+      const fans = indoorCrowd(batch.matrices, venue.accent, standClock);
+      root.add(fans);
+      details.push(fans);
+    }
   }
   const fullCounts = details.map(mesh => mesh.count);
   return Object.assign(root, {
+    standClock: venue.kind === 'dome' && !open ? standClock : undefined,
+    // The dome has illuminated fascia instead of windows. Keep its strips
+    // readable at night while the hangar loses daylight through the glass.
+    setWeather(night: boolean, rain: boolean) {
+      const dome = venue.kind === 'dome';
+      const nightGlass = dome ? (rain ? '#82afe3' : '#a4baf8') : (rain ? '#426183' : '#334975');
+      glazing?.color.set(night ? nightGlass : rain ? '#b6cde2' : '#ffffff');
+      bounce.copy(fixtureTint).multiplyScalar(night ? (dome ? 1.83 : 1.59) : rain ? 1.26 : 1);
+      light.color.set(venue.light).lerp(fixtureTint, night ? (rain ? .58 : .45) : rain ? .18 : 0)
+        .multiplyScalar(night ? 3.05 : 2.45);
+    },
     setLightweight(low: boolean) {
       details.forEach((mesh, i) => {
         mesh.count = low ? Math.ceil(fullCounts[i] / 2) : fullCounts[i];

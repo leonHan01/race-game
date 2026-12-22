@@ -460,7 +460,7 @@ def aventador(face,hood):
     insert(hood,rounded(surround,.25),.014,centre=glass,cuts=8,bevel=(.035,.042))
     optic(hood,.096,.801,.0375,.7,.22,.034,24)
     fork = (.017,.854)
-    stem = curve((-.008,.638),(-.004,.701),(.009,.785),fork,12)
+    stem = curve((.003,.643),(.004,.703),(.009,.785),fork,12)
     running_light(hood,stem+curve(fork,(.11,.885),(.242,.905),(.346,.923),18)[1:],.026,.009)
     running_light(hood,curve(fork,(.04,.784),(.08,.688),(.169,.635),12),.026,.009)
     ribbon(alloy,hood,curve((.18,.645),(.236,.709),(.288,.793),(.34,.85),8),.019,.004)

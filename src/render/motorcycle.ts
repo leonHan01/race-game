@@ -1,10 +1,14 @@
+import type { RimStyle } from '../content/rims';
+import { rimSpokes } from './rim-spokes';
 import { BIKE_WHEEL_RADIUS, BIKE_AXLES } from '../content/wheel-layout';
 export { BIKE_WHEEL_RADIUS, BIKE_AXLES } from '../content/wheel-layout';
 import { coatPart, wheelMaterial, wheelSurface } from './wheel-material';
 import { contactShadow } from './ground-shadow';
+import { bindCalipers, markCaliper } from './caliper-color';
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import { LIVERIES } from '../settings';
+import { finishPaintNormals } from './finish-panels';
 import { mapLampProfiles } from './lamp-profile';
 import { applyDiffuser } from './vehicle-lamps';
 import { applyVehiclePaint } from './vehicle-paint';
@@ -155,13 +159,17 @@ function batch(group: THREE.Group, materials: VehicleMaterials) {
           materials.glass.color.set(0xffffff);
         }
         const geometry = merge(geometries);
-        if (key === 'paint' && materials.paint.vertexColors) shadePaint(geometry, .36, 1.38);
+        if (key === 'paint') {
+          finishPaintNormals(geometry);
+          if (materials.paint.vertexColors) shadePaint(geometry, .36, 1.38);
+        }
         if (materials[key].vertexColors && !geometry.hasAttribute('color')) tintGeometry(geometry, '#ffffff');
         if (key === 'light' || key === 'brake') {
           mapLampProfiles(geometry);
           applyDiffuser(materials[key], key === 'light' ? 'head' : 'brake');
         }
         const mesh = new THREE.Mesh(geometry, materials[key]);
+        if (key === 'alloy') bindCalipers(mesh, geometries);
         mesh.name = `motorcycle-${key}`; group.add(mesh);
       }
     },
@@ -199,6 +207,12 @@ function motorcycleWheels(id: VehicleDefinition['id'], detailed: boolean) {
       tyreParts.push(block.translate(i % 2 ? 0.03 : -0.03, height - thickness / 2, 0).rotateX(i / count * 2 * Math.PI + phase));
     }
   }
+  return { tyre: merge(tyreParts), rim: motorcycleRim(id, detailed) };
+}
+
+export function motorcycleRim(id: VehicleDefinition['id'], detailed: boolean, style?: RimStyle) {
+  const enduro = id === 'trail';
+  const segments = detailed ? 28 : 16;
   const lip = enduro || id === 'ember' ? '#e7bc71' : id === 'apex' ? '#ec693b' : '#e2e8ed';
   const rimParts: THREE.BufferGeometry[] = [wheelProfile([[.091,.281,lip],[.077,.245,'#354252'],
     [-.077,.245,'#354252'],[-.091,.281,lip]], segments)];
@@ -218,7 +232,9 @@ function motorcycleWheels(id: VehicleDefinition['id'], detailed: boolean) {
   } else {
     rimParts.push(coatPart(new THREE.CylinderGeometry(.065,.065,.3,6).rotateZ(Math.PI / 2), .28, .78));
   }
-  if (id === 'iron') {
+  if (style) {
+    rimParts.push(...rimSpokes(style, .265, .033));
+  } else if (id === 'iron') {
     rimParts.push(coatPart(tintGeometry(new THREE.CylinderGeometry(.25,.25,.089,segments).rotateZ(Math.PI / 2), '#49515a'), .35, .61));
     if (detailed) for (const side of [-1, 1]) {
       rimParts.push(coatPart(new THREE.RingGeometry(.213,.227,segments).rotateY(side * Math.PI / 2)
@@ -271,7 +287,7 @@ function motorcycleWheels(id: VehicleDefinition['id'], detailed: boolean) {
         .rotateY(side * Math.PI / 2).translate(side * .067, Math.cos(angle) * .157, Math.sin(angle) * .157), '#222d34'), .59, .18));
     }
   }
-  return { tyre: merge(tyreParts), rim: merge(rimParts) };
+  return merge(rimParts);
 }
 
 /** Lean follows the interpolated steering pose, so pause and reset need no extra clock. */
@@ -288,6 +304,7 @@ export class Motorcycle {
   readonly suspension = new THREE.Group();
   readonly exhaust?: ExhaustFlames;
   readonly wheels: THREE.Group[] = [];
+  private readonly rearBrakeMount?: THREE.Group;
   readonly frontAxle = new THREE.Group();
   private readonly materials: VehicleMaterials;
   private readonly steer: ReturnType<typeof steeringSleeves>;
@@ -655,7 +672,7 @@ export class Motorcycle {
           fork.add('alloy', tintGeometry(bar([side*.15,y,z],[side*.15,y+.022,z+.009],.051),
             y === .29 ? '#30353e' : '#b7c1c7'));
         }
-        fork.add('alloy', tintGeometry(bikePart('bike-caliper', side < 0), exposed ? '#6b7680' : '#d6994e'));
+        fork.add('alloy', markCaliper(tintGeometry(bikePart('bike-caliper', side < 0), exposed ? '#6b7680' : '#d6994e')));
       }
     }
     if (!enduro) fork.add('trim', shell([[-0.31, 0.31, 0.34, 0.06], [-0.18, 0.4, 0.46, 0.135],
@@ -682,6 +699,12 @@ export class Motorcycle {
       else { wheel.position.set(0, BIKE_WHEEL_RADIUS, z).divide(axles.scale); axles.add(wheel); }
       this.wheels.push(wheel);
     }
+    if (detailed) {
+      this.rearBrakeMount = new THREE.Group();
+      this.rearBrakeMount.name = 'rear-brake-mount';
+      this.rearBrakeMount.position.copy(this.wheels[1].position);
+      axles.add(this.rearBrakeMount);
+    }
     if (detail !== 'ghost') this.group.add(contactShadow(.39, 1.3, 0, (BIKE_AXLES[1] - BIKE_AXLES[0]) / 2, .185));
   }
 
@@ -701,6 +724,7 @@ export class Motorcycle {
     // Keep bars, gloves and steering pivot fixed while the lower fork travels.
     this.wheels[0].position.y = travel[0] / this.vehicle.scale[1];
     this.wheels[1].position.y = BIKE_WHEEL_RADIUS + travel[1] / this.vehicle.scale[1];
+    if (this.rearBrakeMount) this.rearBrakeMount.position.y = this.wheels[1].position.y;
   }
 
   update(speed: number, steering: number, driftAngle: number, brake: boolean, rearBrake: boolean, dt: number, reduced = false) {

@@ -1,4 +1,7 @@
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
+import type { VehiclePose } from '../presentation';
+import type { Race } from '../simulation/race';
+import { vehicleBody } from '../simulation/vehicle-collision';
 import type { Vector3 } from 'three';
 
 // Shared with the offline Blender camera. Distances are in metres from the
@@ -13,6 +16,33 @@ export function chaseLift(vehicle: VehicleDefinition) {
 export const chaseDistance = (lift: number) => 9.5 + lift * 1.75;
 export const chaseHeight = (lift: number) => 3.9 + lift * 1.24;
 export const chaseTarget = (lift: number) => 1.1 + lift * .6;
+
+/** Track from the open side of the finish straight, lowering the eye towards the grille. */
+export function frameVehicleFinish(race: Race, pose: VehiclePose, aspect: number, pushIn: number,
+  eye: Vector3, look: Vector3) {
+  const { vehicle, track, lane } = race;
+  const { position: p, distance } = pose;
+  const body = vehicleBody(vehicle), chassis = vehicle.suspension;
+  const radius = chassis ? Math.hypot(Math.max(chassis.nose, chassis.tail), chassis.halfTrack + chassis.width / 2) : body.radius;
+  const height = chassis ? chassis.radius + chassis.lift + 1.57 : body.height;
+  // Keep a 40 degree field on the shorter axis. Fit the full turning circle
+  // horizontally even if the driver crossed sideways, and clear the near bumper vertically.
+  const tangent = Math.tan(20 * Math.PI / 180) / Math.min(1, aspect);
+  const fit = Math.max(radius * Math.hypot(1, 1 / (.85 * tangent * aspect)),
+    radius + (.55 * height + .15) / (.86 * tangent));
+  const reach = fit * (1.22 - .22 * pushIn);
+  const side = lane > 0 ? -1 : 1;
+  const across = side * Math.min(reach * Math.sin(.82 - .53 * pushIn), track.roadWidth / 2 + Math.abs(lane) - .6);
+  const ahead = Math.sqrt(reach * reach - across * across);
+  const heading = track.headingBetween(distance - 4, distance + 6);
+  const sin = Math.sin(heading), cos = Math.cos(heading);
+  look.set(p.x, p.y + .5 * height, p.z);
+  eye.set(p.x - sin * ahead + cos * across, look.y + height * (.78 - .58 * pushIn),
+    p.z - cos * ahead - sin * across);
+  track.confine(eye, .4);
+  eye.y = Math.max(eye.y, track.surfaceHeight(eye.x, eye.z) + .8);
+  return 2 * Math.atan(tangent) * 180 / Math.PI;
+}
 
 /** Measure the two shorter booms from the tail so a long van and a compact
  * leave comparable space below the bumper. Aim along the road during drifts. */

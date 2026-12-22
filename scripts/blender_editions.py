@@ -323,6 +323,19 @@ class Edition(gt3.CompetitionBody):
             cowl,latch,slope = door_lines[model]
             self.shoulder[2:4] = [(-.431,cowl,max(0,(cowl-wheel_top)/(b.base-.431))),
                                   (.41,latch,slope)]
+        # Keep individual wheel pods, but carry the upper door on its own
+        # tangent. Do not copy the wheel-arch crest into the window rail.
+        if model=='fvision':
+            self.shoulder[1:5] = [(-b.base,wheel_top,0),(-.71,.696,-.024),
+                                  (.46,.715,.034),(b.base,.789,0)]
+            self.side_window = (-.695,.558,.264)
+        elif model=='tomahawkx':
+            self.shoulder[1:5] = [(-b.base,wheel_top,0),(-.78,.663,-.011),
+                                  (.435,.692,.042),(b.base,.785,0)]
+        elif model=='corvettecxr':
+            self.shoulder[1:5] = [(-b.base,wheel_top,0),(-.737,.724,.009),
+                                  (.565,.786,.066),(b.base,.854,0)]
+            self.side_window = (-1.014,.652,.347)
         if model=='brz':
             # Keep a rising fender line from the swept headlamp to the cowl.
             # Leave room for the arch return above the loaded front tyre.
@@ -386,6 +399,19 @@ class Edition(gt3.CompetitionBody):
             high = self.roof_edge(z)-self.upper_seal-.048*ease((-.4-z)/.51)
             high -= .137*max(0,(z-end+.34)/.34)**2
             return min(low,high-.011),high
+        if self.model in ('exigegt3','morgangt3'):
+            start,end,_ = self.side_window
+            lotus = self.model=='exigegt3'
+            # Finish the quarter light in a raked point below the roof rail.
+            run = .44 if lotus else .36
+            t = max(0,1-(end-z)/run)
+            low = self.line(z)+(.018+.024*z if lotus else .035)
+            high = self.roof_edge(z)-self.upper_seal
+            low += .031*ease((start+.105-z)/.105)
+            low += (.086 if lotus else .047)*t*t
+            high -= (.122 if lotus else .068)*t*t
+            low = min(high-.02,low)
+            return mix(low,high-.009,t**7),high
         if self.model not in show.ferraris:
             return super().window_band(z)
         # The Monaco show car has a kink at the base of the side glass
@@ -618,6 +644,15 @@ class Edition(gt3.CompetitionBody):
                 return self.side(s,z,mix(self.sill,self.fender(z),t),d)
             if self.model in ('z06gt3','m720gt3','f296'):
                 gt3.side_duct(self.model,flank)
+            elif self.model=='tomahawkx':
+                # Recessed inlet with a separate painted upper return.
+                path = [(-.655,.35,.37),(-.57,.211,.441),(-.338,.171,.544),
+                        (.411,.254,.762),(.667,.421,.839),(.767,.667,.828)]
+                insert(flank,path,.026,rim=b.paint,centre=b.paint,cuts=9)
+                patch(b.paint,[[flank(z,hi+t,d) for t,d in
+                                ((-.012,.028),(.013,.049),(.043,.036),(.088,.002))]
+                               for z,lo,hi in path])
+                ribbon(carbon,flank,[(z,lo) for z,lo,hi in path],.024,.012)
             elif self.model=='valkyrie':
                 # Two steeply raked passages, separated by the lower door shell.
                 for path in ([(-.776,.64,.686),(-.611,.22,.698),(-.514,.106,.701),
@@ -1541,6 +1576,9 @@ def gallery():
         spec = b.lineup[model]['spec']
         length = spec['nose']+spec['tail']
         for id in b.lineup[model]['liveries']:
+            # Fitted variants use their own GLB in render-festival.py.
+            if id in b.lineup[model].get('variantBodies', {}):
+                continue
             apply_accents(id)
             tex.image = bpy.data.images.load(str(b.root/'public/editions'/(id+'.webp')))
             if views and (b.specs[model]['gt3'] or model=='gt3rs'):

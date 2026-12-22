@@ -1,3 +1,4 @@
+import { finishCoachwork } from './finish-panels';
 import { shapeSideProfile } from './side-profile';
 import { prepareCarWheels } from './wheel-finish';
 import type { WheelTravel } from './wheel-travel';
@@ -12,7 +13,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { VehicleDefinition } from '../content/vehicles';
 import type { VehiclePose } from '../presentation';
-import { axle, frontRack, wheelIndices, rearSteering, side, type SteeringMode } from '../simulation/suspension';
+import { axle, axleZ, frontRack, wheelIndices, rearSteering, side, type SteeringMode } from '../simulation/suspension';
 import { applyVehiclePaint } from './vehicle-paint';
 import { ExhaustFlames } from './exhaust-flames';
 import { disposeObject } from './dispose';
@@ -152,7 +153,7 @@ export class Offroader {
       metalness: .33, roughness: .29,
     });
     for (const i of this.indices) {
-      const z = axle(i) * halfBase;
+      const z = axleZ(vehicle.suspension!, i);
       const liveRear = (gecko || ultra4) && i >= 2;
       const solid = titan || expedition || liveRear;
       const hub = this.hubs[i];
@@ -308,7 +309,7 @@ export class Offroader {
       }
     }
     this.shadow = contactShadow(halfTrack + width / 2, (nose + tail) / 2, halfTrack, halfBase, width,
-      { nose, terrain: true, middleAxle: this.indices.length === 6 });
+      { nose, terrain: true, middleAxle: this.indices.length === 6, middleAxleZ: vehicle.suspension!.middleAxleZ });
     (this.shadow.geometry.getAttribute('position') as THREE.BufferAttribute).setUsage(THREE.DynamicDrawUsage);
     this.group.add(this.shadow);
     // Load only the selected model. Switching cars while a fetch is pending
@@ -316,6 +317,7 @@ export class Offroader {
     const id = vehicle.id;
     void new GLTFLoader().loadAsync('/offroad/' + id + '.glb').then(({ scene }) => {
       if (!this.group.parent) { disposeObject(scene); return; }
+      finishCoachwork(scene.getObjectByName(id + '_body')!, id);
       scene.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
         if (node.material.name === 'Graphite' && node.parent?.name === id+'_body') pressUndertray(node.geometry,vehicle);
@@ -365,8 +367,10 @@ export class Offroader {
     this.vertical.copy(up).applyQuaternion(this.inverse);
     for (const i of this.indices) {
       // For a third axle, interpolate between the front and rear wheel on this side.
-      const offset = travel?.length === 4 && i >= 4 ? (travel[i - 4] + travel[i - 2]) / 2 : travel?.[i] ?? 0;
-      this.hubs[i].position.set(side(i) * halfTrack, 0, axle(i) * halfBase)
+      const z = axleZ(this.vehicle.suspension!, i);
+      const offset = travel?.length === 4 && i >= 4
+        ? THREE.MathUtils.lerp(travel[i - 4], travel[i - 2], .5 + z / (2 * halfBase)) : travel?.[i] ?? 0;
+      this.hubs[i].position.set(side(i) * halfTrack, 0, z)
         .addScaledVector(this.vertical, offset);
     }
     for (const update of this.links) update();
@@ -407,11 +411,12 @@ export class Offroader {
     const curvature = (front - rear) / (2 * halfBase);
     for (const i of this.indices) {
       const path = 1 + side(i) * halfTrack * curvature;
-      const tangent = i < 2 ? front : i < 4 ? rear : (front + rear) / 2;
+      const z = axleZ(this.vehicle.suspension!, i);
+      const tangent = i < 2 ? front : i < 4 ? rear : (front + rear) / 2 - z * curvature;
       this.hubs[i].rotation.y = Math.atan(tangent / Math.max(.1, path));
       const locked = i < 2 ? this.frontLocked : this.rearLocked;
       if (handbrake && i >= 2) continue;
-      const distance = motion ? motion.distance(locked ? 0 : side(i) * halfTrack, axle(i) * halfBase,
+      const distance = motion ? motion.distance(locked ? 0 : side(i) * halfTrack, z,
         locked ? Math.atan(tangent) : this.hubs[i].rotation.y) : speed * dt * Math.hypot(locked ? 1 : path, tangent);
       this.wheels[i].rotation.x -= (distance + this.treadSlip[i] * dt) / radius;
     }

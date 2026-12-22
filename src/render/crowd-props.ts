@@ -14,9 +14,12 @@ export const fanRig = `
   uniform vec4 crowdFocus;
   uniform vec3 scarfColor;
   mat2 swivel(float a) { return mat2(cos(a),sin(a),-sin(a),cos(a)); }
+  const vec2 shoulder = vec2(.045,.545), elbow = vec2(.105,.845);
+  const vec2 knuckles = vec2(.165,1.145);
+  const vec2 knee = vec2(.46,.04);
   vec2 bendArm(vec2 point, float angle, float bend) {
-    vec2 shoulder = vec2(.055,.54), elbow = vec2(.187,.903);
-    if (point.y >= elbow.y) point = elbow + swivel(bend) * (point - elbow);
+    // Bisect the bend at the elbow ring instead of splitting the joint.
+    point = elbow + swivel(bend * smoothstep(.81,.88,point.y)) * (point - elbow);
     return shoulder + swivel(angle) * (point - shoulder);
   }
 `;
@@ -25,19 +28,25 @@ export const fanPose = `
   vec2 toCar = crowdFocus.xy - instanceMatrix[3].xz;
   float along = dot(toCar, instanceMatrix[2].xz);
   float nearby = 1. - smoothstep(34., 96., length(toCar) + 12. * seed.y);
-  float turn = clamp(along * .032, -.87, .87) * nearby * crowdFocus.w;
+  float turn = clamp(along * .032, -.82, .82) * nearby * crowdFocus.w + .26 * (seed.x - .5);
   float cheer = smoothstep(0., .34, finishSeconds - seed.z * .26);
   float energy = max(nearby * crowdFocus.z, cheer);
   float beat = standTime * (4.1 + seed.z * 2.3) + seed.x * 30.;
   float pulse = sin(beat);
-  float lift = smoothstep(.18, .87, energy + .31 * seed.z);
-  float rise = lift * smoothstep(.14, .42, seed.x);
-  float bounce = max(0., pulse) * rise * (.043 + .046 * seed.y);
-  vec3 shift = vec3(.395 * rise, .37 * rise + bounce, (.033 + .051 * energy) * pulse);
-  float lean = .08 * seed.y + .045 * cos(beat * .71);
+  // Some people stay seated even on a fast pass. Vary the response
+  // independently of complexion and avoid a whole row springing up at once.
+  float enthusiasm = fract(seed.y * 3.7 + seed.z * 2.3);
+  float lift = smoothstep(.28, .96, energy + .41 * (enthusiasm - .5));
+  float rise = lift * smoothstep(.29, .62, enthusiasm + .2 * cheer);
+  float standAngle = -rise * (1.34 + .085 * pulse);
+  vec2 hip = vec2(.0,.04);
+  vec2 stepUp = knee + swivel(standAngle) * (hip - knee) - hip;
+  vec3 shift = vec3(stepUp, (.009 + .031 * energy) * pulse);
+  float lean = .11 * (seed.y - .34) + .08 * (1. - rise) + (.012 + .019 * energy) * cos(beat * .71);
   float hand = seed.z > .5 ? 1. : -1.;
   float phoneYaw = turn * .72;
-  vec2 photoPose = vec2(-1.54 + .26 * lift + .035 * pulse, 1.38);
+  vec2 photoPose = vec2(-1.45 + .25 * lift + .024 * pulse, 1.28);
+  float flagReach = .08 + .115 * sin(beat * .81);
   vec2 wavePose = vec2(-.27 + .21 * pulse, .15 + .16 * cos(beat));
 `;
 
@@ -74,14 +83,14 @@ const waving = `
   } else film = vec4(.47,.53,.61,1.);
   prop.yz = swivel((.24 + .22 * energy) * wave - .18) * prop.yz;
   prop.z *= hand;
-  vec3 grip = vec3(bendArm(vec2(.285,1.247), wavePose.x, wavePose.y), hand * (.36 + .15 * wave));
-  grip.x += lean * 1.247;
+  vec3 grip = vec3(bendArm(knuckles, wavePose.x, wavePose.y), hand * (.215 + flagReach));
+  grip.x += lean * knuckles.y;
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(grip + shift + prop, 1.);
 `;
 
 const phoneGrip = `
-  vec3 grip = vec3(bendArm(vec2(.285,1.247), photoPose.x, photoPose.y), 0.);
-  grip.x += lean * 1.247;
+  vec3 grip = vec3(bendArm(knuckles, photoPose.x, photoPose.y), 0.);
+  grip.x += lean * knuckles.y;
 `;
 
 const holding = phoneGrip + `

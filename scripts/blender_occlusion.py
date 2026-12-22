@@ -99,6 +99,8 @@ def pack_shading(path, spec):
     doc['buffers'][0]['byteLength'] = len(packed)
     from blender_body_sections import finish_body, finish_surfaces
     finish_body(doc, packed, path.stem, spec)
+    from blender_corners import fair_corners
+    fair_corners(doc, packed, path.stem)
     finish_surfaces(doc, packed, path.stem, spec)
     meta = json.dumps(doc,separators=(',',':')).encode()
     meta += b' '*(-len(meta)%4)

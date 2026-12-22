@@ -4,10 +4,10 @@ import { DOWNHILL_STAGES, MTB_STAGES, STAGES, type StageDefinition } from './sta
 
 // Share course geometry and scenery, but leave the original race rules untouched.
 function exploreCourse(stage: StageDefinition): StageDefinition {
-  const description = stage.velocity ? stage.description : stage.venue ? '场馆四面开放，可以穿过场地，继续向场外探索。'
+  const description = stage.velocity ? stage.description : stage.venue ? '场馆四面开放，可以沿环道反复练习过弯。'
     : stage.flight ? '沿水道探索岸边和山谷，也可以离开航线自由穿行。'
-    : stage.bikeTrail ? '沿山地林道和土坡骑行，也可以离开小径，探索两侧的山野。'
-    : stage.closed ? '沿环线绕行，或切入内场和周围的开阔地。'
+    : stage.bikeTrail ? '沿山地林道骑行，借土坡起跳，瞄准前方的小径落地。'
+    : stage.closed ? '沿环线自由绕行，随时可以调头。'
     : stage.description;
   return { ...stage, description, freeRoam: true, freeCourse: true };
 }

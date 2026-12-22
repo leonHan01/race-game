@@ -1,3 +1,4 @@
+import { passStone } from './pass-textures';
 import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
 import type { Track, TrackPoint } from '../simulation/track';
@@ -61,6 +62,7 @@ export function buildOutcrops(root: THREE.Object3D, track: Track, stage: StageDe
   const material = new THREE.MeshLambertMaterial({ name: 'bedrock', vertexColors: true });
   material.userData.landscape = dry ? 'wasteland' : stage.scenery?.landscape;
   material.userData.drawDistance = 128;
+  passStone(material, stage);
   const mesh = new THREE.InstancedMesh(ledgeGeometry(), material, Math.min(dry ? 470 : 1050, 2 * sections));
   mesh.name = 'pass-outcrops';
   mesh.count = 0;

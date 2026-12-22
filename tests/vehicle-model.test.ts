@@ -177,7 +177,8 @@ test('all vehicle silhouettes leave open wheel wells and face their glazing outw
       }
       const window = new THREE.Raycaster(new THREE.Vector3(side * 1.5, 1.4, 0), new THREE.Vector3(-side, 0, 0), 0, 1);
       if (vehicle.body === 'roadster') {
-        assert.equal(window.intersectObject(glass).length, 0, 'open side above the roadster door');
+        if (vehicle.id==='solar') assert.ok(window.intersectObject(glass).length>0, 'side pane beneath the fabric top');
+        else assert.equal(window.intersectObject(glass).length, 0, 'open side above the roadster door');
         const windshield = new THREE.Raycaster(new THREE.Vector3(side * 0.43, 1.4, -2), new THREE.Vector3(0, 0, 1));
         assert.ok(windshield.intersectObject(glass)[0].point.z < -0.26);
       } else assert.ok(window.intersectObject(glass).length > 0, `${vehicle.id}/${detail}: inward-facing side glass`);
@@ -185,8 +186,14 @@ test('all vehicle silhouettes leave open wheel wells and face their glazing outw
       assert.ok(door.intersectObject(paint).length > 0, `${vehicle.id}/${detail}: missing door skin`);
     }
     const roof = new THREE.Raycaster(new THREE.Vector3(0, 3, 0), new THREE.Vector3(0, -1, 0));
-    if (vehicle.body === 'roadster') {
+    if (vehicle.body === 'roadster' && vehicle.id!=='solar') {
       assert.ok(roof.intersectObject(body)[0].point.y < 1.1, 'open cockpit above the centre console');
+    } else if (vehicle.id==='solar') {
+      const fabric = roof.intersectObject(body)[0];
+      assert.equal(fabric.object.name, 'vehicle-trim');
+      assert.ok(fabric.point.y > 1.64 && fabric.point.y < 1.69, 'soft top above the helmet');
+      const backlight = new THREE.Raycaster(new THREE.Vector3(0,1.44,2),new THREE.Vector3(0,0,-1));
+      assert.equal(backlight.intersectObject(body)[0].object.name, 'vehicle-glass');
     } else assert.ok(roof.intersectObject(paint)[0].point.y > 1.58);
     disposeObject(body); Object.values(materials).forEach(material => material.dispose());
   }

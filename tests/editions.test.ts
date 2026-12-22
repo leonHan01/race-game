@@ -596,8 +596,9 @@ test('twin diffuser tunnels cover the curved bumper below the rear light shelf',
 });
 
 test('edition geometry fits its bounds, clears the tread and exposes glass and all wrap regions', async () => {
-  const models = new Map(EDITION_VEHICLES.map(v => [v.edition!, v]));
-  for (const [id, vehicle] of models) {
+  const models = new Map(EDITION_VEHICLES.map(v => [roadAssetPath(v), v]));
+  for (const vehicle of models.values()) {
+    const id = vehicle.edition!;
     const spec = roadSpec(vehicle)!;
     const { scene } = await model(vehicle);
     scene.updateMatrixWorld(true);
@@ -947,15 +948,18 @@ test('narrow, wide, slotted and top-mounted GT wings retain paired pylons and op
 });
 
 test('GT3 light guides are smooth and symmetric, with visible numbers, rain lights and exhaust bores', async () => {
-  const models = new Map(EDITION_VEHICLES.filter(v => v.type === 'GT3').map(v => [v.edition!,v]));
+  const models = new Map(EDITION_VEHICLES.filter(v => v.type === 'GT3').map(v => [roadAssetPath(v),v]));
   const point = new THREE.Vector3();
-  for (const [id, vehicle] of models) {
+  for (const vehicle of models.values()) {
+    const id = vehicle.edition!;
     const { tail } = vehicle.sports!;
     const { scene } = await model(vehicle);
     scene.updateMatrixWorld(true);
     const body = scene.getObjectByName(id + '_body')!;
     const ray = new THREE.Raycaster();
-    checkDiffuser(id,body,id === 'mustanggt3' ? tail - .1 : tail);
+    // Tail measures the wing on cars whose endplates overhang the diffuser.
+    const overhang = vehicle.id === 'm4pixel' || vehicle.id === 'm4gaha' ? .215 : id === 'mustanggt3' ? .1 : 0;
+    checkDiffuser(id,body,tail-overhang);
     checkExhaust(body,vehicle);
     const eye = new THREE.Vector3();
     frameVehicleFollow(vehicle,true,16/9,1,{ x: 0, z: 0 },0,0,-1,eye,new THREE.Vector3());
@@ -1048,6 +1052,158 @@ test('new competition wraps share the correct chassis, and the road versions rem
   assert.notEqual(roadAssetPath(getVehicle('m4gt388')), roadAssetPath(getVehicle('m4clubsport')));
 });
 
+for (const modelId of ['m4pixel','m4gaha'] as const) {
+  test(modelId + ' keeps the EVO axles and follows the nose, canopy and wing of the side photo', async () => {
+    const car = getVehicle(modelId);
+    assert.equal(car.edition, modelId === 'm4pixel' ? 'm4gt3' : 'm4gaha');
+    assert.equal(roadAssetPath(car), '/editions/' + modelId);
+    assert.equal(roadAssetPath(getVehicle('m4works')), '/editions/m4gt3');
+    assert.equal(car.sports!.halfBase, getVehicle('m4gt3').sports!.halfBase);
+    const { scene } = await model(car);
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName(car.edition + '_body')!;
+    // Photo wheel centres at 154 and 610, ground at 316. Sample the upper
+    // silhouette on both sides of the centreline, including the wing tips.
+    const scale = 456 / 2.917;
+    const bounds = new THREE.Box3().setFromObject(body, true);
+    assert.ok(Math.abs(382 + bounds.min.z*scale - 47) < 2);
+    assert.ok(Math.abs(382 + bounds.max.z*scale - 791) < 2);
+    for (const [x, y] of [[112,201], [202,190], [315,157], [451,122], [560,137], [738,105]]) {
+      let top = Infinity;
+      for (const part of body.children as Part[]) {
+        const p = part.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          if (Math.abs(382+p.getZ(i)*scale-x) < 6) top = Math.min(top, 316-(p.getY(i)+body.position.y)*scale);
+        }
+      }
+      assert.ok(Math.abs(top-y) < 7, `top at ${x} is ${top}, expected near ${y}`);
+    }
+    disposeObject(scene);
+  });
+}
+
+test('m4pixel side glass follows the photographed A-pillar and rear quarter window on both sides', async () => {
+  const { scene } = await model(getVehicle('m4pixel'));
+  try {
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName('m4gt3_body')!;
+    const glass = (body.children as Part[]).find(p => p.material.name === 'Tinted glass')!;
+    const scale = 456/2.917;
+    for (const side of [-1, 1]) {
+      // Cast through the pane itself, even where the mirror covers it.
+      // The sloping windscreen sits inboard of the side glass at its foot.
+      const inPane = (u: number, v: number) => {
+        const origin = new THREE.Vector3(side*2, (316-v)/scale, (u-382)/scale);
+        const hit = new THREE.Raycaster(origin, new THREE.Vector3(-side,0,0)).intersectObject(glass)[0];
+        return !!hit && side*hit.point.x > (u < 310 ? .81 : .65);
+      };
+      assert.ok(!inPane(278,183) && inPane(292,184), 'A-pillar foot');
+      // Bracket the top seal, including the progressively steeper rear return.
+      for (const [u, above, inside] of [[302,175,180], [335,158,164], [351,150,155],
+        [550,142,148], [570,147,153], [580,150,154], [590,155,159], [597,160,165]]) {
+        assert.ok(!inPane(u,above) && inPane(u,inside), `window edge at ${side}, ${u}`);
+      }
+      assert.ok(inPane(590,166) && !inPane(597,168) && !inPane(603,165), 'rear corner');
+    }
+  } finally {
+    disposeObject(scene);
+  }
+});
+
+test('m4pixel backlight has a smooth descent and the diffuser side walls join the bumper', async () => {
+  const { scene } = await model(getVehicle('m4pixel'));
+  try {
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName('m4gt3_body')!;
+    const scale = 456/2.917;
+    const ray = new THREE.Raycaster();
+    for (const side of [-1,1]) {
+      // Keep clear of the centre timing panel and the outer trim.
+      for (const x of [.2,.52]) {
+        const heights: number[] = [];
+        for (let u = 574; u <= 654; u += 10) {
+          ray.set(new THREE.Vector3(side*x,2,(u-382)/scale),new THREE.Vector3(0,-1,0));
+          const hit = ray.intersectObject<Part>(body)[0];
+          assert.equal(hit.object.material.name, 'Tinted glass');
+          heights.push(316-hit.point.y*scale);
+        }
+        for (let i = 1; i < heights.length; i++) {
+          const drop = heights[i]-heights[i-1];
+          assert.ok(drop > 2.6 && drop < 3.8, `rear screen kink at ${side*x}, ${574+i*10}`);
+        }
+      }
+      // At the blade and below it the side view should meet the outer
+      // carbon return, never the inner fins or the opposite side.
+      for (const v of [270,286,295]) {
+        let last = Infinity;
+        for (let u = 700; u <= 750; u += 5) {
+          ray.set(new THREE.Vector3(side*2,(316-v)/scale,(u-382)/scale),new THREE.Vector3(-side,0,0));
+          const hit = ray.intersectObject<Part>(body)[0];
+          assert.equal(hit.object.material.name,'Graphite');
+          const width = side*hit.point.x;
+          assert.ok(width > .56 && width <= last+.003, `diffuser wall at ${side}, ${u}, ${v}`);
+          last = width;
+        }
+      }
+    }
+  } finally {
+    disposeObject(scene);
+  }
+});
+
+test('m4pixel preserves both door edges and a continuous roof crown across the cabin', async () => {
+  const { scene: donor } = await model(getVehicle('m4gt3'));
+  const { scene } = await model(getVehicle('m4pixel'));
+  try {
+    scene.updateMatrixWorld(true);
+    const body = scene.getObjectByName('m4gt3_body')!;
+    const seams = (b: THREE.Object3D) => (b.children as Part[])
+      .find(p => p.material.name === 'Recess')!.geometry.attributes.position;
+    // The fit preserves vertex order. Compare the longitudinal position
+    // of each hinge and latch edge to the donor, including above the handle.
+    const before = seams(donor.getObjectByName('m4gt3_body')!), after = seams(body);
+    assert.equal(after.count, before.count);
+    for (const side of [-1, 1]) {
+      for (const [start, end] of [[-.79,-.72], [.54,.64]]) {
+        let sampled = 0;
+        for (let i = 0; i < before.count; i++) {
+          const y = before.getY(i) + body.position.y, z = before.getZ(i);
+          if (side*before.getX(i) <= .85 || y <= .36 || y >= .906 || z <= start || z >= end) continue;
+          assert.ok(Math.abs(after.getZ(i)-z) < .005, `bent door edge at ${side}, ${y}, ${z}`);
+          sampled++;
+        }
+        assert.ok(sampled >= 40);
+      }
+      // Deepening the rocker must not bend the horizontal seam above it.
+      let sillSamples = 0;
+      for (let i = 0; i < before.count; i++) {
+        const y = before.getY(i) + body.position.y, z = before.getZ(i);
+        if (side*before.getX(i) <= .92 || y <= .19 || y >= .21 || z <= -.72 || z >= .54) continue;
+        assert.ok(Math.abs(after.getY(i)-before.getY(i)) < .001, `bent lower door edge at ${side}, ${z}`);
+        sillSamples++;
+      }
+      assert.ok(sillSamples >= 50);
+      // Sample actual triangles every ten photo pixels, clear of the
+      // antenna and drip rails. The slope should change gradually in one direction.
+      const scale = 456/2.917;
+      for (const x of [.1, .54]) {
+        const profile: number[] = [];
+        for (let u = 390; u <= 550; u += 10) {
+          const ray = new THREE.Raycaster(new THREE.Vector3(side*x, 2, (u-382)/scale), new THREE.Vector3(0,-1,0));
+          profile.push(316-ray.intersectObject(body)[0].point.y*scale);
+        }
+        for (let i = 1; i < profile.length-1; i++) {
+          const bend = profile[i-1] - 2*profile[i] + profile[i+1];
+          assert.ok(bend > -.08 && bend < .75, `roof kink at ${side*x}, ${390+i*10}`);
+        }
+      }
+    }
+  } finally {
+    disposeObject(scene);
+    disposeObject(donor);
+  }
+});
+
 test('GAHA has a separate M4 body with a passenger-side windscreen number and a full-span wing print', async () => {
   const car = getVehicle('m4gaha');
   assert.equal(roadAssetPath(car), '/editions/m4gaha');
@@ -1133,10 +1289,10 @@ test('GT3 door numbers stay on visible paint on both doors, clear of the side in
   // Panel centres on the 1000 × 300 flank artwork, including the mirrored island.
   for (const [id,x,y] of [
     ['gt3rworks',399,184], ['amgpetronas',446,179], ['r8sport15',398,181],
-    ['f296shell',411,182], ['hpertamina',414,186], ['m4works',403,181], ['m4clubsport',407,176],
+    ['f296shell',411,182], ['hpertamina',414,186], ['m4works',403,181], ['m4pixel',362,187], ['m4clubsport',407,176],
     ['m720evo03',378,189], ['bentleygt3',403,181], ['vantageheritage',507,177],
     ['nismosilver',417,177], ['gt3rpinky',429,176], ['amgbull3',444,178],
-    ['r8azure',405,181], ['m4blue33',399,193], ['m4gaha',401,187], ['mustanggt3',414,162], ['mustang64',427,178],
+    ['r8azure',405,181], ['m4blue33',399,193], ['m4gaha',371,187], ['mustanggt3',414,162], ['mustang64',427,178],
     ['vantageamr',603,179], ['temerario',381,186], ['nsxgt3',423,192],
     ['kz1r',412,176], ['exigegt3',448,184], ['venturigt3',438,178],
     ['tlxgt',418,186], ['atsvr',418,187], ['mcgt3',394,179],
@@ -1299,6 +1455,7 @@ test('rear graphics stay on the fascia and clear the flank artwork', async () =>
 
 test('edition accents reach all four wheels and running lights without tinting the brake LEDs', async t => {
   for (const [id, rim, lights] of [
+    ['m4pixel',0x28283a,0xffe245],
     ['m4works',0x191b20,undefined], ['m4panther',0xe956a3,0xff67c4], ['gt3racid',0xb4d514,0xd6ff21], ['m4gaha',0x17191b,0xbc27ff],
   ] as const) {
     const car = getVehicle(id), loaded = await model(car);

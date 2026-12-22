@@ -27,7 +27,7 @@ const rearEdge: Record<string,number> = {
   gallardo: .496, sesto: .5, agera: .393, nsx90: .508, sl300: .795, zproto: .724, rx7fc: .716,
   m4: .59, p911: .53, gtr: .6, amggt: .71, f458: .34, aventador: .38, svj: .327, countach: .432, s13drift: .675, centenario: .437, zonda: .41,
   gemera: .82, amgone: .38, miura: .42, one1: .4, rimac: .44, cayman: .48, turbo930: .46, vulcan: .46,
-  veneno: .38, r8: .48, fordgt: .37, m570s: .42, dbs: .56, mx5: .55, r35nismo: .61, wrxsti: .19, p1: .35,
+  veneno: .38, r8: .48, fordgt: .37, m570s: .42, dbs: .56, mx5: .55, r35nismo: .61, wrxsti: .214, p1: .35,
 };
 
 function isGullwing(id: string) {
@@ -74,7 +74,7 @@ function doorLayout(vehicle: VehicleDefinition, meshes: THREE.Mesh[]) {
   if (id === 'm4clubsport') { front = -.646; back = .647; }
   if (id === 'mustanggt3') { front = -.695; back = .692; }
   if (id === 'relay') front = -1.08;
-  if (vehicle.id === 'f150raptor') { back = .54; sill = .05; }
+  if (vehicle.id === 'f150raptor') sill = .05;
   if (id === 'mammoth') { front = -2.16; back = -1.054; sill = .615; }
   if (vehicle.body === 'roadster') { front = -.61; top = road ? .54 : 1.16; inset = width*.73; }
   if (id === 'broncor') {
@@ -92,7 +92,7 @@ function doorLayout(vehicle: VehicleDefinition, meshes: THREE.Mesh[]) {
     inset = width-.104;
     front = -.55; back = .49; top = .79;
   }
-  const posts = fourDoor[id];
+  const posts = vehicle.id === 'f150raptor' ? [.393,.986] : fourDoor[id];
   // Bound the top edge by the sweep of the side windows, including narrow
   // prototype canopies. A horizontal cut alone can take part of the roof.
   const header: Plane[] = [];

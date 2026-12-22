@@ -6,6 +6,8 @@ import { crossSlideStrength, railForce } from './simulation/longboard-motion';
 import { OncomingAudio } from './oncoming-audio';
 import { RailAudio } from './rail-audio';
 import { CircuitAudio } from './circuit-audio';
+import { AmbientAudio } from './ambient-audio';
+import type { Ambience } from './ambience';
 import { nightFinishTime } from './circuit-finish';
 import type { Camera } from 'three';
 import { settings } from './settings';
@@ -26,6 +28,7 @@ export class RallyAudio {
   private oncoming?: OncomingAudio;
   private rail?: RailAudio;
   private circuit?: CircuitAudio;
+  private ambient?: AmbientAudio;
   private wind?: { gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode };
   private lastPop = 0;
   private readonly lastStrike = [0, 0];
@@ -159,9 +162,12 @@ export class RallyAudio {
   }
 
   reset() {
+    this.ambient?.dispose();
+    this.ambient = undefined;
     this.lastPop = 0; this.lastStrike.fill(0); this.nextThump.fill(0);
     this.lastGate = 0; this.lastNote = -1; this.lastJump = -1; this.lastCountdown = -1; this.silence(); }
   silence() {
+    this.ambient?.silence();
     this.circuit?.silence();
     if (this.context) this.wind?.gain.gain.setTargetAtTime(0, this.context.currentTime, .025);
     this.rail?.silence();
@@ -172,10 +178,15 @@ export class RallyAudio {
     if (this.context && this.master) this.master.gain.setTargetAtTime(0, this.context.currentTime, 0.06);
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   }
-  update(race: Race, elapsed = race.elapsed, camera?: Camera, reduced = false, gloveScrape?: readonly [number, number]) {
+  update(race: Race, elapsed = race.elapsed, camera?: Camera, reduced = false, gloveScrape?: readonly [number, number],
+    ambience?: Ambience) {
     if (!this.context || !this.master) return;
     const c = this.context;
     const active = (race.phase === 'racing' || race.phase === 'countdown') && settings.sound;
+    if (active && !race.spectating && !race.isFlying && ambience && this.roadNoise && this.engineGain && this.noiseGain) {
+      this.ambient ??= new AmbientAudio(c, this.roadNoise, this.engineGain, this.noiseGain, this.master);
+      this.ambient.update(ambience, race.speed);
+    } else this.ambient?.silence();
     const finish = settings.sound ? nightFinishTime(race, settings.night) : undefined;
     const cheering = finish !== undefined && race.finishCoastRemaining > .14;
     if (this.circuit && race.track !== this.circuit.track) {

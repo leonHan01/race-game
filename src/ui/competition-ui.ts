@@ -65,7 +65,9 @@ export function configureCompetitionUI(race: Race) {
     set('#start-label', race.isMTB ? '开始骑行' : race.isLongboard ? '开始滑行' : `开始${name}`);
     set('#start-button small', race.isFlying ? 'FREE FLIGHT' : 'FREE ROAM');
     const city = race.track.definition.city;
-    set('.hero h2', city ? (city === 'hikari' ? '从海港出发，驶上盘山路。' : '沿河岸夜行，穿过跨河大桥。') : race.track.definition.freeCourse ? '沿路线出发，随时转向探索。' : race.isMarsh ? '沿着青旗，穿越芦湾泥潭。' : race.isPass ? '穿过松林，登上苍岩山口。' : race.stageId === 'open-sky' ? '穿越群岛，探索无边海域。' : '进入旷野，随心探索。');
+    set('.hero h2', city ? (city === 'hikari' ? '从海港出发，驶上盘山路。' : '沿河岸夜行，穿过跨河大桥。')
+      : race.hasCourseRecovery ? '冲出赛道后会自动回到路中央。'
+      : race.track.definition.freeCourse ? '沿路线出发，随时转向探索。' : race.isMarsh ? '沿着青旗，穿越芦湾泥潭。' : race.isPass ? '穿过松林，登上苍岩山口。' : race.stageId === 'open-sky' ? '穿越群岛，探索无边海域。' : '进入旷野，随心探索。');
     if (city) {
       const starts = CITIES[city].starts;
       set('.stage-stats > span:first-child > span', '出发街区');

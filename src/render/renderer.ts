@@ -1,3 +1,6 @@
+import { applyCaliperColor } from './caliper-color';
+import type { CaliperColor, RimColor, RimStyle } from '../content/rims';
+import { applyPlayerRims } from './player-rims';
 import { DrivingLamps } from './driving-lamps';
 import { lampState } from '../simulation/driving-feedback';
 import { applyRollover } from './rollover';
@@ -20,6 +23,11 @@ import { createPlayerVehicle } from './car';
 import { SunShadows, bindSceneryShadows, bindVehicleShadows } from './sun-shadows';
 import { ScenicSky } from './scenic-sky';
 import { Rain } from './rain';
+import { SeasonDrift, driftFor } from './season-drift';
+import { routeEffects } from './route-effects';
+import { RouteLife } from './route-life';
+import { climateFor } from './route-climate';
+import { Ambience } from '../ambience';
 import { buildWorld } from './world';
 import { RouteArrowColors, updateRouteArrows } from './route-arrows';
 import { DustTrail, type HelmetPlumes } from './dust-trail';
@@ -44,7 +52,7 @@ import { BIKE_AXLES, Motorcycle } from './motorcycle';
 import { DownhillWind } from './downhill-wind';
 import { DownhillComic } from './downhill-comic';
 import { frameSideCamera, SIDE_FOV } from './side-camera';
-import { CHASE_FOV, LOOK_AHEAD, chaseLift, chaseDistance, chaseHeight, chaseTarget, frameVehicleFollow } from './chase-camera';
+import { CHASE_FOV, LOOK_AHEAD, chaseLift, chaseDistance, chaseHeight, chaseTarget, frameVehicleFollow, frameVehicleFinish } from './chase-camera';
 import { carGroundOffset } from './road';
 import { WheelTravel } from './wheel-travel';
 import { SprintView } from './sprint-view';
@@ -67,6 +75,9 @@ export class RallyRenderer {
   car: ReturnType<typeof createPlayerVehicle>;
   private readonly wheelTravel = new WheelTravel();
   private appliedLivery?: number | 'team';
+  private appliedRim?: RimStyle;
+  private appliedRimColor?: RimColor;
+  private appliedCaliperColor?: CaliperColor;
   private wrapReady = false;
   private appliedSpray?: typeof settings.spray;
   private appliedSprayPhoto?: boolean;
@@ -105,6 +116,12 @@ export class RallyRenderer {
   private groundFogNear = 0;
   private groundFogFar = 0;
   private rain?: Rain;
+  private drift?: SeasonDrift;
+  private season?: ReturnType<typeof driftFor>;
+  private routeEffect?: ReturnType<typeof routeEffects>;
+  private routeLife?: RouteLife;
+  private climate?: ReturnType<typeof climateFor>;
+  ambience?: Ambience;
   private headlight?: THREE.SpotLight;
   private lamps?: DrivingLamps;
   private roadMaterials!: Set<THREE.MeshStandardMaterial>;
@@ -159,6 +176,8 @@ export class RallyRenderer {
   }
 
   private applyTheme() {
+    this.routeLife = undefined;
+    this.climate = climateFor(this.visualStage);
     this.spectatorOccluders = [];
     this.roadMaterials = new Set();
     this.sky.material.uniforms.manga.value = false;
@@ -166,16 +185,24 @@ export class RallyRenderer {
     this.sceneryRoot.traverse(object => {
       if (object instanceof THREE.Mesh && (object.material instanceof THREE.MeshStandardMaterial || object.material instanceof THREE.MeshLambertMaterial)) {
         const material = object.material;
+        if (material.userData.gunmaRoad || material.userData.gunmaRail) material.userData.passLow = this.sky.material.uniforms.lightweight;
         if (material.userData.routeArrows) {
           material.userData.routeArrows.value = this.routeArrows;
           material.userData.routeColors = this.routeColors;
         }
-        if (['landscape', 'water', 'foliage', 'bark', 'turbine', 'road-cut', 'bedrock', 'pass-stone'].includes(material.name)
+        if (['landscape', 'water', 'foliage', 'bark', 'turbine', 'road-cut', 'bedrock', 'pass-stone', 'gunma-built', 'city-asphalt', 'harbour-blocks'].includes(material.name)
           || material.userData.freeLandmark || material.userData.bedding) surfaces.add(material);
         if (material instanceof THREE.MeshStandardMaterial &&
           (material.name === 'road' || material.name === 'shoulder' || object.name === 'free-terrain')) {
+          if (!this.track.definition.venue && (material.name === 'road' || material.name === 'shoulder')) {
+            material.userData.cloudLight = this.sky.cloudLight;
+            material.userData.cloudNoise = this.sky.material.uniforms.weather;
+          }
           if (material.name === 'road') {
             material.userData.rainTime = this.sky.material.uniforms.clockTime;
+            material.userData.rainSky = this.sky.material.uniforms.bottom;
+            material.userData.rainLow = this.sky.material.uniforms.lightweight;
+            material.userData.rainProfile = this.sky.material.uniforms.skyLight;
             if (this.track.definition.downhill || this.track.definition.bikeTrail) material.userData.mangaRoad = this.sky.material.uniforms.manga;
           }
           this.roadMaterials.add(material);
@@ -184,8 +211,17 @@ export class RallyRenderer {
       if (['venue-roof', 'venue-windows', 'roof-beams', 'lamp-housings', 'ceiling-lamps', 'wall-west', 'wall-east', 'wall-north', 'wall-south'].includes(object.name)) this.spectatorOccluders.push(object);
     });
     this.sky.bindSurfaces(surfaces);
+    this.routeEffect = routeEffects(this.sceneryRoot, this.visualStage, this.sky.material.uniforms,
+      this.scenery?.atmosphereSources, this.scenery?.sight);
+    if (this.routeEffect) this.sceneryRoot.add(this.routeEffect);
     if (!this.track.definition.flight || this.track.definition.freeRoam) {
       bindSceneryShadows(this.sceneryRoot, !!this.track.definition.venue, m => this.sky.crownDepth(m));
+    }
+    // Moving parts share the sky clock and stay out of the shadow pass.
+    if (this.scenery?.sight) {
+      const landmark = this.scenery.sight.mesh(this.sky.material.uniforms);
+      this.sceneryRoot.add(landmark);
+      if (this.track.definition.venue) this.spectatorOccluders.push(landmark);
     }
     // Flight's centimetre-separated river layers need more depth precision over kilometre-long views.
     this.camera.near = this.track.definition.flight && !this.track.definition.freeRoam ? 2 : 0.12;
@@ -211,9 +247,19 @@ export class RallyRenderer {
     const { theme, venue } = stage;
     this.weather = stageWeather(stage);
     const { night, rain } = this.weather;
-    this.scenery.circuitLighting?.configure(!!night, settings.quality === 'low');
+    (this.ambience ??= new Ambience()).configure(stage, this.weather);
+    if (this.scenery?.chaletLights) this.scenery.chaletLights.value = night ? 1 : rain ? .36 : 0;
+    this.season = rain ? undefined : driftFor(stage);
+    if (this.drift) this.drift.visible = false;
+    this.scenery?.circuitLighting?.configure(!!night, settings.quality === 'low');
     const palette = this.sky.configure(stage, this.sun, this.hemisphere, this.weather);
-    this.shadows?.configure(this.weather, !!venue);
+    const { light } = palette;
+    this.shadows?.configure(this.weather, !!venue, light.shadow);
+    if (venue) {
+      this.scenery?.setVenueWeather?.(settings.night, settings.rain);
+      this.hemisphere.intensity *= settings.night ? .68 : settings.rain ? .84 : 1;
+      this.sun.intensity *= settings.night ? .89 : settings.rain ? .82 : 1;
+    }
     const fog = this.scene.fog as THREE.Fog;
     fog.color.set(palette.fog);
     fog.near = venue ? 100 : stage.flight ? 180 : 140; fog.far = venue ? 600 : stage.flight ? 1400 : 800;
@@ -223,7 +269,8 @@ export class RallyRenderer {
     if (stage.offroad) {
       fog.near = 92; fog.far = 375;
     }
-    if (rain) { fog.near *= 0.45; fog.far *= 0.68; }
+    if (rain) fog.near *= .69 - .32 * light.storm;
+    fog.far *= light.visibility;
     this.groundFogNear = fog.near;
     this.groundFogFar = fog.far;
     if (rain && !this.rain) {
@@ -232,19 +279,22 @@ export class RallyRenderer {
     }
     if (this.rain) {
       this.rain.visible = rain;
-      this.rain.material.uniforms.night.value = night;
+      this.rain.configure(light, this.sky.material.uniforms.routeWind.value, this.sky.material.uniforms.sunDirection.value);
     }
     const headlights = this.lamps ? night || rain : night && !stage.flight && !(this.car instanceof FighterJet) && !stage.downhill;
     this.setBeam(headlights);
+    const damp = !stage.scenery?.landscape && (stage.id === 'kirisame' || stage.id === 'usui');
+    const paved = stage.surfaceCode === 'ASPHALT' || stage.surfaceCode === 'CONCRETE';
+    const wetFinish = (paved ? .34 : stage.surfaceCode === 'SNOW' ? .52 : .415) - .102 * light.storm;
     for (const material of this.roadMaterials) {
       const dry = material.name === 'road' ? theme.road : material.name === 'shoulder' ? theme.shoulder : '#ffffff';
-      material.color.set(dry).multiplyScalar(rain ? 0.66 : 1);
-      material.roughness = rain ? (material.name === 'road' ? 0.27 : 0.54) : 1;
+      material.color.set(dry).multiplyScalar(rain ? .78 - .15 * light.storm : damp ? .84 : 1);
+      material.roughness = rain ? (material.name === 'road' ? wetFinish : .65 - .14 * light.storm) : damp ? .63 : 1;
     }
     this.scene.background = venue ? new THREE.Color(theme.fog) : null;
-    this.scene.environmentIntensity = night ? 0.32 : 0.7;
+    this.scene.environmentIntensity = night ? .28 + .14 * light.lights : rain ? .56 : .7;
     // Preserve the filtered reflection map when all its inputs are unchanged.
-    const ground = night ? '#253454' : theme.ground;
+    const ground = night ? '#' + this.hemisphere.groundColor.getHexString() : theme.ground;
     const key = [palette.sky, palette.horizon, ground, Boolean(venue), this.sun.color.getHex(),
       this.sun.intensity, ...this.sun.position.toArray()].join('|');
     if (key !== this.environmentKey || !this.scene.environment) {
@@ -307,6 +357,17 @@ export class RallyRenderer {
     if (this.skidMarks instanceof LongboardMarks) this.skidMarks.bindPavement(this.sceneryRoot);
     this.applyTheme(); this.setQuality();
   }
+  private updateRouteLife(allowed: boolean, offsetX: number, offsetZ: number) {
+    if (this.climate && settings.quality !== 'low' && allowed) {
+      if (!this.routeLife) {
+        this.routeLife = new RouteLife(this.track, this.visualStage, this.climate,
+          this.sky.material.uniforms, this.scenery.lifeGround);
+        this.sceneryRoot.add(this.routeLife);
+      }
+      this.routeLife.update(this.camera.position.x - offsetX, this.camera.position.z - offsetZ);
+    } else if (this.routeLife) this.routeLife.visible = false;
+  }
+
   private attachPlayer() {
     this.scene.add(this.car.group);
     this.lamps = this.car instanceof FighterJet || this.car instanceof MountainBike || this.car instanceof LongboardRider
@@ -358,7 +419,8 @@ export class RallyRenderer {
   setQuality() {
     this.scenery.circuitLighting?.configure(!!this.weather.night, settings.quality === 'low');
     this.scenery.setVenueLightweight?.(settings.quality === 'low');
-    this.renderer.shadowMap.enabled = this.sun.castShadow = settings.quality !== 'low' && !(this.car instanceof FighterJet);
+    const flightCourse = this.track.definition.flight && !this.track.definition.freeRoam;
+    this.renderer.shadowMap.enabled = this.sun.castShadow = settings.quality !== 'low' && !flightCourse && !(this.car instanceof FighterJet);
     if (this.scenery.crowns && this.scenery.trunks) {
       const count = Math.round(this.scenery.treeCount * (settings.quality === 'low' ? 1400 / 2400 : 1));
       this.scenery.chunks?.setInstanceCount(this.scenery.crowns, count);
@@ -390,6 +452,7 @@ export class RallyRenderer {
     this.renderer.setDrawingBufferSize(width, height, ratio);
   }
   reset(recovering = false) {
+    this.drift?.resetWake();
     this.wheelTravel.reset();
     // A new race draws fresh outfits and helmets. Manual recovery keeps the same fleet.
     if (!recovering && (this.car instanceof LongboardRider || this.car instanceof Motorcycle || this.car instanceof MountainBike)) this.clearRivals();
@@ -484,7 +547,7 @@ export class RallyRenderer {
     } else this.setBeam(this.weather.night && !race.isAircraft && !this.track.definition.downhill);
     const active = race.phase === 'racing' || (race.phase === 'finished' && race.finishCoastRemaining > 0);
     const celebrating = race.celebrating;
-    const finishTime = celebrating ? FINISH_COAST_SECONDS - race.finishCoastRemaining : 0;
+    const finishTime = race.groundFinish ? FINISH_COAST_SECONDS - race.finishCoastRemaining : 0;
     const celebration = celebrating && race.finishTrick
       ? sampleCelebration(pose, frame, race.lane, race.finishTrick, finishTime, reduced, race.isMTB) : undefined;
     if (celebration) pose = celebration.pose;
@@ -589,6 +652,17 @@ export class RallyRenderer {
     // the spray shader, including the first frame after an asynchronous GLB load.
     if (!race.isAircraft && !race.isLongboard && this.dust?.fragments && 'wheels' in this.car) {
       this.dust.prepareTyres(this.car.wheels, tyreRadius, this.car.group, race.vehicle);
+    }
+    const rim = settings.rims[this.car.vehicle.id], rimColor = settings.rimColors[this.car.vehicle.id];
+    if (!race.isAircraft && !race.isLongboard && (this.appliedLivery === undefined || this.appliedRim !== rim || this.appliedRimColor !== rimColor)) {
+      applyPlayerRims(this.car, rim, rimColor);
+      this.appliedRimColor = rimColor;
+      this.appliedRim = rim;
+    }
+    const caliper = settings.caliperColors[this.car.vehicle.id];
+    if (!race.isAircraft && !race.isLongboard && (this.appliedLivery === undefined || this.appliedCaliperColor !== caliper)) {
+      applyCaliperColor(this.car, caliper);
+      this.appliedCaliperColor = caliper;
     }
     const finish = !race.isAircraft && settings.teamWrap && settings.livery === 0 ? 'team' : settings.livery;
     if (this.appliedLivery !== finish || this.appliedSpray !== settings.spray || this.appliedSprayPhoto !== settings.sprayPhoto) {
@@ -900,10 +974,12 @@ export class RallyRenderer {
       this.targetPosition.set(p.x - fx * 10 - fz * 7, p.y + 5.5, p.z - fz * 10 + fx * 7);
       this.targetLook.set(p.x, p.y + 0.5, p.z);
     }
+    let finishFov: number | undefined;
+    const pushIn = reduced ? .55 : THREE.MathUtils.smoothstep(finishTime, 0, 2.32);
     if (celebrating) {
       // Track from ahead on the open side of the road. Keep room for both
       // hands even in portrait, independent of chase zoom or the nose camera.
-      const pushIn = reduced ? .55 : THREE.MathUtils.smoothstep(finishTime, 0, 2.32);
+      finishFov = 40;
       const angle = (race.lane > 0 ? -1 : 1) * (.68 - .43 * pushIn);
       const width = race.finishTrick === 'victory' ? .68 : .81;
       // Leave room below the rider for the bike's front tire as the camera pushes in.
@@ -915,6 +991,9 @@ export class RallyRenderer {
         this.targetLook.z + ahead * frame.tz + across * frame.rz);
     } else if (finaleTime !== undefined && this.scenery.finale) {
       this.scenery.finale.frame(this.targetPosition, this.targetLook, race.lane);
+      finishFov = FINISH_FOV;
+    } else if (race.groundFinish) {
+      finishFov = frameVehicleFinish(race, pose, this.camera.aspect, pushIn, this.targetPosition, this.targetLook);
     } else if (race.phase === 'finished' && !race.spectating) {
       this.finishCameraPosition ??= this.targetPosition.clone();
       this.finishCameraLook ??= this.targetLook.clone();
@@ -926,7 +1005,7 @@ export class RallyRenderer {
     if (impact) this.camera.rotateZ(impact.roll);
     if (flying && !playerOrbit) this.camera.rotateZ(this.flightView.bank);
     if (race.spectating && this.freeCamera.active) this.freeCamera.apply(this.camera);
-    // Both downhill disciplines use the same speed response. The finish camera stays still.
+    // Both downhill disciplines use the same speed response during the race.
     const feelWind = DownhillWind.supports(race.vehicleMode) && race.phase === 'racing'
       && !race.spectating && !race.crashed && !fall && !reduced;
     if (feelWind && !this.wind) {
@@ -949,8 +1028,7 @@ export class RallyRenderer {
     if (race.spectating) anchor.copy(this.targetLook);
     else anchor.set(p.x, p.y + focusHeight, p.z);
     if (fall) { desiredFov = CHASE_FOV + (impact?.fov ?? 0); zoom = horizontalScale = 1; }
-    if (celebrating) { desiredFov = 40; zoom = horizontalScale = 1; }
-    if (finaleTime !== undefined) { desiredFov = FINISH_FOV; zoom = horizontalScale = 1; }
+    if (finishFov !== undefined) { desiredFov = finishFov; zoom = horizontalScale = 1; }
     if (menu || race.crashed || fall || (race.phase === 'finished' && !race.spectating)) this.cancelCameraReturn();
     const returning = this.cameraReturn;
     if (returning) {
@@ -1004,7 +1082,31 @@ export class RallyRenderer {
     }
     this.scenery.grass?.(this.camera.position.x - offsetX, this.camera.position.z - offsetZ, settings.quality === 'low');
     this.sky.update(reduced ? 0 : pose.elapsed, settings.quality === 'low');
+    if (this.track.definition.id === 'bahrain') this.scenery.circuitLighting?.dusk(pose.elapsed, reduced);
+    if (this.routeEffect) {
+      const id = this.track.definition.id;
+      this.routeEffect.visible = settings.quality !== 'low' && !comic &&
+        !(id === 'monaco' && (this.weather.night || this.weather.rain)) &&
+        !(this.weather.rain && (id === 'bahrain' || this.routeEffect.name === 'route-loess'));
+    }
+    this.ambience?.listen(this.camera, this.track, this.scenery.passSources, offsetX, offsetZ);
+    const tunnel = this.ambience?.tunnel ?? 0;
+    this.updateRouteLife(!reduced && !comic && tunnel < .95, offsetX, offsetZ);
+    this.renderer.toneMappingExposure = 1.12 - (reduced ? 0 : .18 * tunnel);
+    if (this.season && !reduced && settings.quality !== 'low' && !comic && !flying && tunnel < .99) {
+      if (!this.drift) {
+        this.drift = new SeasonDrift();
+        this.scene.add(this.drift);
+        this.drift.visible = false;
+      }
+      if (!this.drift.visible) this.drift.configure(this.season);
+      if (this.track.definition.id === 'akina' && this.season === 'maple' && !race.spectating && race.motorized) {
+        this.drift.stir(this.rearLeft, this.rearRight, pose.airborne ? 0 : pose.speed, active ? dt : 0, pose.elapsed);
+      }
+      this.drift.follow(this.camera, pose.elapsed, this.weather.night, tunnel);
+    } else if (this.drift) this.drift.visible = false;
     if (this.rain?.visible) {
+      this.rain.material.uniforms.shelter.value = tunnel;
       this.rain.update(this.camera, active || race.phase === 'countdown' ? dt : 0, settings.quality === 'low', reduced);
     }
     if (!race.isAircraft) {

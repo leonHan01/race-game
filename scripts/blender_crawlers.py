@@ -18,9 +18,9 @@ def body():
     # Width, roof crown, fore and aft header positions, nose width and number.
     w,h,f,a,n,num = {
         'scorpion':(.747,1.371,-.325,.512,.457,'06'),
-        'raptor':(.694,1.307,-.154,.474,.415,'88'),
+        'raptor':(.694,1.259,-.059,.412,.415,'88'),
         'gecko':(.447,1.243,-.235,.472,.355,'11'),
-        'behemoth':(.754,1.509,-.426,.692,.689,'63'),
+        'behemoth':(.754,1.539,-.189,.612,.689,'63'),
         'cobra':(.698,1.303,-.217,.479,.379,'04'),
         'wildcat':(.745,1.387,-.248,.569,.611,'52')
     }[key]
@@ -60,19 +60,20 @@ def body():
             for y,z in ((.638,.481),(.68,.568),(.591,.558)):
                 tube(nickel,(s*w,y,z),(s*(w+.007),y,z),.009,6)
         if not (trail or truck):
-            if not v8:
-                tube(alloy,(s*w,.582,-.516),(s*w,.143,.462),.026)
+            tube(paint if v8 else alloy,(s*w,.582,-.516),(s*w,.143,.462),.026)
             rail(paint,path((w,.137,-.428),(w+.074,.165,-.289),(w+.086,.17,.318),(w,.2,.564)),.027)
             # Folded aluminium door skins mount outboard of the diagonals.
             x = w+.037
             sill = {'gecko':.636,'cobra':.71,'raptor':.592,'scorpion':.747}[key]
-            slab(paint,path((x,.674,-.652),(x,sill,-.194),(x,sill+.048,.527),
-                            (x,.215,.503),(x,.168,-.449)),(-s*.022,0,0),.01)
-            rail(black,path((x,.674,-.652),(x,sill,-.194),(x,sill+.048,.527)),.016,7)
+            if not v8:
+                slab(paint,path((x,.674,-.652),(x,sill,-.194),(x,sill+.048,.527),
+                                (x,.215,.503),(x,.168,-.449)),(-s*.022,0,0),.01)
+                rail(black,path((x,.674,-.652),(x,sill,-.194),(x,sill+.048,.527)),.016,7)
             if v8:
-                # Leave the headers exposed below the upswept rear side panel.
-                slab(paint,path((x,.266,.381),(x,.625,.379),(.646,.86,1.109),
-                                (.641,.727,1.324),(.656,.597,.937)),(-s*.032,0,0),.009)
+                # Open V8 frame. Weld the diagonals to the hoop and rear tower.
+                tube(paint,(s*w,.155,.515),(s*.49,b.tower+.056,b.base-.102),.038)
+                tube(paint,(s*w,.718,.605),(s*.49,b.tower+.056,b.base-.102),.032)
+                tube(paint,(s*w,.155,.515),(s*.604,1.153,.556),.036)
             elif single:
                 # A shallow fin links the roof to the fan deck. Leave the
                 # service bay open between the triangulated rails below it.
@@ -153,8 +154,12 @@ def body():
             for m,lo,hi,r in [(alloy,-.204,.082,.049),(gold,-.219,-.177,.053),(nickel,.059,.091,.049)]:
                 tube(m,(s*x,b.tower+lo,z-.126*d),(s*x,b.tower+hi,z-.126*d),r,12)
             rail(black,path((x,b.tower+.088,z-.126*d),(.56,b.tower+.132,z-.121*d),(.49,b.tower+.053,z)),.014,7)
-        rail(paint,path((roof,h-.032,a),(.82*w,h-.106,a+.144),
-                        (.499,.809,.77*b.base),(.379,.516,tips)),.042,10)
+        if truck:
+            tube(paint,(s*roof,h-.032,a),(s*.69,.894,.774),.042)
+            tube(black,(s*.69,.894,.774),(s*.47,.753,tips),.032)
+        else:
+            rail(paint,path((roof,h-.032,a),(.82*w,h-.106,a+.144),
+                            (.499,.809,.77*b.base),(.379,.516,tips)),.042,10)
         if trail:
             # Raised shoulders connect the half doors to the cargo bed.
             slab(paint,path((.757,.58,.373),(.741,.884,.83),(.67,.949,1.399),
@@ -480,7 +485,7 @@ def engine():
 def spare_rack(z):
     # The spare uses the actual rolling tread, but is fixed to the chassis.
     # Tilt about the lateral axis after turning the outside rim skywards.
-    pitch,level = {'scorpion':(.284,1.116),'cobra':(.196,1.159),'raptor':(.318,1.149)}[b.key]
+    pitch,level = {'scorpion':(.284,1.116),'cobra':(.196,1.159),'raptor':(.121,.976)}[b.key]
     depth = z-b.r+.019
     spare = b.link(b.wheel_mesh,b.key+'_cargo',(0,b.r+level,depth))
     spare.rotation_mode = 'YXZ'
@@ -687,9 +692,7 @@ def rear(z):
             for j in range(6):
                 x=s*(.067+j*.109)
                 box(black,(x,.944,1.545),(.059,.028,1.586),.008)
-            rail(alloy,[(s*.667,1.482,.67),(s*.671,1.429,.896),
-                        (s*.687,1.238,1.918),(s*.699,.925,2.149)],.032)
-            tube(black,(s*.689,1.418,.866),(s*.719,.896,1.017),.024)
+            tube(alloy,(s*.667,1.508,.612),(s*.686,.944,.757),.032)
             # Return the upper bed sides to the tie-down rail.
             slab(b.paint,[(s*.714,y,z) for y,z in [
                 (.791,.752),(1.123,.786),(1.112,2.365),(.78,2.352)]],(s*.032,0,0),.009)

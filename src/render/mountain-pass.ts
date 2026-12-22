@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Track } from '../simulation/track';
 import { planBends } from './pass-furniture';
+import { crossingDetails } from './gunma-crossings';
 import models from './generated/pass.json';
 
 const { smoothstep } = THREE.MathUtils;
@@ -84,7 +85,7 @@ function flowTime(x: number, height: number) {
   return horizontal / 2.7 + (x - 19) * .045 - flight;
 }
 
-export function buildPass(root: THREE.Object3D, track: Track, sites: PassSites) {
+export function buildPass(root: THREE.Object3D, track: Track, sites: PassSites, detailed = !!track.definition.mountainPass && !track.definition.scenery?.landscape) {
   for (const name of ['viaduct', 'channel', 'cascade', 'spray', 'vault'] as const) {
     const { p, c, i } = models[name];
     const spray = name === 'spray', water = name === 'cascade' || spray, river = water || name === 'channel';
@@ -116,6 +117,12 @@ export function buildPass(root: THREE.Object3D, track: Track, sites: PassSites) 
       }
       material.userData.creek = true;
       material.userData.cascade = true;
+    }
+    if (detailed && (name === 'viaduct' || name === 'vault')) {
+      geo.setAttribute('sectionMetres', new THREE.Float32BufferAttribute(p.map(v => v * .001),3));
+      material.userData.crossing = name;
+      material.userData.brickPortal = name === 'vault' && track.definition.id === 'usui';
+      root.add(crossingDetails(track, centre, name));
     }
     const mesh = new THREE.Mesh(geo, material);
     mesh.name = 'pass-' + name;

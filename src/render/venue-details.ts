@@ -85,31 +85,3 @@ export function addInfield(root: THREE.Group, track: Track, kind: IndoorVenue['k
   root.add(exhibits, shade);
   return [exhibits, shade];
 }
-
-export function addSpectators(root: THREE.Group, seats: THREE.Matrix4[]) {
-  const fans = new THREE.InstancedMesh(venueGeometry('fan'), venueFinish(), seats.length);
-  fans.name = 'grandstand-crowd';
-  // The Blender model reserves pure white for the shirt and sleeves.
-  fans.material.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>',
-      'vColor.xyz = all(equal(color.xyz, vec3(1.))) ? instanceColor.xyz : color.xyz;');
-  };
-  const colors = ['#ff773c', '#70bfff', '#fff2c2', '#ffc432', '#6ad8bb', '#f65658'];
-  const pose = new THREE.Object3D(), color = new THREE.Color();
-  let count = 0;
-  for (const pass of [0, 1]) for (let i = pass; i < seats.length; i += 2) {
-    // Keep clusters of empty seats and stagger the rows.
-    if (Math.sin(i*6.09) + Math.cos(i*2.13) < .36) continue;
-    const seat = seats[i];
-    pose.position.setFromMatrixPosition(seat);
-    pose.position.y += .045;
-    pose.rotation.y = Math.atan2(-seat.elements[2], seat.elements[0]) + Math.sin(i*13)*.32;
-    pose.scale.setScalar(.91 + .12*Math.cos(i*7));
-    pose.updateMatrix();
-    fans.setMatrixAt(count, pose.matrix);
-    fans.setColorAt(count++, color.set(colors[(i*17 + Math.floor(i/3)) % colors.length]));
-  }
-  fans.count = count;
-  root.add(fans);
-  return fans;
-}

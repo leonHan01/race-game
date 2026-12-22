@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { satisfactionMiddleware } from '../scripts/showroom-satisfaction.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MOUNTAIN_BIKES, OFFROAD_VEHICLES, VEHICLES, getVehicle, roadAssetPath, roadSpec } from '../src/content/vehicles.ts';
+import { MOUNTAIN_BIKES, OFFROAD_VEHICLES, VEHICLES, getVehicle, roadAssetPath, roadSpec, type VehicleDefinition } from '../src/content/vehicles.ts';
 import { LIVERIES, settings } from '../src/settings.ts';
 import { showroomModels, showroomPage } from '../src/ui/showroom-ui.ts';
 import { photoPanel, showroomPhotos } from '../src/ui/showroom-photos.ts';
@@ -212,6 +215,58 @@ test('the two hands follow opposite grips at both locks without stretching elbow
   assert.equal(d.mesh.skeleton.boneTexture, null);
 });
 
+async function driverShell(vehicle: VehicleDefinition) {
+  const { id, suspension } = vehicle;
+  if (!roadSpec(vehicle) && !suspension) {
+    return buildVehicleBody(vehicle, createVehicleMaterials('#fff', '#ccc'), 'player', undefined, true);
+  }
+  const path = suspension ? '/offroad/' + id : roadAssetPath(vehicle);
+  const bytes = readFileSync(new URL('../public' + path + '.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  if (vehicle.velocity) fitVelocityBody(scene, vehicle);
+  shapeSideProfile(scene.getObjectByName((vehicle.edition ?? id) + '_body')!, vehicle);
+  if (suspension) scene.position.y = -suspension.radius;
+  return scene;
+}
+
+test('boot soles and toes stay inside the floor and front wheel arches throughout pedal travel', async () => {
+  for (const id of ['miura', 'rimac', 'rx7fc', 'f40', 'clipper', 'tomahawkx', 'p911', 'fordgt', 'wrxsti',
+    'suprasanyo', 'relay', 'oryx', 'broncor', 'lynx', 'jimny', 'ibex']) {
+    const vehicle = getVehicle(id);
+    const scene = await driverShell(vehicle);
+    const body = scene.getObjectByName((vehicle.edition ?? id) + '_body') ?? scene;
+    scene.updateMatrixWorld(true);
+    const d = new Driver(vehicle);
+    const { geometry, skeleton } = d.mesh;
+    const point = new THREE.Vector3();
+    for (const input of ['idle', 'brake', 'throttle']) {
+      d.update(0, 0, 15, input === 'brake', input === 'throttle', 0);
+      d.mesh.updateMatrixWorld(true);
+      for (const { foot, leg, hip } of d.limbs) {
+        near(hip.distanceTo(leg.joint), leg.length);
+        near(leg.joint.distanceTo(foot.position), leg.length);
+        // The heel rotates below the ankle when pressing a pedal.
+        const sole = new THREE.Vector3(0, Infinity, 0);
+        const toe = new THREE.Vector3(0, 0, Infinity);
+        const bone = skeleton.bones.indexOf(foot);
+        for (let i = 0; i < geometry.attributes.position.count; i++) {
+          if (geometry.attributes.skinIndex.getX(i) !== bone) continue;
+          d.mesh.getVertexPosition(i, point).applyMatrix4(d.mesh.matrixWorld);
+          if (point.y < sole.y) sole.copy(point);
+          if (point.z < toe.z) toe.copy(point);
+        }
+        for (const sample of [sole, toe]) {
+          const ray = new THREE.Raycaster(sample.clone().setX(-2), new THREE.Vector3(1, 0, 0));
+          const panel = ray.intersectObject(body)[0];
+          assert.ok(panel && panel.point.x < sample.x, `${id} exposed boot at ${input}, y=${sample.y}`);
+        }
+      }
+    }
+    disposeObject(d.mesh);
+    disposeObject(scene);
+  }
+});
+
 test('the three sports UTVs enclose both boots at rest and under pedal travel', async () => {
   const loader = new GLTFLoader();
   for (const id of ['fennec', 'mantis', 'viper']) {
@@ -240,23 +295,77 @@ test('the three sports UTVs enclose both boots at rest and under pedal travel', 
   }
 });
 
-test('the helmet stays under the roof and behind the windscreen across the fleet', async () => {
-  const loader = new GLTFLoader();
+// Trace from inside the cockpit to the actual helmet, gloves and sleeves.
+// A centreline ray misses the edge of a curved screen under steering lock.
+function checkCabinClearance(body: THREE.Object3D, d: Driver, id: string) {
+  const origin = d.mesh.position;
+  const headBox = new THREE.Box3().setFromCenterAndSize(origin, new THREE.Vector3(.42, .4, .52));
+  const reach = new THREE.Box3(new THREE.Vector3(-.42, -.62, -.58), new THREE.Vector3(.42, .2, .26)).translate(origin);
+  const glass: THREE.Triangle[] = [], paint: THREE.Triangle[] = [];
+  body.traverseVisible(mesh => {
+    if (!(mesh instanceof THREE.Mesh)) return;
+    const name = mesh.material.name || mesh.name;
+    const window = name === 'Tinted glass' || name === 'vehicle-glass';
+    if (!window && name !== 'vehicle-paint' && !name.startsWith('Paint_')) return;
+    const { index, attributes: { position } } = mesh.geometry;
+    const vertex = (v: THREE.Vector3, i: number) =>
+      v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+    const tri = new THREE.Triangle();
+    for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+      vertex(tri.a, i);
+      vertex(tri.b, i + 1);
+      vertex(tri.c, i + 2);
+      if ((window ? reach : headBox).intersectsTriangle(tri)) (window ? glass : paint).push(tri.clone());
+    }
+  });
+  const { geometry, skeleton } = d.mesh;
+  const bones = [d.head, d.wheel, ...d.limbs.flatMap(({ arm }) => [arm.upper, arm.lower])];
+  const parts = bones.map(bone => {
+    const points: THREE.Vector3[] = [];
+    const index = skeleton.bones.indexOf(bone);
+    for (let i = 0; i < geometry.attributes.position.count; i++) {
+      if (geometry.attributes.skinIndex.getX(i) === index) {
+        points.push(new THREE.Vector3().fromBufferAttribute(geometry.attributes.position, i));
+      }
+    }
+    return { bone, points, bounds: new THREE.Box3().setFromPoints(points) };
+  });
+  const ray = new THREE.Ray(), hit = new THREE.Vector3();
+  const inverse = new THREE.Matrix4(), local = new THREE.Triangle();
+  const box = new THREE.Box3();
+  const helmet = [...glass, ...paint];
+  for (const yaw of [-.52, -.27, 0, .27, .52]) for (const drift of [-.8, .8]) for (const speed of [-10, 20]) {
+    d.update(yaw, drift, speed, speed > 0, speed < 0, 0);
+    d.mesh.updateMatrixWorld(true);
+    for (const { bone, points, bounds } of parts) {
+      // Test in bone space so each nearby triangle is transformed once.
+      inverse.copy(bone.matrixWorld).invert();
+      ray.origin.copy(origin).applyMatrix4(inverse);
+      box.copy(bounds).expandByPoint(ray.origin);
+      for (const triangle of bone === d.head ? helmet : glass) {
+        const { a, b, c } = local.copy(triangle);
+        a.applyMatrix4(inverse);
+        b.applyMatrix4(inverse);
+        c.applyMatrix4(inverse);
+        if (!box.intersectsTriangle(local)) continue;
+        for (const point of points) {
+          ray.direction.subVectors(point, ray.origin);
+          if (ray.intersectTriangle(a, b, c, false, hit) && hit.distanceToSquared(ray.origin) <= ray.direction.lengthSq()) {
+            assert.fail(`${id} ${bone.name || 'arm'} intersects cabin at yaw ${yaw}, drift ${drift}, speed ${speed}`);
+          }
+        }
+      }
+    }
+  }
+}
+
+test('the helmet stays under the roof and hands clear the windows across the fleet', async () => {
   for (const vehicle of showroomModels.filter(v => v.mode === 'car')) {
     const d = new Driver(vehicle);
     const id = vehicle.id;
-    let shell: THREE.Group;
-    if (roadSpec(vehicle) || vehicle.suspension) {
-      const path = vehicle.suspension ? '/offroad/' + id : roadAssetPath(vehicle);
-      const bytes = readFileSync(new URL('../public' + path + '.glb', import.meta.url));
-      shell = (await loader.parseAsync(Uint8Array.from(bytes).buffer, '')).scene;
-      if (vehicle.velocity) fitVelocityBody(shell, vehicle);
-      shapeSideProfile(shell.getObjectByName((vehicle.edition ?? id) + '_body')!, vehicle);
-      if (vehicle.suspension) shell.position.y = -vehicle.suspension.radius;
-    } else {
-      shell = buildVehicleBody(vehicle, createVehicleMaterials('#fff', '#ccc'), 'player', undefined, true);
-    }
+    const shell = await driverShell(vehicle);
     shell.updateMatrixWorld(true);
+    checkCabinClearance(shell.getObjectByName((vehicle.edition ?? id) + '_body') ?? shell, d, id);
     for (const lock of [-.52, 0, .52]) {
       d.update(lock, .16, 18, true, false, 0);
       d.mesh.updateMatrixWorld(true);
@@ -294,6 +403,8 @@ function showroomDOM() {
   class Element extends EventTarget {
     pressed = false;
     flagged = false;
+    satisfied = false;
+    disabled = false;
     textContent = '';
     hidden = false;
     value = '';
@@ -311,10 +422,12 @@ function showroomDOM() {
     focus() { focused = this; }
     click() { this.fire('click'); }
     dataset: {view?: string} = {};
+    style = { setProperty() {} };
     setPointerCapture() {}
     setAttribute(key: string, value: string) {
       if (key === 'aria-pressed') this.pressed = value === 'true';
       if (key === 'data-flagged') this.flagged = value === 'true';
+      if (key === 'data-satisfied') this.satisfied = value === 'true';
     }
     getBoundingClientRect() { return { top: 130, width: 1027, height: 550 }; }
     querySelector(selector: string) {
@@ -322,6 +435,9 @@ function showroomDOM() {
       return elements.get(selector) ?? new Element();
     }
     querySelectorAll(selector: string) {
+      if (selector === '[data-rim]') return rimButtons;
+      if (selector === '[data-caliper-color]') return caliperSwatches;
+      if (selector === '[data-rim-color]') return rimSwatches;
       if (selector === '[role=tab]') return tabs;
       if (selector === '[role=tabpanel]') return panels;
       if (selector === 'button[aria-pressed]') return this.options;
@@ -348,16 +464,24 @@ function showroomDOM() {
   };
   const choices = showroomModels.map(model => Object.assign(new Element(), { innerHTML: showroomSourceLight(model) + model.name }));
   const flag = new Element(), filter = new Element();
+  const satisfied = new Element(), satisfiedFilter = new Element(), saveStatus = new Element();
   const elements = new Map([['.showroom-flag', flag], ['.showroom-flag-filter', filter],
+    ['.showroom-satisfied', satisfied], ['.showroom-satisfied-filter', satisfiedFilter], ['.showroom-save-status', saveStatus],
     ['.showroom-stage', stage], ['.showroom-current', current], ['#showroom-list', picker], ['input', search],
     ['.showroom-more', more], ['#showroom-more-brands', extraBrands], ['.showroom-photos', photos]]);
+  const rimButtons = [...showroomPage().matchAll(/data-rim="([^"]+)"/g)].map(([, rim]) =>
+    Object.assign(new Element(), { dataset: { rim } }));
+  const caliperSwatches = [...showroomPage().matchAll(/data-caliper-color="([^"]+)"/g)].map(([, caliperColor]) =>
+    Object.assign(new Element(), { dataset: { caliperColor } }));
+  const rimSwatches = [...showroomPage().matchAll(/data-rim-color="([^"]+)"/g)].map(([, rimColor]) =>
+    Object.assign(new Element(), { dataset: { rimColor } }));
   const buttons = ['next','demo','driver','reset','auto','lights','hazards','doors','hood','trunk'].map(view => {
     const button = new Element(); button.dataset.view = view;
     elements.set('[data-view=' + view + ']', button);
     return button;
   });
   return { root, stage, current, picker, search, photos, tabs, panels, choices, more, extraBrands,
-    buttons, flag, filter, keydown, focused: () => focused };
+    buttons, rimButtons, rimSwatches, caliperSwatches, flag, filter, satisfied, satisfiedFilter, saveStatus, keydown, focused: () => focused };
 }
 
 test('green lights distinguish adapted models from measurement references and unused candidates', () => {
@@ -471,6 +595,98 @@ test('red flags persist per displayed model, coexist with green and can be revie
   }
 });
 
+test('satisfied models persist in the project across finishes and can be filtered and unmarked', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'showroom-'));
+  const file = join(dir, 'showroom-satisfied.json');
+  writeFileSync(file, '{}');
+  const middleware = satisfactionMiddleware(file);
+  const host = 'localhost:5175';
+  function request(url: string, method = 'GET', origin = 'http://' + host, remoteAddress = '127.0.0.1') {
+    const req = { method, url, headers: { host, origin }, socket: { remoteAddress } };
+    let response: Response;
+    let init: ResponseInit;
+    const res = {
+      writeHead(status: number, headers?: HeadersInit) {
+        init = { status, headers };
+        return this;
+      },
+      end(body?: string) { response = new Response(body, init); },
+    };
+    middleware(req as Parameters<typeof middleware>[0], res as Parameters<typeof middleware>[1], () => assert.fail(url));
+    return response!;
+  }
+  const ac = new AbortController();
+  const records = new Map<string, string>();
+  const globals = ['location', 'localStorage', 'fetch'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+  t.after(() => {
+    ac.abort();
+    for (const [key, descriptor] of globals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    unlinkSync(file);
+    rmdirSync(dir);
+  });
+  Object.defineProperties(globalThis, {
+    location: { configurable: true, value: { hostname: 'localhost' } },
+    localStorage: { configurable: true, value: {
+      getItem: (key: string) => records.get(key), setItem: (key: string, value: string) => records.set(key, value),
+    } },
+    fetch: { configurable: true, value: async (url: string, init: RequestInit) => request(url, init.method) },
+  });
+  const url = '/__showroom/satisfied?id=svj';
+  assert.equal(request(url, 'PUT', 'http://other.example').status, 403);
+  assert.equal(request(url, 'PUT', 'http://' + host, '192.168.1.2').status, 403);
+  assert.equal(request(url + '-unknown', 'PUT').status, 400);
+  const index = (id: string) => showroomModels.findIndex(v => v.id === id);
+  const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+  async function open(id: string) {
+    const dom = showroomDOM();
+    const picker = bindShowroomPicker(dom.root as unknown as HTMLDialogElement, ac.signal,
+      finish => picker.update(finish), () => {});
+    picker.update(showroomFinish(index(id), 0));
+    await settle();
+    return dom;
+  }
+  const first = await open('gt3rpinky');
+  assert.ok(first.saveStatus.hidden, first.saveStatus.textContent);
+  first.flag.click();
+  first.satisfied.click();
+  first.choices[index('svj')].click();
+  await settle();
+  assert.ok(!first.current.satisfied && !first.satisfied.pressed);
+  assert.equal(first.filter.textContent, '红灯 0');
+  assert.ok(first.choices[index('gt3rsakura')].satisfied);
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  assert.match(saved.gt3rsakura.name, /911 GT3 R/);
+  assert.ok(saved.gt3rsakura.vehicleIds.includes('gt3rpinky'));
+  const second = await open('gt3rsakura');
+  assert.ok(second.satisfied.pressed && second.current.satisfied && second.flag.disabled);
+  second.satisfiedFilter.click();
+  assert.equal(second.satisfiedFilter.textContent, '满意 1');
+  assert.equal(second.choices.filter(b => !b.hidden).length, 1);
+  second.satisfied.click();
+  await settle();
+  assert.ok(!second.satisfied.pressed && !second.flag.disabled);
+  assert.ok(second.choices.every(b => b.hidden));
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {});
+  writeFileSync(file, 'broken');
+  second.satisfied.click();
+  await settle();
+  assert.match(second.saveStatus.textContent, /保存失败/);
+  assert.ok(!second.current.satisfied);
+  assert.equal(readFileSync(file, 'utf8'), 'broken');
+
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { hostname: 'example.org' } });
+  const browser = await open('svj');
+  browser.satisfied.click();
+  await settle();
+  assert.ok(browser.satisfied.pressed && !browser.saveStatus.hidden);
+  assert.match(browser.saveStatus.textContent, /仅保存在此浏览器/);
+  assert.ok((await open('svj')).current.satisfied);
+  assert.equal(readFileSync(file, 'utf8'), 'broken');
+});
+
 test('the studio sleeps when idle, supports touch zoom and releases each preview on exit', () => {
   const gradient = { addColorStop() {} };
   const ctx = { createRadialGradient: () => gradient, createLinearGradient: () => gradient,
@@ -478,13 +694,18 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     fillRect() {}, fillText() {}, beginPath() {},
     arc() {}, stroke() {}, translate() {}, rotate() {} };
   const { root, stage, current, picker, search, photos, tabs, panels, choices, more, extraBrands,
-    buttons, keydown, focused } = showroomDOM();
+    buttons, rimButtons, rimSwatches, caliperSwatches, keydown, focused } = showroomDOM();
   const [next, demo, closeUp, reset, auto, lights, hazards, doors, hood, trunk] = buttons;
   let studio: THREE.Scene;
   let backdrop: THREE.Texture | undefined;
   let backdropReleases = 0;
   let paint: THREE.MeshStandardMaterial;
   const garagePaint = [settings.livery, settings.teamWrap];
+  const garageRims = settings.rims, garageColors = settings.rimColors;
+  const garageBrakes = settings.caliperColors;
+  settings.caliperColors = {};
+  settings.rimColors = {};
+  settings.rims = {};
   const frames: { fov: number; driver: THREE.SkinnedMesh; wheel: number; eye: THREE.Vector3 }[] = [];
   const renderer = { render(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     studio = scene;
@@ -702,8 +923,24 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     assert.ok(bonnet.visible && studio!.getObjectByName('showroom-trunk')!.visible);
     assert.ok(frames.at(-1)!.eye.z > 0);
     const original = paint!;
+    rimButtons.find(button => button.dataset.rim === 'fork')!.click();
+    const casting = studio!.getObjectByName('Custom rim') as THREE.Mesh;
+    assert.ok(casting);
+    assert.equal(settings.rims.comet, 'fork');
+    const originalTint = casting.geometry.attributes.color.array.slice();
+    rimSwatches.find(button => button.dataset.rimColor === 'blue')!.click();
+    assert.equal(settings.rimColors.comet, 'blue');
+    assert.notDeepEqual(casting.geometry.attributes.color.array, originalTint);
+    const orange = caliperSwatches.find(button => button.dataset.caliperColor === 'orange')!;
+    orange.click();
+    assert.equal(settings.caliperColors.comet, 'orange');
+    assert.ok(orange.pressed && settings.rimColors.comet === 'blue');
+    let released = 0;
+    casting.geometry.addEventListener('dispose', () => released++);
     panels[2].pick(2);
     draw(5600);
+    assert.equal(studio!.getObjectByName('Custom rim'), casting);
+    assert.ok(orange.pressed);
     assert.ok(bonnet.visible && hood.pressed && trunk.pressed);
     assert.equal(paint!,original);
     assert.equal(paint!.color.getHexString(),LIVERIES[1].color.slice(1));
@@ -712,12 +949,17 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     draw(5700);
     assert.equal(frames.length,idle);
     choices[0].click();
+    assert.equal(released, 1);
+    assert.ok(rimButtons[0].pressed && rimSwatches[0].pressed && caliperSwatches[0].pressed);
     assert.ok(lights.pressed && !hazards.pressed && !doors.pressed && !hood.pressed && !trunk.pressed);
     room.dispose(); next.fire('click'); choices[index].fire('click');
     assert.equal(backdropReleases, 1);
     assert.equal(disposed, 2);
     assert.equal(choices.findIndex(choice => choice.pressed), 0);
   } finally {
+    settings.rims = garageRims;
+    settings.rimColors = garageColors;
+    settings.caliperColors = garageBrakes;
     Reflect.deleteProperty(globalThis, 'document');
     Reflect.deleteProperty(globalThis, 'window');
   }

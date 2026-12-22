@@ -133,7 +133,7 @@ Choose any preset under **选择玩法 → 自由探索**, then open **选择载
 - **Free roam (自由驰骋)** lets cars and motorcycles jump the rolling crests of the Open Range. Hold `W` straight from the start for a first jump at about 145 m. Approach slowly to stay grounded, or line up your landing before takeoff.
 - **Free flight (自由飞行)** works over every map. Fly and roll in any direction with automatic terrain clearance and a 900 m altitude ceiling.
 
-On the Sky Islands, ground vehicles start on land and can cross the water at sea level. Race maps retain the route and scenery. Venues have open sides and flight routes have no gates. The ground continues beyond the original scenery. Start immediately with no opponents, timer, checkpoints or finish line. The compass and odometer appear at the top left. Press `R` to return to the starting point while keeping your mileage. Press `Esc` or `P` to pause. Pick the corresponding mode under **选择玩法 → 标准竞速** to restore your previous course.
+On the Sky Islands, ground vehicles start on land and can cross the water at sea level. Race maps retain the route and scenery. Ground vehicles that leave the track roll over and automatically return to the centre of the road near the exit point. You keep your mileage. This rule excludes open worlds, flight routes and aircraft. Start immediately with no opponents, timer, checkpoints or finish line. The compass and odometer appear at the top left. Press `R` to return to the starting point while keeping your mileage. Press `Esc` or `P` to pause. Pick the corresponding mode under **选择玩法 → 标准竞速** to restore your previous course.
 
 ### Events
 
@@ -166,6 +166,8 @@ Changing the event automatically selects compatible content when needed. Standar
 | `Esc` / `P` | Pause / resume | Pause / resume | Pause / resume |
 
 For cars and motorcycles, press `C` or tap the camera button to cycle through **follow, near follow, close follow and low view**. Choose a preset directly in **驾驶偏好 → 车辆视角**. Cars and motorcycles share this preference independently of downhill and flight cameras. Off-road vehicles retain their follow, right wheel, left wheel and low views.
+
+In standard and mixed races, cars and motorcycles slow down and straighten out after the finish. The camera tracks from a front three-quarter view for 2.5 seconds, moving lower and closer. Reduced motion keeps the tracking angle and distance steady. Night races at circuits with grandstands show a wide shot of the fireworks. Time and rank lock at the line, and results appear three seconds later.
 
 In every mode, **scroll up to zoom in or down to zoom out**. Hold the middle mouse button and drag horizontally to orbit 360° or vertically to tilt. Press **`Enter`** to ease back to the original angle and distance while the camera keeps following the racer. This also works in spectator mode.
 
@@ -407,6 +409,8 @@ Saves stay in the current browser and site origin. There is no account or cloud 
 
 ## Settings and performance
 
+- **Scenery** follows the selected landscape. In dry daylight, try Akina for amber skies and falling leaves, Tsukuba for cherry petals, and Kelo Forest for drifting snow. Look for lit cabin windows along Pine Ridge at night. Lightweight quality skips seasonal particles, cloud shadows, dappled light and the extra valley mist layer. Reduced motion hides seasonal particles, freezes cloud shadows and keeps exposure steady in tunnels.
+- **Ambient sound** includes occasional birdsong at low speeds on wooded routes in dry daylight. Waterfall sound follows the camera near mountain bridges. In mountain tunnels, rain recedes and engine and tyre sounds echo. The game sound switch controls these effects.
 - **选择地图 → 赛道背景** defaults to following the route. Try Quarry Run for rusting oil derricks, Green Valley for prairie wind turbines, Pine Ridge for snowy peaks, Meadow Hills for farms, and Crescent Dunes for sandstone pillars. Choose any of the five landscapes or the original scenery for outdoor racing, longboarding and free driving. In free exploration, select the Open Range and reopen **选择地图** to change its scenery. The preference is saved. Velocity maps, indoor venues, flight courses, the Sky Islands and both off-road maps keep their own scenery. Velocity maps retain their landmarks, vegetation, terrain and horizons in both racing and free exploration.
 - Under **游戏设置 → 驾驶偏好**, toggle **夜晚模式** (night) and **下雨模式** (rain) independently or together. Both preferences are saved. Indoor venues stay dry with their original lighting. On outdoor roads, rain reduces grip for cars and motorcycles. Allow more room to brake and slow down earlier for corners. Wet and dry runs share record categories. Lightweight quality draws fewer raindrops.
 - [Driving feedback](docs/driving-feedback.md) includes front and rear grip estimates, directional kerb bumps and audio, side-impact rollovers and downshift afterfire. Press `N` to cycle low beams. Brake and reverse lights operate independently. In Hikari City and Gotham City, hold `1` for gentle cruising and steer manually.

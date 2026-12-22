@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>实车参考相似度 · 按低分优先</title>
+<style>
+:root{color-scheme:dark;--bg:#101418;--ink:#f1f5f8;--dim:#abb9c4;--line:#313c45;--ref:#ffb16e;--car:#64e8ea}
+*{box-sizing:border-box}body{margin:auto;max-width:1650px;padding:20px 3%;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(22px,2.1vw,32px)}h2{font-size:21px}header,.row,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+small,summary,button,select,input{font:inherit}small,p,figcaption,label,summary{color:var(--dim)}small{font-size:12px}summary,button,select{cursor:pointer}
+button,select,input[type=search]{color:var(--ink);background:#192027;border:1px solid #394650;border-radius:6px;padding:6px 10px}button:hover,summary:hover{color:var(--car)}button[aria-pressed=true]{background:#194248;color:var(--car);border-color:#38878b}
+input{vertical-align:middle;accent-color:var(--car)}input[type=range]{width:108px}a,.car{color:var(--car)}.ref,.risk{color:var(--ref)}
+header{border-bottom:1px solid var(--line);padding-bottom:14px}details{margin:10px 0}details p{margin:6px 0;max-width:1100px}
+main{display:grid;grid-template-columns:minmax(230px,22%) minmax(0,1fr);gap:24px;margin-top:16px}
+aside{position:sticky;top:12px;height:calc(100vh - 24px);display:flex;flex-direction:column;gap:9px}
+aside select,aside input[type=search]{width:100%}#list{overflow:auto;scrollbar-width:thin}#list button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:10px 6px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}#list button[aria-pressed=true]{background:#1a343a}#list button:hover{background:#202b31}
+#list span{min-width:0;flex:1}#list b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-weight:500}
+#list strong{font-size:16px}#list em{width:22px;font-size:11px;color:var(--dim);font-style:normal}
+#tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}#metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0}
+.metric{padding:10px 12px;background:#1c242b;border-radius:7px}.metric b{display:block;font-size:19px;margin:3px 0}.metric i{display:block;height:3px;background:var(--ref)}
+#score{font-size:26px;color:var(--ref)}nav{margin:10px 0;justify-content:flex-start;gap:14px}
+#stage,.pair figure{background:#202932;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#stage{display:flex;justify-content:center;background:linear-gradient(#212a33,#161f27)}canvas{display:block;width:100%;max-height:54vh;object-fit:contain}
+#zones{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0}#zones b{margin-left:6px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.pair canvas{max-height:none}.trace canvas{cursor:crosshair}
+figcaption{padding:6px 10px}#manual{margin:14px 0;border-top:1px solid var(--line);padding-top:10px}
+footer{justify-content:flex-start;margin-top:10px}#method{padding:6px 12px;border-left:2px solid #41545f}
+@media(max-width:920px){main{grid-template-columns:1fr;gap:14px}aside{height:auto;position:static;display:grid;grid-template-columns:1fr 1fr}#list{height:158px;grid-column:1/-1}#metrics{grid-template-columns:repeat(3,1fr)}.pair{grid-template-columns:1fr}#list button{padding:5px}#list small{display:inline}.metric{padding:7px}aside>*{min-width:0}}
+
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:var(--dim);font-weight:500}tr.selected{background:#1b333a}td button{padding:1px 6px}
+#overview{overflow:auto;margin-top:10px}#overview small{white-space:normal}.tags{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#score{font-size:32px}.metric i{background:var(--car)}.metric{min-width:0}.metric small{font-size:12px}#tabs{margin:8px 0}
+#list span small{display:block}#list strong{font-size:15px}.rowTitle{margin-top:16px}
+@media(max-width:1150px){#metrics{grid-template-columns:repeat(3,1fr)}.metric{padding:6px 9px}}
+</style>
+<header><div><small class="car"><a href="vehicle-ranking.html">← 排名总表</a>　/　车辆形态复核</small><h1>车辆相似度排名</h1></div>
+<p id="totals"></p></header>
+<details id="method"><summary>如何计分与解读</summary>
+<p>各项均为 0–100 分，越高越像。使用项目已有的等比缩放和平移对齐图。所有线条共用同一坐标系，不对局部单独拉伸。综合分是形态比较指标，不代表实车还原百分比。照片透视、年份和套件差异都会影响分数。</p>
+<p>面积重合占 20%，直接取轮廓交并比。整体比例占 10%，误差取外接框宽高比之比的自然对数绝对值乘 100。外线位置占 15%，在上、下、左、右轮廓各自寻找双向最近点，距离除以对比图长边。线条方向占 15%，比较对应点切线角度。弯曲变化占 10%，比较局部两侧的转角，区分弧线与突然折返。后三项取 75% 均值与 25% 第 90 百分位。比例、位置、方向和转角得分均为 100 ÷ (1 + 误差 / 基准)，对应的 50 分基准为 10、长边的 1.5%、20° 和 30°。</p>
+<p>内部线条占 30%。长边归一化为 248 格，从轮廓内提取有连续支撑的边缘。每条短线在另一图找位置和方向最接近的短线。代价为 √[(距离 / 10 格)² + (夹角 / 45°)²]，最高 1。双向取均值，得分为 100 × (1 − 代价)。各有效分区等权，侧视跳过部分轮芯区域。分区是近似位置，反光和贴花也可能被识别成线条，可手动描线复核。</p>
+<p>综合分按正视 25%、侧视 40%、俯视 10%、后视 25% 合成。缺失项从分母移除，不当作零分。单视角至少要有两个有效区，每区双方各 5 个内部样本，每图至少 24 个样本。仅线条排名使用外线位置、方向、转角和内部线条四项，沿用原权重并归一。权重与基准是本轮筛查设定，未经过人工感知评分校准。</p>
+<p>主榜依据项目内的车型照片和原型参考。排除已标注的模型图、同系或同类替代图、设计图、标为资料的俯视图、概念与虚拟车型，以及不合格视角。未能逐张验证实拍来源，仍可能有宣传渲染图。原型参考用于评估原创车与借鉴对象的相似程度。只用一个视角的结果可信度有限，可筛选至少 3 个视角或只比较同一视角。点击车型可查看各方向与分区。</p>
+</details>
+<main><aside>
+<input type="search" id="search" aria-label="搜索车型或编号" placeholder="搜索车型或编号">
+<select id="pool" aria-label="车型类别"><option value="">全部车身</option><option>车型参考</option><option>原型参考</option><option>资料不足</option></select>
+<select id="rank" aria-label="排名视角"><option value="4">综合各视角</option><option value="1">按侧视排名</option><option value="0">按正视排名</option><option value="2">按俯视排名</option><option value="3">按后视排名</option></select>
+<select id="sort" aria-label="评分维度"><option value="combined">综合相似度</option><option value="lines">仅线条相似度</option><option value="5">内部线条</option><option value="0">面积重合</option><option value="1">整体比例</option><option value="2">外线位置</option><option value="3">线条方向</option><option value="4">弯曲变化</option></select>
+<label><input type="checkbox" id="complete"> 至少 3 个有效视角</label><small id="counter"></small><div id="list"></div>
+</aside>
+<section>
+<div class="row"><div><h2 id="name"></h2><p id="subject"></p></div><div><small>综合相似度　</small><b id="score"></b></div></div>
+<div id="overview"></div>
+<div class="row rowTitle"><b>逐视角复核</b><span id="message"></span></div>
+<div id="tabs"></div><p id="status"></p>
+<div id="results">
+<div id="metrics"></div><p id="errors"></p>
+<nav><label><input id="outer" type="checkbox" checked> 外轮廓</label><label><input id="inner" type="checkbox" checked> 内部线条</label>
+<label><input id="weak" type="checkbox"> 仅看差异大的内部线</label><label>底图 <select id="back"><option value="both">叠图</option><option value="ref">参考</option><option value="model">模型</option><option value="none">无</option></select></label>
+<label>混合 <input aria-label="模型占比" type="range" min="0" max="100" value="48" id="mix"></label></nav>
+<div id="stage"><canvas id="overlay"></canvas></div>
+<div class="row"><span><b class="ref">━ 参考</b>　<b class="car">━ 游戏模型</b></span><small id="sample"></small></div>
+<div id="zones"></div>
+<p id="hint"></p>
+<div class="pair" id="pair"><figure><figcaption class="ref">参考图</figcaption><canvas id="left"></canvas></figure><figure><figcaption class="car">游戏模型</figcaption><canvas id="right"></canvas></figure></div>
+<div id="manual"><label><input type="checkbox" id="trace"> 手动复核同一条线</label>
+<p>在两张单图上沿同一方向依次点击对应位置，例如窗线的起点、转折和终点。两边至少各 2 点且数量相同即可比较，3 点起比较转角。结果仅保留在当前页面，不影响自动排名。</p>
+<footer><button id="undo">撤销一点</button><button id="clear">清空本视角</button><span id="reading"></span></footer></div>
+</div></section></main>
+<script id="dataset" type="application/json">@@DATA@@</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), cars=JSON.parse($('dataset').textContent)
+const angles=['正视','侧视','俯视','后视'], colors=['#ffb16e','#64e8ea']
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const avg=xs=>xs.reduce((a,b)=>a+b,0)/xs.length
+const fmt=n=>n==null?'—':n.toFixed(2)
+const fields=['面积重合','整体比例','外线位置','线条方向','弯曲变化','内部线条']
+const percentages=[20,10,15,15,10,30], weights=[25,40,10,25]
+function score(v,mode='combined'){
+ if(v?.points==null||v.proxy)return null
+ if(mode==='combined')return v.points
+ if(mode==='lines')return v.parts.slice(2).reduce((a,n,i)=>a+n*percentages[i+2],0)/70
+ return v.parts[+mode]
+}
+const usable=v=>score(v)!=null
+let current,angle=1,images=[],revision=0
+const traces=new Map()
+function ranking(){
+ const view=+$('rank').value, mode=$('sort').value, q=$('search').value.trim().toLowerCase()
+ return cars.filter(c=>(!$('pool').value||c.pool===$('pool').value)&&(!$('complete').checked||c.count>=3)
+   &&(c.id+c.subject+c.names.flat().join(' ')).toLowerCase().includes(q)).map(c=>{
+  const used=c.views.map((v,i)=>i).filter(i=>(view===4||view===i)&&usable(c.views[i]))
+  const num=used.reduce((s,i)=>s+score(c.views[i],mode)*weights[i],0)
+  const den=used.reduce((s,i)=>s+weights[i],0)
+  const value=view===4&&mode==='combined'?(c.total??null):den?num/den:null
+  return {c,value,n:used.length}
+ }).sort((a,b)=>(a.value??101)-(b.value??101))
+}
+function overview(c){
+ const row=(label,pts,parts,cls='')=>'<tr class="'+cls+'"><td>'+label+'</td><td><b>'+fmt(pts)+'</b></td>'+fields.map((_,i)=>'<td class="'+(parts&&parts[i]===Math.min(...parts)?'risk':'')+'">'+fmt(parts?.[i])+'</td>').join('')+'</tr>'
+ $('overview').innerHTML='<table><thead><tr><th>视角</th><th>得分</th>'+fields.map((x,i)=>'<th>'+x+' '+percentages[i]+'%</th>').join('')+'</tr></thead><tbody>'+
+  row('综合',c.total,c.parts)+c.views.map((v,i)=>row(angles[i]+' '+weights[i]+'%',score(v),usable(v)?v.parts:null,i===angle?'selected':'')).join('')+'</tbody></table>'+
+  '<small>'+c.pool+' · '+c.count+'/4 个有效视角　'+(c.count<2?'资料有限　':'')+(c.count?'优先看'+angles[c.worst]+'，综合最低项为'+fields[c.parts.indexOf(Math.min(...c.parts))]:'没有符合条件的实物参考，暂不评分')+'</small>'
+}
+function refresh(reset=false){
+ const rows=ranking(), view=+$('rank').value
+ $('counter').textContent=rows.filter(r=>r.n).length+' 组可排名 / '+rows.length+' 组'+ ' · 低分在前'
+ if(reset||!rows.some(r=>r.c===current))current=rows[0]?.c
+ $('list').innerHTML=rows.map(({c,n,value},i)=>'<button aria-pressed="'+(c===current)+'" data-id="'+esc(c.id)+'"><em>'+(n?i+1:'–')+'</em><span><b>'+esc(c.names[0][1])+'</b><small>'+esc(c.id)+(view===4?' · '+n+'/4':'')+' · '+c.pool+'</small></span><strong>'+fmt(value)+'</strong></button>').join('')
+ if(reset)$('list').scrollTop=0
+ if(!current){images=[];$('overview').innerHTML='';$('message').textContent='';$('name').textContent='没有匹配的车型';$('tabs').innerHTML=$('subject').textContent=$('score').textContent=$('status').textContent='';$('results').hidden=true;revision++;return}
+ if(view!==4)angle=view
+ else angle=current.worst??Math.max(0,current.views.findIndex(v=>v.shape))
+ display()
+}
+function display(){
+ const rev=++revision, c=current, v=c.views[angle]
+ images=[]
+ $('name').textContent=c.names[0][1]
+ $('subject').textContent=c.subject+' · '+c.kind+' · '+c.id+(c.id==='m4pixel'?' · 独立车身，沿用 M4 GT3 EVO 参考图':'')
+ $('tabs').innerHTML=c.views.map((p,i)=>'<button data-i="'+i+'" aria-pressed="'+(i===angle)+'">'+angles[i]+'　'+fmt(score(p))+(p.proxy?' *':'')+'</button>').join('')
+ $('score').textContent=fmt(c.total)
+ overview(c)
+ $('message').textContent=angles[angle]+' · '+(usable(v)?fmt(v.points)+' 分':'未计分')
+ $('results').hidden=!v.shape
+ $('status').textContent=v.reason||[v.label,v.proxy?'* 间接参考，未计分':c.pool,v.points==null?'线条样本不足':''].filter(Boolean).join(' · ')
+ if(!v.shape)return
+ const u=v.url||''
+ if(/^https?:\/\//.test(u))$('status').innerHTML=esc($('status').textContent)+'　<a rel="noreferrer" target="_blank" href="'+esc(u)+'">查看参考来源 ↗</a>'
+ $('metrics').innerHTML=usable(v)?v.parts.map((f,i)=>'<div class="metric"><small>'+fields[i]+'</small><b>'+fmt(f)+'</b><i style="width:'+f+'%"></i></div>').join(''):''
+ $('errors').textContent=usable(v)?'外线平均与局部偏移 '+v.shape[0].toFixed(3)+'% 长边　切线角差 '+v.shape[1].toFixed(1)+'°　转角差 '+v.shape[2].toFixed(1)+'°':''
+ const zones=angle===1?['侧窗区','车门与腰线区','前轮拱附近','后轮拱附近','其余区域']:['图左区','图中区','图右区']
+ $('zones').innerHTML=v.regions.map((r,i)=>'<span>'+zones[i]+'<b>'+fmt(r==null?null:100-r)+'</b></span>').join('')
+ $('sample').textContent='内部线条采样 '+v.samples.join(' / ')+' 点 · 分区相似度越低越值得复核'
+ if(!usable(v))$('zones').innerHTML=''
+ const worst=v.regions.indexOf(Math.max(...v.regions.filter(x=>x!=null)))
+ $('hint').textContent=(worst<0||!usable(v)?'':('建议先核对'+zones[worst]+'。'))+'分区包含反光和涂装边缘，短线只表示检测到的方向。'
+ for(const id of ['overlay','left','right']){
+  const canvas=$(id)
+  canvas.width=v.dim[0]*5;canvas.height=v.dim[1]*5
+ }
+ Promise.all(v.images.map(src=>new Promise((resolve,reject)=>{
+   const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src='data:image/webp;base64,'+src
+ }))).then(loaded=>{if(rev===revision){images=loaded;draw()}}).catch(()=>{if(rev===revision)$('status').textContent='图像读取失败'})
+}
+function strokes(ctx,data,color,inner){
+ const bytes=atob(data)
+ ctx.strokeStyle=color;ctx.lineWidth=inner ? .48 : .58;ctx.beginPath()
+ for(let i=0;i<bytes.length;i+=4){
+  if(inner&&$('weak').checked&&bytes.charCodeAt(i+3)<153)continue
+  const x=bytes.charCodeAt(i)+.5,y=bytes.charCodeAt(i+1)+.5,angle=bytes.charCodeAt(i+2)*Math.PI/180
+  const d=inner ? 1.75 : .84,dx=d*Math.cos(angle),dy=d*Math.sin(angle)
+  ctx.moveTo(x-dx,y-dy);ctx.lineTo(x+dx,y+dy)
+ }
+ ctx.stroke()
+}
+function manual(events){
+ const paths=[0,1].map(i=>events.filter(e=>e[0]===i).map(e=>e.slice(1)))
+ const [a,b]=paths
+ if(a.length<2||a.length!==b.length)return [paths,'参考 '+a.length+' 点，模型 '+b.length+' 点']
+ const slope=(p,q)=>Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI
+ const diff=(u,v)=>Math.abs(((u-v+900)%360)-180)
+ const dist=a.map(([x,y],i)=>Math.hypot(x-b[i][0],y-b[i][1]))
+ const dirs=paths.map(p=>p.slice(1).map((q,i)=>slope(p[i],q)))
+ const da=dirs[0].map((u,i)=>diff(u,dirs[1][i]))
+ const turns=dirs[0].slice(1).map((u,i)=>diff(u-dirs[0][i],dirs[1][i+1]-dirs[1][i]))
+ return [paths,'对应点平均偏移 '+(100*avg(dist)/248).toFixed(2)+'% 长边　线段角差 '+fmt(avg(da))+'°'+(turns.length?'　转角差 '+fmt(avg(turns))+'°':'')]
+}
+function events(){
+ const key=current.id+'/'+angle
+ if(!traces.has(key))traces.set(key,[])
+ return traces.get(key)
+}
+function draw(){
+ if(images.length!==2)return
+ const v=current.views[angle], [w,h]=v.dim, [paths,reading]=manual(events())
+ $('reading').textContent=reading
+ $('pair').classList.toggle('trace',$('trace').checked)
+ const ctx=$('overlay').getContext('2d'), back=$('back').value, mix=+$('mix').value/100
+ ctx.setTransform(5,0,0,5,0,0);ctx.clearRect(0,0,w,h)
+ for(const i of [0,1]){
+  const c=$(i?'right':'left').getContext('2d')
+  c.setTransform(5,0,0,5,0,0);c.clearRect(0,0,w,h);c.drawImage(images[i],0,0,w,h)
+  ctx.globalAlpha=.73*(back==='both'?(i?mix:1-mix):Number(back===(i?'model':'ref')))
+  ctx.drawImage(images[i],0,0,w,h)
+ }
+ for(const i of [0,1]){
+  ctx.globalAlpha=.88
+  if($('outer').checked)strokes(ctx,v.outer[i],colors[i],false)
+  if($('inner').checked)strokes(ctx,v.inner[i],colors[i],true)
+  if($('trace').checked&&paths[i].length)for(const c of [ctx,$(i?'right':'left').getContext('2d')]){
+   c.strokeStyle=c.fillStyle=colors[i];c.lineWidth=1;c.beginPath()
+   for(const [x,y] of paths[i])c.lineTo(x,y)
+   c.stroke()
+   for(const [x,y] of paths[i]){c.beginPath();c.arc(x,y,1.5,0,Math.PI*2);c.fill()}
+  }
+ }
+}
+$('list').onclick=e=>{const id=e.target.closest('button')?.dataset.id;if(id){current=cars.find(c=>c.id===id);refresh()}}
+$('tabs').onclick=e=>{const i=e.target.dataset.i;if(i!=null){angle=+i;display()}}
+for(const id of ['rank','search','complete','sort','pool'])$(id).oninput=()=>refresh(true)
+for(const id of ['inner','outer','weak','back','mix','trace'])$(id).oninput=draw
+for(const i of [0,1])$(i?'right':'left').onclick=e=>{
+ if(!$('trace').checked||images.length!==2)return
+ const r=e.target.getBoundingClientRect(),[w,h]=current.views[angle].dim
+ events().push([i,w*(e.clientX-r.left)/r.width,h*(e.clientY-r.top)/r.height]);draw()
+}
+$('undo').onclick=()=>{events().pop();draw()}
+$('clear').onclick=()=>{events().length=0;draw()}
+$('totals').textContent=cars.length+' 组车身　/　'+cars.filter(c=>c.count).length+' 组评分　/　'+cars.reduce((s,c)=>s+c.count,0)+' 个有效视角　/　满分 100，越高越像'
+const selected=cars.find(c=>c.id===location.hash.slice(1))
+if(selected)current=selected
+refresh()
+if(selected)$('list').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
+</script></html>

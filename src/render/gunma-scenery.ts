@@ -1,3 +1,4 @@
+import { passStone } from './pass-textures';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Track } from '../simulation/track';
@@ -54,15 +55,34 @@ function crags(root: THREE.Object3D, track: Track, height: Sample, clearance: Sa
       const heightFactor = scale * (1 + .12 * Math.sin(d + offset * 1.7));
       const top = Math.max(f.y + rise * heightFactor, y + 38 * heightFactor);
       const base = vertices.length / 3;
-      const ribs = Array.from({ length: sides }, () => .74 + random() * .49);
+      // Adjacent towers share a bedding direction. Narrow joints continue
+      // down the face, collecting darker run-off under the broken rim.
+      const strike = .0037 * d + .008 * offset;
+      const cos = Math.cos(strike), sin = Math.sin(strike);
+      const ribs = Array.from({ length: sides }, (_, j) => {
+        const a = j * 2 * Math.PI / sides;
+        const joint = Math.pow(.5 + .5 * Math.cos(5 * a + strike), 3);
+        const notch = THREE.MathUtils.smoothstep(Math.cos(2 * a + d + offset), .15, .96);
+        return { width: .92 + .23 * random() - .31 * joint, joint, notch };
+      });
       for (const [h, width] of rings) {
         for (let j = 0; j < sides; j++) {
-          const a = j * 2 * Math.PI / sides;
-          const r = radius * width * ribs[j] * (.94 + .12 * random());
-          vertices.push(x + r * Math.cos(a) + h * offset * .15, y + h * (top - y) + (random() - .5) * 4,
-            z + r * Math.sin(a));
-          const shrubs = h < .34 || (h === .43 || h >= .79) && random() < .45;
-          tint.copy(shrubs ? pine : stone).multiplyScalar((.5 + .54 * random()) * ribs[j]);
+          const a = j * 2 * Math.PI / sides, rib = ribs[j];
+          const r = radius * width * rib.width * (.95 + .1 * random());
+          const u = 1.1 * r * Math.cos(a) + h * offset * .15;
+          const v = r * Math.sin(a) * (.66 + .13 * Math.cos(d));
+          const crown = THREE.MathUtils.smoothstep(h, .55, 1);
+          const seam = (random() - .5) * (h > .73 ? .012 : .05);
+          const level = h + seam + crown * (.05 * Math.cos(a + strike) - .14 * rib.notch);
+          vertices.push(x + cos * u - sin * v, y + level * (top - y), z + sin * u + cos * v);
+          const shrubs = h < .34 || (h === .43 || h >= .79) && random() < .26 + .38 * rib.joint;
+          tint.copy(shrubs ? pine : stone).multiplyScalar((.71 + .27 * random() + .14 * crown) * (1 - .49 * rib.joint));
+          if (!shrubs) {
+            const rim = crown * (.64 + .36 * Math.cos(a + strike - 1.12));
+            tint.r *= .77 + .88 * rim;
+            tint.g *= .86 + .19 * rim;
+            tint.b *= 1.07 - .48 * rim;
+          }
           colors.push(tint.r, tint.g, tint.b);
           if (h === 1) continue;
           const i = vertices.length / 3 - 1, next = j + 1 === sides ? i + 1 - sides : i + 1;
@@ -70,7 +90,10 @@ function crags(root: THREE.Object3D, track: Track, height: Sample, clearance: Sa
         }
       }
       const cap = base + (rings.length - 1) * sides;
-      for (let j = 1; j < sides - 1; j++) faces.push(cap, cap + j + 1, cap + j);
+      const peak = vertices.length / 3;
+      vertices.push(x + cos * offset * .15, top + 1.4, z + sin * offset * .15);
+      colors.push(stone.r, stone.g, stone.b);
+      for (let j = 0; j < sides; j++) faces.push(peak, cap + (j + 1) % sides, cap + j);
       for (const level of [3,5,7]) {
         const count = level === 7 ? 2 : 4;
         for (let n = 0; n < count; n++) {
@@ -89,7 +112,7 @@ function crags(root: THREE.Object3D, track: Track, height: Sample, clearance: Sa
   const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ name: 'bedrock', vertexColors: true }));
   mesh.name = 'myogi-crags';
   mesh.material.userData.passRange = 1.8;
-  mesh.material.userData.mossyStone = true;
+  passStone(mesh.material, track.definition);
   root.add(mesh);
 }
 
@@ -97,17 +120,26 @@ function crags(root: THREE.Object3D, track: Track, height: Sample, clearance: Sa
 export function buildLookout(root: THREE.Object3D, track: Track, height: Sample) {
   const site = track.position(track.length - 48, -track.shoulderEdge - 8);
   const parts: THREE.BufferGeometry[] = [];
+  const yaw = track.headingAt(track.length - 48);
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
   const timber = '#694431', roof = '#414446';
   const beam = (x: number, y: number, z: number, w: number, h: number, depth: number, color: string, roll = 0) =>
     parts.push(tintGeometry(new THREE.BoxGeometry(w, h, depth).rotateZ(roll).translate(x, y, z), color));
   beam(0,0,0,5,.32,7,'#957050');
   for (const x of [-2,2]) {
     for (const z of [-3,0,3]) {
-      const foot = Math.min(-.5, height(site.x + x, site.z + z) - site.y - .5);
+      const foot = Math.min(-.5, height(site.x + x*cos + z*sin, site.z + z*cos - x*sin) - site.y - .5);
       beam(x,(foot + 3.2) / 2,z,.26,3.2 - foot,.26,timber);
+      beam(x,foot+.36,z,.52,.79,.52,'#89877e');
+      for (const y of [.34,2.96]) beam(x,y,z,.29,.116,.29,'#3f4140');
+      beam(x*.78,2.65,z,.14,1.15,.16,'#6c4931',-Math.sign(x)*.79);
     }
     beam(x,3.04,0,.32,.32,7.6,timber);
     beam(x,.94,0,.13,.14,6,'#b78b61');
+    for (let j = -9; j <= 9; j++) {
+      if (j && (x < 0 || Math.abs(j) > 3)) beam(x,.53,j*.3,.062,.76,.062,'#654331');
+    }
+    beam(x*1.48,3.12,0,.135,.14,8.1,'#535652');
     const angle = -Math.sign(x) * .46;
     beam(x * .75,3.92,0,3.4,.2,8,roof,angle);
     for (let i = -5; i <= 5; i++) beam(x * .75,3.75,i * .75,3.4,.15,.12,'#926045',angle);
@@ -118,9 +150,11 @@ export function buildLookout(root: THREE.Object3D, track: Track, height: Sample)
   }
   beam(0,4.7,0,.28,.26,8.2,roof);
   const hut = batch(root, 'akagi-lookout', parts)!;
+  hut.material.name = 'gunma-built';
   hut.position.set(site.x, site.y, site.z);
-  hut.rotation.y = track.headingAt(track.length - 48);
-  return (x: number, z: number) => Math.abs(x - site.x) < 4 && Math.abs(z - site.z) < 6;
+  hut.rotation.y = yaw;
+  return (x: number, z: number) => Math.abs((x-site.x)*cos - (z-site.z)*sin) < 4
+    && Math.abs((z-site.z)*cos + (x-site.x)*sin) < 6;
 }
 
 function azaleas(root: THREE.Object3D, track: Track, height: Sample, random: () => number, shade?: Shade) {
@@ -147,13 +181,14 @@ function azaleas(root: THREE.Object3D, track: Track, height: Sample, random: () 
     tint.set(['#ff592a','#fc7328','#dd3c18','#ff9540'][j % 4]);
     for (let k = 0; k < 5; k++) {
       xyz.push(center.x,center.y,center.z);
-      rgb.push(.45,.025,.004);
+      const backlight = THREE.MathUtils.smoothstep(normal.y, .13, .92);
+      rgb.push(.45 + .25 * backlight,.025 + .05 * backlight,.004);
       for (const phase of [-.55,.55]) {
         const angle = a + k * Math.PI * .4 + phase;
         petal.copy(center).addScaledVector(tangent, radius * Math.cos(angle))
           .addScaledVector(up, radius * Math.sin(angle)).addScaledVector(normal, .082);
         xyz.push(petal.x,petal.y,petal.z);
-        rgb.push(tint.r,tint.g,tint.b);
+        rgb.push(tint.r * (1 + .45 * backlight), tint.g + .083 * backlight, tint.b);
       }
     }
   }
@@ -201,32 +236,17 @@ function harunaRoadside(root: THREE.Object3D, track: Track, height: Sample) {
     parts.push(tintGeometry(box, color));
   }
   for (const start of [30, track.length - 129]) {
-    let last: THREE.Vector3 | undefined, pole: THREE.Vector3 | undefined;
+    let last: THREE.Vector3 | undefined;
     for (let i = 0; i <= 48; i++) {
       const p = track.position(start + i * 3, track.shoulderEdge + 2.9);
       const y = height(p.x, p.z);
-      if (!Number.isFinite(y)) { last = pole = undefined; continue; }
+      if (!Number.isFinite(y)) { last = undefined; continue; }
       const foot = new THREE.Vector3(p.x,y,p.z);
       beam(foot.clone().addScaledVector(up,-.25),foot.clone().addScaledVector(up,1.32),.19,'#6e4832');
       if (last) for (const h of [.55,1.15]) {
         beam(last.clone().addScaledVector(up,h),foot.clone().addScaledVector(up,h),.14,'#936846');
       }
       last = foot;
-      if (i % 12) continue;
-      const top = foot.clone().add(new THREE.Vector3(.6,10,0));
-      beam(top.clone().addScaledVector(up,-11),top,.28,'#8a8476');
-      beam(top.clone().add(new THREE.Vector3(-1,0,0)),top.clone().add(new THREE.Vector3(1,0,0)),.14,'#4b4944');
-      if (pole) for (const dx of [-.8,.8]) {
-        let a = pole.clone(); a.x += dx;
-        for (let j = 1; j <= 6; j++) {
-          const t = j / 6;
-          const b = pole.clone().lerp(top,t);
-          b.x += dx; b.y -= 4.8 * t * (1 - t);
-          beam(a,b,.044,'#28282b');
-          a = b;
-        }
-      }
-      pole = top;
     }
   }
   batch(root, 'akina-roadside', parts);

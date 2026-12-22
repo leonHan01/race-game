@@ -9,7 +9,8 @@ import { RallyRenderer } from '../src/render/renderer.ts';
 import { WheelTravel } from '../src/render/wheel-travel.ts';
 import { RouteArrowColors } from '../src/render/route-arrows.ts';
 import { DustTrail, type HelmetPlumes } from '../src/render/dust-trail.ts';
-import { Race, idleControls } from '../src/simulation/race.ts';
+import { FINISH_COAST_SECONDS, Race, idleControls } from '../src/simulation/race.ts';
+import { vehicleBody } from '../src/simulation/vehicle-collision.ts';
 import { Track } from '../src/simulation/track.ts';
 import { settings } from '../src/settings.ts';
 import { capturePose, RaceTimeline } from '../src/presentation.ts';
@@ -1435,7 +1436,7 @@ test('the finish camera keeps every longboard trick in frame in both stances', (
   }
 });
 
-test('crossing the finish holds the camera while the car continues through the runout', () => {
+test('the finish camera tracks the car while timing and rank stay fixed at the line', () => {
   // A short fixture ends just after a bend, while the camera is still easing out.
   const points = [[0, 22, 100], [0, 22, 40], [10, 22, 0], [35, 22, -10], [40, 22, -35]].map(([x, y, z]) => ({ x, y, z }));
   const track = new Track({ ...getStage('pine'), points }); const race = new Race(track); race.phase = 'racing';
@@ -1448,19 +1449,55 @@ test('crossing the finish holds the camera while the car continues through the r
   }
   assert.equal(race.phase, 'finished');
   assert.ok(Math.abs(timeline.pose.roadHeading - before) < 0.003);
-  const view = cameraHarness(track); view.render(race, idleControls(), 1 / 60, timeline.pose);
-  const cameraPosition = view.camera.position.clone(); const cameraRotation = view.camera.quaternion.clone();
+  const view = cameraHarness(track, race); view.render(race, idleControls(), 1 / 60, timeline.pose);
+  const cameraPosition = view.camera.position.clone(), rank = race.rank;
   const finishDistance = timeline.pose.distance; const finishTime = race.elapsed;
   const finishHeading = timeline.pose.roadHeading;
   timeline.advance(1, idleControls()); view.render(race, idleControls(), 1 / 60, timeline.pose);
   assert.ok(timeline.pose.distance > finishDistance);
   assert.equal(race.elapsed, finishTime);
   assert.equal(timeline.pose.roadHeading, finishHeading);
-  assert.ok(view.camera.position.equals(cameraPosition));
-  assert.ok(view.camera.quaternion.equals(cameraRotation));
+  assert.ok(view.camera.position.distanceTo(cameraPosition) > 1);
   for (let i = 0; i < 180; i++) timeline.advance(1 / 60, idleControls());
+  assert.equal(race.rank, rank);
+  assert.equal(race.elapsed, finishTime);
+  assert.equal(race.finishTrick, undefined);
+  assert.ok(race.distance < track.length + 36);
   const stopped = JSON.stringify(timeline.pose); timeline.advance(1, idleControls());
   assert.equal(JSON.stringify(timeline.pose), stopped);
+});
+
+test('vehicle finish pushes in from the open side and frames cars and motorcycles in both orientations', () => {
+  const track = new Track({ ...getStage('pine'), points: [{ x: 0, y: 30, z: 0 }, { x: 0, y: 30, z: -360 }] });
+  for (const id of ['falcon', 'mega', 'apex']) for (const side of [-1, 1]) {
+    const race = new Race(track, getVehicle(id)), view = cameraHarness(track, race);
+    race.phase = 'finished';
+    race.splits = [1, 2, 3, 4, 5].map(total => ({ time: 1, total, delta: 0 }));
+    race.placeOnTrack(track.length, side * 4);
+    race.zoomCamera(-150); race.orbitCamera(180, 50);
+    const { halfWidth, halfLength, height } = vehicleBody(race.vehicle);
+    for (const aspect of [16 / 9, 9 / 19.5]) for (const reduced of [false, true]) {
+      view.camera.aspect = aspect;
+      view.camera.updateProjectionMatrix();
+      Object.assign(view, { motionPreference: { matches: reduced } });
+      let first: THREE.Vector3 | undefined;
+      for (const t of [0, 1.25, FINISH_COAST_SECONDS]) {
+        race.finishCoastRemaining = FINISH_COAST_SECONDS - t;
+        view.render(race, idleControls(), 0);
+        view.camera.updateMatrixWorld();
+        const eye = view.camera.position;
+        assert.ok(eye.z < race.position.z && (eye.x - race.position.x) * side < 0);
+        assert.equal(view.camera.zoom, 1);
+        first ??= eye.clone();
+        if (reduced) assert.deepEqual(eye, first);
+        else if (t > 0) assert.ok(eye.y < first.y && Math.abs(eye.x - race.position.x) < Math.abs(first.x - race.position.x));
+        for (const x of [-halfWidth, halfWidth]) for (const z of [-halfLength, halfLength]) for (const y of [0, height]) {
+          const point = new THREE.Vector3(x, y, z).applyMatrix4(view.car.group.matrixWorld).project(view.camera);
+          assert.ok(Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) < 1, id + ' ' + point.toArray());
+        }
+      }
+    }
+  }
 });
 
 test('indoor cameras remain inside outer walls without rotating away from the road', () => {

@@ -1,5 +1,7 @@
+import { passStone } from './pass-textures';
 import { groundCoverFor, growthAt } from './ground-cover';
 import * as THREE from 'three';
+import type { RidgeShade } from './gunma-forest';
 import type { PassSites } from './mountain-pass';
 import { buildRetainingWalls } from './mountain-foot';
 import banks from './generated/banks.json';
@@ -36,7 +38,7 @@ export function hillsideHeight(x: number, z: number, elevation: number, distance
 // The road and both banks use the same first station, pitch and road normals.
 // Sculpted values are centimetres, followed by rock and light percentages.
 export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: StageDefinition,
-  ground: ReturnType<typeof terrainSampler>, sites: PassSites) {
+  ground: ReturnType<typeof terrainSampler>, sites: PassSites, ridgeShadow?: RidgeShade) {
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [], coverage: number[] = [];
   const tint = new THREE.Color(), stone = new THREE.Color(stage.theme.rock);
   const soil = new THREE.Color(stage.theme.shoulder), turf = new THREE.Color(stage.theme.ground);
@@ -117,6 +119,12 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
         }
         const sun = .93 + .36 * terrainNoise(x * 2, z * 2) + .18 * fractureTint - .2 * gully;
         tint.multiplyScalar(THREE.MathUtils.lerp(shade, light, bank) * .01 * (1 + (sun - .8) * smoothstep(u, 1, 6)));
+        if (ridgeShadow) {
+          const shelter = ridgeShadow(x, y, z);
+          tint.r *= 1 - .43 * shelter;
+          tint.g *= 1 - .34 * shelter;
+          tint.b *= 1 - .18 * shelter;
+        }
         colors.push(tint.r, tint.g, tint.b);
         if (i && j) {
           const a = n - stride;
@@ -155,7 +163,7 @@ export function buildDownhillRoad(root: THREE.Object3D, track: Track, stage: Sta
     name: 'road-cut', vertexColors: true, side: THREE.DoubleSide,
   }));
   cut.material.userData.landscape = kind;
-  cut.material.userData.mossyStone = !!stage.mountainPass && !kind;
+  passStone(cut.material, stage);
   cut.material.userData.bedding = groundCoverFor(stage);
   cut.name = 'mountain-cut';
   root.add(cut);

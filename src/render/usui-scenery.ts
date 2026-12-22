@@ -73,6 +73,25 @@ function brickwork() {
   const material = new THREE.MeshStandardMaterial({
     color: '#a56349', vertexColors: true, roughness: .91, normalScale: new THREE.Vector2(.84,.84),
   });
+  // A damp, mossy waterline continues across the arch tessellation.
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec2 pier;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\npier = position.xy;');
+    shader.fragmentShader = 'varying vec2 pier;\n' + shader.fragmentShader.replace(
+      '#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      float weep = sin(1.7 * pier.x + .63 * sin(pier.y)) + .44 * sin(pier.x * 6.4 + .2 * pier.y);
+      float dampFoot = 1. - smoothstep(-6., 5.5, pier.y - 2.6 * weep);
+      // Rain leaches pale mineral trails below the coping. Darker bands
+      // stay in the sheltered masonry on either side of the pier caps.
+      float wash = sin(pier.x*12.4 + .23*sin(pier.y*1.6)) + .6*sin(23.7*pier.x + weep);
+      float streak = smoothstep(.35,1.36,wash) * smoothstep(9.,15.8,pier.y + 1.7*weep)
+                   * (1. - smoothstep(.055,.23,fwidth(pier.x)));
+      float collar = (1. - smoothstep(.1,1.25,abs(pier.y-3.34))) * smoothstep(6.8,9.2,abs(mod(pier.x,22.)-11.));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.48,.392,.31),.31*streak) * (1. - .38*collar);
+      float lichen = dampFoot * smoothstep(-.65, .9, weep);
+      diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .27 * dampFoot), vec3(.063,.105,.032), .78 * lichen);
+      roughnessFactor = mix(roughnessFactor, .44, dampFoot);`);
+  };
   if (typeof Image === 'undefined') return material;
   // A neutral material stays visible while loading. A late request must not
   // attach new maps to a bridge that has already left the stage.
@@ -171,10 +190,20 @@ function meganeBridge() {
     trim.push(tintGeometry(new THREE.BoxGeometry(6.6,.85,7).translate(x,-3,0), '#704f42'));
     for (const z of [-3.12,3.12]) {
       trim.push(tintGeometry(new THREE.BoxGeometry(1.25,11.8,.38).translate(x,10,z), '#a5674f'));
+      for (const y of [4.18,14.96,15.41]) {
+        trim.push(tintGeometry(new THREE.BoxGeometry(1.62,.22,.73).translate(x,y,z), '#7e5442'));
+      }
+      for (const dx of [-1.65,1.65]) {
+        trim.push(tintGeometry(new THREE.CylinderGeometry(.076,.076,11,7).translate(x+dx,9.94,z), '#4f423c'));
+        for (const h of [5,9,13,15]) trim.push(tintGeometry(
+          new THREE.BoxGeometry(.26,.095,.39).translate(x+dx,h,z), '#57524d'));
+      }
     }
   }
   trim.push(tintGeometry(new THREE.BoxGeometry(92,.55,6.8).translate(0,16.18,0), '#716858'));
   for (const z of [-3,3]) {
+    for (const h of [14.84,15.47]) trim.push(tintGeometry(
+      new THREE.BoxGeometry(91,.14,.37).translate(0,h,z), '#845340'));
     for (const y of [16.9,17.5]) trim.push(tintGeometry(new THREE.BoxGeometry(91,.09,.1).translate(0,y,z), '#473d34'));
     for (let x = -45; x <= 45; x += 3) {
       trim.push(tintGeometry(new THREE.BoxGeometry(.13,1.2,.13).translate(x,17,z), '#534439'));
@@ -269,6 +298,11 @@ function hohoemiBridge(x: number, z: number, left: number, right: number, height
     for (const side of [-1,1]) {
       const end = i === 0 || i === 32;
       const w = end ? .66 : .14;
+      if (end) {
+        for (const [h,size] of [[1.28,.75],[1.41,.63]]) parts.push(tintGeometry(
+          new THREE.BoxGeometry(size,.14,size).translate(start,y+h,1.48*side),'#8b8072'));
+        parts.push(tintGeometry(new THREE.BoxGeometry(.41,.61,.046).translate(start,y+.7,1.82*side),'#594c3e'));
+      }
       parts.push(tintGeometry(new THREE.BoxGeometry(w,1.55,w).translate(start,y + .56,1.48 * side), end ? '#b49e87' : '#a63121'));
     }
     if (i === 32) break;
@@ -278,7 +312,17 @@ function hohoemiBridge(x: number, z: number, left: number, right: number, height
       const box = new THREE.BoxGeometry(span + .025,h,depth).rotateZ(angle);
       parts.push(tintGeometry(box.translate(start + step / 2,y + rise / 2 + offset,lane), color));
     }
-    beam(.48,3.2,-.24,0,'#9e5942');
+    beam(.41,3.2,-.26,0,'#733e32');
+    beam(.11,3.14,-.035,0,'#a39782');
+    for (const side of [-1,1]) {
+      beam(.17,.16,-.38,side*1.53,'#bc4832');
+      beam(.067,.17,1.31,side*1.48,'#8d3224');
+      for (let j = 1; j <= 4; j++) {
+        const t = j/5;
+        parts.push(tintGeometry(new THREE.BoxGeometry(.052,1.07,.062)
+          .translate(start+t*step,y+t*rise+.66,side*1.48),'#aa3422'));
+      }
+    }
     for (const side of [-1,1]) for (const h of [.48,1.22]) beam(.14,.15,h,1.48 * side,'#d24329');
     if (i && i % 8 === 0) {
       const foot = height(x + start,z) - 1;
@@ -286,6 +330,8 @@ function hohoemiBridge(x: number, z: number, left: number, right: number, height
     }
   }
   const bridge = merged(parts, 'usui-hohoemi-bridge');
+  bridge.material.name = 'gunma-built';
+  bridge.material.userData.paving = true;
   bridge.position.set(x,0,z);
   return bridge;
 }

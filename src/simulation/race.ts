@@ -62,6 +62,7 @@ export class Race {
   phase: Phase = 'menu';
   previousPhase: 'racing' | 'countdown' = 'racing';
   distance = 0;
+  private courseExitDistance?: number;
   lane = 0;
   position: TrackPoint = { x: 0, y: 0, z: 0 };
   heading = 0;
@@ -255,6 +256,9 @@ export class Race {
   get isMixedJet() { return this.isMixed && isMixedAircraft(this.vehicle); }
   get isAircraft() { return this.isFlying || this.isMixedJet; }
   get isFree() { return this.eventId === 'free'; }
+  get hasCourseRecovery() {
+    return this.isFree && !!this.track.definition.freeCourse && !this.track.definition.flight && !this.isFlying;
+  }
   get isMTB() { return this.vehicle.mode === 'bicycle'; }
   get isMountain() { return !!this.suspension; }
   get isPass() { return this.track.definition.offroad === 'granite'; }
@@ -279,10 +283,11 @@ export class Race {
   get flightCeiling() { return this.isFree ? FREE_FLIGHT_CEILING : this.track.definition.flight!.ceiling; }
   get checkpointCount() { return this.isFree ? 0 : this.isFlying ? this.track.definition.flight!.gates : SECTORS; }
   get longboardPose() { return this.longboard.pose; }
-  get celebrating() {
-    return this.phase === 'finished' && this.isDownhillRider && !this.spectating && !this.crashed
+  get groundFinish() {
+    return this.phase === 'finished' && !this.isAircraft && !this.spectating && !this.crashed
       && this.checkpointCount > 0 && this.splits.length === this.checkpointCount;
   }
+  get celebrating() { return this.groundFinish && this.isDownhillRider; }
   get descent() { return Math.max(0, this.track.elevation(0) - this.position.y); }
   get gearCount() { return this.vehicle.gears ?? this.vehicle.velocity?.gears ?? 6; }
   get gearSpeed() { return this.vehicle.electric ? this.vehicle.topSpeed : this.vehicle.topSpeed * (this.isFlying ? FLIGHT_SPEED_MULTIPLIER : 1) / this.gearCount; }
@@ -320,8 +325,6 @@ export class Race {
 
   /** Explicit placement for the starting grid and recovery. */
   placeOnTrack(distance: number, lane = 0, heading?: number) {
-    this.bikeTrick = undefined;
-    this.trickAmount = 0;
     this.distance = distance; this.lane = lane;
     this.position = { x: 0, y: 0, z: 0 };
     const roadHeading = this.track.positionInto(this.position, distance, lane);
@@ -346,6 +349,9 @@ export class Race {
   }
 
   private alignVehicle(heading: number, pitch: number) {
+    this.courseExitDistance = undefined;
+    this.bikeTrick = undefined;
+    this.trickAmount = 0;
     this.heading = heading; this.travelHeading = heading; this.lateralVelocity = this.railImpact = 0;
     this.railBrush = undefined;
     this.feedback.reset();
@@ -464,7 +470,7 @@ export class Race {
       : this.track.grade(this.distance, this.isMTB ? 1.3 : 5) * Math.cos(this.travelHeading - this.track.headingAt(this.distance));
   }
   get canJumpBike() {
-    return this.isMTB && this.phase === 'racing' && !this.spectating && !this.airborne;
+    return this.isMTB && this.phase === 'racing' && !this.spectating && !this.feedback.overturned && !this.airborne;
   }
   jumpBike() {
     if (!this.canJumpBike) return false;
@@ -472,7 +478,7 @@ export class Race {
     return this.vertical.launch(this.speed * this.travelGrade() + BIKE_JUMP_SPEED);
   }
   get canTrickBike() {
-    return this.isMTB && this.phase === 'racing' && !this.spectating && this.airborne && !this.bikeTrick;
+    return this.isMTB && this.phase === 'racing' && !this.spectating && !this.feedback.overturned && this.airborne && !this.bikeTrick;
   }
   get canRotateBike() {
     return this.canJumpBike || (this.canTrickBike && (this.vertical.airTime === 0 || this.vertical.remainingAirTime >= .32));
@@ -495,7 +501,7 @@ export class Race {
     if (!this.airborne) this.bikeTrick = undefined;
   }
   switchLongboardStance() {
-    return this.phase === 'racing' && !this.spectating && (this.isFlyingRider || (this.isLongboard && !this.airborne))
+    return this.phase === 'racing' && !this.spectating && !this.feedback.overturned && (this.isFlyingRider || (this.isLongboard && !this.airborne))
       && this.longboard.requestSwitch(this.speed, this.steerVisual);
   }
   rollFlight(steering = this.steerVisual) {
@@ -530,8 +536,9 @@ export class Race {
         p.x = road.x; p.z = road.z;
         heading = road.heading + (Math.cos(this.heading - road.heading) < 0 ? Math.PI : 0);
       } else if (freeCourse) {
-        const road = this.track.project(p.x, p.z);
-        heading = this.track.positionInto(p, clamp(road.distance, 0, this.track.length));
+        // A long slide can cross another branch of a hairpin.
+        const distance = this.courseExitDistance ?? this.track.project(p.x, p.z).distance;
+        heading = this.track.positionInto(p, clamp(distance, 0, this.track.length));
       }
       p.y = this.track.surfaceHeight(p.x, p.z);
       this.lane = 0;
@@ -627,7 +634,7 @@ export class Race {
       if (this.eventId === 'race') this.ghost.record(this);
       return;
     }
-    if (this.motorized) {
+    if (this.motorized || this.hasCourseRecovery) {
       if (this.feedback.tick(dt)) this.respawnAfterRoll();
       if (this.feedback.overturned) {
         // Keep the clock, momentum and contact solver running while the tyres are unloaded.
@@ -650,7 +657,7 @@ export class Race {
     if (this.isBoard) {
       const slide = controls.drift || Boolean(controls.standupSlide);
       const tuck = this.isFlyingRider ? controls.nitro : Boolean(controls.tuck);
-      const push = (controls.throttle || this.autoThrottle) && !tuck && this.speed < PUSH_SPEED_LIMIT;
+      const push = !this.feedback.overturned && (controls.throttle || this.autoThrottle) && !tuck && this.speed < PUSH_SPEED_LIMIT;
       this.longboard.update(dt, {
         speed: this.speed, steering, slide, standup: slide && !controls.drift,
         brake: controls.brake, tuck, push, dive: this.isLongboard && controls.dive,
@@ -662,7 +669,7 @@ export class Race {
     } else if (this.isMTB) {
       this.handbrake = controls.drift;
       this.footbraking = controls.brake;
-      const action = bikeAction(controls, this.speed, this.airborne, this.autoThrottle);
+      const action = bikeAction(controls, this.speed, this.airborne, this.autoThrottle && !this.feedback.overturned);
       this.tucking = action === 'tuck';
       this.standingPedal = action === 'standing';
       this.pushing = this.standingPedal || action === 'seated';
@@ -842,6 +849,11 @@ export class Race {
           }
         }
       }
+      const road = this.hasCourseRecovery && !this.feedback.overturned
+        ? this.track.project(p.x, p.z) : undefined;
+      if (road && this.track.outsideCourse(p.x, p.z, road) && this.feedback.startRoll(-road.lane, this.speed)) {
+        this.courseExitDistance = road.distance;
+      }
       if (this.suspension) {
         const chassis = this.suspension;
         if (this.track.definition.offroad) {
@@ -861,7 +873,7 @@ export class Race {
         if (this.airborne) this.drifting = this.boosting = false;
         if (this.isPass && Math.abs(p.z - SUMMIT_Z) < 6 && trailOffset(p.x, p.z) < 7) this.reachedPass = true;
       } else {
-        const height = this.track.surfaceHeight(p.x, p.z);
+        const height = this.track.surfaceHeight(p.x, p.z, road);
         const groundVelocity = (height - (p.y - this.airHeight)) / dt;
         const yaw = this.heading + this.driftAngle + (this.isLongboard ? this.longboardPose.stanceYaw : 0);
         this.vertical.update(dt, { height, speed: this.speed, launchVelocity: launch ?? groundVelocity,
@@ -942,11 +954,12 @@ export class Race {
     // Continue the crossing momentum along the runout while race time and
     // recorded trajectory stay fixed at the line.
     const runout = this.track.closed ? Infinity : 36;
-    // Ease downhill riders to a stop instead of hitting the end of the runout mid-gesture.
-    const drag = this.isDownhillRider ? Math.max(.7, this.speed / Math.max(.01, runout - this.finishCoastDistance)) : .7;
+    // Leave room for the whole tracking shot, even after a boosted crossing.
+    const drag = this.isAircraft ? .7 : Math.max(this.motorized ? 1.4 : .7,
+      this.speed / Math.max(.01, runout - this.finishCoastDistance));
     this.speed *= Math.exp(-dt * drag);
-    if (this.isDownhillRider) this.steerVisual *= Math.exp(-14 * dt);
-    if (this.isMTB) this.driftAngle *= Math.exp(-8 * dt);
+    if (!this.isAircraft) this.steerVisual *= Math.exp(-14 * dt);
+    if (this.isMTB || this.motorized) this.driftAngle *= Math.exp(-8 * dt);
     if (this.isLongboard) {
       // Unload a tuck or slide and let an in-progress stance switch finish.
       this.longboard.update(dt, { speed: this.speed, steering: 0, slide: false, standup: false, brake: false, tuck: false, push: false });
@@ -1269,7 +1282,7 @@ export class Race {
     }
     if (this.splits.length === this.checkpointCount) {
       this.phase = 'finished'; this.drifting = false;
-      this.finishCoastRemaining = this.spectating || (this.isMixed && !this.celebrating) ? 0 : FINISH_COAST_SECONDS;
+      this.finishCoastRemaining = this.spectating || this.isMixedJet ? 0 : FINISH_COAST_SECONDS;
       this.finishCoastDistance = 0;
       this.boosting = false; this.tucking = false; this.pushing = false; this.standingPedal = false; this.footbraking = false;
       this.handbrake = false; this.handbrakeHeldTime = 0; this.driftDirection = 0;

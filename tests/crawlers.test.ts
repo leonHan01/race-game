@@ -203,6 +203,12 @@ test('six racks align in crab, locked shafts spin together, and the cable ends a
     car.steeringMode='crab';
     car.update(2,1,0,false,false,dt);
     assert.equal(car.hubs.length,6);
+    car.articulate({position:{x:0,y:0,z:0},airHeight:0},()=>0);
+    for (const i of [4,5]) {
+      const z = car.hubs[i].position.z;
+      assert.ok(Math.abs(z-.58)<1e-6);
+      assert.ok(car.hubs[i-2].position.z-z < z-car.hubs[i-4].position.z, 'rear tandem spacing');
+    }
     assert.ok(car.hubs.every(h=>h.rotation.y<0 && h.rotation.y===car.hubs[0].rotation.y));
     car.steeringMode='counter';
     car.frontLocked=true;

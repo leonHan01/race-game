@@ -1,4 +1,10 @@
 import { groundCoverShader, groundDrift } from './ground-cover';
+import { scenicRoute, stageMoods } from './stage-moods';
+import { climateFor } from './route-climate';
+import { routeLight } from './route-light';
+import { weatheredFinish } from './gunma-parts';
+import { crossingFinish } from './gunma-crossings';
+import { mineralRelief } from './gunma-surfaces';
 import { passTile } from './pass-textures';
 import { graniteStream } from './granite-water';
 import * as THREE from 'three';
@@ -6,22 +12,14 @@ import { isMountainPass, type StageDefinition } from '../content/stages';
 import type { Weather } from '../settings';
 import { climbTrails } from '../simulation/climb-trails';
 import { RUT_LEVEL, RUT_UNITS, type MudRuts } from './mud-ruts';
-import { reliefNormal, surfaceRelief } from './road-surface';
+import { cloudShade, cloudTransmission, reliefNormal, surfaceRelief } from './road-surface';
 import { PASS_SUN } from './road-shade';
 import { noiseField } from './noise-field';
 import { rangeHills } from './range-hills';
 import { horizonGeometry, panoramaFor, valleyFor, type Panorama, type Valley } from './horizon';
+import { bandV, gunmaView, passClouds, type GunmaBand } from './gunma-air';
 
-// Keep the sun direction aligned with the baked road shade. Balance direct
-// and diffuse light for the different seasons and valley exposures in daylight.
-const passLight: Partial<Record<StageDefinition['id'], {
-  sun: string; direct: number; diffuse: number; mist: number; clarity: number;
-}>> = {
-  akina: { sun: '#ffd19f', direct: 3.91, diffuse: 2.05, mist: .27, clarity: .56 },
-  akagi: { sun: '#fff0d9', direct: 3.48, diffuse: 2.39, mist: .24, clarity: .65 },
-  myogi: { sun: '#ffebce', direct: 4.12, diffuse: 2.07, mist: .17, clarity: .95 },
-  usui:  { sun: '#ffedd4', direct: 3.29, diffuse: 2.43, mist: .33, clarity: .49 },
-};
+type Band = Panorama | Valley | GunmaBand;
 
 // One repeatable single-channel field for clouds, terrain and water, shared across stages.
 function weatherNoise() {
@@ -149,7 +147,12 @@ const skyFragment = `
   varying vec3 direction;
   uniform vec3 top, bottom, sunlight, sunDirection, haze;
   uniform float cover, clockTime, phase, valleyMist, rangeHeight, clearPass, rangeParallax, horizonFade;
-  uniform bool aurora, lightweight, night, rain, dust, warmSky;
+  uniform vec3 routeWind, passAir;
+  // Moon terminator normal in disc space, settlement glow and storm density.
+  uniform vec4 skyLight;
+  uniform vec4 cloudLight;
+  uniform bool gunmaRange;
+  uniform bool aurora, lightweight, night, rain, dust, warmSky, cityClouds;
   uniform sampler2D weather, panorama, valley;
   uniform bool hasPanorama, hasValley, manga;
   // Wrap only the horizontal derivative at the cylindrical seam. Compute
@@ -160,7 +163,16 @@ const skyFragment = `
     dy.x -= round(dy.x);
     return uv.y > 0. && uv.y < 1. ? textureGrad(bandMap, uv, dx, dy) : vec4(0.);
   }
+  // Receiver positions at representative distances in the two DEM layers.
+  // Leave part of the baked irradiance intact for diffuse skylight.
+  float ridgeShadow(vec3 ray, float metres) {
+    vec2 point = (cameraPosition.xz + ray.xz * metres) / 4096.;
+    // The silhouette mask is non-uniform, so use explicit mip levels.
+    float field = textureLod(weather, point + cloudLight.xy, metres / 9200.).r;
+    return cloudLight.z * smoothstep(.37, .68, field + cloudLight.w);
+  }
   void main() {
+    bool mountainDay = passAir.x > 0.;
     vec3 d = normalize(direction);
     float h = max(d.y, 0.);
     float sun = clamp(dot(d, sunDirection), 0., 1.);
@@ -168,16 +180,28 @@ const skyFragment = `
     // Keep the warm band low, especially when most of the view is above red rock.
     float gradient = smoothstep(0., (dust ? .69 : .84) - .24 * clearPass, sqrt(h));
     vec3 sky = mix(bottom, top, gradient);
-    if (!night && !rain && !aurora) {
+    if (mountainDay) {
+      // Longer paths through the atmosphere desaturate the lower sky.
+      // Blend warm aerosol scattering only into the sunward sector.
+      float path = 1. / (.09 + h) - 1. / 1.09;
+      vec3 transmittance = exp(-vec3(1.31, 1.08, .83) * passAir.x * path);
+      vec3 horizon = mix(haze, bottom, .12 + .66 * pow(sun, 4.));
+      sky = mix(horizon, top, transmittance);
+    } else if (!night && !rain && !aurora) {
       sky += vec3(.085, .12, .14) * (4. * gradient * (1. - gradient)) * (1. - sun) * (1. - .63 * clearPass);
     }
-    vec2 uv = d.xz * 0.19 / (h + 0.16) + vec2(phase + clockTime * 0.002, phase);
+    vec2 drift = routeWind.xy * clockTime * .002;
+    vec2 uv = d.xz * 0.19 / (h + 0.16) + phase - drift;
+    // Along the solar ray this projects to exactly the cloudLight offset
+    // used on the road, trunks and hills. A tile spans 4096 metres.
+    if (mountainDay) uv += cameraPosition.xz / 4096.;
     float density = texture2D(weather, uv).r;
     float lightPath = 0.;
     if (!lightweight) {
-      vec2 wisps = uv * 3.7 - clockTime * .0014;
+      vec2 wisps = uv * 3.7 - drift.yx * .7;
       density += (texture2D(weather, wisps).r - .5) * .29;
-      density += (texture2D(weather, wisps * 3.13 + density * .11).r - .5) * .105;
+      float fray = texture2D(weather, wisps * 3.13 + density * .11).r - .5;
+      density += fray * (mountainDay ? .19 - .12 * smoothstep(.44, .68, density + cover) : .105);
       // Integrate the bank between this patch of vapour and the sun.
       // The short steps pick up silver edges, the long ones shade the bases.
       vec2 toLight = sunDirection.xz * (.19 / (.16 + sunDirection.y)) - d.xz * (.19 / (h + .16));
@@ -188,15 +212,26 @@ const skyFragment = `
       }
     }
     float cloud = smoothstep(.46, .64, density + cover) * smoothstep(.045, .21, h);
+    if (mountainDay) {
+      float depth = max(0., density + cover - .416);
+      cloud = (1. - exp(-53. * depth * depth)) * smoothstep(.012, .15, h);
+    }
     float rim = 0.;
     if (!lightweight) {
       // Compare adjacent densities towards the sun to light the edge of the bank.
       vec2 delta = (sunDirection.xz - d.xz) * .023;
       float interior = texture2D(weather, uv + delta).r;
       rim = smoothstep(.008, .13, density - interior);
-      float cirrus = texture2D(weather, uv * vec2(1.37, 4.2) + .13 + density * .08).r;
+      vec2 upper = (uv + drift * .57) * vec2(1.37, 4.2);
+      if (mountainDay) {
+        // Less parallax at high altitude. Shear the thin upper deck
+        // independently from the sunlit tops of the lower cumulus.
+        upper = (uv - cameraPosition.xz * (.79 / 4096.) + drift * .62) * vec2(1.18, 6.8);
+        upper.y += .49 * upper.x;
+      }
+      float cirrus = texture2D(weather, upper + .13 + density * .08).r;
       if (!night && !rain && !aurora) {
-        sky = mix(sky, mix(vec3(1.), sunlight, sun), .28 * smoothstep(.53, .77, cirrus) * smoothstep(.08, .32, h));
+        sky = mix(sky, mix(vec3(1.), sunlight, sun), (mountainDay ? passAir.z : .28) * smoothstep(.53, .77, cirrus) * smoothstep(.08, .32, h));
       }
     }
     vec3 shade = mix(top, bottom, .55) * .67;
@@ -204,6 +239,14 @@ const skyFragment = `
     vec3 vapor = mix(edge, shade, smoothstep(0.57, 0.84, density + cover));
     if (rain) {
       vapor = mix(bottom, top, smoothstep(0.35, 0.8, density)) * 0.86;
+      if (!lightweight) {
+        // Backlit breaks in the cloud deck over a darker moving rain front.
+        float opening = (1. - lightPath) * (1. - smoothstep(.33, .65, density));
+        float curtain = smoothstep(.38, .76, density + .19*lightPath);
+        vapor *= 1. - curtain * (.16 + .18 * skyLight.w);
+        vapor += (night ? bottom : mix(bottom,vec3(1.),.36)) * opening
+          * (.17 + .69*sun*sun) * (1.12 - .52*skyLight.w);
+      }
     } else if (night) {
       // Stereographic projection keeps the star field continuous across the horizon.
       if (!lightweight) {
@@ -214,7 +257,8 @@ const skyFragment = `
         vec2 offset = fract(seed.xy * 13.1) * .58 + .21;
         vec3 tint = mix(vec3(.52,.74,1.), vec3(1.,.82,.6), fract(seed.z * 17.));
         float point = length(fract(grid) - offset);
-        sky += tint * smoothstep(.944, 1., star) * (1. - smoothstep(0., .12, point));
+        float visibility = smoothstep(.055, .32, h) * (1. - .78 * skyLight.z);
+        sky += tint * smoothstep(.944, 1., star) * (1. - smoothstep(0., .12, point)) * visibility;
         // Project the moon onto its own tangent plane. Darker basalt patches
         // and a cool limb keep the disc legible after tone mapping.
         vec3 east = normalize(cross(vec3(0.,1.,0.), sunDirection));
@@ -223,18 +267,24 @@ const skyFragment = `
         float maria = texture2D(weather, face * .14 + .43).r;
         float moon = (1. - smoothstep(.96, 1., radius)) * step(.99, sun);
         float depth = sqrt(max(0., 1. - radius * radius));
-        sky += moon * mix(sunlight, vec3(1.,.98,.9), .76) * (.52 + 1.82 * depth)
-             * (.48 + .7 * smoothstep(.36, .63, maria));
+        float lit = smoothstep(-.035,.035, dot(vec2(face.x,depth),skyLight.xy));
+        vec3 terrain = mix(sunlight, vec3(1.,.98,.9), .53) * (.52 + 1.82 * depth)
+                     * (.48 + .7 * smoothstep(.36, .63, maria));
+        sky = mix(sky, mix(sunlight * .054, terrain, lit), moon);
+        float halo = max(0., 1. - abs(radius - 2.8) * 1.69);
+        sky += sunlight * halo * halo * .073 * smoothstep(.994,1.,sun) * routeWind.z;
       } else {
         sky += sunlight * 2.5 * smoothstep(.9994, .99955, sun);
       }
       sky += sunlight * (.09 * pow(sun, 32.) + .19 * pow(sun, 490.));
-      vapor = shade + sunlight * (0.012 + 0.08 * pow(sun, 15.));
+      vapor = shade + sunlight * (0.012 + 0.08 * pow(sun, 15.)) * (.76 + .24 * skyLight.y);
+    } else if (mountainDay) {
+      ${passClouds}
     } else {
       vapor += sunlight * rim * (.28 + .72 * pow(sun, 6.));
       sky += sunlight * (.24 * pow(sun, 8.) + .74 * pow(sun, 185.) + 4. * smoothstep(.99969, .99985, sun));
     }
-    if (!lightweight && !night && !aurora) {
+    if (!lightweight && !night && !aurora && !mountainDay) {
       if (rain) {
         vapor *= 1.19 - .42 * lightPath + .26 * rim;
       } else {
@@ -242,16 +292,30 @@ const skyFragment = `
         vapor *= mix(vec3(1.13), shadowTint, lightPath);
         float lining = (1. - lightPath) * (.32 + .68 * rim) * pow(sun, 10.);
         vapor += sunlight * lining * (1.6 + .9 * sunset);
+        // The existing cloud path gives the sunlight a broken edge.
+        float gap = (1. - lightPath) * smoothstep(.32,.67,density + cover);
+        sky += sunlight * gap * (1. - cloud) * (.16 + .33 * sunset) * sun * sun;
         // Warm low haze and cool upper layers stay distinct at dusk.
         sky += vec3(.54,.17,.07) * sunset * pow(sun, 3.) * (1. - smoothstep(.09,.48,h));
         sky += sunlight * pow(sun, 1050.) * 1.35;
       }
     }
     sky = mix(sky, vapor, cloud * (lightweight ? .91 : .98));
+    if (cityClouds && !lightweight) {
+      float layer = texture2D(weather, d.xz * .85 + vec2(0., h * 1.3) - drift * 1.34).r;
+      float edgeHeight = .23 + .28 * (layer - .5);
+      float ceiling = smoothstep(.015, .17, h) * (1. - smoothstep(edgeHeight, edgeHeight + .21, h));
+      sky = mix(sky, vec3(.036, .068, .117) * (.47 + layer), .8 * ceiling);
+    }
+    if (night && !lightweight) {
+      // Light from the waterfront and stadiums returns from low clouds.
+      float dome = (1. - smoothstep(.015, .36, h)) * skyLight.z;
+      sky += bottom * dome * (.19 + .65 * cloud + (rain ? .49 : .0)) * (.44 + density);
+    }
     if (dust) {
-      float drift = texture2D(weather, d.xz * .37 + vec2(h * .22, clockTime * .003)).r;
-      float bank = 1. - smoothstep(.035, .24, h + .19 * (.5 - drift));
-      sky = mix(sky, mix(haze, bottom, drift) + sunlight * pow(sun, 8.) * .26, bank * .56);
+      float sand = texture2D(weather, d.xz * .37 + vec2(h * .22, 0.) - drift * 1.14).r;
+      float bank = 1. - smoothstep(.035, .24, h + .19 * (.5 - sand));
+      sky = mix(sky, mix(haze, bottom, sand) + sunlight * pow(sun, 8.) * .26, bank * .56);
     }
     if (aurora) {
       float fold = texture2D(weather, d.xz * 0.32 + clockTime * 0.002).r;
@@ -260,47 +324,89 @@ const skyFragment = `
       float rays = texture2D(weather, d.xz / max(0.3, length(d.xz)) * 2.7 + clockTime * 0.004).r;
       sky += mix(vec3(0.06, 0.84, 0.55), vec3(0.45, 0.18, 0.75), smoothstep(0., 0.17, band)) * rays * veil;
     }
-    sky = mix(haze, sky, smoothstep(0., .09, h));
+    // Low-angle light scatters below the cloud deck, fading towards the opposite horizon.
+    if (warmSky && !mountainDay) {
+      float glow = pow(sun, 4.) * (1. - smoothstep(.015, .36, h));
+      sky = mix(sky, vec3(1.58, .49, .19), .38 * glow);
+    }
+    vec3 lowAir = haze;
+    if (mountainDay) lowAir = mix(haze, bottom, passAir.y * pow(sun, 3.));
+    sky = mix(lowAir, sky, smoothstep(0., mountainDay ? .048 : .09, h));
     bool showValley = hasPanorama && hasValley;
     float elevation = asin(clamp(d.y, -1., 1.));
-    float azimuth = atan(d.x, -d.z) * .15915494 + phase;
+    float azimuth = atan(d.x, -d.z) * .15915494 + (gunmaRange ? 0. : phase);
     float lateral = dot(cameraPosition.xz, vec2(-d.z, d.x));
     // The high passes look down onto the lake. Distant summits only shift
     // a fraction as much as the foothills during the descent.
-    float descent = showValley ? clamp(cameraPosition.y / 5300., 0., .10) : 0.;
+    float descent = (showValley || gunmaRange) ? clamp(cameraPosition.y / 5300., 0., .10) : 0.;
     float altitude = elevation + .39 * descent;
     if (hasPanorama) {
-      vec4 range = sampleBand(panorama, vec2(azimuth + lateral * rangeParallax, altitude * 1.567 / rangeHeight));
+      float farV = gunmaRange ? ${bandV('far', 'altitude')} : altitude * 1.567 / rangeHeight;
+      vec4 range = sampleBand(panorama, vec2(azimuth + lateral * rangeParallax, farV));
       vec3 slopes = range.rgb;
       if (night) slopes *= vec3(.052, .094, .20);
       else if (rain) slopes *= vec3(.55, .68, .82);
       else if (aurora) slopes *= vec3(.32, .39, .64);
-      else {
+      else if (mountainDay) {
+        if (!lightweight && range.a > 0.) slopes *= 1. - .37 * ridgeShadow(d, 12300.);
+        slopes = mix(slopes, lowAir, passAir.y * pow(sun, 5.));
+      } else {
         slopes *= mix(vec3(1.), vec3(.69, .79, .92), clearPass * (1. - smoothstep(.45, .88, slopes.b)));
         slopes += sunlight * (.035 * pow(sun, 13.) + .075 * pow(sun, 90.));
       }
       float mist = (rain ? .58 : .018) + .05 * cloud;
+      // Moving pockets of haze catch light between the far skyline and
+      // the nearer trees. Reuse the cloud samples instead of a full-screen pass.
+      if (!lightweight && !manga && !rain) {
+        float bankHeight = .074 + .16 * routeWind.z + .23 * (density - .5);
+        float pockets = 1. - smoothstep(.0, .12, abs(altitude - bankHeight));
+        float veil = routeWind.z * pockets * smoothstep(.25, .74, density);
+        mist += veil * (night ? .24 : .48);
+        if (!night && !aurora) slopes += sunlight * veil * (.038 + .24 * sun * sun * (1. - lightPath));
+      }
+      if (rain && !lightweight) {
+        // Uneven rain shafts obscure the distant peaks, leaving nearby corners clear.
+        vec2 curtain = d.xz * 1.32 + vec2(h * .18, phase) - drift * 1.22;
+        mist += .26 * smoothstep(.39, .68, texture2D(weather, curtain).r)
+          * (1. - smoothstep(.09, .38, h));
+      }
       // Both painted bands share the sky depth. Bleach the peaks more
       // than the nearer tree line before compositing the two silhouettes.
       if (manga) mist = mix(mist, 1., night ? .12 : .24);
       float bank = 1. - smoothstep(.012, .19, h + .045 * (density - .5));
-      slopes = mix(slopes, haze, min(.94, mist + valleyMist * bank * .42));
-      sky = mix(sky, slopes, range.a * smoothstep(.0, horizonFade * .73, altitude));
+      slopes = mix(slopes, lowAir, min(.94, mist + valleyMist * bank * .42));
+      float fade = gunmaRange ? smoothstep(-.115, -.065, altitude) : smoothstep(.0, horizonFade * .73, altitude);
+      sky = mix(sky, slopes, range.a * fade);
     }
     if (showValley) {
       // Tangential camera travel gives the nearer tree line continuous
       // parallax through hairpins without adding any meshes or draw calls.
-      float travel = lateral / 52000.;
-      float v = .39 + (elevation + descent) * 2.75;
+      float travel = gunmaRange ? lateral * rangeParallax * 3.2 : lateral / 52000.;
+      float v = gunmaRange ? ${bandV('near', 'elevation + descent')} : .39 + (elevation + descent) * 2.75;
       vec4 valleyView = sampleBand(valley, vec2(azimuth + travel, v));
       vec3 foothills = valleyView.rgb;
       if (night) foothills *= vec3(.052, .094, .20);
       else if (rain) foothills *= vec3(.55, .68, .82);
-      else foothills += sunlight * .052 * pow(sun, 10.);
+      else if (mountainDay) {
+        if (!lightweight && valleyView.a > 0.) foothills *= 1. - .63 * ridgeShadow(d, 3200.);
+        foothills = mix(foothills, lowAir, .4 * passAir.y * pow(sun, 5.));
+      } else foothills += sunlight * .052 * pow(sun, 10.);
       float veil = smoothstep(.02, .88, v + .18 * (density - .5));
       float mist = (rain ? .47 : .014) + valleyMist * (.06 + .24 * veil) * (1. - .66 * clearPass);
       if (manga) mist = mix(mist, 1., .055);
-      sky = mix(sky, mix(foothills, haze, mist), valleyView.a * smoothstep(0., .21, v));
+      // A separate ribbon of mist sits behind the near terrain. It follows
+      // the valley elevation, never the road or the driver's line of sight.
+      if (!lightweight) {
+        float folds = texture2D(weather, d.xz * .73 + vec2(0., v * .36) - drift * .63).r;
+        float ribbon = 1. - smoothstep(.025, .22, abs(v - .41 + .26 * (folds - .5)));
+        if (gunmaRange) {
+          float layer = elevation + descent + .014 + .104 * (folds - .5) + .052 * (density - .5);
+          ribbon = (1. - smoothstep(.004, .041 + .046 * routeWind.z, abs(layer)))
+                 * smoothstep(.22, .66, folds + .14 * routeWind.z);
+        }
+        mist += ribbon * valleyMist * (.38 + .5 * folds);
+      }
+      sky = mix(sky, mix(foothills, lowAir, min(.93, mist)), valleyView.a * smoothstep(0., .21, v));
     }
     gl_FragColor = vec4(sky, 1.);
     #include <tonemapping_fragment>
@@ -311,10 +417,13 @@ const skyFragment = `
   }`;
 
 export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
+  readonly cloudLight = { value: new THREE.Vector4(), scale: { value: 1 } };
+  private cloudStrength = 0;
   private hills?: ReturnType<typeof rangeHills>;
-  private bands: Partial<Record<'panorama' | 'valley', { name: Panorama | Valley, texture: THREE.Texture }>> = {};
+  private bands: Partial<Record<'panorama' | 'valley', { name: Band, texture: THREE.Texture }>> = {};
   private groundTile?: THREE.Texture;
   private mossyStone?: ReturnType<typeof passTile>;
+  private stoneHeight?: ReturnType<typeof passTile>;
   private cascadeTile?: THREE.Texture;
   private currentTile?: THREE.Texture;
   private readonly currentReady = { value: false };
@@ -345,14 +454,18 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         sunlight: { value: new THREE.Color() }, sunDirection: { value: new THREE.Vector3() },
         panorama: { value: null }, hasPanorama: { value: false }, rangeHeight: { value: 1 }, manga: { value: false },
         rangeParallax: { value: 0 }, horizonFade: { value: .045 },
+        gunmaRange: { value: false }, passAir: { value: new THREE.Vector3() },
+        routeWind: { value: new THREE.Vector3(-1, 0, 0) },
+        skyLight: { value: new THREE.Vector4(0, 1, 0, 0) },
         valley: { value: null }, hasValley: { value: false }, clearPass: { value: 0 },
         valleyMist: { value: 0 }, cover: { value: 0 }, phase: { value: 0 }, clockTime: { value: 0 }, weather: { value: weather },
-        warmSky: { value: false }, dust: { value: false }, aurora: { value: false }, lightweight: { value: false }, night: { value: false }, rain: { value: false },
+        cityClouds: { value: false }, warmSky: { value: false }, dust: { value: false }, aurora: { value: false }, lightweight: { value: false }, night: { value: false }, rain: { value: false },
       },
       vertexShader: `varying vec3 direction;
         void main() { direction = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
       fragmentShader: skyFragment,
     }));
+    this.material.uniforms.cloudLight = this.cloudLight;
     this.material.addEventListener('dispose', () => {
       weather.dispose();
       this.releaseUnusedTiles();
@@ -365,7 +478,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
 
   // Only the active range is resident. The mesh horizon doubles as a loading
   // and offline fallback. Late responses must never replace a newer selection.
-  private setBand(slot: 'panorama' | 'valley', name: Panorama | Valley | undefined) {
+  private setBand(slot: 'panorama' | 'valley', name: Band | undefined) {
     if (this.bands[slot]?.name === name) return;
     this.bands[slot]?.texture.dispose();
     delete this.bands[slot];
@@ -393,6 +506,13 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     { night, rain }: Weather = { night: false, rain: false }) {
     this.visible = !stage.venue;
     const { theme, weather, venue } = stage;
+    const route = scenicRoute(stage);
+    const mood = route && stageMoods[route];
+    const air = climateFor(stage);
+    const light = routeLight(stage, { night, rain });
+    const wind = this.material.uniforms.routeWind.value;
+    if (air) wind.set(Math.cos(air.bearing) * air.speed, Math.sin(air.bearing) * air.speed, air.haze);
+    else wind.set(-1, 0, 0);
     const pass = isMountainPass(stage);
     const granite = stage.id === 'granite-pass';
     const range = panoramaFor(stage);
@@ -403,20 +523,35 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       this.add(this.hills.mesh);
     }
     this.hills?.configure(hills);
-    this.setBand('panorama', range);
-    this.setBand('valley', valleyFor(stage, range));
+    const u = this.material.uniforms;
+    u.skyLight.value.set(Math.sin(light.angle), Math.cos(light.angle), light.lights, light.storm);
+    const view = gunmaView(stage);
+    const daylight = !night && !rain ? view?.light : undefined;
+    u.gunmaRange.value = !!view;
+    if (daylight) u.passAir.value.set(daylight.extinction, daylight.glow, daylight.cirrus);
+    else u.passAir.value.set(0, 0, 0);
+    this.cloudLight.scale.value = daylight ? .25 : 1;
+    this.setBand('panorama', view ? `gunma/${view.id}-far` : range);
+    this.setBand('valley', view ? `gunma/${view.id}-near` : valleyFor(stage, range));
+    this.cloudStrength = 0;
+    this.cloudLight.value.z = 0;
     if (venue) {
       ambient.color.set(venue.light); ambient.groundColor.set(theme.ground); ambient.intensity = 1.8;
+      this.material.uniforms.night.value = false;
+      this.material.uniforms.rain.value = false;
+      if (mood) ambient.color.lerp(new THREE.Color(mood.sun), .38);
       sun.color.set(venue.light); sun.intensity = 1.9; sun.position.set(15, 60, 20);
-      return { sky: theme.sky, horizon: theme.horizon, fog: theme.fog };
+      u.sunlight.value.copy(sun.color);
+      u.sunDirection.value.copy(sun.position).normalize();
+      u.haze.value.set(theme.fog);
+      return { sky: theme.sky, horizon: theme.horizon, fog: theme.fog, light };
     }
     ambient.intensity = 2.5;
     const dust = landscape === 'wasteland';
-    const warm = dust || landscape === 'fields' || /夕照|落日|晚霞|晨光|黄昏/.test(weather);
+    const warm = dust || landscape === 'fields' || (!landscape && (stage.id === 'akina' || stage.id === 'myogi')) || /夕照|落日|晚霞|晨光|黄昏/.test(weather);
     const overcast = !landscape && /阴|多云|山雾/.test(weather);
     const aurora = !landscape && stage.id === 'aurora-ring' && !rain;
-    const daylight = !landscape && !night && !rain ? passLight[stage.id] : undefined;
-    const u = this.material.uniforms;
+    if (!night && !rain && !aurora) this.cloudStrength = range === 'desert' || dust ? .12 : overcast ? .22 : .43;
     // A 22 km skyline moves more slowly than the nearer pass. Free roam
     // rebases the camera, so only its world-aligned geometry supplies motion.
     u.rangeParallax.value = stage.freeRoam ? 0 : 1 / (2 * Math.PI * 22000);
@@ -424,10 +559,11 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     u.rangeHeight.value = stage.coaster && !landscape ? .62 : stage.flight ? .72
       : pass && range === 'mountains' ? .68 : range === 'wasteland' ? .85 : pass ? .9 : 1;
     u.night.value = night;
+    u.cityClouds.value = stage.city === 'gotham';
     u.rain.value = rain;
     u.warmSky.value = warm && !night && !rain;
     u.clearPass.value = !pass || night || rain || overcast ? 0 : warm || range === 'wasteland' ? .32 : 1;
-    u.dust.value = dust && !rain && !night;
+    u.dust.value = (dust || stage.id === 'bahrain') && !rain && !night;
     u.valleyMist.value = granite ? .46 : !pass ? 0 : rain ? .79
       : stage.id === 'mist-descent' && !landscape ? .7 : overcast ? .51 : dust || landscape === 'desert' ? .16 : .24;
     if (daylight) {
@@ -447,37 +583,74 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     if (warm && !dust) u.bottom.value.lerp(new THREE.Color('#ffae79'), .74);
     if (!warm && !overcast && !aurora) u.top.value.lerp(new THREE.Color('#1d68ad'), .28);
     if (aurora) u.bottom.value.set('#817eac');
-    const fog = night ? (rain ? '#354761' : '#253659') : rain ? '#879baa'
-      : pass && landscape === 'prairie' ? '#afc9d2' : theme.fog;
+    const fog = night || rain ? '#' + light.fog.getHexString()
+      : pass && landscape === 'prairie' ? '#afc9d2' : daylight?.fog ?? theme.fog;
     u.haze.value.set(fog);
-    sun.position.set(-220, dust ? 163 : warm ? 105 : aurora ? 150 : 330, -450);
+    sun.position.copy(light.direction).multiplyScalar(560);
     sun.color.set(dust ? '#ffae65' : aurora ? '#bdd5ff' : warm ? '#ffbc83' : overcast ? '#e4efff' : '#ffe5bc');
     sun.intensity = aurora ? 1.45 : overcast ? 2.15 : warm ? 4.45 : 4.05;
     if (!aurora && !overcast) ambient.intensity = warm ? 2.04 : 2.18;
     ambient.color.set(aurora ? '#a4beee' : warm ? '#e7e1fa' : '#dcecff');
     ambient.groundColor.set(theme.ground).multiplyScalar(0.65);
     if (night || rain) {
-      u.cover.value = rain ? 0.39 : -0.14;
-      u.top.value.set(night ? (rain ? '#101d33' : '#080f29') : '#42566e');
-      u.bottom.value.set(night ? '#405781' : '#a4b4c2');
-      sun.position.set(-220, 230, -450);
-      sun.color.set(night ? '#abcaff' : '#d5e5f5');
-      sun.intensity = night ? (rain ? 0.34 : 0.85) : 0.86;
-      ambient.color.set(night ? '#829cdc' : '#d5e2ef');
-      ambient.groundColor.set(night ? '#293454' : '#656d75');
-      ambient.intensity = night ? 1.12 : 2.3;
+      u.cover.value = rain ? .16 + .26 * light.storm : -.23 + .21 * light.haze;
+      u.top.value.copy(light.sky);
+      u.bottom.value.copy(light.horizon);
+      sun.color.copy(night ? light.moon : light.cloud).lerp(new THREE.Color('#e7f2ff'), night ? .14 : .51);
+      sun.intensity = night ? (rain ? .43 - .15 * light.storm : .52 + .41 * light.moonLit)
+        : 1.42 - .85 * light.storm;
+      ambient.color.set(night ? '#839ed0' : '#d5e2ef').lerp(night ? light.moon : light.cloud, night ? .13 : .34);
+      ambient.groundColor.set(night ? '#293454' : '#656d75').lerp(light.fog, .31);
+      ambient.intensity = night ? 1.03 + .12 * light.lights + (rain ? .07 : 0) : 2.38 - .19 * light.storm;
     }
     if (daylight) {
+      this.cloudStrength = daylight.shadow;
+      u.cover.value = daylight.cover;
+      u.top.value.set(daylight.top);
       sun.color.set(daylight.sun);
+      u.bottom.value.set(daylight.horizon);
+      ambient.color.set(daylight.shade);
       sun.intensity = daylight.direct;
       ambient.intensity = daylight.diffuse;
     }
+    if (mood && !night && !rain) {
+      u.top.value.set(mood.sky);
+      u.bottom.value.set(mood.horizon);
+      u.cover.value = mood.cover;
+      sun.color.set(mood.sun);
+      ambient.color.lerp(new THREE.Color(light.colors.fill), .64);
+      if (!aurora) {
+        sun.intensity *= 1.09 - .22 * light.haze;
+        ambient.intensity *= .96 + .12 * light.haze;
+        this.cloudStrength *= .76 + .55 * light.haze;
+      }
+    }
+    if (!night && !rain && stage.id === 'bahrain') {
+      u.top.value.set('#695e93');
+      u.bottom.value.set('#ff975c');
+      ambient.color.set('#c4bce8');
+    }
+    if (!night && !rain && stage.id === 'kelo') {
+      u.top.value.set('#657fa2');
+      u.bottom.value.set('#cedee8');
+      sun.color.set('#f9e8d6');
+      sun.intensity = 2.92;
+      ambient.color.set('#b6d1f2');
+    }
+    if (!night && !rain && stage.id === 'pine' && landscape === 'mountains') {
+      u.rangeHeight.value = 1.21;
+      u.top.value.set('#326b9d');
+      u.bottom.value.set('#dceef5');
+      ambient.color.set('#c8e2f5');
+    }
+    if (stage.city === 'gotham') u.cover.value = rain ? .39 : .16;
     if (pass) sun.position.set(PASS_SUN.x, PASS_SUN.y, PASS_SUN.z);
     u.sunDirection.value.copy(sun.position).normalize(); u.sunlight.value.copy(sun.color);
-    if (rain) u.sunlight.value.multiplyScalar(0.08);
+    if (rain) u.sunlight.value.multiplyScalar(.14 - .086 * light.storm);
+    else if (night) u.sunlight.value.multiplyScalar(.62 + .38 * light.moonLit);
     this.ridges.geometry.dispose();
     this.ridges.geometry = horizonGeometry(stage, seed, u.sunDirection.value, u.haze.value, { night, rain });
-    return { sky: '#' + u.top.value.getHexString(), horizon: '#' + u.bottom.value.getHexString(), fog };
+    return { sky: '#' + u.top.value.getHexString(), horizon: '#' + u.bottom.value.getHexString(), fog, light };
   }
 
   // The depth pass needs the same gust and cutout as the visible sprays.
@@ -521,6 +694,10 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       this.cascadeTile = undefined;
       this.flowMap.value = null;
     }
+    if (this.stoneHeight && !used.has(this.stoneHeight.map)) {
+      this.stoneHeight.map.dispose();
+      this.stoneHeight = undefined;
+    }
     if (this.mossyStone && !used.has(this.mossyStone.map)) {
       this.mossyStone.map.dispose();
       this.mossyStone = undefined;
@@ -562,10 +739,95 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     const cascade = creek && material.userData.cascade;
     const aerial = water && material.userData.aerial;
     const bridge = water && material.userData.footbridge;
+    const marina = water && material.userData.marina;
     const currents = aerial || (creek && !cascade);
     const { weather, clockTime, lightweight, sunDirection, sunlight, bottom, valleyMist } = this.material.uniforms;
+    if (material.name === 'gunma-built') {
+      const { windowLight, paving } = material.userData;
+      material.customProgramCacheKey = () => paving ? 'gunma-paving' : 'gunma-built';
+      material.onBeforeCompile = shader => weatheredFinish(shader, weather, lightweight, windowLight, paving);
+      return;
+    }
+    if (material.name === 'harbour-blocks') {
+      material.customProgramCacheKey = () => 'harbour-blocks';
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, { weather, lightweight, bottom, wetStreet: this.material.uniforms.rain,
+          litWindows: this.material.uniforms.night, citySizes: { value: material.userData.citySizes } });
+        shader.vertexShader = 'uniform vec2 citySizes; varying vec4 harbour;\n' +
+          shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+          vec3 origin = instanceMatrix[3].xyz;
+          float height = abs(instanceMatrix[1].y);
+          bool street = abs(length(instanceMatrix[0].xyz) - citySizes.x) < .01 && abs(height - 1.) < .01;
+          bool windows = abs(height - citySizes.y) < .01 && origin.y > 4.;
+          float block = fract(dot(origin, vec3(.073,.113,.039)));
+          harbour = vec4((instanceMatrix * vec4(transformed, 1.)).xz, street ? 1. : 0., windows ? block : 0.);`);
+        shader.fragmentShader = 'uniform bool litWindows, wetStreet, lightweight; uniform vec3 bottom; uniform sampler2D weather; varying vec4 harbour;\n' +
+          shader.fragmentShader.replace('#include <opaque_fragment>', `
+          if (litWindows && harbour.w > .43) {
+            vec3 pane = mix(vec3(.34,.68,1.), vec3(1.,.54,.19), step(.64,harbour.w));
+            outgoingLight += pane * (.26 + .43*harbour.w);
+          }
+          if (wetStreet && harbour.z > .5) {
+            float pool = lightweight ? .5 : smoothstep(.29,.77,texture2D(weather,harbour.xy/17.).r);
+            float shallow = 1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+            outgoingLight = mix(outgoingLight*.68, bottom, pool * shallow * shallow * .39);
+          }
+          #include <opaque_fragment>`);
+      };
+      return;
+    }
+    if (material.name === 'city-asphalt') {
+      material.customProgramCacheKey = () => 'riverfront-asphalt';
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, { weather, lightweight, clockTime, bottom, wetStreet: this.material.uniforms.rain });
+        shader.vertexShader = 'varying vec2 streetXZ, roadLocal;\n' + shader.vertexShader.replace(
+          '#include <project_vertex>', `#include <project_vertex>
+          streetXZ = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xz;
+          roadLocal = position.xz * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));`);
+        shader.fragmentShader = 'varying vec2 streetXZ, roadLocal; uniform sampler2D weather; uniform bool wetStreet, lightweight; uniform float clockTime; uniform vec3 bottom;\n' +
+          shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          float film = wetStreet ? 1. : .31;
+          roughnessFactor = mix(.85, .27, film);`).replace('#include <opaque_fragment>', `
+          if (!lightweight) {
+            float puddle = texture2D(weather, streetXZ / 22.).r;
+            float grain = texture2D(weather, roadLocal * vec2(.42, .1)).r;
+            if (wetStreet) {
+              grain += .073 * sin(grain * 29. + clockTime * 5.4);
+              outgoingLight += bottom * smoothstep(.42,.74,puddle) * .14;
+            }
+            float lateral = abs(roadLocal.x) + (grain - .5) * 2.;
+            float bands = exp(-abs(lateral - 9.) * 1.1) + .29 * exp(-abs(lateral - 4.4));
+            float spill = pow(max(0., cos(roadLocal.y * .074 + grain * .45)), 4.);
+            vec3 reflection = mix(vec3(.12,.55,.92), vec3(1.,.49,.16), smoothstep(.47,.59,puddle));
+            outgoingLight += reflection * bands * (.16 + spill) * film * (.22 + grain)
+              * (1. - smoothstep(44., 156., length(vViewPosition)));
+          }
+          #include <opaque_fragment>`);
+      };
+      return;
+    }
     const passRange: number | undefined = material.userData.passRange;
-    const rangeKey = (passRange ? `-range-${passRange}` : '') + (material.userData.rangeScatter ? '-scatter' : '');
+    const gunmaTree = !!material.userData.gunmaTree;
+    const rangeKey = (gunmaTree ? '-gunma' : '') + (passRange ? `-range-${passRange}` : '') + (material.userData.rangeScatter ? '-scatter' : '');
+    // Cloud cover changes much more slowly than the width of a leaf.
+    // Interpolate it over the branches, avoiding a lookup per alpha fragment.
+    const treeLight = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+      Object.assign(shader.uniforms, { weather, cloudLight: this.cloudLight, cloudScale: this.cloudLight.scale });
+      shader.vertexShader = 'uniform sampler2D weather; uniform vec4 cloudLight; uniform float cloudScale; varying float treeSun;\n'
+        + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+          treeSun = 1.;
+          #ifdef USE_INSTANCING
+            if (cloudLight.z > 0.) {
+              vec2 shadePoint = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xz;
+              ${cloudTransmission}
+              treeSun = transmission;
+            }
+          #endif`);
+      shader.fragmentShader = 'varying float treeSun;\n' + shader.fragmentShader.replace(
+        '#include <aomap_fragment>', `#include <aomap_fragment>
+          reflectedLight.directDiffuse *= treeSun;
+          reflectedLight.directSpecular *= treeSun;`);
+    };
     // Raise the atmospheric veil below the camera, keeping the immediate
     // road and trees clear. No transparent planes or depth prepass.
     const mist = (shader: THREE.WebGLProgramParametersWithUniforms, altitude: string) => {
@@ -586,12 +848,30 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
           vFogDepth /= ${passRange.toFixed(2)};
         #endif`);
       shader.uniforms.valleyMist = valleyMist;
-      shader.fragmentShader = 'uniform float valleyMist;\n' + shader.fragmentShader.replace(
+      shader.uniforms.passAir = this.material.uniforms.passAir;
+      shader.uniforms.airSun = this.material.uniforms.sunDirection;
+      shader.fragmentShader = 'uniform float valleyMist; uniform vec3 passAir, airSun;\n' + shader.fragmentShader.replace(
         '#include <fog_fragment>', `#include <fog_fragment>
           #ifdef USE_FOG
             float below = smoothstep(6., 91., cameraPosition.y - ${altitude});
             float veil = valleyMist * smoothstep(45., 275., vFogDepth) * (.19 + .81 * below);
-            gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, veil);
+            vec3 veilColor = fogColor;
+            if (passAir.x > 0.) {
+              // Three applies its fog after colour conversion. Recover the
+              // unscaled distance on extended hills and ease into that fog
+              // colour at the far clip, keeping nearby hairpins clear.
+              float metres = length(vViewPosition);
+              veil = 0.;
+              if (metres > 55. && fogFactor < 1.) {
+                float path = metres * (.0019 + .0032 * below);
+                float column = 1. - exp(-passAir.x * path);
+                veil = column * smoothstep(55., 310., metres);
+                float forward = max(0., dot(-vViewPosition / metres, mat3(viewMatrix) * airSun));
+                vec3 tint = mix(vec3(.87, .95, 1.04), vec3(1.14, 1.04, .92), pow(forward, 4.));
+                veilColor *= mix(tint, vec3(1.), fogFactor);
+              }
+            }
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, veilColor, veil);
           #endif`);
     };
     if (currents && !this.currentTile && typeof Image !== 'undefined') {
@@ -689,6 +969,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
               diffuseColor.rgb *= max(.32, 1.08 + .85 * knot + .53 * grain - .48 * fissure);`}
               diffuseColor.rgb *= mix(vec3(1.), vec3(.55, .72, .47), root);
             }`);
+        if (gunmaTree) treeLight(shader);
         mist(shader, 'trunkHeight');
       };
       return;
@@ -739,6 +1020,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
               leafHeight = (modelMatrix * vec4(transformed, 1.)).y;
             #endif`);
         shader.fragmentShader = 'varying float leafHeight;\n' + shader.fragmentShader;
+        if (gunmaTree) treeLight(shader);
         mist(shader, 'leafHeight');
         if (grass || blades) {
           // The roots follow the bank, but the leaf volume stays upright.
@@ -766,7 +1048,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
                 float through = max(0., dot(-normalize(vViewPosition), leafSun));
                 float wrap = 1. - smoothstep(-.45, .65, dot(normal, leafSun));
                 totalEmissiveRadiance += diffuseColor.rgb * sunlight * vec3(1., .92, .64)
-                  * (.065 + .41 * through * through * wrap);
+                  * (.065 + .41 * through * through * wrap)${gunmaTree ? ' * treeSun * smoothstep(.47, 1.12, crownLight)' : ''};
               }`);
         }
         if (leafy || grass) {
@@ -837,12 +1119,20 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     const marsh = !!material.userData.marsh;
     const cliff = material.name === 'road-cut';
     const rock = material.name === 'bedrock';
+    const { crossing, brickPortal } = material.userData;
     const masonry = material.name === 'pass-stone';
     if (material.userData.mossyStone && !this.mossyStone) {
       this.mossyStone = passTile('mossy_rock_diff', texture => {
         if (this.mossyStone?.map === texture) this.needsPaint = true;
       });
     }
+    if (material.userData.mossyStone && !this.stoneHeight) {
+      this.stoneHeight = passTile('mossy_rock_disp', texture => {
+        if (this.stoneHeight?.map === texture) this.needsPaint = true;
+      });
+    }
+    const heightScan = material.userData.mossyStone ? this.stoneHeight : undefined;
+    if (heightScan) used?.add(heightScan.map);
     const stoneScan = material.userData.mossyStone ? this.mossyStone : undefined;
     if (stoneScan) used?.add(stoneScan.map);
     const detailed = cliff || rock || masonry || Boolean(material.userData.terrainDetail);
@@ -939,15 +1229,23 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       : landscape === 'prairie' ? `
           float gust = sin(dot(field, vec2(117., 31.)) * (6.283185307 / 4096.) + patchTint * 7. - clockTime * 1.6);
           diffuseColor.rgb *= 1. + vec3(.19, .095, .02) * smoothstep(.25, .95, gust + detailTint);` : '';
-    material.customProgramCacheKey = () => cascade ? 'mountain-cascade' : creek ? 'mountain-current' : aerial ? 'aerial-water' : bridge ? 'lake-footbridge' : water ? 'sunlit-water'
-      : `ground-${material.name}-${floor}-${landscape}-${detailed}-${granite}-${marsh}-${!!surfaceReady}-${!!material.userData.groveShade}-${!!stoneScan}${rangeKey}`;
+    material.customProgramCacheKey = () => cascade ? 'mountain-cascade' : creek ? 'mountain-current' : aerial ? 'aerial-water' : bridge ? 'lake-footbridge' : marina ? 'marina-water' : water ? 'sunlit-water'
+      : `ground-${material.name}-${floor}-${landscape}-${detailed}-${granite}-${marsh}-${!!surfaceReady}-${!!material.userData.groveShade}-${!!stoneScan}-${crossing}-${!!brickPortal}${rangeKey}`;
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, { weather, clockTime, lightweight, sunDirection, sunlight, bottom });
+      if (water) Object.assign(shader.uniforms, {
+        waterWind: this.material.uniforms.routeWind, wetWater: this.material.uniforms.rain,
+        moonlit: this.material.uniforms.night,
+      });
+      if (material.name === 'landscape' || stoneScan) cloudShade(shader, this.cloudLight, weather, true);
       mist(shader, 'landscapePosition.y');
-      if (stoneScan) {
+      if (stoneScan && heightScan) {
+        shader.uniforms.stoneHeight = { value: heightScan.map };
+        shader.uniforms.stoneHeightReady = heightScan.ready;
+        shader.uniforms.stoneWet = { value: material.userData.stoneWet ?? .6 };
         shader.uniforms.stoneScan = { value: stoneScan.map };
         shader.uniforms.stoneReady = stoneScan.ready;
-        shader.fragmentShader = 'uniform sampler2D stoneScan; uniform bool stoneReady;\n' + shader.fragmentShader;
+        shader.fragmentShader = 'uniform sampler2D stoneScan, stoneHeight; uniform bool stoneReady, stoneHeightReady; uniform float stoneWet;\n' + shader.fragmentShader;
       }
       if (material.userData.groveShade) {
         shader.uniforms.groveShade = { value: material.userData.groveShade };
@@ -1089,11 +1387,13 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             ${stoneScan ? `
             // Preserve moss colour on ledges and keep fractures continuous across
             // steep banks and the sides of the buttresses without mesh UV seams.
+            float ledgeRelief = 0.;
             if (stoneReady) {
               vec3 st = landscapePosition * (431. / 4096.) + .043 * vec3(detailTint, grit, patchTint);
               vec3 facet = axis.x * texture2D(stoneScan, st.zy).rgb
                          + axis.y * texture2D(stoneScan, st.xz).rgb
                          + axis.z * texture2D(stoneScan, st.xy).rgb;
+              ${mineralRelief}
               float mineral = dot(facet, vec3(.24, .62, .14)) - .424;
               micro.r = mix(micro.r, mineral * 1.5, .61);
               diffuseColor.rgb *= mix(vec3(1.),clamp(facet * vec3(2.36,2.31,2.58),.36,1.58),.74 * rockMask);
@@ -1102,6 +1402,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             // Height in metres. Share the filtered texels between the
             // material tint and its lighting, including on vertical rock faces.
             float surfaceHeight = mix(.026 * groundGrain, ${rock ? '.023' : '.105'} * micro.r, rockMask)${floor ? ' + bedRelief * (1. - rockMask)' : ''};
+            ${stoneScan ? 'surfaceHeight += ledgeRelief;' : ''}
             ${rock || cliff ? `
             // Fractures run through the projected faces, with narrow deposits
             // on the exposed lips and darker dirt collected inside joints.
@@ -1172,12 +1473,15 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         uniform float clockTime;
         uniform bool lightweight;
         uniform vec3 sunDirection, sunlight, bottom;
+        ${water ? 'uniform vec3 waterWind; uniform bool wetWater, moonlit;' : ''}
       ` + shader.fragmentShader.replace('#include <opaque_fragment>', (creek && !cascade ? graniteStream : water ? `
         vec3 eye = normalize(cameraPosition - landscapePosition);
         float grazing = 1. - clamp(eye.y, 0., 1.);
         vec2 waves = landscapePosition.xz / vec2(128., 32.);
-        float swell = texture2D(weather, waves + clockTime * vec2(0.016, 0.025)).r - 0.5;
-        float ripple = lightweight ? 0. : texture2D(weather, waves.yx * 2. + clockTime * vec2(-0.032, 0.018)).r - 0.5;
+        vec2 windTravel = waterWind.xy * clockTime * (wetWater ? .037 : .021);
+        float swell = texture2D(weather, waves - windTravel).r - 0.5;
+        float ripple = lightweight ? 0. : texture2D(weather, waves.yx * (wetWater ? 4. : 2.) - windTravel.yx * 1.7).r - 0.5;
+        if (wetWater) ripple *= 1.37;
         ${creek ? `
         // The vertical coordinate is elevation, so streaks run downhill
         // even on return slopes. Banks and shoals break the current into foam.
@@ -1244,6 +1548,18 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         float sparkle = max(0., dot(reflect(-eye, waterNormal), sunDirection));
         outgoingLight = mix(outgoingLight * (1. + 0.45 * swell), bottom, 0.48 * pow(grazing, 4.) ${cascade ? '* (1. - plunge)' : ''});
         outgoingLight += sunlight * (pow(sparkle, 48.) * 0.32 + pow(sparkle, 480.) * 1.6);
+        if (moonlit && !lightweight) {
+          // A narrow, broken path towards the moon, using the same wave samples.
+          float streak = max(0., dot(reflect(-eye, waterNormal).xz, sunDirection.xz));
+          float alignment = smoothstep(.65,.84,streak + ripple * .17);
+          outgoingLight += sunlight * alignment * smoothstep(.07,.29,swell + ripple) * grazing * .41;
+        }
+        ${marina ? `
+        if (!lightweight) {
+          float facets = texture2D(weather, landscapePosition.xz / vec2(12., 3.) + clockTime * vec2(.04,.09)).r;
+          float glints = smoothstep(.71,.86,facets + .4 * ripple + .19 * swell);
+          outgoingLight += sunlight * glints * (1.1 + grazing) * (1. - smoothstep(115., 250., length(vViewPosition)));
+        }` : ''}
       ` : `
         ${marsh ? `
         outgoingLight *= 1. + .08 * lip - .12 * rut;
@@ -1289,6 +1605,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
           outgoingLight *= 1. + roadSection.w * (fault * .37 - .21 + gravel.r * .72);
         }` : ''}
       `) + '\n#include <opaque_fragment>');
+      if (crossing) crossingFinish(shader, crossing, brickPortal);
     };
   }
 
@@ -1296,5 +1613,10 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     this.needsPaint = false;
     this.material.uniforms.clockTime.value = time;
     this.material.uniforms.lightweight.value = lightweight;
+    const { phase, cover, sunDirection, routeWind } = this.material.uniforms;
+    const sun = sunDirection.value;
+    const scale = .19 / (.16 + sun.y);
+    this.cloudLight.value.set(phase.value - routeWind.value.x * time * .002 + sun.x * scale,
+      phase.value - routeWind.value.y * time * .002 + sun.z * scale, lightweight ? 0 : this.cloudStrength, cover.value);
   }
 }

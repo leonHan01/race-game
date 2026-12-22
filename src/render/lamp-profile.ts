@@ -17,7 +17,8 @@ export function auxiliaryLens(width: number, height: number, depth: number) {
  * A material batch can contain both projector discs and a full-width light
  * guide. Recover their individual apertures once, without splitting the draw
  * or touching livery UVs. XY is the local aperture, Z selects a round (+1),
- * rectangular (-1), swept (.25) or unclassified (0) lens. W is the bore.
+ * rectangular (-1), swept (.25), curved tube (-.5) or unclassified (0)
+ * lens. W is the bore.
  */
 export function mapLampProfiles(geometry: THREE.BufferGeometry) {
   if (geometry.hasAttribute('lampProfile')) return;
@@ -64,9 +65,32 @@ export function mapLampProfiles(geometry: THREE.BufferGeometry) {
     for (const i of part) box.expandByPoint(point.fromBufferAttribute(p, i));
     const { min, max } = box;
     const width = max.x - min.x, height = max.y - min.y, depth = max.z - min.z;
+    const x = (i: number) => 2 * (p.getX(i) - min.x) / width - 1;
+    // The small inclined projector caps on the sports cars have three or
+    // five rails converging at each pole. Recover the circular aperture in
+    // the lens plane even when the front elevation is a very thin ellipse.
+    if (width >= .012 && width <= .065 && height <= .04 && depth <= .05) {
+      const last = part.length-1;
+      const atPole = (a: number, b: number) => {
+        const i=part[a], j=part[b];
+        return Math.abs(p.getX(i)-p.getX(j)) + Math.abs(p.getY(i)-p.getY(j)) +
+          Math.abs(p.getZ(i)-p.getZ(j)) < .001;
+      };
+      const rails = [5,3].find(k => part.length%k===0 && part.length>=5*k &&
+        atPole(0,k-1) && atPole(last,last-k+1) && !atPole(k,2*k-1));
+      const span = p.getX(part[last])-p.getX(part[0]);
+      if (rails && Math.abs(span)>.95*width) {
+        for (let j=0; j<part.length; j+=rails) {
+          const mid = part[j+(rails-1)/2];
+          const u = THREE.MathUtils.clamp(x(mid),-1,1);
+          const radius = Math.sqrt(1-u*u);
+          for (let k=0; k<rails; k++) profile.setXYZW(part[j+k],u,radius*(2*k/(rails-1)-1),1,0);
+        }
+        continue;
+      }
+    }
     // Ignore thin bevels, end caps seen edge-on and longitudinal strips.
     const frontal = Math.min(width,height) >= .006 && depth <= Math.max(width,height) * 1.35;
-    const x = (i: number) => 2 * (p.getX(i) - min.x) / width - 1;
     const y = (i: number) => 2 * (p.getY(i) - min.y) / height - 1;
     let outer = 0, inner = 1, corners = 0, quadrants = 0;
     if (frontal) for (const i of part) {
@@ -79,6 +103,15 @@ export function mapLampProfiles(geometry: THREE.BufferGeometry) {
     }
     const round = frontal && part.length >= 10 && width/height > .65 && width/height < 1.55 &&
       outer < 1.29 && quadrants === 15;
+    // A two-rail ribbon has no interior samples. Follow the two perimeter
+    // chains instead of fitting a rectangle across the bend (M4, GT3 R).
+    // The boundary sum above gives the difference between adjacent stations.
+    if (!round && part.length >= 10 && part.length%2 === 0 &&
+        part.every((i,j) => boundary[i] && (j<2 || j>=part.length-2 ||
+          Math.abs(boundary[i]) === part[j+2]-part[j-2]))) {
+      for (const [j,i] of part.entries()) profile.setXYZW(i, j%2 ? 1 : -1, 0, .25, 0);
+      continue;
+    }
     const shape = round ? 1 : corners === 15 ? -1 : 0;
     if (!shape) {
       let edges = 0, centre = false;
@@ -94,6 +127,22 @@ export function mapLampProfiles(geometry: THREE.BufferGeometry) {
         const vertical = height > 3*Math.max(width,depth) && width < .09;
         if (normal && part.length >= 20 && (horizontal || vertical)) {
           for (const i of part) profile.setXYZW(i, horizontal ? normal.getY(i) : normal.getX(i), 0, .25, 0);
+        } else if (normal && part.length >= 32 && Math.max(width,height,depth) > .085) {
+          // U and Y shaped running lights turn through both axes. Only a
+          // closed section has opposing normals around the entire path.
+          point.set(0,0,0);
+          for (const i of part) {
+            point.x += normal.getX(i);
+            point.y += normal.getY(i);
+            point.z += normal.getZ(i);
+          }
+          if (point.length() < .18*part.length) {
+            for (const i of part) profile.setXYZW(i, normal.getZ(i), 0, -.5, 0);
+          } else if (edges > 0 && Math.abs(point.z) > .55*part.length) {
+            // Dense, open tail lenses can have few perimeter vertices in
+            // proportion to the interior. Keep both shoulders on the face.
+            for (const i of part) profile.setXYZW(i, boundary[i] ? 1 : shoulder[i] ? .5 : 0, 0, .25, 0);
+          }
         }
         continue;
       }

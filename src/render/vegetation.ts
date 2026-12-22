@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gunmaProfile, type gunmaForest } from './gunma-forest';
 import wood from './generated/tree-bark.json';
 import broadleaf from './generated/broadleaf.json';
 import type { Track } from '../simulation/track';
@@ -176,14 +177,52 @@ export function roadsideCanopy(stage: StageDefinition) {
       indices.push(first, first+1, first+2, first+2, first+1, first+3);
     }
   }
+  const profile = gunmaProfile(stage);
+  if (profile && leafy) {
+    // Raise the low, outer sprays while keeping the inner forks anchored.
+    // Birch loses more lower branches than the spreading maple canopy.
+    for (let i = 0; i < positions.length; i += 3) {
+      const r = Math.hypot(positions[i], positions[i+2]);
+      const outer = THREE.MathUtils.smoothstep(r, .45, 2.9);
+      const lower = 1 - THREE.MathUtils.smoothstep(positions[i+1], 2.5, 8.4);
+      positions[i+1] += profile.lift * outer * lower;
+    }
+  }
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
   foliageNormals(geometry, leafy ? 4 : 3.3, leafy ? 10 : 12);
+  if (profile && leafy) {
+    // Blend the rounded normal of each spray into the whole crown. Lower
+    // leaves then face into shade instead of reflecting the same sky as the tips.
+    const normals = geometry.attributes.normal;
+    const radial = new THREE.Vector3(), normal = new THREE.Vector3();
+    crownSprays(geometry).forEach(({ center }, group) => {
+      for (let i = 12 * group; i < 12 * group + 6; i++) {
+        radial.fromBufferAttribute(geometry.attributes.position, i).sub(center).normalize();
+        normal.fromBufferAttribute(normals, i).addScaledVector(radial, .72).normalize();
+        normals.setXYZ(i, normal.x, normal.y, normal.z);
+      }
+    });
+  }
   if (leafy && dry) geometry.scale(1, .55, 1).translate(0, 1.5, 0);
   if (bamboo) geometry.scale(.34, 1.21, .34).translate(0, 1.32, 0);
   return geometry;
+}
+
+// Read the centre pair of each rounded spray after pruning. Exclude the
+// two flat filler cards at the end, which repeat the same branches.
+export function crownSprays(geometry: THREE.BufferGeometry) {
+  const p = geometry.attributes.position;
+  const sprays = [];
+  for (let i = 0; i + 11 < p.count; i += 12) {
+    const left = new THREE.Vector3().fromBufferAttribute(p, i + 2);
+    const right = new THREE.Vector3().fromBufferAttribute(p, i + 3);
+    const radius = left.distanceTo(right) * .43;
+    sprays.push({ center: left.lerp(right, .5), radius });
+  }
+  return sprays;
 }
 
 // Two intersecting profiles, each from a different model in the top
@@ -211,7 +250,7 @@ export function sapling() {
 export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDefinition,
   sample: (x: number, z: number, slope?: THREE.Vector2) => number, distance: (x: number, z: number) => number,
   shade: (x: number, z: number, radius: number, strength: number) => void, random: () => number,
-  ledges?: THREE.InstancedMesh, crests: readonly { x: number; z: number }[] = []) {
+  ledges?: THREE.InstancedMesh, crests: readonly { x: number; z: number }[] = [], woods?: ReturnType<typeof gunmaForest>) {
   const meadow = track.mountainPass && (stage.scenery?.landscape === 'prairie' || stage.scenery?.landscape === 'fields');
   const limit = meadow ? Math.min(5600, Math.ceil(track.length * .54))
     : track.mountainPass ? Math.min(8300, Math.ceil(track.length * 1.47))
@@ -223,6 +262,7 @@ export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDe
   const deciduous = new THREE.Color(stage.theme.trees)
     .lerp(new THREE.Color(panoramaFor(stage) === 'autumn' ? '#a3743b' : '#728048'), .48).multiplyScalar(1.51);
   if (meadow) deciduous.multiply(new THREE.Color(.41, .52, .61));
+  if (woods) trees.material.userData.gunmaTree = true;
   trees.material.userData[spruce ? 'conifers' : 'broadleaf'] = true;
   trees.count = 0;
   const shadeTint = new THREE.Color(.91, 1.25, 1.52), sunTint = new THREE.Color(1.61, 1.48, 1.01);
@@ -245,6 +285,7 @@ export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDe
         const below = 1.19 + .4 * Math.cos(phase);
         const x = m[n+12] + radius * (along * dz + below * dx);
         const z = m[n+14] + radius * (below * dz - along * dx);
+        if (woods?.pasture(x, z)) continue;
         const y = sample(x, z, slope);
         if (!Number.isFinite(y) || slope.lengthSq() > (spruce ? 1.46 : 4.6) || distance(x, z) < track.shoulderEdge + 26) continue;
         const size = .65 + .25 * Math.sin(phase * 1.17);
@@ -253,6 +294,7 @@ export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDe
         transform.scale.set(size, size * (spruce ? .81 : .54), size * .91);
         transform.updateMatrix();
         trees.setMatrixAt(trees.count, transform.matrix);
+        if (woods) woods.tint(deciduous, x, y + 3 * size, z, Math.cos(phase));
         tint.copy(spruce ? shadeTint : deciduous).multiplyScalar(.77 + .28 * Math.cos(phase));
         trees.setColorAt(trees.count++, tint);
       }
@@ -286,7 +328,7 @@ export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDe
         : Math.sin(a) * 35 * radius;
       const x = centre.x + cos*u - sin*v;
       const z = centre.z + sin*u + cos*v;
-      if (distance(x, z) < track.shoulderEdge + (pass ? 26 : 12)) continue;
+      if (distance(x, z) < track.shoulderEdge + (pass ? 26 : 12) || woods?.pasture(x, z)) continue;
       const y = sample(x, z, slope);
       if (!Number.isFinite(y)) continue;
       // The pass sampler returns the gradient of the triangle under the root.
@@ -299,8 +341,8 @@ export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDe
       const size = age * (.79 + random() * .76 - .35 * radius) * (1 - .31 * edge);
       const yaw = random() * Math.PI;
       const habit = pass ? Math.sin(3 * a + yaw) : 0;
-      const spread = size * (meadow ? 1.29 : 1) * (1 + .26 * edge);
-      const height = size * (.78 + random() * .51);
+      const spread = size * (woods?.spread ?? (meadow ? 1.29 : 1)) * (1 + .26 * edge);
+      const height = size * (.78 + random() * .51) * (woods?.height ?? 1);
       transform.rotation.set(.043 * habit, yaw, .067 * habit, 'YXZ');
       if (scrub) {
         // Sink the stem under the surface. Only the spreading crown remains.
@@ -313,6 +355,7 @@ export function buildTreeline(root: THREE.Object3D, track: Track, stage: StageDe
       transform.updateMatrix();
       trees.setMatrixAt(trees.count, transform.matrix);
       tint.copy(shadeTint).lerp(sunTint, .22 + .29 * exposure + .48 * random()).multiplyScalar(.77 + .57 * random());
+      if (woods) woods.tint(deciduous, x, y + (scrub ? 3 : 7) * height, z, habit);
       if (!spruce) tint.multiply(deciduous);
       if (pass) {
         tint.r *= .87 + .22 * habit + .42 * edge;

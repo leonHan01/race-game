@@ -197,24 +197,78 @@ for model,entry in catalog.items():
          and (not works or k in works_wraps.entries) and (not selected or k in selected)]
     if not ids:
         continue
-    scene=studio(entry['spec'])
-    glb=root/'public'/('racers' if model=='kite' else 'editions')/(model+'.glb')
-    bpy.ops.import_scene.gltf(filepath=str(glb))
-    paint=bpy.data.materials['Paint_'+model]
-    if model=='kite':
-        unwrap_kite(bpy.data.objects['kite_body'],paint,entry['spec'])
-    tree=paint.node_tree
-    tex=tree.nodes.new('ShaderNodeTexImage')
-    bsdf=next(n for n in tree.nodes if n.type=='BSDF_PRINCIPLED')
-    tree.links.new(tex.outputs['Color'],bsdf.inputs['Base Color'])
-    apply_accents=material_accents()
+    active=None
     for key in ids:
+        variant=entry.get('variantBodies',{}).get(key)
+        asset=key if variant else model
+        if asset!=active:
+            active=asset
+            scene=studio(entry['spec'] | (variant or {}))
+            glb=root/'public'/('racers' if model=='kite' else 'editions')/(asset+'.glb')
+            bpy.ops.import_scene.gltf(filepath=str(glb))
+            paint=bpy.data.materials['Paint_'+model]
+            if model=='kite':
+                unwrap_kite(bpy.data.objects['kite_body'],paint,entry['spec'])
+            tree=paint.node_tree
+            tex=tree.nodes.new('ShaderNodeTexImage')
+            bsdf=next(n for n in tree.nodes if n.type=='BSDF_PRINCIPLED')
+            tree.links.new(tex.outputs['Color'],bsdf.inputs['Base Color'])
+            apply_accents=material_accents()
+            if side and key in ('m4pixel','m4gaha'):
+                # Keep the wheel centres at (154,262) and (610,262).
+                ppm=456/2.917
+                # Low blue studio wall and floor beyond the car.
+                scene.world.color=(.16,.20,.36)
+                bpy.ops.mesh.primitive_plane_add(size=40,location=(5,0,3),rotation=(0,radians(-90),0))
+                wall=bpy.data.materials.new('Blue wall')
+                if not wall.use_nodes:
+                    wall.use_nodes=True
+                bs=wall.node_tree.nodes['Principled BSDF']
+                bs.inputs['Base Color'].default_value=(.009,.013,.066,1)
+                bs.inputs['Roughness'].default_value=.8
+                bpy.context.object.data.materials.append(wall)
+                floor=bpy.data.materials['Ground'].node_tree.nodes['Principled BSDF']
+                floor.inputs['Base Color'].default_value=(.013,.022,.085,1)
+                floor.inputs['Roughness'].default_value=.38
+                floor.inputs['Emission Color'].default_value=(.04,.08,.32,1)
+                bsdf.inputs['Coat Weight'].default_value=.42
+                for light in bpy.data.lights:
+                    light.energy *= .57
+                bpy.ops.object.light_add(type='AREA',location=(-4,1.3,1.15))
+                fill=bpy.context.object
+                fill.data.size,fill.data.energy=4.8,95
+                fill.data.color=(.56,.68,1)
+                aim(fill,(0,0,.62))
+                for y in (-2.65,2.65):
+                    bpy.ops.object.light_add(type='AREA',location=(-2,y,1.0))
+                    rim=bpy.context.object
+                    rim.data.size,rim.data.energy=.7,20
+                    rim.data.color=(.32,.48,1)
+                    aim(rim,(0,y*.5,.4))
+                scene.render.resolution_x,scene.render.resolution_y=841,351
+                scene.camera.data.ortho_scale=841/ppm
+                scene.camera.location=(-8,-38.5/ppm,140.5/ppm+.075)
+                aim(scene.camera,(0,-38.5/ppm,140.5/ppm-.009))
+                # The shallow orthographic view also sees below the studio floor.
+                bpy.ops.mesh.primitive_plane_add(size=10,location=(.2,0,-5),rotation=(0,radians(-90),0))
+                bpy.context.object.data.materials.append(bpy.data.materials['Ground'])
         apply_accents(key)
         tex.image=bpy.data.images.load(str(out/(key+'.webp')))
         scene.render.filepath=str((out_side if side else out_rear if rear else out)/(key+'.png'))
         if reference:
             scene.render.filepath=str(root/'docs/previews/m4/club-profile.png')
         bpy.ops.render.render(write_still=True)
+        if side and key=='m4pixel':
+            # A plain metallic finish exposes waviness hidden by the pixels.
+            tree.links.remove(bsdf.inputs['Base Color'].links[0])
+            bsdf.inputs['Base Color'].default_value=tuple(((c/255+.055)/1.055)**2.4 for c in (191,198,206))+(1,)
+            bsdf.inputs['Metallic'].default_value=.78
+            bsdf.inputs['Roughness'].default_value=.215
+            bsdf.inputs['Coat Weight'].default_value=1
+            bsdf.inputs['Coat Roughness'].default_value=.075
+            scene.render.resolution_percentage=175
+            scene.render.filepath=str(out_side/'m4pixel-silver.png')
+            bpy.ops.render.render(write_still=True)
         if key=='m4gaha' and not (side or rear or grid):
             # Match the supplied view's wing-to-bumper width and eye height.
             scene.render.resolution_x,scene.render.resolution_y=712,621

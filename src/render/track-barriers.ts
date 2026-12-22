@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { railFinish, reflectorFinish } from './gunma-rail';
 import { vergeGeometry } from './verge';
 import { beamSection, furnitureGeometry } from './pass-furniture';
 import type { Track } from '../simulation/track';
 
 /** Continuous outdoor guardrails share the simulation's inner collision face. */
-export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
+export function buildTrackBarriers(scene: THREE.Object3D, track: Track, stage = track.definition) {
   if (track.definition.freeRoam) return;
   if (track.definition.bikeTrail) return buildTrailTape(scene, track);
   const start = track.closed ? 0 : -130;
@@ -13,6 +14,8 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
   const vertices: number[] = []; const indices: number[] = [];
   // The folded steel sheet touches the collision plane at both crests.
   const pass = track.mountainPass;
+  const gunma = !!stage.mountainPass && !stage.scenery?.landscape;
+  const dark = gunma && stage.id === 'usui';
   const profile = pass ? beamSection : [[.15,.4,.41],[.01,.43,.76],[0,.51,1.04],[.076,.62,.57],
     [0,.72,1.13],[.01,.81,.91],[.14,.85,1.26],[.17,.75,.64],[.17,.48,.47]];
   const stride = profile.length;
@@ -25,7 +28,11 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
       const exposure = pass ? .95 + .046 * Math.sin(.31 * d) + .063 * Math.cos(.063 * d) : 1;
       for (const [offset, height, value, unfolded] of profile) {
         const tone = value * exposure;
-        colors.push(tone, tone, tone);
+        if (gunma) {
+          const age = .5 + .29 * Math.sin(d * .047 + side) + .21 * Math.cos(2.39 * i);
+          const dirt = age * (1 - THREE.MathUtils.smoothstep(height, .44, .72));
+          colors.push(tone * (1 - .17 * dirt), tone * (1 - .28 * dirt), tone * (1 - .39 * dirt));
+        } else colors.push(tone, tone, tone);
         if (pass) uv.push(i + .5, unfolded);
         const lane = side * (track.boundaryEdge + offset);
         vertices.push(frame.x + frame.rx * lane, frame.y + height, frame.z + frame.rz * lane);
@@ -47,8 +54,13 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
   if (pass) {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     metal.name = 'galvanized-rail';
-    metal.color.set('#bec7cc');
-    metal.roughness = .43;
+    metal.color.set(dark ? '#646965' : gunma ? (stage.id === 'akina' ? '#c1c5c4' : '#e2e2d9') : '#bec7cc');
+    metal.roughness = gunma ? .52 : .43;
+    if (gunma) {
+      metal.userData.gunmaRail = true;
+      metal.metalness = stage.id === 'akina' ? .38 : .16;
+      metal.customProgramCacheKey = () => 'gunma-folded-rail';
+    }
     if (typeof Image !== 'undefined') {
       const ready = { value: false };
       metal.map = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/guardrail.png',
@@ -57,7 +69,9 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
       metal.map.anisotropy = 4;
       metal.onBeforeCompile = shader => {
         shader.uniforms.panelReady = ready;
-        shader.fragmentShader = 'uniform bool panelReady;\n' + shader.fragmentShader.replace('#include <map_fragment>',
+        shader.fragmentShader = 'uniform bool panelReady;\n' + shader.fragmentShader;
+        if (gunma) railFinish(shader, metal);
+        else shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
           'diffuseColor.rgb *= panelReady ? texture2D(map, vMapUv).rgb : vec3(.84);');
       };
     }
@@ -68,6 +82,15 @@ export function buildTrackBarriers(scene: THREE.Object3D, track: Track) {
   const posts = new THREE.InstancedMesh(pass ? furnitureGeometry('post') : vergeGeometry('reflector'),
     new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: pass ? THREE.DoubleSide : THREE.FrontSide }), postCount * 2);
   posts.name = 'track-guardrail-posts';
+  if (gunma) {
+    posts.material.onBeforeCompile = reflectorFinish;
+    const { position, color } = posts.geometry.attributes;
+    for (let i = 0; i < color.count; i++) {
+      if (color.getX(i) > 1) continue;
+      const stem = (dark ? .36 : 1) * THREE.MathUtils.lerp(.42, 1, THREE.MathUtils.smoothstep(position.getY(i), -.12, .54));
+      color.setXYZ(i, color.getX(i) * stem, color.getY(i) * stem, color.getZ(i) * stem);
+    }
+  }
   const transform = new THREE.Object3D();
   for (let i = 0; i < postCount; i++) for (let side = 0; side < 2; side++) {
     const d = start + (end - start) * i / (pass ? count : postCount);

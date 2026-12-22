@@ -490,9 +490,9 @@ function frame(now: number) {
       // Save immediately, even if the player restarts before the result dialog opens.
       const newRecord = race.crashed || race.spectating ? false : race.eventId === 'race' ? ghostRecords.save(race) : saveEventRecord(race);
       const finishGeneration = generation;
-      const fireworks = nightFinishTime(race, settings.night) !== undefined;
-      if (fireworks) race.finishCoastRemaining = FINISH_COAST_SECONDS;
-      const showFinish = race.eventId === 'race' || race.celebrating || fireworks;
+      // Mixed aircraft normally skip the runout, except during the stadium finale.
+      if (race.isMixedJet && nightFinishTime(race, settings.night) !== undefined) race.finishCoastRemaining = FINISH_COAST_SECONDS;
+      const showFinish = race.eventId === 'race' || race.finishCoastRemaining > 0;
       window.setTimeout(() => {
         if (generation === finishGeneration && race.phase === 'finished') recordResult(newRecord);
       }, race.crashed ? 1200 : showFinish ? 3000 : 700);
@@ -511,7 +511,7 @@ function frame(now: number) {
       ui.error('请重新加载页面，或检查车辆模型文件是否完整。', '车辆模型加载失败');
     }
     ui.update(race, view?.freeCamera.active ? view.freeCamera.height(track, view.camera.position) : null, view?.flightCue, sideView);
-    if (!race.spectating || !race.isFlying) audio.update(race, timeline.pose.elapsed, view?.camera, view?.reducedMotion, view?.gloveScrape);
+    if (!race.spectating || !race.isFlying) audio.update(race, timeline.pose.elapsed, view?.camera, view?.reducedMotion, view?.gloveScrape, view?.ambience);
     lastPaint = now; dirty = false;
   }
 }

@@ -1,14 +1,20 @@
 # 汽车三视图与实车资料
 
+[逐车查看灯角与翼子板](vehicle-lamp-audit.html)收录 160 组汽车车身和 5 款摩托车的四角静态投影。按车名、涂装名或 ID 搜索，筛选「定点修正」可切换 32 组车身的修正前后。金圈所示的 34 个测点取自模型截面，单位为毫米。参考资料按车型照片、原型、同类车和概念资料分别标注，两款 Tomahawk 仅作几何复核。
+
 [逐角照片与核对记录](vehicle-hd-review.md) · [第一轮改动前后对比](previews/sections/9.webp) · [早期 Blender 预览](vehicle-photo-review.md) · [轿跑尺寸校准](vehicle-dimensions.md)
 
-[本轮侧视优化前后对照](vehicle-side-review.html) · [四视图重合复核](vehicle-overlays.html)
+[车灯与翼子板复核](vehicle-lamp-review.html) · [车身线条修复前后对照](vehicle-side-review.html) · [Hoonitruck 与威航同尺度对比](previews/side-repair.png) · [四视图重合复核](vehicle-overlays.html)
+
+[九组灯角与翼子板曲面对照](vehicle-panel-finish.html)展示加载时的局部修正。直接查看原始 GLB 时看不到这些变化。漆面在纹理接缝处按位置和朝向统一反光，保留进气口等锐边。左右灯角以车轴中点和地面为基准定位，更换基础车身时需复核 [finish-panels.ts](../src/render/finish-panels.ts) 里的毫米坐标和[双侧截面测试](../tests/lamp-seats.test.ts)。
+
+车灯复核页包含 63 号 Aventador 的三个局部视角和全车队的车头投影。灯座的四个参数依次为距两轴中点的纵向距离、离地高度下限、上限和整体升降量，单位为毫米。同一区域内的灯带、透镜和车漆一起移动，周围钣金渐变过渡。更换模型后可运行 `node --import tsx --test --test-concurrency=1 tests/lamp-seats.test.ts tests/side-profile.test.ts` 检查灯组、翼子板和侧面线条。
 
 复核页单独计算 5 款 Velocity 调校版，共 159 组。152 组有可用侧视资料，另外 7 组的排除原因见侧视页。差异取两个轮廓未重合的面积占并集的比例。照片或同系原型的轮廓受视角和配置影响，尺寸校验仍以车型资料为准。
 
-侧视修正存放在 [side-profiles.json](../src/content/side-profiles.json)，应用于装配后的车身网格。每组按车头到车尾等距采样 37 个控制点，`crown` 与 `sill` 分别表示上部和下部的竖直修正量，单位为毫米，正值向上。替换基础模型后应复核对应曲线。可用 `node --import tsx scripts/vehicle-elevations.ts /tmp/vehicle-views mustanggt3 raptor` 离线检查装配后的三面投影。
+[side-profiles.json](../src/content/side-profiles.json) 保留各车的测量记录。只有在 [side-profile.ts](../src/render/side-profile.ts) 中登记、独立处理肩线和座舱的车型才会改变网格。其他车型沿用装配后的车身，程序生成模型和远景替身也保持原形。每组按车头到车尾等距采样 37 个控制点，`crown` 与 `sill` 分别表示上部和下部的竖直修正量，单位为毫米，正值向上。替换基础模型后应复核对应曲线。验收时先检查窗沿、轮拱、肩线、侧裙和灯座，避免用外轮廓误差决定整段车身的升降。可用 `node --import tsx scripts/vehicle-elevations.ts /tmp/vehicle-views mustanggt3 raptor` 离线检查装配后的三面投影。
 
-车库和越野车列表共收录 211 个汽车条目，使用 154 款车身。其中 141 款从 GLB 读取，13 款由代码生成。共享基础车身的涂装与 [Velocity 调校版](velocity.md) 只投影一次，表中列出对应的所有车辆 ID。摩托车与自行车不计入本表。
+车库和越野车列表共收录 212 个汽车条目，按 154 款基础车身分组。其中 141 款从 GLB 读取，13 款由代码生成。宝马 M4 GT3 EVO 的 [1 号蓝红像素迷彩](previews/dimensions/m4pixel.png) 使用独立调整的车身模型，仍归入原车组。共享基础车身的涂装与 [Velocity 调校版](velocity.md) 只投影一次，表中列出对应的所有车辆 ID。摩托车与自行车不计入本表。
 
 GT-R 与 Racing Zero 的侧面由两条曲线分别控制。先用 `crown` 拉直翼子板到车门的折线，再用 `canopy` 调整肩线以上的风挡、车顶及后窗。验收时还需看 [23 号涂装校正前后对照](previews/gtr-shoulder.png)。外轮廓分数无法反映门板上的折线起伏。
 
@@ -127,7 +133,7 @@ GT-R 与 Racing Zero 的侧面由两条曲线分别控制。先用 `crown` 拉�
 | **z4gt3** | BMW Z4 GT3 | [车长 4387](https://www.press.bmwgroup.com/global/article/attachment/T0218003EN/310495#page=15) | [前](https://en.vmax.si/2023/12/25/This-crazy-BMW-Z4-GT3-is-equipped-with-a-potent-Mercedes-V12-engine/) | [侧](https://alphacoders.com/bmw-z4-gt3) | [后](https://www.autocar.co.uk/car-news/new-cars/bmw-z4-gt3-race-cars-delivered) | 长车头、短顶、后轮拱 |
 | **mustanggt3** <br>mustang63 · mustang64 · jetv8 | Ford Mustang GT3 | [5.4 L V8](https://www.ford.com/performance/mustang-gt3/) | [前](https://www.mustang7g.com/mustang-gt3-formally-unveiled-at-le-mans-%F0%9F%8F%81/) | [侧](https://porschecarshistory.com/wp-content/old/lib/magazines/autosport/2023/06/AS2023.06.15.pdf#page=7) | [后](https://www.automobilesreview.com/pictures/ford/2024-mustang-gt3-racecar/wallpaper-26.html) | 机盖凸脊、斜背、三道尾灯 |
 | **r8lms** <br>r8rowe · r8snap · r8cat · r8sport15 · r8azure | Audi R8 LMS GT3 Evo II | [轴距 2700](https://www.audi.com/system/production/uploaded_files/19524/file/67ea5c3c3f39843fe4e3bff0fafc4061e850759f/210714_Basisinfo_Audi_R8_LMS_GT3_2021_GB.pdf?1626851412=&disposition=attachment#page=8) | [前](https://ccdiscussion.com/t/2021-2022-audi-r8-lms-gt3-evo-ii/58436) | [侧](https://intpik.ru/audi/r8/lms/evo/) | [后](https://8speed.net/audi/17468838) | 前角、侧刃、尾部格栅 |
-| **m4gt3** <br>m4gt388 · m4robo · m4helix · m4panther · m4works · m4blue33 | BMW M4 GT3 EVO | [轴距 2917](https://www.bmw-m.com/en/fastlane/motorsport/race-cars/bmw-m4-gt3-evo.html) | [前](https://www.automarket.ro/stiri/noul-bmw-m4-gt3-evo-noua-versiune-destinata-competitiei-va-debuta-in-2025-118269.html) | [侧](https://commons.wikimedia.org/wiki/File%3AM4GT3_Side_and_Rear.jpg) | [后](https://www.autoevolution.com/news/new-bmw-m4-gt3-evo-is-longer-than-the-old-m5-wider-than-a-ferrari-enzo-and-pure-madness-234658.html) | 宽翼子板、车顶宽、尾灯高度 |
+| **m4gt3** <br>m4gt388 · m4robo · m4helix · m4panther · m4works · m4blue33 · m4pixel | BMW M4 GT3 EVO | [轴距 2917](https://www.bmw-m.com/en/fastlane/motorsport/race-cars/bmw-m4-gt3-evo.html) | [前](https://www.automarket.ro/stiri/noul-bmw-m4-gt3-evo-noua-versiune-destinata-competitiei-va-debuta-in-2025-118269.html) | [侧](https://commons.wikimedia.org/wiki/File%3AM4GT3_Side_and_Rear.jpg) | [后](https://www.autoevolution.com/news/new-bmw-m4-gt3-evo-is-longer-than-the-old-m5-wider-than-a-ferrari-enzo-and-pure-madness-234658.html) | 宽翼子板、车顶宽、尾灯高度 |
 | **m4gaha** | BMW M4 GT3 GAHA RACING #6 | [2917](../src/content/editions.json) | [模型前 510×440](previews/gt-grid/m4gaha-front.webp) | [模型侧 980×440](previews/gt-grid/m4gaha-side.webp) | [模型后 510×440](previews/gt-grid/m4gaha-rear.webp) |
 | **hevo2** <br>hgold · hart · hwar · hpertamina | Lamborghini Huracan GT3 EVO2 | [自然吸气 V10](https://www.lamborghini.com/en-en/motorsport/motorsport-models/huracan-gt3-evo2) | [前](https://www.carandbike.com/news/lamborghini-reveals-new-huracan-gt3-evo2-race-car-2945043) | [侧](https://carcard.cz/en/lamborghini/2022-huracan_gt3_evo2) | [后](https://www.evo.co.uk/lamborghini/huracan/204780/lamborghini-squadra-corse-huracan-gt3-evo2-racer-revealed-pictures) | 低车头、顶置进气、尾部导流 |
 | **nismogt3** <br>nismo23 · nismosilver | Nissan GT-R Nismo GT3 | [轴距 2817](https://www.nismo.co.jp/en/products/customerracing/pdf/nissan_gtr_nismo_gt3_2018-spec_en.pdf#page=12) | [前](https://www.nismo.co.jp/en/products/customerracing/pdf/nissan_gtr_nismo_gt3_2018-spec_en.pdf#page=12) | [侧](https://www.nismo.co.jp/products/customerracing/pdf/nissan_gtr_nismo_gt3_2018-spec_jp.pdf#page=20) | [后](https://www.nismo.co.jp/en/products/customerracing/pdf/nissan_gtr_nismo_gt3_2018-spec_en.pdf#page=12) | 前翼曲面、宽侧裙、尾灯位置 |

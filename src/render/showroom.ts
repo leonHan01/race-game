@@ -1,3 +1,7 @@
+import { bindRimPicker } from '../ui/rim-picker';
+import { settings } from '../settings';
+import { applyCaliperColor } from './caliper-color';
+import { applyPlayerRims } from './player-rims';
 import type { PaintChoice } from '../content/shared-wraps';
 import { bindSprayPicker } from '../ui/spray-picker';
 import { motorSpecs } from '../ui/motor-specs';
@@ -131,6 +135,7 @@ export class VehicleShowroom {
   private readonly bounds = new THREE.Box3();
   private readonly stage: HTMLElement;
   private readonly picker: ReturnType<typeof bindShowroomPicker>;
+  private readonly updateRims: ReturnType<typeof bindRimPicker>;
   private readonly chooseSpray: ReturnType<typeof bindSprayPicker>;
   private readonly defaultPaint: ShowroomFinish['paint'];
   private finish!: ShowroomFinish;
@@ -180,6 +185,10 @@ export class VehicleShowroom {
       if (this.model?.group.visible) this.applyFinish();
       this.dirty = true;
     }, this.abort.signal);
+    this.updateRims = bindRimPicker(root, () => {
+      if (this.model?.group.visible) this.applyWheels();
+      this.dirty = true;
+    }, this.abort.signal);
     this.bindControls();
     const index = showroomModels.findIndex(v => v.id === id);
     this.select(showroomFinish(index >= 0 ? index : showroomModels.findIndex(v => v.id === 'falcon'), this.defaultPaint));
@@ -196,6 +205,7 @@ export class VehicleShowroom {
     const sameModel = this.finish && showroomPaths[this.finish.index].model === showroomPaths[index].model;
     this.finish = finish;
     this.picker.update(finish);
+    this.updateRims(vehicle.id);
     if (!sameModel) this.root.querySelector('.showroom-photos')!.innerHTML = photoPanel(showroomPhotos(vehicle));
     this.root.querySelector('[data-index]')!.textContent = `${String(index + 1).padStart(2, '0')} / ${showroomModels.length}`;
     this.root.querySelector('.showroom-specs')!.textContent =
@@ -269,9 +279,16 @@ export class VehicleShowroom {
     polishShowroomPaint(car.group);
   }
 
+  private applyWheels() {
+    const car = this.model!;
+    applyPlayerRims(car, settings.rims[car.vehicle.id], settings.rimColors[car.vehicle.id]);
+    applyCaliperColor(car, settings.caliperColors[car.vehicle.id]);
+  }
+
   private prepare() {
     const car = this.model!;
     car.group.visible = true;
+    this.applyWheels();
     this.applyFinish();
     this.setGlassView = prepareShowroomGlass(car.group);
     this.setGlassView(this.closeUp);

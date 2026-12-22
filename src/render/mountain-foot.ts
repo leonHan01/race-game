@@ -1,3 +1,4 @@
+import { passStone } from './pass-textures';
 import { rootPatch, understoryMaterial, understoryPatch } from './ecology';
 import { growthAt } from './ground-cover';
 import * as THREE from 'three';
@@ -46,6 +47,7 @@ export function buildRetainingWalls(root: THREE.Object3D, stage: StageDefinition
     vertexColors: true, flatShading: true,
   });
   material.userData.drawDistance = 185;
+  passStone(material, stage);
   const mesh = new THREE.InstancedMesh(footGeometry('revetment'), material, anchors.length);
   mesh.name = 'retaining-stone';
   const a = new THREE.Vector3(), b = new THREE.Vector3(), across = new THREE.Vector3();
@@ -76,11 +78,15 @@ export function buildGroundCover(root: THREE.Object3D, stage: StageDefinition, t
   const alpine = !kind && stage.surfaceCode === 'SNOW';
   const spacing = arid ? 3.85 : alpine ? 3.2 : track.mountainPass ? 1.52 : 1.62;
   const runs = Math.min(6900, Math.ceil(track.length / spacing));
-  const grass = understoryPatch(arid || kind === 'fields' ? 1 : alpine ? 2 : 0);
+  const gunma = stage.mountainPass && !kind;
+  const grass = understoryPatch(arid || kind === 'fields' || (gunma && stage.id === 'akagi') ? 1 : alpine || (gunma && stage.id === 'akina') ? 2 : 0);
   const tufts = new THREE.InstancedMesh(grass, understoryMaterial(100), runs * (track.mountainPass ? 2 : 4) + pockets.length * 2);
   tufts.name = 'bank-grass';
   tufts.count = 0;
   const leaf = new THREE.Color(arid ? '#ca9958' : alpine ? '#a4bdb8' : kind === 'fields' ? '#dcb356' : '#90aa4b');
+  if (gunma) {
+    leaf.set(stage.id === 'usui' ? '#739246' : stage.id === 'akina' ? '#b39a46' : stage.id === 'myogi' ? '#798b42' : '#9ab94a');
+  }
   const base = new THREE.Color(stage.theme.ground);
   const straw = new THREE.Color(stage.theme.shoulder).lerp(leaf, .31);
   const tint = new THREE.Color(), transform = new THREE.Object3D();

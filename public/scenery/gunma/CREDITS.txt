@@ -1,0 +1,17 @@
+akina-{near,far}.webp, akagi-{near,far}.webp
+myogi-{near,far}.webp, usui-{near,far}.webp
+
+出典：国土地理院ウェブサイト
+https://maps.gsi.go.jp/development/demtile.html
+地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
+https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
+
+Derived from GSI elevation tiles. The projected ridges have artistically
+adjusted heights, orientation, vegetation, rock faces and atmospheric shading.
+These scenic textures are not suitable for surveying or navigation.
+
+Other textures in this directory are from Poly Haven (CC0).
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/brick_wall_09
+https://polyhaven.com/a/forest_floor
+https://polyhaven.com/a/mossy_rock

@@ -1,6 +1,12 @@
 import { defineConfig } from 'vite';
+import { installSatisfaction } from './scripts/showroom-satisfaction';
 
 export default defineConfig({
+  plugins: [{
+    name: 'showroom-satisfaction',
+    configureServer: installSatisfaction,
+    configurePreviewServer: installSatisfaction,
+  }],
   server: {
     port: 5175,
     strictPort: true,

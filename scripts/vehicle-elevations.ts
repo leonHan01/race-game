@@ -13,6 +13,7 @@ import { disposeObject } from '../src/render/dispose.ts';
 import { Offroader } from '../src/render/offroader.ts';
 import { shadeCarGlass } from '../src/render/vehicle-glass.ts';
 import { fitVelocityBody } from '../src/render/velocity-body.ts';
+import { finishCoachwork } from '../src/render/finish-panels.ts';
 import { shapeSideProfile } from '../src/render/side-profile.ts';
 import { pressUndertray } from '../src/render/undertray.ts';
 
@@ -29,6 +30,7 @@ async function load(v: VehicleDefinition) {
     if (!v.suspension) {
       if (v.velocity) fitVelocityBody(asset.scene, v);
       const body = asset.scene.getObjectByName((v.edition ?? v.id) + '_body')!;
+      finishCoachwork(body, v.edition ?? v.id);
       asset.scene.traverse(node => {
         if (node instanceof THREE.Mesh && node.parent === body && node.material.name === 'Graphite') {
           pressUndertray(node.geometry, v);

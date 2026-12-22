@@ -205,7 +205,7 @@ function selectionContext() {
   return context;
 }
 
-test('all race layouts retain their routes and allow leaving either side in free exploration', () => {
+test('free ground courses roll and return on both sides while flight routes stay open', () => {
   const courses = [...STAGES, ...MTB_STAGES, ...DOWNHILL_STAGES, ...FLIGHT_STAGES];
   assert.equal(new Set(FREE_MAPS.map(map => map.id)).size, courses.length + FREE_STAGES.length);
   const vehicle = getVehicle('falcon');
@@ -228,12 +228,20 @@ test('all race layouts retain their routes and allow leaving either side in free
     for (const side of [-1, 1]) {
       race.start();
       const start = { ...race.position };
-      const heading = race.heading + side * Math.PI / 2;
-      race.heading = race.travelHeading = heading;
+      race.placeOnTrack(60, 0, track.headingAt(60) + side * Math.PI / 2);
       race.speed = 22;
       const drive = { ...idleControls(), throttle: true };
-      for (let i = 0; i < 120; i++) race.update(1 / 60, drive);
-      assert.ok(Math.hypot(race.position.x - start.x, race.position.z - start.z) > track.boundaryEdge, stage.id);
+      for (let i = 0; i < 120 && !race.feedback.overturned; i++) race.update(1 / 60, drive);
+      assert.equal(race.feedback.overturned, !stage.flight, stage.id);
+      if (!stage.flight) {
+        const exit = track.project(race.position.x, race.position.z);
+        assert.ok(Math.abs(exit.lane) > track.boundaryEdge, stage.id);
+        for (let i = 0; i < 240 && race.feedback.overturned; i++) race.update(1 / 60, idleControls());
+        assert.ok(race.feedback.respawnHidden && !race.feedback.overturned, stage.id);
+        const road = track.project(race.position.x, race.position.z);
+        assert.ok(Math.abs(road.lane) < .001 && Math.abs(road.distance - exit.distance) < .01, stage.id);
+        assert.ok(Math.cos(race.heading - track.headingAt(exit.distance)) > .999999, stage.id);
+      }
       assert.ok(Number.isFinite(race.position.y));
       assert.equal(race.integrity, 100);
       assert.equal(race.phase, 'racing');
@@ -252,9 +260,86 @@ test('all race layouts retain their routes and allow leaving either side in free
     assert.ok(flight.isFlying && flight.airHeight >= 129.99);
     assert.equal(flight.flightCeiling, 900);
     flight.start();
+    flight.placeOnTrack(60, track.boundaryEdge + 100);
     flight.update(1 / 60, { ...idleControls(), throttle: true });
-    assert.ok(flight.airHeight >= 18 && !flight.crashed);
+    assert.ok(flight.airHeight >= 18 && !flight.crashed && !flight.feedback.overturned);
   }
+});
+
+test('airborne exits roll every ground vehicle and preserve the trip on recovery', () => {
+  const track = new Track(getFreeMap('monza'));
+  for (const vehicle of [getVehicle('falcon'), VEHICLES.find(v => v.mode === 'motorcycle')!,
+    OFFROAD_VEHICLES[0], MOUNTAIN_BIKES[0], LONGBOARDS[0]]) {
+    const race = new Race(track, vehicle, 'free');
+    race.start();
+    race.placeOnTrack(100, track.boundaryEdge - .2, track.headingAt(100) - Math.PI / 2);
+    race.distance = 5100;
+    race.speed = 32;
+    race.nitro = 100;
+    race.vertical.launch(9);
+    race.update(1 / 60, idleControls());
+    assert.ok(race.feedback.overturned, vehicle.id);
+    const drive = { ...idleControls(), throttle: true, steering: 1, nitro: true };
+    race.update(1 / 60, drive);
+    assert.ok(race.crashRoll && !race.boosting && !race.steerVisual);
+    assert.ok(!race.jumpBike() && !race.switchLongboardStance());
+    race.pause();
+    const roll = race.crashRoll;
+    race.update(1, drive);
+    assert.equal(race.crashRoll, roll);
+    race.resume();
+    for (let i = 0; i < 180 && race.feedback.overturned; i++) race.update(1 / 60, idleControls());
+    assert.ok(race.feedback.respawnHidden && !race.airborne && !race.crashRoll, vehicle.id);
+    assert.ok(Math.abs(track.project(race.position.x, race.position.z).lane) < .001);
+    assert.ok(race.distance > 5100 && race.distance < 5150);
+    assert.equal(race.nitro, 100);
+    assert.equal(race.penalty, 0);
+  }
+});
+
+test('an on-course jump stays playable and a fast diagonal exit returns to the departure point', () => {
+  const track = new Track(getFreeMap('meadow'));
+  const race = new Race(track, getVehicle('falcon'), 'free');
+  race.start();
+  race.placeOnTrack(100, 0, track.headingAt(100) - Math.PI / 4);
+  race.speed = 80;
+  race.vertical.launch(8);
+  const timeline = new RaceTimeline(race);
+  timeline.advance(.1, idleControls());
+  assert.ok(race.airborne && !race.feedback.overturned);
+  for (let i = 0; i < 30 && !race.feedback.overturned; i++) timeline.advance(1 / 60, idleControls());
+  assert.ok(race.airborne && race.feedback.overturned);
+  const exit = track.project(race.position.x, race.position.z);
+  for (let i = 0; i < 240 && race.feedback.overturned; i++) timeline.advance(1 / 60, idleControls());
+  const pose = timeline.pose;
+  assert.ok(race.feedback.respawnHidden && !pose.crashRoll && !pose.airborne);
+  const returned = track.project(pose.position.x, pose.position.z);
+  assert.ok(Math.abs(returned.lane) < .001 && Math.abs(returned.distance - exit.distance) < .01);
+});
+
+test('free courses allow the shoulder, paved runouts and the Kirisame practice pad entrance', () => {
+  const track = new Track(getFreeMap('meadow'));
+  const race = new Race(track, getVehicle('falcon'), 'free');
+  race.start();
+  for (const d of [-129, 60, track.length + 99]) {
+    race.placeOnTrack(d, track.boundaryEdge - .1);
+    race.update(1 / 60, idleControls());
+    assert.ok(!race.feedback.overturned);
+  }
+  for (const d of [-131, track.length + 101]) {
+    race.placeOnTrack(d);
+    race.update(1 / 60, idleControls());
+    assert.ok(race.feedback.overturned);
+    for (let i = 0; i < 60 && race.feedback.overturned; i++) race.update(1 / 60, idleControls());
+    assert.ok(race.feedback.respawnHidden);
+    assert.ok(Math.abs(track.project(race.position.x, race.position.z).distance - (d < 0 ? 0 : track.length)) < .01);
+  }
+  const pad = new Race(new Track(getFreeMap('kirisame')), getVehicle('falcon'), 'free');
+  pad.start();
+  pad.heading = pad.travelHeading = Math.PI / 2;
+  pad.speed = 20;
+  for (let i = 0; i < 180; i++) pad.update(1 / 60, { ...idleControls(), throttle: true });
+  assert.ok(pad.position.x < -50 && !pad.feedback.overturned);
 });
 
 test('free map search combines categories with names and numbers without changing the selected map', () => {

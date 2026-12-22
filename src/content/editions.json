@@ -71,13 +71,15 @@
     "family": "f458", "spec": {"halfTrack":0.8335,"halfBase":1.35,"radius":0.365,"width":0.284,"rimInches":18,"nose":2.381,"tail":2.192,"bodyWidth":1.997,"height":1.251,"color":"ffffff","exhaustX":0.416,"exhaustY":0.33,"exhaustInset":0.035,"roofHeight":1.243}
   },
   "m4gt3": {
-    "name": "宝马 M4 GT3 EVO", "drive": "RWD", "type": "GT3", "power": 590, "weight": 1300, "description": "宽体前翼与高架尾翼，搭配醒目的蓝黄配色。",
-    "rearPrint": true, "liveries": {"m4gt3":"10 蓝黄","m4gt388":"88 黄蓝竞技","m4robo":"33 冰蓝 RoboMarkets","m4helix":"31 壳牌喜力","m4panther":"粉豹渐变","m4works":"1 白底 M 三色","m4blue33":"33 海蓝白标"},
+    "name": "宝马 M4 GT3 EVO", "drive": "RWD", "type": "GT3", "power": 590, "weight": 1300, "description": "宽体前翼与高架尾翼，可选蓝黄、白底 M 三色和蓝红像素迷彩等涂装。",
+    "rearPrint": true, "liveries": {"m4gt3":"10 蓝黄","m4gt388":"88 黄蓝竞技","m4robo":"33 冰蓝 RoboMarkets","m4helix":"31 壳牌喜力","m4panther":"粉豹渐变","m4works":"1 白底 M 三色","m4blue33":"33 海蓝白标","m4pixel":"1 蓝红像素迷彩"},
+    "variantBodies": {"m4pixel": {"nose":2.143,"tail":2.617,"height":1.357,"roofHeight":1.241}},
     "family": "m4", "spec": {"halfTrack":0.854,"halfBase":1.4585,"radius":0.348,"width":0.286,"nose":2.4935,"tail":2.5265,"bodyWidth":2.04,"height":1.44,"color":"ffffff","exhaustX":1.047,"exhaustY":0.218,"exhaustInset":0.008,"sideExhaust":{"z":-0.851,"rightOnly":true},"roofHeight":1.308}
   },
   "m4gaha": {
     "name": "宝马 M4 GT3 GAHA RACING", "drive": "RWD", "type": "GT3", "power": 590, "weight": 1300, "description": "CHINA GT 6 号车，缎面石墨灰车身配紫色双 U 形灯带，机盖与尾翼印有白色车队字标。",
     "rearPrint": true, "liveries": {"m4gaha":"6 CHINA GT 灰黑紫灯"},
+    "variantBodies": {"m4gaha": {"nose":2.143,"tail":2.618,"height":1.357,"roofHeight":1.241}},
     "family": "m4", "spec": {"halfTrack":0.854,"halfBase":1.4585,"radius":0.348,"width":0.286,"nose":2.4935,"tail":2.5265,"bodyWidth":2.04,"height":1.39,"color":"ffffff","exhaustX":1.047,"exhaustY":0.218,"exhaustInset":0.008,"sideExhaust":{"z":-0.851,"rightOnly":true},"roofHeight":1.308}
   },
   "hevo2": {

@@ -171,6 +171,13 @@ class Exotic(SportsCar):
                          (-.52,self.belt-.023,-.012),(.22,self.belt+.014,.085),
                          (b.base,rear,0),(self.z,self.tail,-.102)]
 
+        if self.model=='f40':
+            self.shoulder = [(self.f,.482,.403),(-1.612,.697,.26),(-1.225,.747,.06),
+                             (-.718,.77,.031),(.82,.818,.031),(b.base,.83,.014),(self.z,.849,.006)]
+            self.roof[1:5] = [(-.46,.996,.488),(-.301,1.054,.101),(-.062,1.062,0),
+                              (.41,1.057,-.044)]
+            self.quarter_window = (.022,.403,.06)
+
     def setback(self,d,u,v):
         if d>0:
             return (.086 if self.model=='f40' else .17)*abs(u)**4 + .044 + .065*ease(1-v/.35)
@@ -204,7 +211,10 @@ class Exotic(SportsCar):
         elif self.model=='f40':
             insert(flank,[(.275,.706,.786),(.552,.632,.863),(.733,.581,.867)],.018)
             insert(flank,[(.374,.254,.313),(.635,.136,.401),(.74,.156,.408)],.018)
-            rail(black,[flank(z,.602,.007) for z in steps(-.866,.846,28)],.011)
+            # The moulding is horizontal in axle space, independent of the haunch.
+            for start,stop in ((self.f+.06,-b.base-.338),(-b.base+.337,b.base-.345),
+                               (b.base+.353,self.z-.072)):
+                rail(black,[self.side(s,z,.489,.009) for z in steps(start,stop,28)],.011)
             for i in range(4):
                 z=1.623+i*.069
                 insert(flank,[(z,.31,.763),(z+.044,.369,.78)],.014)

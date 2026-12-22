@@ -71,7 +71,7 @@ export function classicSection(z: number, car: Classic, bottom: number, tuck: nu
 /** Alternating narrow arch rows and long door panels must share a clean
  * highlight. Derive normals from the panel tangents instead of weighting
  * each adjacent triangle by its area. Keep the inner arch lip independent. */
-export function smoothClassicPanels(shell: BufferGeometry, rows: Point[][]) {
+export function smoothPanelTangents(shell: BufferGeometry, rows: Point[][]) {
   const normals = shell.getAttribute('normal');
   const centre = new Vector3(), fore = new Vector3(), aft = new Vector3(), left = new Vector3(), right = new Vector3();
   for (let i=1; i<rows.length-1; i++) {

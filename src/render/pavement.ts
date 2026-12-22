@@ -17,6 +17,7 @@ export function buildPavement(root: THREE.Object3D, track: Track, sites: PassSit
   const tile = surfaceTile();
   const { theme } = track.definition;
   const surface = new THREE.MeshStandardMaterial({ name: 'road', color: theme.road, side: THREE.DoubleSide });
+  if (stage.mountainPass && !stage.scenery?.landscape) surface.userData.gunmaRoad = stage.id;
   const verge = new THREE.MeshStandardMaterial({ name: 'shoulder', color: theme.shoulder, side: THREE.DoubleSide });
   const strip = (left: number, right: number, material: THREE.MeshStandardMaterial) => {
     const mesh = ribbon(track, left, right, lane => Math.abs(lane) > half ? -.07 : .04, material, banks.pitch);
@@ -29,8 +30,8 @@ export function buildPavement(root: THREE.Object3D, track: Track, sites: PassSit
   road.name = 'rally-road';
   shoulders.name = 'pass-shoulders';
   root.add(road, shoulders);
-  const autumn = stage.id === 'akina' && !stage.scenery?.landscape;
-  verge.userData.mapleLitter = autumn;
+  const litter = stage.mountainPass && !stage.scenery?.landscape ? stage.id : undefined;
+  verge.userData.forestLitter = litter === 'akina' || litter === 'usui';
   bindRoadSurface(track, surface, tile, 'road');
   bindRoadSurface(track, verge, tile, 'shoulder');
   wheelWear(track, road.geometry);
@@ -46,7 +47,7 @@ export function buildPavement(root: THREE.Object3D, track: Track, sites: PassSit
     approaches.push(metres, +active, metres, +active);
   }
   road.geometry.setAttribute('bend', new THREE.Float32BufferAttribute(approaches, 2));
-  addFittings(root, track, sites, shade, road.geometry, sides, autumn);
+  addFittings(root, track, sites, shade, road.geometry, sides, litter);
   sides.forEach(side => side.dispose());
 }
 
@@ -74,10 +75,37 @@ function mapleDrift(random: () => number) {
   return patch;
 }
 
+// Sparse scree on the inside of the cut, mixed with folded, narrow leaves
+// on Route 18. Use the same millimetre coordinates as the stamped hardware.
+function shoulderDrift(random: () => number, forest: boolean) {
+  const patch: typeof hardware.stud = { p: [], c: [], i: [] };
+  const tone = new THREE.Color();
+  for (let n = 0; n < 8; n++) {
+    const leaf = forest && n % 3 !== 0;
+    const x = 420 * (random() - .5), z = 3100 * (random() - .5);
+    const yaw = random() * Math.PI, c = Math.cos(yaw), s = Math.sin(yaw);
+    const length = leaf ? 54 + 47 * random() : 21 + 33 * random();
+    const width = length * (leaf ? .39 : .78);
+    const base = patch.p.length / 3;
+    tone.set(leaf ? (n % 2 ? '#946637' : '#918844') : '#827c6e').multiplyScalar(.63 + .69 * random());
+    patch.p.push(x, z, leaf ? 18 : length * .69);
+    patch.c.push(tone.r * 1110, tone.g * 1110, tone.b * 1110);
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI / 3;
+      const u = length * Math.cos(angle), v = width * Math.sin(angle) * (.69 + .5 * random());
+      patch.p.push(x + c*u - s*v, z + s*u + c*v, 4 + 6 * random());
+      const light = 460 + 340 * random();
+      patch.c.push(tone.r * light, tone.g * light, tone.b * light);
+      patch.i.push(base, base + 1 + i, base + 1 + (i + 1) % 6);
+    }
+  }
+  return patch;
+}
+
 // Project directly onto the two triangles of the rendered ribbon. Sampling
 // the centreline again at the stud can bury it on the inside of a hairpin.
 function addFittings(root: THREE.Object3D, track: Track, sites: PassSites, shade: Shade,
-  road: THREE.BufferGeometry, sides: THREE.BufferGeometry[], autumn: boolean) {
+  road: THREE.BufferGeometry, sides: THREE.BufferGeometry[], litter?: Track['definition']['id']) {
   const xyz: number[] = [], rgb: number[] = [], uv: number[] = [], indices: number[] = [];
   const half = track.roadWidth / 2;
   const point = new THREE.Vector3(), temp = new THREE.Vector3();
@@ -109,19 +137,24 @@ function addFittings(root: THREE.Object3D, track: Track, sites: PassSites, shade
     const side = Math.sign(uphillSide(f.rx, f.rz)) || 1;
     place(row, sides[side > 0 ? 1 : 0], side * (half + .67), hardware.drain);
   }
-  if (autumn) {
-    const random = mapRandom(33);
-    const patches = Array.from({ length: 8 }, () => mapleDrift(random));
+  if (litter) {
+    const autumn = litter === 'akina', forest = litter === 'usui';
+    const random = mapRandom(autumn ? 33 : forest ? 18 : litter === 'myogi' ? 196 : 4);
+    const patches = Array.from({ length: 8 }, () => autumn ? mapleDrift(random) : shoulderDrift(random, forest));
     for (let row = 1; row < coords.count / 2 - 1; row++) {
       const d = coords.getY(row * 2) * 5;
       if (Math.abs(d - sites.tunnel) < 46 || Math.abs(d - sites.bridge) < 28) continue;
       // Leave drainage grates, the start grid and all road paint exposed.
       if (d < 25 || d > track.length + 30 || row % 9 === 1) continue;
-      const density = d > track.length - 260 ? .62 : .19 + .17 * Math.cos(d * .074);
+      const density = autumn && d > track.length - 260 ? .62 : .19 + .17 * Math.cos(d * .074);
+      const f = track.sample(d);
       for (const side of [-1,1]) {
-        if (random() > density) continue;
+        const uphill = uphillSide(f.rx, f.rz) * side;
+        const amount = autumn ? 1 : forest ? .91 : (litter === 'myogi' ? .61 : .31) * (1 + .77 * uphill);
+        if (random() > density * amount) continue;
         const patch = patches[Math.floor(random() * patches.length)];
-        place(row, sides[side > 0 ? 1 : 0], side * (half + .53 + .29 * random()), patch);
+        const inset = autumn ? .53 + .29 * random() : .76 + .24 * random();
+        place(row, sides[side > 0 ? 1 : 0], side * (half + inset), patch);
       }
     }
   }

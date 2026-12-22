@@ -12,7 +12,7 @@ const metals = new Set(['Forged', 'Bright rim', 'Polished chrome', 'Graphite', '
 
 /** Work in the exported wheel frame (+X faces out on both sides). The bead
  * seat follows the innermost tyre loop, even on staggered and scaled axles. */
-function bead(tyre: THREE.BufferGeometry, inset: number) {
+export function tyreBead(tyre: THREE.BufferGeometry, inset = 0) {
   const p = tyre.getAttribute('position');
   let min = Infinity;
   for (let i = 0; i < p.count; i++) {
@@ -120,7 +120,7 @@ export function finishCarWheels(wheels: THREE.Object3D[], vehicle: VehicleDefini
       }
       if (seen.has(geometry)) continue;
       seen.add(geometry);
-      radius ||= bead(tyre, inset);
+      radius ||= tyreBead(tyre, inset);
       finishCasting(geometry, halfWidth, radius, dish, disc);
       if (disc) mapRotor(geometry, halfWidth, radius, material.color, rotor!.color);
     }

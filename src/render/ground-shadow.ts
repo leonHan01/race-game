@@ -5,8 +5,8 @@ import type { TrackPoint } from '../simulation/track';
 /** One static alpha mask, including the darker tyre contacts. Its coordinates
  * are in the same local space as the hubs, before the vehicle root scale. */
 export function contactShadow(halfWidth: number, halfLength: number, track: number,
-  base: number, tyreWidth: number, car?: { nose: number; terrain?: boolean; middleAxle?: boolean; rearAxle?: RoadAxle }) {
-  const { nose, terrain, middleAxle, rearAxle } = car ?? {};
+  base: number, tyreWidth: number, car?: { nose: number; terrain?: boolean; middleAxle?: boolean; middleAxleZ?: number; rearAxle?: RoadAxle }) {
+  const { nose, terrain, middleAxle, middleAxleZ = 0, rearAxle } = car ?? {};
   const bike = track === 0;
   const width = halfWidth * (bike ? 3.9 : 3.1), length = halfLength * 2.85;
   const size = 96;
@@ -14,12 +14,12 @@ export function contactShadow(halfWidth: number, halfLength: number, track: numb
   const stride = size * 2;
   const pixels = new Uint8Array(size * stride);
   const tail = nose === undefined ? halfLength : 2 * halfLength - nose;
-  const symmetric = !rearAxle && (nose === undefined || nose === tail);
+  const symmetric = !rearAxle && !middleAxleZ && (nose === undefined || nose === tail);
   for (let y = 0; y < (symmetric ? size / 2 : size); y++) {
     const z = Math.abs((y + .5) / size - .5) * length;
     const axle = y < size / 2 ? rearAxle : undefined;
     const tyre = axle?.width ?? tyreWidth;
-    const dz = (middleAxle ? Math.min(z, Math.abs(z - base)) : z - base) / (bike ? .21 : tyre * .45 + .09);
+    const dz = (middleAxle ? Math.min(Math.abs((y < size / 2 ? z : -z) - middleAxleZ), Math.abs(z - base)) : z - base) / (bike ? .21 : tyre * .45 + .09);
     // With the plane rotated onto XZ, the first data row is at positive Z.
     const v = z / (y < size / 2 ? tail : nose ?? halfLength);
     const row = y * stride;

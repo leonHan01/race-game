@@ -1,3 +1,4 @@
+import { passStone } from './pass-textures';
 import { rockGeometry, rootPatch, understoryMaterial, understoryPatch } from './ecology';
 import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
@@ -48,6 +49,7 @@ export function buildVerges(root: THREE.Object3D, track: Track, stage: StageDefi
       mesh.material = material.clone();
       mesh.material.name = 'bedrock';
       mesh.material.userData.landscape = landscape;
+      passStone(mesh.material, stage);
     }
     mesh.name = 'verge-' + name;
     mesh.count = 0;

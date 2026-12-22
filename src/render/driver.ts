@@ -10,9 +10,44 @@ const clamp = THREE.MathUtils.clamp;
 const gripRadius = .158;
 const suit = '#23394b', stripe = '#f7ab38', ivory = '#f5f2df', rubber = '#121c27';
 
+// Corrections in metres from the authored seat, shared across liveries.
+// Narrow canopies need room for head turns. Raked windscreens also
+// need clearance for the upper glove at full lock.
+type Shell = NonNullable<VehicleDefinition['edition']> | VehicleDefinition['id'];
+const seatOffsets: Partial<Record<Shell, [number, number, number]>> = {
+  pulse: [0, -.060, 0], thunder: [0, -.035, 0],
+  gtr: [0, -.026, 0], r35zero: [0, -.026, 0], mustanggt3: [0, -.025, 0],
+  brz: [0, -.045, 0], grsupra: [0, -.045, 0],
+  laurel: [0, -.024, .045], morgangt3: [0, -.030, 0],
+  valkyrie: [.040, -.010, 0], scg003c: [.030, -.010, 0],
+  zonda: [.015, 0, 0], senna: [.015, 0, 0], huayra: [.084, 0, 0],
+  jaguarsv: [.035, 0, 0], corvettecx: [.040, 0, 0], corvettecxr: [.040, 0, 0],
+  wrxsti: [0, 0, -.104],
+};
+
+const steeringColumns: Partial<Record<Shell, { y: number; z: number; tilt: number }>> = {
+  laurel: { y: -.262, z: -.334, tilt: -.12 },
+  morgangt3: { y: -.237, z: -.317, tilt: -.22 },
+  mustanggt3: { y: -.222, z: -.366, tilt: -.39 },
+};
+
+// These wheel tubs intrude into the left footrest, independently of
+// the pedal travel on the right. Use the body ID for all paint variants.
+const shortFootrests = new Set<Shell>([
+  'p911', 'f40', 'quartz', 'spire', 'gt3rs', 'gt3r', 'ae86', 'grsupra', 'exigegt3',
+  'bronco', 'jimny', 'oryx', 'ibex', 'lynx',
+]);
+
+export function driverSeat(vehicle: VehicleDefinition) {
+  const seat = authoredSeat(vehicle);
+  const offset = seatOffsets[vehicle.edition ?? vehicle.id];
+  if (offset) seat.add(new V(...offset));
+  return seat;
+}
+
 // Head centres relative to the seat backs in the Blender coachwork.
 // Road cars use ground level. The off-road root follows the axle datum.
-export function driverSeat(vehicle: VehicleDefinition) {
+function authoredSeat(vehicle: VehicleDefinition) {
   const road = roadSpec(vehicle);
   if (road) {
     const driver = vehicle.racer?.driver ?? vehicle.sports?.driver ?? vehicle.electric?.driver;
@@ -127,8 +162,11 @@ export class Driver {
   readonly wheel = new THREE.Bone();
   readonly torso = new THREE.Bone();
   readonly limbs;
+  private readonly ankleY: number;
+  private readonly footrestZ: number;
+  private readonly pedalZ: number;
   private readonly column = new THREE.Bone();
-  private readonly wheelTilt = new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), -.39);
+  private readonly wheelTilt = new THREE.Quaternion();
   private readonly axis = new V(0, 0, 1);
 
   // Only share within a fleet disposed as one unit. Pose and skeleton stay local.
@@ -136,13 +174,27 @@ export class Driver {
     this.head.name = 'driver-helmet';
     this.wheel.name = 'steering-wheel';
     this.torso.name = 'driver-torso';
-    this.wheel.position.set(0, -.222, -.427);
+    const shell = vehicle.edition ?? vehicle.id;
+    const column = steeringColumns[shell];
+    this.wheelTilt.setFromAxisAngle(new V(1, 0, 0), column?.tilt ?? -.39);
+    this.wheel.position.set(0, column?.y ?? -.222, column?.z ?? -.427);
     this.column.position.copy(this.wheel.position);
     this.column.quaternion.copy(this.wheelTilt);
+    const seat = driverSeat(vehicle);
+    const scale = vehicle.racer?.driver?.scale ?? 1;
+    // Road shells use ground level. Allow 24 cm for the floor and 8 cm
+    // for the rotating heel. Bend the knees outward around the wheel.
+    const restingY = -.798;
+    const raisedFloor = shell === 'relay' || shell === 'oryx' || shell === 'lynx';
+    this.ankleY = roadSpec(vehicle) ? Math.max(restingY, (.32 - seat.y) / scale) : raisedFloor ? -.688 : restingY;
+    const shortBay = shell === 'wrxsti' || shell === 'broncor' || shell === 'fordgt';
+    this.pedalZ = shortBay ? -.622 : -.702;
+    this.footrestZ = shortFootrests.has(shell) ? -.596 : this.pedalZ;
+    const kneeSpread = .11 + 4 * (this.ankleY - restingY);
     this.limbs = [-1, 1].map(side => ({
       side, foot: new THREE.Bone(), shoulder: new V(), grip: new V(), hip: new V(side * .097, -.55, -.07),
       arm: new Limb(new THREE.Bone(), new THREE.Bone(), .296, new V(side * .55, -1, .18)),
-      leg: new Limb(new THREE.Bone(), new THREE.Bone(), .404, new V(side * .11, 1, -.2)),
+      leg: new Limb(new THREE.Bone(), new THREE.Bone(), .404, new V(side * kneeSpread, 1, -.2)),
     }));
     const bones = [this.head, this.torso, this.column, this.wheel];
     for (const { foot, arm, leg } of this.limbs) bones.push(foot, arm.upper, arm.lower, leg.upper, leg.lower);
@@ -153,8 +205,8 @@ export class Driver {
     this.mesh.add(...bones);
     this.mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
     this.mesh.boundingSphere = poseBounds.clone();
-    this.mesh.position.copy(driverSeat(vehicle));
-    this.mesh.scale.setScalar(vehicle.racer?.driver?.scale ?? 1);
+    this.mesh.position.copy(seat);
+    this.mesh.scale.setScalar(scale);
     this.pose(0, 0);
   }
 
@@ -246,11 +298,11 @@ export class Driver {
       arm.solve(shoulder, grip);
       const press = side > 0 ? brake + gas : 0;
       const x = side < 0 ? -.133 : .144 - .115 * brake;
-      const z = -.702 - .048 * press;
+      const z = side < 0 ? this.footrestZ : this.pedalZ - .048 * press;
       const tilt = .51 - .26 * press;
       // Hips are fixed. A stationary pedal leaves the entire leg unchanged.
       if (foot.position.x === x && foot.position.z === z && foot.rotation.x === tilt) continue;
-      foot.position.set(x, -.798, z);
+      foot.position.set(x, this.ankleY, z);
       foot.rotation.x = tilt;
       leg.solve(hip, foot.position);
     }

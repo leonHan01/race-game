@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>灯角与翼子板 · 曲面对照</title>
+<style>
+*{box-sizing:border-box}
+body{color:#e8edf0;background:#101419;font:15px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin:0 auto;max-width:1160px;padding:28px 20px}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,38px)}h2{font-size:18px}
+p,small{color:#abb7c4}p{max-width:76ch;margin:8px 0}
+a,strong{color:#86e3cc}a{text-underline-offset:4px}
+nav,.row,header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{margin-bottom:18px}header{margin:24px 0 8px}
+.row{display:grid;grid-template-columns:1fr 1fr .75fr;gap:6px}
+figure{margin:0;position:relative;aspect-ratio:720/440;overflow:hidden;background:#222930}
+figure img{position:absolute;width:200%;top:calc(var(--i) * -100%);left:0}
+figure:nth-child(2) img{left:-100%}
+b{position:absolute;left:8px;top:8px;border-radius:4px;background:#101419dd;padding:2px 9px;font-size:13px;font-weight:500}
+.row a{align-self:stretch;position:relative}
+.row a img{width:100%;height:100%;object-fit:contain;position:absolute}
+footer{border-top:1px solid #3b4552;margin-top:28px;padding-top:12px}
+@media(max-width:700px){body{padding:16px 10px}.row{grid-template-columns:1fr 1fr}.row a{grid-column:1/-1;height:150px}b{font-size:11px;top:4px;left:4px}header{gap:4px}}
+</style>
+<nav><small>DUSTLINE　/　车身复核</small><a href="vehicle-references.md">车辆参考资料</a></nav>
+<h1>灯角与翼子板</h1>
+<p>对比同一位置的漆面反光。红色为统一检查色，白色标出发光面。离线投影只展示曲面和遮挡关系，灯罩材质与实际光效需在游戏中查看。</p>
+<p>每个标记区域取 3 × 3 个采样点，沿横向 150 毫米的弦测量中点向内偏移的最大值。数字仅代表图示一侧的局部截面，不能用来衡量整车与照片的相似度。点击参考图可查看原图。</p>
+<main></main>
+<footer><a href="../tests/lamp-seats.test.ts">双侧测量位置与检查方法</a>　·　<a href="../src/render/finish-panels.ts">车身曲面处理</a></footer>
+<script>
+const rows = [
+  ['小鹏 G6','g6-f','15.4','6.5'],
+  ['小鹏 P7','p7-f','18.1','4.9'],
+  ['宝马 M4','m4-f','8.0','2.2'],
+  ['宝马 M4 Clubsport','m4-f','25.7','13.1'],
+  ['迈凯伦 P1 · 后翼子板','p1-r','10.9','5.0'],
+  ['布加迪 Veyron','veyron-f','8.7','3.6'],
+  ['兰博基尼 Huracán','huracan-f','10.1','4.6'],
+  ['保时捷 911 GT3 RS','gt3rs-f','7.7','2.3'],
+  ['保时捷 911 GT3 R','gt3r-f','5.1','0.8'],
+];
+document.querySelector('main').innerHTML=rows.map(([name,ref,before,after],i)=>{
+  const photo='../public/showroom/'+ref+'.webp';
+  return `<section style="--i:${i}"><header><h2>${name}</h2>
+    <span>局部内凹　${before} → <strong>${after} 毫米</strong></span></header>
+    <div class="row">
+    ${['调整前','调整后'].map(label=>`<figure><img src="previews/panel-finish.webp" alt="${name}${label}"><b>${label}</b></figure>`).join('')}
+    <a href="${photo}"><img src="${photo}" alt="${name}参考图"><b>${i===3?'同系 M4 参考':'展厅参考'}</b></a>
+    </div></section>`;
+}).join('');
+</script>
+</html>

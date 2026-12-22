@@ -1,7 +1,70 @@
 import { pickupScale } from '../content/velocity';
 import * as THREE from 'three';
 import { fuelRoadSpec, type VehicleDefinition } from '../content/vehicles';
-import { fitting, mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
+import { fitting, mergeVehicleGeometry, tintGeometry, vehicleSurface } from './vehicle-geometry';
+
+// ANVIL's cab is a separate pressing. Insert a parallel section through
+// its straight roof and belt, keeping the backlight and rear pillar rigid.
+function superCab(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>) {
+  const geo = mesh.geometry, p = geo.attributes.position, material = mesh.material.name;
+  const indices = geo.index!;
+  const kept: number[] = [];
+  for (let i=0; i<indices.count; i+=3) {
+    const a = indices.getX(i), b = indices.getX(i+1), c = indices.getX(i+2);
+    const z = (p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
+    const y = Math.max(p.getY(a),p.getY(b),p.getY(c));
+    // Discard the separate racing stays and blower, never the bed skin.
+    if ((material === 'Graphite' || material === 'Bright rim') && z>.725 && z<2.13 && y>.639) continue;
+    if (material !== 'Paint_anvil' && z < -.93 && z > -1.43 && y > .58 &&
+        Math.max(Math.abs(p.getX(a)), Math.abs(p.getX(b)), Math.abs(p.getX(c))) < .61) continue;
+    kept.push(a,b,c);
+  }
+  if (kept.length !== indices.count) geo.setIndex(kept);
+  if (!['Paint_anvil','Tinted glass','Graphite'].includes(material)) return;
+  for (let i=0; i<p.count; i++) {
+    const z = p.getZ(i), y = p.getY(i);
+    if (z<.08 || z>.717 || y<.57) continue;
+    const shift = .29 * THREE.MathUtils.clamp((z-.08)/.27,0,1);
+    if (material === 'Paint_anvil' && y<=.637 && Math.abs(p.getX(i))>.844) continue;
+    p.setZ(i,z+shift);
+  }
+}
+
+// Press only the door sheet inward between the two lips of the duct.
+// The wheel arches, glass and longitudinal dimensions remain fixed.
+function sculptDoor(geometry: THREE.BufferGeometry, datum: number) {
+  const {position:p, normal:n} = geometry.attributes;
+  function depth(y: number,z: number) {
+    const upper = .738-.39*Math.max(0,z-.16);
+    const lower = .342+.102*Math.abs(z+.17);
+    return .058 * THREE.MathUtils.smoothstep(z,-.866,-.162) *
+      (1-THREE.MathUtils.smoothstep(z,.42,.767)) *
+      THREE.MathUtils.smoothstep(y,lower,lower+.102) *
+      (1-THREE.MathUtils.smoothstep(y,upper-.094,upper));
+  }
+  for (let i=0; i<p.count; i++) {
+    const x=p.getX(i), y=p.getY(i)+datum, z=p.getZ(i);
+    if (Math.abs(x)<.81 || z<-.88 || z>.78 || y<.33 || y>.75) continue;
+    const sign = Math.sign(x);
+    p.setX(i,x-sign*depth(y,z));
+    const dy = (depth(y+.001,z)-depth(y-.001,z))*500;
+    const dz = (depth(y,z+.001)-depth(y,z-.001))*500;
+    const nx = n.getX(i), ny=n.getY(i)+sign*nx*dy, nz=n.getZ(i)+sign*nx*dz;
+    const length = Math.hypot(nx,ny,nz) || 1;
+    n.setXYZ(i,nx/length,ny/length,nz/length);
+  }
+}
+
+// Build the mouth on the return of the sculpted door. Section coordinates
+// are [z, bottom, top, half-width] in the unscaled 458 axle frame.
+function sideDuct(side: number, datum: number) {
+  const rows = [[.344,.527,.542,.909],[.394,.482,.577,.914],[.45,.433,.596,.926],
+    [.537,.422,.572,.943],[.637,.425,.523,.957],[.732,.456,.479,.969]];
+  return vehicleSurface(rows.length-1,3,(u,v) => {
+    const [z,lo,hi,w] = rows[Math.round(u*(rows.length-1))];
+    return [side*(w+.009*Math.abs(2*v-1)),THREE.MathUtils.lerp(lo,hi,v)-datum,z];
+  },side>0);
+}
 
 // Work on the loader's private scene before the hubs are detached. The same
 // parts then appear in the garage, in a race and in a translucent replay.
@@ -26,6 +89,7 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
     }
     for (const node of body.children) {
       if (!(node instanceof THREE.Mesh)) continue;
+      superCab(node);
       // Flatten the race truck's rear airfoil into a tailgate cap before scaling.
       const p = node.geometry.attributes.position;
       for (let i = 0; i < p.count; i++) {
@@ -43,6 +107,7 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
     if (m.name === 'Stock 09') node.visible = false;
     if (m.name === 'Paint_' + vehicle.edition) {
       m.color.set('#' + spec.color);
+      if (id === 'laferrari') sculptDoor(node.geometry,body.position.y);
       if (id === 'laferrari' || id === 'rs992') {
         const { position, color } = node.geometry.attributes;
         for (let i = 0; i < position.count; i++) {
@@ -64,7 +129,7 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
         break;
       case 'laferrari':
         panel(dark, s*.313,.746,-1.65,.16,.052,.42,-.22,s*.22);
-        panel(dark, s*.923,.48,.58,.125,.27,.408,-.31,-s*.11);
+        part(sideDuct(s,body.position.y),dark);
         for (let i=0;i<5;i++) panel(dark,s*.475,1.036-i*.023,1.1+.145*i,.272,.037,.075,.13);
         break;
       case 'rs992':
@@ -72,14 +137,14 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
         break;
       case 'f150raptor':
         panel(dark,s*1.074,.385,0,.154,.086,2.17);
-        panel(dark,s*.886,1.377,1.045,.082,.539,.079,.54);
+        part(vehicleSurface(1,4,(u,v) => [s*(.918-.103*v),1.348+.466*v-body.position.y,
+          .323+.133*u-.01*v],s>0),dark);
+        panel(dark,s*.966,.976,.453,.01,.738,.015);
         break;
     }
   }
   switch (id) {
     case 'f150raptor':
-      panel(dark,0,1.63,.91,1.848,.078,.086);
-      for (let i=-2;i<=2;i++) panel('#ffb038',i*.177,1.633,.855,.116,.047,.042);
       panel(dark,0,.634,-2.643,1.32,.115,.139);
       for (let i=-1; i<=1; i++) panel('#ff9e16',i*.154,.948,-2.653,.068,.032,.049);
       break;

@@ -2,6 +2,57 @@
 
 在「经典竞速 → 选择地图 → 技术挑战」或「自由探索 → 选择地图 → 公路」中选择赛道。使用默认景观可看到下列地标。四条赛道的里程、落差、弯道和地标位置都按游戏节奏设计。链接指向实拍原图或图集，游戏无需联网加载照片。
 
+## 沿途建筑、路牌与桥隧
+
+| 实拍参考 | 从公路上能辨认的细节 | 游戏中的处理 |
+| --- | --- | --- |
+| [榛名湖畔的县道 33 号店铺](https://4travel.jp/travelogue/11774546) | 两层店面、暗红坡屋顶和卷帘门连成街景，屋檐下有自动售货机。 | 秋名山起终点附近选用红褐色金属屋顶，二楼外廊有细栏杆。卷帘门、日文木牌、窗框和售货机分层布置。 |
+| [赤城山姬百合停车场](https://www.maebashi-cvb.com/course/8238) | 蓝底停车标志旁有白色指路板，林间空地与道路相接。 | 案内所优先选在右侧边坡放缓处，留出牧场视野。停车标志配白色副牌，终点木亭增加斜撑、柱脚和檐沟。 |
+| [妙义山道之站入口](https://gunma-kanko.jp/features/382) · [停车场和木屋](https://saigetsufutai.jp/entry/%E5%A6%99%E7%BE%A9%E5%B1%B1-pentax-kf-2025-11-26) | 导向牌和停车牌分开布置，三角屋顶靠着山脚。 | 道之站一侧用深灰屋面、物产馆招牌、木质货箱和檐下展示台，公路上的蓝牌保留日文、英文和县道编号。 |
+| [碓冰峠茶屋](https://livejapan.com/en/in-tokyo/in-pref-nagano/in-nagano-suburbs/article-a0001718/) | 深色木立面、蓝色布幌、暖色灯笼和长凳围绕入口。 | 茶屋采用窄木格、蓝色力饼门帘和檐下长凳。玻璃反光随视角变化，夜间窗户和售货机显示暖光。 |
+| [前桥的配电杆](https://takasaki.keizai.biz/photoflash/7030/) · [榛名街道弯道标识](https://note.com/dear_plover4982/n/nf99c9803c01d) | 混凝土杆上有金属固定件和分层电缆，蓝白标牌在林下依旧醒目。 | 电杆上细下粗，带横担、绝缘子、变压器和黄黑护套。电线按两端高度和跨距下垂。大牌改用双立柱，背后有压条和抱箍，牌面按入射视角模拟反光。 |
+| [碓冰第三桥梁](https://dora-tabi.com/usui-meganebashi/) · [碓冰湖步桥](https://greengoblin.seesaa.net/article/202110article_7.html) | 红砖拱桥的墩帽、檐口和拱底明暗分明，湖面上的红桥有细栏杆、砖铺桥面和石质端柱。 | 拱桥保留四孔净空，补上分层墩帽、排水管和泛白的雨水痕。步桥的铺砖顺着桥面弧线延伸，远处渐隐细砖缝。 |
+| [碓冰峠旧铁路第六隧道](https://api.online.bunka.go.jp/heritages/detail/177252) · [群马山区隧道检修通道](https://radiate.jp/20180824/kanetsu-tunnel_2018/) | 旧铁路洞口有红砖拱券，检修通道内有成排灯具、管线与支架。 | 碓冰峠的虚构公路隧道借用旧铁路的砖色。四条山路的隧道使用连续线管、检修箱、潮湿墙脚，沿原有六米灯距在侧壁和路面模拟灯光。 |
+
+建筑、供电线路和公路桥隧均为游戏场景设计。店名、铺面数量和位置按赛道取舍，未照搬实景商号或交通指示。布置时检查坡度、相邻回头弯和地标占地，地形不合适就跳过。楼面招牌、橱窗和售货机共用一张 512 × 1024 的图集。灯光使用材质模拟，不增加逐灯实时光源。低画质跳过墙面雨痕、砖缝等细节。
+
+## 远山与天空
+
+| 实拍参考 | 观察重点 | 赛道中的处理 |
+| --- | --- | --- |
+| [秋名山原型 · 榛名山与伊香保](https://onsenista.com/onsen-area/ikahoonsen/) | 秋林色带沿圆润的峰顶起伏，天空仍然偏蓝。 | 近岭保留铜红、金黄和暗绿，远山逐层偏冷。[榛名湖](https://www.jal.co.jp/jp/ja/dom/area/kanto/kita-kanto/)按标高数据中的平坦湖面着色，靠岸处映出秋林。暖光集中在向阳一侧的薄霭和云缘。 |
+| [赤城山 · 白桦牧场](https://sdknz610.exblog.jp/237117971/) | 草坡上方视野开阔，林线与天空之间反差清晰。 | 将林线和后方山峰分开。低云底部偏蓝灰，云隙透光，草坡、林冠和路面共用移动云影。 |
+| [妙义山 · 樱之里](https://www.town.shimonita.lg.jp/kanko/m03/m02/m01/03.html) | 岩峰的缺口和竖向沟壑在晴空下格外清楚。 | 减少远处散射和低云覆盖，在陡壁保留岩缝、自阴影和零星灌木。 |
+| [碓冰峠 · 见晴台](https://www.slow-style.com/course/drivedate/) | 几道深浅不同的山脊交叠，谷底比山顶更白。 | 远岭偏蓝灰，雾带沿低处起伏。下坡时近岭移动得更快，山谷里保留前后层次。 |
+
+[离线生成脚本](../scripts/bake-gunma.ts)从日本国土地理院的[标高瓦片](https://maps.gsi.go.jp/development/demtile.html)沿各个方向采样。近岭取约 0.68 至 5.9 公里，远山取约 4.78 至 20.7 公里。为配合虚构路线的起跑方向和视野，调整了观察点、方位和垂直比例，再按日照方向计算坡面受光和遮挡，添加林冠与岩石。山形不能用于地理定位。实拍只用于对照。
+
+八张带透明通道的 WebP 共约 1.67 MiB。每次只加载当前赛道的两张，切换天气时沿用同一组山形。低画质跳过云层内部的多次采样和动态云影。自选景观继续使用对应主题的山景。
+
+出典：国土地理院ウェブサイト。地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。[使用条件](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) · [随资源分发的来源说明](../public/scenery/gunma/CREDITS.txt)
+
+## 驾驶视角下的近景
+
+| 公路实拍 | 对照细节 | 游戏中的处理 |
+| --- | --- | --- |
+| [榛名山弯道](https://note.com/dear_plover4982/n/nf99c9803c01d) | 灰色沥青有裂纹和浅轮迹，护栏呈银灰色。 | 秋名山保留秋色，磨亮轮迹附近的骨料，护栏接缝加深，路肩草穗偏金褐色。 |
+| [赤城山 4 号县道](https://waigaya-base.honda.co.jp/announcements/z0hwn9y5v7svmqkt) | 绿荫下的边坡有苔藓，白边线和橙色中线清晰。 | 较浅的钢护栏衬托绿坡，路边采用细长草叶和浅色穗头，碎石主要分布在山侧。 |
+| [妙义山 196 号县道](https://grand-touring-japan.travel.coocan.jp/roadofjapan/kanto/myogi/index.htm) | 弯前红色横带与灰色路面相间，护栏沿山壁转弯。 | 部分预警弯前布置红褐色防滑带，轮迹经过处褪色。路堑、凸出的岩块和散落碎石使用相同的矿物纹理。 |
+| [碓冰峠旧道 25 号弯](https://note.com/chatareau/n/n7968b6a5f11e) | 深色护栏旁堆积落叶和砂砾。 | 钢板改为深灰涂层，反光片保留亮边。护栏脚下混合窄叶和石粒，林下阔叶向外下垂，潮湿岩缝中的苔色更深。 |
+
+四条道路的沥青颜色和高度使用同一组纹理坐标，补丁沿道路方向分布。螺栓起伏对应护栏贴图中的接头，螺栓下方和钢板下缘保留轻微污迹。近处草叶按坡度贴地，距离超过 23 米时完全淡出。低画质跳过新增的高度纹理采样与护栏凹凸计算。防滑带和路面修补仅影响外观，抓地力、护栏碰撞面和路线保持原值。
+
+## 林冠、山形与明暗对照
+
+| 实景参考 | 照片中的特征 | 对应的场景调整 |
+| --- | --- | --- |
+| [秋名山原型 · 榛名山秋季公路](https://jafmate.jp/drive/driveroute_20231120.html) | 金黄与铜红的树冠沿路连成片，枝叶之间能看见亮斑。 | 枫树横向舒展，近树和远坡按同一片林带渐变，保留尚未变色的橄榄绿。山脊采用较宽的起伏。 |
+| [赤城山 · 新坂平白桦牧场](https://sdknz610.exblog.jp/237117971/) | 近处杜鹃受光，后方是开阔草坡和深色林缘。 | 起步直道左侧放缓坡度，草坡中央留空，边缘的白桦树身较高，低枝较少。 |
+| [妙义山 · 县道 196 号](https://jafmate.jp/drive/driveroute_20241027.html) | 灰色岩壁从深绿树林间拔起，山顶呈锯齿形。 | 相邻岩峰沿共同方向伸展，岩面纵沟加深，峰顶缺口和岩台上的灌木错开分布。 |
+| [碓冰峠 · 旧国道 18 号](https://www.tohge-project.jp/tohge/?id=10) | 密林向弯道上方合拢，亮黄绿树梢下是冷色树影。 | 抬高下层枝叶，靠路树木向空隙倾斜，背坡沟谷加深，林冠高处保留透光。 |
+
+沿日照方向扫描山地高度，分别计算坡面、路堑、路面和树冠所处的阴影。每棵近路树按实际枝簇位置、树高、倾角和道路纵坡投影，沿用最大 256 KiB 的单通道路面贴图。开启实时阴影时，近处逐渐减弱预计算的直射光遮挡，避免路面重复变暗。树干、树冠和岩壁共用路面的云影，低画质关闭这层动态光照。
+
 ## SS 26 碓冰峠下坡 · 6.60 公里 · 落差 370 米
 
 从轻井泽一侧沿旧国道 18 号往横川方向下山，依次经过熊之平、眼镜桥和碓冰湖。赛道压缩了实际路程和弯道数量，以下里程均为游戏内位置。
@@ -49,11 +100,11 @@
 
 ### 贴图来源
 
-以下 5 张贴图来自 Poly Haven 的 [CC0 资源库](https://polyhaven.com/license)。使用 1024 × 1024 原图转为 WebP，共 1,868,488 字节。赛道实拍用于观察构图和地标，未收录进资源包。
+以下 7 张贴图来自 Poly Haven 的 [CC0 资源库](https://polyhaven.com/license)。使用 1024 × 1024 原图转为 WebP，共 2,045,168 字节。赛道实拍用于观察构图和地标，未收录进资源包。
 
 | 来源 | 本地文件 | 用途 |
 | --- | --- | --- |
-| [Asphalt 02](https://polyhaven.com/a/asphalt_02) | [沥青](../public/scenery/gunma/asphalt_02_diff.webp) | 四条山路的骨料、裂纹和轮迹附近的磨损 |
-| [Mossy Rock](https://polyhaven.com/a/mossy_rock) | [苔岩](../public/scenery/gunma/mossy_rock_diff.webp) | 四条山路的石壁、妙义山的高岩柱 |
-| [Forest Floor](https://polyhaven.com/a/forest_floor) | [林地](../public/scenery/gunma/forest_floor_diff.webp) | 秋名山路肩的碎叶与泥土 |
+| [Asphalt 02](https://polyhaven.com/a/asphalt_02) | [沥青](../public/scenery/gunma/asphalt_02_diff.webp) · [高度](../public/scenery/gunma/asphalt_02_disp.webp) | 四条山路的骨料、裂纹和轮迹附近的磨损 |
+| [Mossy Rock](https://polyhaven.com/a/mossy_rock) | [苔岩](../public/scenery/gunma/mossy_rock_diff.webp) · [高度](../public/scenery/gunma/mossy_rock_disp.webp) | 四条山路的石壁、妙义山的高岩柱 |
+| [Forest Floor](https://polyhaven.com/a/forest_floor) | [林地](../public/scenery/gunma/forest_floor_diff.webp) | 秋名山、碓冰峠路肩的碎叶与泥土 |
 | [Brick Wall 09](https://polyhaven.com/a/brick_wall_09) | [砖面](../public/scenery/gunma/brick_wall_09_diff.webp) · [法线](../public/scenery/gunma/brick_wall_09_nor_gl.webp) | 碓冰峠眼镜桥的红砖、灰缝和表面起伏 |

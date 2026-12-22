@@ -144,10 +144,12 @@ test('a crash skips record saving, reveals a failure promptly and keeps only the
   assert.equal(resultCalls, 0); reveal!(); assert.equal(resultCalls, 1);
 });
 
-test('result screen waits three seconds after the finish transition', () => {
+for (const event of ['race', 'mixed'] as const) test('result screen waits three seconds after the finish transition in ' + event, () => {
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const callback = main.slice(main.indexOf('function frame(now:'), main.indexOf('// Let the lightweight'));
-  const race = new Race(new Track()); race.phase = 'racing';
+  const race = new Race(new Track(getStage('pine')), undefined, event); race.phase = 'racing';
+  race.placeOnTrack(race.track.length - .1); race.speed = 65; race.elapsed = 5;
+  race.splits = [1, 2, 3, 4].map(total => ({ time: 1, total, delta: 0 }));
   let now = 1000; let resultCalls = 0; let recordCalls = 0; let scheduledDelay = 0; let reveal: (() => void) | undefined;
   const context = vm.createContext({
     race, track: race.track, input: { advance() {}, read: () => idleControls(), clear() {} },
@@ -155,14 +157,16 @@ test('result screen waits three seconds after the finish transition', () => {
     settings: { quality: 'standard' }, document: { hidden: false },
     window: { setTimeout(callback: () => void, delay: number) { reveal = callback; scheduledDelay = delay; return 1; } },
     requestAnimationFrame() { return 1; }, animationFrame: 0, lastFrame: now, lastPaint: now,
-    timeline: { pose: {}, advance() { race.phase = 'finished'; } }, paintClock: new PaintClock(), dirty: false,
+    timeline: new RaceTimeline(race), paintClock: new PaintClock(), dirty: false,
     ui: { dialog: { open: false }, update() {}, toast() {} }, audio: { update() {}, silence() {} },
-    ghostRecords: { save(saved: Race) { assert.equal(saved, race); recordCalls++; return true; } },
+    ghostRecords: { save(saved: Race) { assert.equal(event, 'race'); assert.equal(saved, race); recordCalls++; return true; } },
+    saveEventRecord(saved: Race) { assert.equal(event, 'mixed'); assert.equal(saved, race); recordCalls++; return true; },
     recordResult(newRecord: boolean) { assert.equal(newRecord, true); resultCalls++; },
     view: { contextAvailable: true, freeCamera: { active: false, update() { return false; } }, render() {} }, generation: 0,
   });
   vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);
-  context.frame(1016);
+  context.frame(1020);
+  assert.ok(race.finishCoastRemaining > 0);
   assert.equal(recordCalls, 1, 'the PB and trajectory are saved at the finish, before the dialog delay');
   assert.equal(resultCalls, 0);
   assert.equal(scheduledDelay, 3000);

@@ -1,6 +1,6 @@
 import { featuredBrandCount, showroomBrands, showroomModels, showroomOptions, showroomPaths, type ShowroomFinish } from './showroom-catalog';
 import { showroomFilter, showroomSearchKeys } from './showroom-search';
-import { saveShowroomFlags, showroomFlags } from './showroom-flags';
+import { satisfactionStore, saveShowroomFlags, showroomFlags } from './showroom-flags';
 import { showroomSource, showroomSourceLight } from './showroom-source';
 import { vehicleThumbnail } from './vehicle-thumbnail';
 
@@ -11,7 +11,12 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   const flag = root.querySelector<HTMLButtonElement>('.showroom-flag')!;
   const filter = picker.querySelector<HTMLButtonElement>('.showroom-flag-filter')!;
   const flags = showroomFlags();
-  let flaggedOnly = false;
+  const satisfiedButton = root.querySelector<HTMLButtonElement>('.showroom-satisfied')!;
+  const satisfiedFilter = picker.querySelector<HTMLButtonElement>('.showroom-satisfied-filter')!;
+  const saveStatus = root.querySelector<HTMLElement>('.showroom-save-status')!;
+  const store = satisfactionStore();
+  const satisfied = new Set<string>();
+  let activeFilter: Set<string> | undefined;
   const search = picker.querySelector<HTMLInputElement>('input')!;
   const results = picker.querySelector<HTMLElement>('.showroom-results')!;
   const empty = results.querySelector<HTMLElement>('[role=status]')!;
@@ -29,37 +34,80 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
 
   function mark(button: HTMLButtonElement, id: string) {
     const on = flags.has(id);
+    const approved = satisfied.has(id);
     button.setAttribute('data-flagged', String(on));
-    button.setAttribute('aria-description', on ? '已标记为不够逼真' : '');
+    button.setAttribute('data-satisfied', String(approved));
+    button.setAttribute('aria-description', approved ? '已标记为满意' : on ? '已标记为不够逼真' : '');
   }
 
-  function refreshFlags(changedId?: string) {
+  function refreshFlags(changed: Set<string>) {
     filter.textContent = '红灯 ' + flags.size;
+    satisfiedFilter.textContent = '满意 ' + satisfied.size;
     choices.forEach((button, i) => {
       const id = showroomPaths[i].model.id;
-      if (changedId ? id === changedId : flags.has(id)) mark(button, id);
+      if (changed.has(id)) mark(button, id);
     });
     if (level === 1 && results.hidden && draft) {
       const models = showroomPaths[draft.index].brand.models;
       visible.forEach((button, i) => mark(button, models[i].id));
     }
   }
-  refreshFlags();
+  refreshFlags(flags);
 
   function updateFlagButton() {
     const id = showroomPaths[selected.index].model.id;
     flag.setAttribute('aria-pressed', String(flags.has(id)));
+    flag.disabled = satisfied.has(id);
+    flag.title = flag.disabled ? '请先取消「满意」标记' : '标记当前车型不够逼真，再次点击取消';
+    satisfiedButton.setAttribute('aria-pressed', String(satisfied.has(id)));
+    satisfiedButton.textContent = satisfied.has(id) ? '✓ 满意' : '满意';
     mark(current, id);
   }
 
+  let loaded = false;
+  async function syncSatisfied(id?: string) {
+    satisfiedButton.disabled = true;
+    try {
+      const ids = id ? await store.save(id, !satisfied.has(id)) : await store.load();
+      if (signal.aborted) return;
+      loaded = true;
+      const changed = new Set([...satisfied, ...ids]);
+      satisfied.clear();
+      let cleared = false;
+      for (const key of ids) {
+        satisfied.add(key);
+        if (flags.delete(key)) cleared = true;
+      }
+      if (cleared) saveShowroomFlags(flags);
+      saveStatus.hidden = store.project || !satisfied.size;
+      saveStatus.textContent = store.project ? '' : '满意标记仅保存在此浏览器，未同步到项目。';
+      satisfiedButton.title = store.project ? '标记当前车型满意，后续跳过优化。再次点击取消' : saveStatus.textContent;
+      refreshFlags(changed);
+      if (selected) updateFlagButton();
+      if (activeFilter && !picker.hidden) searchModels();
+    } catch {
+      if (signal.aborted) return;
+      saveStatus.hidden = false;
+      saveStatus.textContent = id ? '满意标记保存失败，请重试。' : '满意清单读取失败，点击「满意」重新读取。';
+    } finally {
+      satisfiedButton.disabled = false;
+      if (!signal.aborted) resize();
+    }
+  }
+  void syncSatisfied();
+  satisfiedButton.addEventListener('click', () => {
+    if (!satisfiedButton.disabled) void syncSatisfied(loaded ? showroomPaths[selected.index].model.id : undefined);
+  }, { signal });
+
   flag.addEventListener('click', () => {
     const id = showroomPaths[selected.index].model.id;
+    if (satisfied.has(id)) return;
     if (!flags.delete(id)) flags.add(id);
     const saved = saveShowroomFlags(flags);
     flag.textContent = saved ? '不够逼真' : '不够逼真（仅本次）';
     updateFlagButton();
-    refreshFlags(id);
-    if (flaggedOnly && !picker.hidden) searchModels();
+    refreshFlags(new Set([id]));
+    if (activeFilter && !picker.hidden) searchModels();
   }, { signal });
 
   function visibleBrands() {
@@ -78,7 +126,7 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   }
 
   function commit(finish: ShowroomFinish) {
-    const fromSearch = !results.hidden && !flaggedOnly;
+    const fromSearch = !results.hidden && !activeFilter;
     if (finish !== selected || finish !== draft) select(finish);
     else if (fromSearch) {
       draft = selected;
@@ -94,8 +142,9 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
 
   function show(next: number, focusTab = true) {
     level = next;
-    flaggedOnly = false;
+    activeFilter = undefined;
     filter.setAttribute('aria-pressed', 'false');
+    satisfiedFilter.setAttribute('aria-pressed', 'false');
     search.value = '';
     results.hidden = true;
     const { brand, model } = showroomPaths[draft.index];
@@ -161,28 +210,32 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   choices.forEach((button, i) => button.addEventListener('click', () =>
     commit(showroomPaths[i].finishes[0]), { signal }));
   function searchModels() {
-    if (!flaggedOnly && !search.value.trim()) return show(level, false);
+    if (!activeFilter && !search.value.trim()) return show(level, false);
     panels[level].hidden = true;
     results.hidden = false;
     const matches = showroomFilter(search.value);
     const seen = new Set<string>();
     visible = choices.filter((button, i) => {
       const id = showroomPaths[i].model.id;
-      button.hidden = !matches(keys[i]) || (flaggedOnly && (!flags.has(id) || seen.has(id)));
-      if (flaggedOnly && !button.hidden) seen.add(id);
+      button.hidden = !matches(keys[i]) || (!!activeFilter && (!activeFilter.has(id) || seen.has(id)));
+      if (activeFilter && !button.hidden) seen.add(id);
       return !button.hidden;
     });
-    empty.textContent = flaggedOnly && !flags.size ? '还没有红灯标记，点击「不够逼真」即可添加' : '没有匹配的车辆';
-    empty.hidden = !visible.length;
+    empty.textContent = activeFilter === flags && !flags.size ? '还没有红灯标记，点击「不够逼真」即可添加'
+      : activeFilter === satisfied && !satisfied.size ? '还没有满意标记，点击「满意」即可添加' : '没有匹配的车辆';
+    empty.hidden = visible.length > 0;
     results.scrollTop = 0;
     resize();
   }
   search.addEventListener('input', searchModels, { signal });
-  filter.addEventListener('click', () => {
-    flaggedOnly = !flaggedOnly;
-    filter.setAttribute('aria-pressed', String(flaggedOnly));
+  function toggleFilter(ids: Set<string>) {
+    activeFilter = activeFilter === ids ? undefined : ids;
+    filter.setAttribute('aria-pressed', String(activeFilter === flags));
+    satisfiedFilter.setAttribute('aria-pressed', String(activeFilter === satisfied));
     searchModels();
-  }, { signal });
+  }
+  filter.addEventListener('click', () => toggleFilter(flags), { signal });
+  satisfiedFilter.addEventListener('click', () => toggleFilter(satisfied), { signal });
 
   return {
     update(finish: ShowroomFinish) {
@@ -193,7 +246,7 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
       updateFlagButton();
       if (!picker.hidden) {
         // Update in place so the active list keeps its focus and scroll position.
-        if (flaggedOnly) {
+        if (activeFilter) {
           labelTab(tabs[0], brand.name);
           labelTab(tabs[1], model.name);
           labelTab(tabs[2], finish.name);

@@ -22,13 +22,33 @@ function towerGeometry() {
   return mergeVehicleGeometry(parts, 'solid');
 }
 
+// Reuse the tilted front of the mast housing for the six lamps at sunset.
+// They remain readable without halos or point lights on low quality.
+function duskPanels(material: THREE.MeshLambertMaterial, level: THREE.IUniform<number>) {
+  material.onBeforeCompile = shader => {
+    shader.uniforms.bankLevel = level;
+    shader.vertexShader = 'varying vec2 panel;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vec2 local = mat2(cos(.68), sin(.68), -sin(.68), cos(.68)) * (position.xy - vec2(.86, 18.));
+      panel = vec2(position.z, local.y);
+      if (local.x < .18 || normal.x < .7 || normal.y > -.54) panel.y = 9.;`);
+    shader.fragmentShader = 'uniform float bankLevel; varying vec2 panel;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>', `
+      vec2 cell = vec2(abs(panel.x - 1.78 * round(panel.x / 1.78)), abs(abs(panel.y) - .5));
+      float lamps = (1. - smoothstep(.72, .83, cell.x)) * (1. - smoothstep(.38, .46, cell.y));
+      outgoingLight += vec3(2.48, 2.87, 3.25) * lamps * bankLevel;
+      #include <opaque_fragment>`);
+  };
+}
+
 // A small, depth-tested optical halo per bank, with no full-screen bloom pass.
-function halos(count: number) {
+function halos(count: number, level: THREE.IUniform<number>) {
   const material = new THREE.MeshBasicMaterial({
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false,
   });
   material.userData.drawDistance = 460;
   material.onBeforeCompile = shader => {
+    shader.uniforms.bankLevel = level;
     shader.vertexShader = 'varying vec2 lens; varying float fade;\n' + shader.vertexShader.replace('#include <project_vertex>', `
       vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
       lens = uv * 2. - 1.;
@@ -36,11 +56,11 @@ function halos(count: number) {
       mvPosition.xy += position.xy;
       gl_Position = projectionMatrix * mvPosition;
     `);
-    shader.fragmentShader = 'varying vec2 lens; varying float fade;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
+    shader.fragmentShader = 'uniform float bankLevel; varying vec2 lens; varying float fade;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', `
       float r = dot(lens, lens);
       float flare = .29 * exp(-5. * r) + .54 * exp(-36. * r);
       flare += .17 * exp(-abs(lens.y) * 55. - 3. * lens.x * lens.x);
-      gl_FragColor = vec4(.62, .82, 1., flare * fade * (1. - smoothstep(.6, 1., r)));
+      gl_FragColor = vec4(.62, .82, 1., bankLevel * flare * fade * (1. - smoothstep(.6, 1., r)));
     `);
   };
   const glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(15, 11), material, count);
@@ -57,6 +77,7 @@ export class CircuitLighting {
   private readonly clearings = new Set<number>();
   private readonly lights = [new THREE.PointLight(cool, 0, 55), new THREE.PointLight(cool, 0, 55)];
   private readonly glow: ReturnType<typeof halos>;
+  private readonly bankLevel = { value: 1 };
 
   constructor(scene: THREE.Object3D, track: Track) {
     // A whole number of left/right pairs keeps pole positions and pool
@@ -64,8 +85,9 @@ export class CircuitLighting {
     const count = 2 * Math.round(track.length / 80);
     this.spacing = track.length / count;
     const towers = new THREE.InstancedMesh(towerGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), count);
+    if (track.definition.id === 'bahrain') duskPanels(towers.material, this.bankLevel);
     towers.name = 'circuit-floodlights';
-    this.glow = halos(count);
+    this.glow = halos(count, this.bankLevel);
     const pose = new THREE.Matrix4();
     for (let i = 0; i < count; i++) {
       const d = (i + .5) * this.spacing, side = i % 2 ? 1 : -1;
@@ -85,7 +107,9 @@ export class CircuitLighting {
       }
     }
     this.lit.name = 'night-race-lighting';
-    this.lit.add(this.glow, ...this.lights);
+    // At dusk the banks warm up before the full night lighting rig is needed.
+    (track.definition.id === 'bahrain' ? scene : this.lit).add(this.glow);
+    this.lit.add(...this.lights);
     scene.add(towers, this.lit);
     this.configure(false, false);
   }
@@ -124,10 +148,15 @@ export class CircuitLighting {
   }
 
   configure(night: boolean, low: boolean) {
+    this.bankLevel.value = night ? 1 : 0;
     this.night.value = night ? 1 : 0;
     this.lit.visible = night;
     this.glow.material.visible = !low;
     for (const light of this.lights) light.visible = night && !low;
+  }
+
+  dusk(seconds: number, reduced: boolean) {
+    if (!this.night.value) this.bankLevel.value = reduced ? .88 : .12 + .86 * THREE.MathUtils.smoothstep(seconds, 0, 24);
   }
 
   // Only two nearby lamps contribute dynamic reflections to moving cars.

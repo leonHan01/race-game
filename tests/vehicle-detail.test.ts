@@ -394,6 +394,15 @@ test('458 axle split, door section and shoulder height follow the measured body'
     assert.ok(Math.abs(paint().y - .718) < .02, 'bonnet');
     ray.ray.origin.set(.74 * side, 2, 1.325);
     assert.ok(Math.abs(paint().y - .951) < .015, 'rear haunch');
+    const surface = (y: number, z: number) => {
+      ray.set(new THREE.Vector3(2 * side, y, z), new THREE.Vector3(-side, 0, 0));
+      return ray.intersectObject<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(body)[0]?.object.material.name;
+    };
+    assert.equal(surface(.99, .48), 'Tinted glass', 'quarter light');
+    assert.equal(surface(.92, .52), 'Paint_f458', 'rising lower window seal');
+    assert.equal(surface(.96, .75), 'Paint_f458', 'sail panel ahead of rear wheel');
+    assert.equal(surface(.30, .75), 'Paint_f458', 'solid rear quarter');
+    assert.equal(surface(.15, 0), 'Paint_f458', 'body colour sill');
   }
   disposeObject(scene);
 });

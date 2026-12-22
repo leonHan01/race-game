@@ -62,7 +62,7 @@ export class BodyMud {
     this.shoulder = spec ? spec.halfTrack + spec.width*.46 : this.bike ? .13 : 1.09;
     this.lift = vehicle.suspension?.lift ?? 0;
     const axles = this.bike ? BIKE_AXLES : AXLES;
-    this.axles.set(spec ? -spec.halfBase : axles[0], spec?.halfBase ?? axles[1], 0);
+    this.axles.set(spec ? -spec.halfBase : axles[0], spec?.halfBase ?? axles[1], vehicle.suspension?.middleAxleZ ?? 0);
     const halfLength = spec ? Math.max(spec.nose, spec.tail) + .1 : this.bike ? 1.65 : 2.6;
     this.projection.set(.5/halfLength, 1/(this.radius*3.1 + this.lift), this.bike ? 0 : 1/(spec?.halfTrack ?? 1));
     body.traverse(node => {

@@ -6,6 +6,8 @@ red, ruby, yellow = '#e10d1c', '#8c0612', '#ffce00'
 blue, navy, silver = '#127cd4', '#102145', '#b6bbc0'
 teal, lime, orange = '#00b9a8', '#a4d523', '#ff7600'
 british, racing = '#063928', '#104738'
+graphite, ice, sky, azure, cobalt, indigo = '#10121b', '#b2d8ff', '#21c6ff', '#0082fa', '#1047ce', '#092370'
+scarlet, crimson = '#ff2028', '#b5081b'
 
 # Body, number (keep leading zeros), windshield, banner, endplate, wing, partner.
 entries = {
@@ -16,17 +18,18 @@ entries = {
     'hpertamina': (lime,'63','SQUADRA CORSE',black,black,'PERTAMINA','PIRELLI'),
     **{k: (white,'1','BMW M MOTORSPORT',black,black,'M  Motorsport','MICHELIN')
        for k in ('m4works','m4clubsport')},
+    'm4pixel': (graphite,'1','BMW M MOTORSPORT',black,graphite,'M  Motorsport','MICHELIN'),
     'm720evo03': (orange,'03','McLaren',black,black,'McLaren GT','MOTUL'),
     'bentleygt3': (british,'07','BENTLEY',black,black,'BENTLEY','PIRELLI'),
     'vantageheritage': (racing,'007','ASTON MARTIN',black,black,'ASTON MARTIN','BBS'),
     'nismosilver': ('#a5a7ad','23','NISSAN   NISMO',black,black,'nismo','MOTUL'),
 }
 accents = dict(gt3rworks=red, amgpetronas=teal, r8sport15=red, f296shell=yellow,
-               hpertamina=lime, m4works=blue, m720evo03=orange, bentleygt3='#b3e843',
+               hpertamina=lime, m4works=blue, m4pixel=cobalt, m720evo03=orange, bentleygt3='#b3e843',
                vantageheritage='#d5ec17', nismosilver=red)
-ends = dict(gt3rworks='BOSS',amgpetronas='AMG',r8sport15='',f296shell='',hpertamina='P ZERO',
+ends = dict(gt3rworks='BOSS',amgpetronas='AMG',r8sport15='',f296shell='',hpertamina='P ZERO',m4pixel='',
             m4works='',m4clubsport='',m720evo03='McLaren',bentleygt3='BENTLEY',vantageheritage='HACKETT',nismosilver='nismo')
-mirrors = dict(gt3rworks=red,amgpetronas=carbon,m4works=carbon,nismosilver=red)
+mirrors = dict(gt3rworks=red,amgpetronas=carbon,m4works=carbon,m4pixel=white,nismosilver=red)
 
 
 def endplate(d,key):
@@ -281,6 +284,108 @@ def bmw(a,club=False):
             text(x+1,y,'MICHELIN',5.7,white,'sport')
 
 
+def bmw_pixel(a):
+    # Trace the 841 x 351 elevation in its own coordinate system. The two
+    # side islands use the same axle registration as m4_pixel.py.
+    def u(x):
+        return (x-47)*1000/744
+    def v(y):
+        return (y-122)*300/194
+    def p(ink,*xy):
+        a.poly(ink,*[n for x,y in zip(xy[::2],xy[1::2]) for n in (u(x),v(y))])
+    def r(ink,x,y,w,h):
+        p(ink,x,y,x+w,y,x+w,y+h,x,y+h)
+    def text(x,y,label,size,style='bold'):
+        a.text(u(x),v(y),label,size*1000/744,white,style)
+
+    p(crimson,48,255,65,255,77,302,47,302)
+    p(white,47,248,66,249,65,254,47,254)
+    p(white,215,215,231,215,232,202,255,202,289,158,365,120,443,120,
+      407,192,359,209,299,274,229,286)
+    p(ice,216,218,233,218,233,234,248,234,304,279,228,285)
+    p(white,222,241,239,241,250,266,227,269)
+    p(azure,432,131,446,119,598,119,646,160,592,192,490,192)
+    p(cobalt,480,131,493,120,549,120,562,137,591,137,620,155)
+    r(sky,462,124,27,7)
+    r(sky,547,132,24,6)
+
+    # The red edge climbs in steps from the intake to the C-pillar.
+    p(scarlet,514,243,538,209,564,209,564,193,582,193,582,177,650,150,
+      758,169,758,219,675,225,618,208,571,219,544,237)
+    p(crimson,586,193,586,183,606,183,606,176,678,176,627,185,627,191)
+    p(crimson,670,199,720,177,750,183,750,217,696,208)
+    p('#ff4d3a',568,201,647,195,706,201,663,198,637,199)
+    p(crimson,638,205,676,211,676,225,660,224)
+
+    # Each edge is a step visible in the reference, including the smaller
+    # interlocking tiles above the handle and the indigo lower course.
+    p(cobalt,238,218,263,203,313,194,442,190,513,202,524,222,512,258,
+      476,272,354,279,231,286,231,267,259,265)
+    p(sky,337,187,458,166,604,168,575,183,590,185,590,193,565,198,565,214,
+      538,222,520,238,481,215,447,235,391,226,353,230)
+    p(ice,271,197,315,185,360,206,344,210,325,198,302,198,314,218,282,221)
+    p(white,285,193,320,192,350,205,350,218,309,215)
+    p(indigo,238,217,268,204,268,217,289,217,289,240,274,240,274,235,242,235)
+    p(azure,246,217,266,207,266,234,246,234)
+    p(azure,239,265,273,264,273,258,306,258,306,278,272,278,272,283,230,285)
+    r(ice,227,269,15,8)
+    p(azure,344,208,377,208,377,216,392,216,392,229,357,229,357,242,343,242)
+    p(cobalt,357,185,375,185,375,198,394,198,394,210,369,210,369,202)
+    r(azure,392,184,20,13)
+    r(indigo,400,192,12,5)
+    r(cobalt,412,198,20,11)
+    r(azure,434,183,20,16)
+    p(cobalt,393,211,419,211,419,216,434,216,434,204,462,204,462,192,
+      482,192,482,215,457,215,457,232,414,232,414,225,393,225)
+    p(azure,486,181,514,181,514,194,540,180,561,180,561,199,541,202,
+      541,218,521,219,521,233,499,216,518,205,486,205)
+    p(indigo,508,175,551,175,531,181,514,195,514,185,508,185)
+    # The dark blue return follows the trailing corner of the quarter glass.
+    p(indigo,564,163,578,144,608,153,627,159,596,173,577,174)
+    p(azure,567,166,579,146,600,153,609,161,580,172)
+    p(indigo,347,229,361,229,361,234,392,234,392,230,412,230,412,234,454,234,
+      482,209,497,209,497,216,474,230,455,244,432,244,432,238,410,238,410,234,347,237)
+    p(indigo,346,270,389,270,389,250,412,250,412,255,434,255,434,243,455,243,
+      455,256,477,256,477,238,497,238,497,224,519,224,506,260,467,272,346,279)
+    p('#060f34',388,276,388,254,414,254,414,257,431,257,431,261,409,261,409,258,394,258,394,276)
+    r(cobalt,399,261,26,12)
+    r(cobalt,433,257,20,15)
+    r(cobalt,485,224,16,14)
+    r(azure,347,241,14,30)
+    p(graphite,225,286,449,274,498,265,521,255,520,291,226,292)
+
+    p(white,214,215,232,215,236,244,219,243)
+    p(ice,220,243,237,243,266,263,226,267)
+    p(white,220,242,233,244,243,267,226,269)
+    r(black,284,211,64,64)
+    for y in (229,260):
+        r('#545360',284,y,64,1)
+    text(316,220,'bmw-m.com',5.5)
+    text(316,245,'1',32,'narrow')
+    text(316,267,'M4 GT3',6,'sport')
+    direction = -1 if a.row else 1
+    for i,ink in enumerate((sky,cobalt,scarlet)):
+        x = 497+direction*(i*3-24)
+        p(ink,x,289,x+direction*3,282,x+direction*6,282,x+direction*3,289)
+    text(497+direction*6,285,'M Motorsport',6,'sport')
+
+
+def bmw_pixel_deck(a):
+    a.rect(337,0,208,300,white)
+    a.rect(545,0,273,300,azure)
+    a.rect(818,0,182,300,scarlet)
+    for s in (-1,1):
+        def panel(ink,*xy):
+            a.poly(ink,*[v for x,y in zip(xy[::2],xy[1::2]) for v in (x,150+s*y)])
+        panel(white,237,150,337,80,337,150)
+        panel(graphite,270,0,346,0,346,70,314,96)
+        panel(sky,532,150,532,95,512,95,512,66,553,66,553,91,624,91,624,123,582,123,582,150)
+        panel(cobalt,545,0,778,0,778,67,722,67,722,95,668,95,668,114,612,114,612,76,568,76,568,31,545,31)
+        panel(indigo,595,0,737,0,737,36,684,36,684,55,643,55,643,27,595,27)
+        panel(scarlet,760,0,824,0,824,150,782,104,782,65,760,65)
+        panel(crimson,878,0,933,0,933,42,954,42,954,98,921,98,921,70,878,70)
+
+
 def bmw_deck(a):
     for s in (-1,1):
         def panel(ink,*xy):
@@ -381,7 +486,7 @@ def nissan(a):
 
 
 painters = dict(gt3rworks=porsche,amgpetronas=mercedes,r8sport15=audi,f296shell=ferrari,
-                hpertamina=lamborghini,m4works=bmw,m720evo03=mclaren,bentleygt3=bentley,
+                hpertamina=lamborghini,m4works=bmw,m4pixel=bmw_pixel,m720evo03=mclaren,bentleygt3=bentley,
                 vantageheritage=aston,nismosilver=nissan)
 
 
@@ -391,6 +496,8 @@ def side(a,key):
     painters[key](a)
 
 def deck(a,key):
+    if key=='m4pixel':
+        return bmw_pixel_deck(a)
     if key in ('m4works','m4clubsport'):
         return bmw_deck(a)
     base,num,_,_,_,brand,_ = entries[key]
@@ -441,6 +548,11 @@ def deck(a,key):
 
 
 def rear(a,key):
+    if key=='m4pixel':
+        a.poly(scarlet,0,0,1000,0,1000,128,822,128,822,112,178,112,178,128,0,128)
+        for x in (0,842):
+            a.rect(x,64,158,36,crimson)
+        return
     a.rect(0,141,1000,159,black)
     a.line(accents[key],12,0,101,229,157,771,157,1000,101)
     for x in (124,876):

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-type Shape = 'box' | 'light' | 'column' | 'roof' | 'crown';
+type Shape = 'box' | 'light' | 'column' | 'roof' | 'crown' | 'street';
 interface Instance { matrix: THREE.Matrix4; color: string }
 
 // Bake local landmark coordinates into static batches. SceneryChunks partitions them by visibility cell.
@@ -13,6 +13,10 @@ export class MapProps {
     this.anchor.position.set(x, y, z);
     this.anchor.rotation.y = heading;
     this.anchor.updateMatrix();
+  }
+
+  point(x: number, y: number, z: number) {
+    return new THREE.Vector3(x, y, z).applyMatrix4(this.anchor.matrix);
   }
 
   add(shape: Shape, color: string, x: number, y: number, z: number, width: number, height: number, depth: number, roll = 0) {
@@ -37,7 +41,8 @@ export class MapProps {
       const geometry = shape === 'column' ? new THREE.CylinderGeometry(.5, .5, 1, 12)
         : shape === 'roof' ? new THREE.CylinderGeometry(.12, .5, 1, 8)
         : shape === 'crown' ? new THREE.DodecahedronGeometry(.5) : new THREE.BoxGeometry();
-      const material = shape === 'light' ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial({ flatShading: true });
+      const material = shape === 'street' ? new THREE.MeshStandardMaterial({ name: 'city-asphalt' })
+        : shape === 'light' ? new THREE.MeshBasicMaterial() : new THREE.MeshLambertMaterial({ flatShading: true });
       const mesh = new THREE.InstancedMesh(geometry, material, batch.length);
       mesh.name = name + '-' + shape;
       batch.forEach(({ matrix, color }, i) => {

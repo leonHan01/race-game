@@ -122,3 +122,28 @@ test('a tubular light guide carries its luminous core around the rear quarter', 
   }
   tube.dispose();
 });
+
+test('thin projector caps, bent light pipes and two-rail ribbons keep distinct optical profiles', () => {
+  const cap = vehicleSurface(4,4,(u,v) => [
+    .5+.012*Math.cos(u*Math.PI), .63+.004*(2*v-1)*Math.sin(u*Math.PI), -2.1+.009*u,
+  ]);
+  const arc = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(.65,.72,-2),new THREE.Vector3(.69,.54,-2),new THREE.Vector3(.87,.57,-1.91),
+  ]);
+  const pipe = new THREE.TubeGeometry(arc,24,.008,16);
+  const ribbon = vehicleSurface(32,1,(u,v) => [.21+.6*u,.8-.13*u*u+.018*v,2-.27*u*u]);
+  const geometry = mergeVehicleGeometry([cap,pipe,ribbon]);
+  mapLampProfiles(geometry);
+  const q = geometry.attributes.lampProfile;
+  assert.equal(q.getZ(12),1);
+  assert.ok(Math.hypot(q.getX(12),q.getY(12))<.01);
+  for (const i of [0,4,10,14,20,24]) assert.ok(Math.abs(Math.hypot(q.getX(i),q.getY(i))-1)<.01);
+  const start = cap.attributes.position.count, end = start+pipe.attributes.position.count;
+  for (let i=start; i<end; i++) assert.ok(Math.abs(q.getZ(i)+.5)<.005);
+  for (let i=end; i<q.count; i+=2) {
+    assert.ok(Math.abs(q.getZ(i)-.25)<.005);
+    assert.equal(q.getX(i),-1);
+    assert.equal(q.getX(i+1),1);
+  }
+  geometry.dispose();
+});

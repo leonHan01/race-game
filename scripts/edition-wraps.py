@@ -1143,15 +1143,16 @@ def gaha_atlas(atlas):
         flank = Island(Image.new('RGB',(1536,512)),side,grey)
         flank.poly(carbon,0,239,333,253,538,239,670,193,628,261,1000,235,1000,300,0,300)
         flank.line('#424b4c',3,322,247,517,235,661,190)
-        flank.rect(366,146,69,69,carbon)
-        flank.rect(366,146,69,14,'#d4d8d8')
-        flank.text(401,153,'CHINA GT',10,ink)
+        # The shorter nose shifts both doors forward on the new atlas.
+        flank.rect(336,146,69,69,carbon)
+        flank.rect(336,146,69,14,'#d4d8d8')
+        flank.text(371,153,'CHINA GT',10,ink)
         atlas.paste(flank.tile,(0,512*side))
         def at(x,y):
             u,v = flank.xy(x,y)
             return u,v+512*side
-        print_mark('6',at(401,187),(54,72),yellow)
-        print_mark(team,at(523,180),(230,27),white,outline=True)
+        print_mark('6',at(371,187),(54,72),yellow)
+        print_mark(team,at(490,180),(230,27),white,outline=True)
 
     # Carbon roof and the outer wheel vents.
     d.rounded_rectangle((616,1119,1032,1441),radius=37,fill=carbon)

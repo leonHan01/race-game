@@ -1,6 +1,10 @@
+import type { RimStyle } from '../content/rims';
+import { rimSpokes } from './rim-spokes';
 import { shapeSideProfile } from './side-profile';
+import { finishPaintNormals } from './finish-panels';
 import { AXLES, WHEEL_RADIUS, WHEEL_WIDTH_SCALE, halfTrack, archFlare } from '../content/wheel-layout';
 export { WHEEL_RADIUS, halfTrack } from '../content/wheel-layout';
+import { bindCalipers, markCaliper } from './caliper-color';
 import * as THREE from 'three';
 import { addRoadster, addVan, addPrototype, addRetroBody, addWagonBody, addRaidBody, raidTread } from './vehicle-variants';
 import { addSportsRear } from './sports-rear';
@@ -13,7 +17,7 @@ import { applyDiffuser } from './vehicle-lamps';
 import { coatPart, wheelSurface } from './wheel-material';
 import { shadeTread, treadNormalMap } from './tyre-surface';
 import { NOSE_JOINT, sportsBody, sportsSection, sportsWidth } from './sports-body';
-import { classicBody, classicSection, classicWidth, smoothClassicPanels } from './classic-body';
+import { classicBody, classicSection, classicWidth, smoothPanelTangents } from './classic-body';
 import classicCabs from '../content/classic-cabs.json';
 import cabSpecs from '../content/utility-cabs.json';
 import hatches from '../content/hatchbacks.json';
@@ -178,6 +182,46 @@ export function sportsNoseJoint(vehicle: VehicleDefinition) {
   return section(NOSE_JOINT, vehicle).slice(BODY_COLUMNS / 2);
 }
 
+// Match the lower two rails of the Blender bumper to the start of the
+// wheel opening. The generic rocker tuck used to pull both rails inward
+// just at the joint, leaving a V in plan view on VORTEX and PULSE.
+function blendSportsBumper(nose: THREE.BufferGeometry, shell: THREE.BufferGeometry, mirror: boolean) {
+  const {position:p, normal:n} = nose.attributes;
+  const skin = shell.attributes.position, shading = shell.attributes.normal;
+  // Low-detail stand-ins can have a different wheelbase and no gap here.
+  if (skin.getZ(BODY_COLUMNS+1)<=NOSE_JOINT) return;
+  const side = mirror ? -1 : 1;
+  const normal = new THREE.Vector3();
+  for (const rail of [0,1]) {
+    const joint = mirror ? rail : BODY_COLUMNS-rail;
+    const lip = joint+BODY_COLUMNS+1;
+    const points: number[] = [];
+    let anchor = -1;
+    for (let i=0; i<p.count; i++) {
+      const y = p.getY(i), z = p.getZ(i);
+      if (side*p.getX(i)<.94 || y>.41 || (y>.30 ? 1 : 0)!==rail || z< -2.04) continue;
+      if (z>=-1.97) points.push(i);
+      else if (anchor<0 || z>p.getZ(anchor)) anchor = i;
+    }
+    if (anchor<0) continue;
+    const z0 = p.getZ(anchor), run = skin.getZ(lip)-z0;
+    const x0 = p.getX(anchor), spread = skin.getX(lip)-x0;
+    // A shallow quadratic eases into the arch without overshooting it.
+    for (const i of points) {
+      const t = (p.getZ(i)-z0)/run;
+      const x = x0+spread*t*(1.34-.34*t);
+      const slope = spread*(1.34-.68*t)/run;
+      normal.set(side, -.055*(1-t), -side*slope).normalize();
+      p.setX(i,x);
+      n.setXYZ(i,normal.x,normal.y,normal.z);
+      if (Math.abs(p.getZ(i)-NOSE_JOINT)<1e-5) {
+        skin.setX(joint,x);
+        shading.setXYZ(joint,normal.x,normal.y,normal.z);
+      }
+    }
+  }
+}
+
 function archStretch(vehicle: VehicleDefinition) {
   return vehicle.scale[1] / vehicle.scale[2];
 }
@@ -197,7 +241,10 @@ function section(z: number, vehicle: VehicleDefinition): Point[] {
   const tall = vehicle.body === 'raid' || vehicle.body === 'suv' || vehicle.body === 'van' || vehicle.body === 'truck';
   const hatchId = hatchModel(vehicle);
   const shoulder = top - (hatchId ? .051 : .06);
-  const waist = (tall ? .018 : .046) * (1 - Math.max(...AXLES.map(axle => Math.exp(-(((z - axle) / .52) ** 2)))));
+  let waist = (tall ? .018 : .046) * (1 - Math.max(...AXLES.map(axle => Math.exp(-(((z - axle) / .52) ** 2)))));
+  // At the forward arch the lower two rails have already opened out to
+  // full width. Carry the middle rail out with them up to the lamp brow.
+  if (hatchId && z < AXLES[0]) waist *= tuck;
   // Carry the arch highlight into a distinct rear shoulder. On hatches
   // the lamp sits up high against the glass, on the GT the lid stays low.
   const hatch = vehicle.body === 'hatch' || vehicle.body === 'wagon';
@@ -316,7 +363,7 @@ export function buildDoorDecalGeometry(vehicle: VehicleDefinition, side: number)
   return surface(4, 8, (u, v) => sidePoint(0.735 + u * 0.27, -0.05 - side * (v - 0.5) * 0.54, side, vehicle), true);
 }
 
-function cap(points: Point[], front: boolean, detailed: boolean) {
+function cap(points: Point[], shell: THREE.BufferGeometry, front: boolean, detailed: boolean) {
   // Follow the exact perimeter, sharing the final crown instead of collapsing a row to a point.
   const columns = detailed ? 16 : 6;
   const stations = points.slice(0,5);
@@ -336,8 +383,12 @@ function cap(points: Point[], front: boolean, detailed: boolean) {
   let previous: number[] = [];
   for (const [i,[x,y,z]] of stations.entries()) {
     const row = Array.from({ length: columns + 1 }, (_, j) => {
-      if (!pressed) return vertex([x * (1 - 2 * j / columns), y, z]);
       const t = Math.abs(j - columns/2);
+      if (!pressed) {
+        // Redistribute the flat centre's samples towards the lamp returns.
+        const u = detailed ? [0,.19,.36,.52,.65,.76,.85,.93,1][t] : t/3;
+        return vertex([Math.sign(columns/2-j)*x*u, y, z]);
+      }
       const flare = THREE.MathUtils.smoothstep(y, .68, .86);
       const span = [0,.145,.27,.309 + .036*flare,.388 + .069*flare,.55,.692,.798,-x][t];
       const depth = t <= 2 ? .055 : t === 3 ? .043 : 0;
@@ -345,8 +396,15 @@ function cap(points: Point[], front: boolean, detailed: boolean) {
       return vertex([Math.sign(j-columns/2)*span, y, z - pocket*depth]);
     });
     if (i) for (let j = 0; j < columns; j++) {
-      triangle(previous[j], row[j], previous[j + 1]);
-      triangle(row[j], row[j + 1], previous[j + 1]);
+      // Mirror the diagonal too. A single diagonal direction makes the
+      // two compound corners reflect light at different heights.
+      if (j < columns/2) {
+        triangle(previous[j], row[j], previous[j + 1]);
+        triangle(row[j], row[j + 1], previous[j + 1]);
+      } else {
+        triangle(previous[j], row[j], row[j+1]);
+        triangle(previous[j], row[j+1], previous[j+1]);
+      }
     }
     previous = row;
   }
@@ -381,6 +439,38 @@ function cap(points: Point[], front: boolean, detailed: boolean) {
     const nx = Math.sign(x) * THREE.MathUtils.smoothstep(Math.abs(x), 0.78, 0.94) * 0.60;
     const ny = k >= crown[0] ? 0.64 : 0;
     normals.setXYZ(k, nx, ny, (front ? -1 : 1) * Math.sqrt(1 - nx * nx - ny * ny));
+  }
+  roundEnds(geometry);
+  // The pressing and the shell share a single rolled perimeter. Project
+  // extra plate-pocket rows onto the finished edge, not the flat blank:
+  // interpolating before the nonlinear bend opens a slit at each T-joint.
+  const skin = shell.attributes.position, shading = shell.attributes.normal;
+  const p = geometry.attributes.position;
+  const start = front ? 0 : skin.count-points.length;
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let j=0; j<points.length; j++) {
+    const side = Math.min(j,BODY_COLUMNS-j);
+    const slot = side<5 ? stations.indexOf(points[side])*(columns+1)+(j>8 ? columns : 0) : crown[j-5];
+    const i = start+j;
+    a.fromBufferAttribute(skin,i);
+    p.setXYZ(slot,a.x,a.y,a.z);
+    a.fromBufferAttribute(shading,i).add(b.fromBufferAttribute(normals,slot)).normalize();
+    shading.setXYZ(i,a.x,a.y,a.z);
+    normals.setXYZ(slot,a.x,a.y,a.z);
+  }
+  for (const [row,station] of stations.entries()) {
+    if (points.includes(station)) continue;
+    const j = points.findIndex(point => point[1]>station[1]);
+    const t = (station[1]-points[j-1][1])/(points[j][1]-points[j-1][1]);
+    for (const right of [false,true]) {
+      const slot = row*(columns+1)+(right ? columns : 0);
+      const i = start+(right ? BODY_COLUMNS-j : j);
+      const prev = i+(right ? 1 : -1);
+      a.fromBufferAttribute(skin,prev).lerp(b.fromBufferAttribute(skin,i),t);
+      p.setXYZ(slot,a.x,a.y,a.z);
+      a.fromBufferAttribute(shading,prev).lerp(b.fromBufferAttribute(shading,i),t).normalize();
+      normals.setXYZ(slot,a.x,a.y,a.z);
+    }
   }
   return geometry;
 }
@@ -731,18 +821,19 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   }
   const shell = surface(rows.length - 1, BODY_COLUMNS, (u, v) =>
     rows[Math.round(u * (rows.length - 1))][Math.round(v * BODY_COLUMNS)]);
-  if (classic || raid) smoothClassicPanels(shell,rows);
+  smoothPanelTangents(shell,rows);
   add('paint',shell);
   if (sportsBody(vehicle)) {
     for (const mirror of [false,true]) {
       const nose = sportsNose(vehicle.body,mirror);
+      blendSportsBumper(nose.paint,shell,mirror);
       if (nose.band) add('accent',nose.band,true);
       add('paint',nose.paint,true);
       add('trim',nose.trim,true);
       add('light',nose.light,true);
     }
-  } else add('paint', cap(section(FRONT, vehicle), true, detailed));
-  add('paint', cap(section(REAR, vehicle), false, detailed));
+  } else add('paint', cap(rows[0], shell, true, detailed), true);
+  add('paint', cap(rows[rows.length-1], shell, false, detailed), true);
   add('trim', coupe || (cab && !detailed) ? new THREE.BoxGeometry(1.46,.08,3.56).translate(0,.313,0)
     : fitting([1.5, 0.1, 3.65], [0, 0.43, 0], 0.035));
   const flareWidth = (z: number) => classicBody(vehicle) ? classicWidth(z,vehicle)
@@ -1495,8 +1586,10 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
           tintGeometry(surface(1, 1, (u,v) => [side * .114, (u-.5)*radius*.165,
             radius*(.66+v*.172)], side < 0), '#242932'),
         ]);
+        markCaliper(part, casting.attributes.position.count);
         if (hubs && axle < 0) {
           const caliper = new THREE.Mesh(part.scale(WHEEL_WIDTH_SCALE, 1, 1), materials.alloy);
+          bindCalipers(caliper, [part]);
           caliper.name = 'front-caliper';
           hubs[side < 0 ? 0 : 1].add(caliper);
         } else {
@@ -1556,7 +1649,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   }
 
   if (roadster) {
-    addRoadster(add, detailed, animatedDriver);
+    addRoadster(add, detailed, animatedDriver, vehicle.id === 'solar');
   } else if (van) {
     addVan(add, detailed);
   } else if (prototype) {
@@ -1777,6 +1870,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       pressUndertray(geometry,vehicle);
     }
     shapeCabin(geometry, vehicle.id, belt, roofHeight);
+    if (material === materials.paint) finishPaintNormals(geometry);
     if (detailed && material === materials.paint) shadePaint(geometry, .32, 1.14);
     if (detailed && material === materials.glass) shadeCarGlass(geometry, materials.glass, vehicle);
     else if (material instanceof THREE.MeshStandardMaterial && material.vertexColors && !geometry.hasAttribute('color')) tintGeometry(geometry, '#ffffff');
@@ -1791,6 +1885,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
     if (material === materials.light || material === materials.brake) mapLampProfiles(geometry);
     packNormals(geometry);
     const mesh = new THREE.Mesh(geometry, material);
+    if (material === materials.alloy) bindCalipers(mesh, geometries);
     mesh.name = `vehicle-${Object.entries(materials).find(([, value]) => value === material)![0]}`; group.add(mesh);
   }
   shapeSideProfile(group, vehicle, true);
@@ -1826,7 +1921,8 @@ function spokeFinish(body: VehicleDefinition['body']) {
   }
 }
 
-function forgedRim(body: VehicleDefinition['body'], radius: number, count: number) {
+function forgedRim(body: VehicleDefinition['body'], radius: number, spokes: number | RimStyle, lettering = true) {
+  const count = typeof spokes === 'number' ? spokes : 0;
   const truck = ['truck', 'suv', 'raid', 'van'].includes(body);
   const fork = body === 'supercar' || body === 'coupe';
   const style = fork ? 'spoke-fork' : truck ? 'spoke-trail'
@@ -1838,7 +1934,7 @@ function forgedRim(body: VehicleDefinition['body'], radius: number, count: numbe
     coatPart(part, roughness, metalness);
     rim.push(color ? tintGeometry(part, color) : part);
   };
-  add(tyreLettering(radius, TYRE_SEGMENTS), .62, 0, body === 'raid' || body === 'prototype' ? '#dcca9a'
+  if (lettering) add(tyreLettering(radius, TYRE_SEGMENTS), .62, 0, body === 'raid' || body === 'prototype' ? '#dcca9a'
     : body === 'van' || body === 'wagon' || body === 'roadster' ? '#666b71' : '#a8aaab');
   // Dark barrel and turned lip. The rolled edge catches a continuous bright highlight.
   const lip = blenderPart('rim').scale(1, radius, radius);
@@ -1856,6 +1952,7 @@ function forgedRim(body: VehicleDefinition['body'], radius: number, count: numbe
   // The friction band and countersunk vent marks rotate behind the chassis-mounted caliper.
   const rotor = new THREE.RingGeometry(.059, radius * .826, 40).rotateY(Math.PI / 2).translate(.077, 0, 0);
   add(rotor, .37, .72, '#ffffff');
+  if (typeof spokes !== 'number') rim.push(...rimSpokes(spokes, radius, .016, .154));
   const face = spokeFinish(body);
   const flank = new THREE.Color(truck ? '#303841' : '#454e59');
   const bevel = face.clone().lerp(new THREE.Color('#ffffff'), .6);
@@ -1892,6 +1989,17 @@ function forgedRim(body: VehicleDefinition['body'], radius: number, count: numbe
   }
   for (const part of rim) if (part !== rotor) part.getAttribute('uv').array.fill(0);
   return rim;
+}
+
+// Imported hubs have their own sidewall printing. Fit their actual bead and
+// half-width in hub space so staggered axles and scaled models stay aligned.
+export function customCarRim(body: VehicleDefinition['body'], style: RimStyle, bead?: number, halfWidth?: number) {
+  const radius = bead ? .295 : rimRadius(body);
+  const geometry = merge(forgedRim(body, radius, style, !bead));
+  const scale = bead ? (bead + .004) / radius : 1;
+  geometry.scale(halfWidth ? halfWidth / .18 : WHEEL_WIDTH_SCALE, scale, scale);
+  packNormals(geometry);
+  return geometry;
 }
 
 const TYRE_SEGMENTS = 40;

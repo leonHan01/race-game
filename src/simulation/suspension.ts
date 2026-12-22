@@ -31,6 +31,9 @@ const sixWheels = [...corners, 4, 5] as const;
 export const wheelIndices = (spec: OffroadSpec) => spec.axles === 3 ? sixWheels : corners;
 export const axle = (i: number) => i < 2 ? -1 : i < 4 ? 1 : 0;
 
+// Positive Z points towards the tail. The utility truck has a rear tandem.
+export const axleZ = (spec: OffroadSpec, i: number) => i < 4 ? axle(i) * spec.halfBase : spec.middleAxleZ ?? 0;
+
 /** Rigid sprung body, vertical wheel travel. Height is hub datum minus tyre radius.
  * Positive pitch raises the nose, positive roll raises the right side (YXZ).
  * The spring constants are divided by corner mass, so tuning is in Hz and ζ. */
@@ -136,7 +139,7 @@ export class Suspension {
   }
 
   private sample(p: TrackPoint, yaw: number, dt = 0, speed = 0, effort = 0) {
-    const { halfBase, halfTrack, radius } = this.spec;
+    const { halfTrack, radius } = this.spec;
     const s = Math.sin(yaw), c = Math.cos(yaw);
     const sp = Math.sin(this.pitch), cp = Math.cos(this.pitch);
     const sr = Math.sin(this.roll), cr = Math.cos(this.roll);
@@ -145,7 +148,7 @@ export class Suspension {
     for (const i of this.wheels) {
       // Project the rotated hard point, including the pitch/roll cross term.
       const x = side(i) * halfTrack * cr;
-      const z = axle(i) * halfBase * cp + side(i) * halfTrack * sr * sp;
+      const z = axleZ(this.spec, i) * cp + side(i) * halfTrack * sr * sp;
       const wx = p.x + x * c + z * s, wz = p.z - x * s + z * c;
       const y = this.surface.surfaceHeight(wx, wz);
       // A round tyre contacts an incline away from its lowest point.
@@ -179,7 +182,7 @@ export class Suspension {
   }
 
   private rise(i: number) {
-    return -axle(i) * this.spec.halfBase * Math.sin(this.pitch)
+    return -axleZ(this.spec, i) * Math.sin(this.pitch)
       + side(i) * this.spec.halfTrack * Math.sin(this.roll) * Math.cos(this.pitch);
   }
 
@@ -191,8 +194,9 @@ export class Suspension {
     for (let pass = 0; pass < 4; pass++) {
       this.sample(p, yaw);
       const [fl, fr, rl, rr] = this.ground;
-      this.height = this.ground.reduce((sum,h) => sum+h, 0) / this.wheels.length;
       this.pitch = Math.asin(clamp((fl + fr - rl - rr) / (4 * this.spec.halfBase), -.8, .8));
+      this.height = (this.ground.reduce((sum,h) => sum+h, 0)
+        + 2 * (this.spec.middleAxleZ ?? 0) * Math.sin(this.pitch)) / this.wheels.length;
       this.roll = Math.asin(clamp((fr + rr - fl - rl) / (4 * this.spec.halfTrack * Math.cos(this.pitch)), -.8, .8));
     }
     this.constrain();
@@ -207,7 +211,7 @@ export class Suspension {
     const omega = 2 * Math.PI * frequency;
     let lift = 0, pitchTorque = 0, rollTorque = 0;
     for (const i of this.wheels) {
-      const x = side(i) * halfTrack, forward = -axle(i) * halfBase;
+      const x = side(i) * halfTrack, forward = -axleZ(this.spec, i);
       const compression = this.ground[i] - this.height - this.rise(i);
       if (compression < -droop) continue;
       const relativeSpeed = (this.ground[i] - this.previous[i]) / dt - this.velocity - forward * this.pitchRate - x * this.rollRate;
@@ -215,7 +219,10 @@ export class Suspension {
       // at mesh seams. The road may push, never pull a tyre down.
       const damper = 2 * damping * omega * clamp(relativeSpeed, -3, 2.3) * (relativeSpeed > 0 ? .54 : 1);
       const stop = Math.max(0, compression - .78 * bump);
-      const support = clamp(GRAVITY + omega ** 2 * compression + damper + 1600 * stop ** 2, 0, 78) / this.wheels.length;
+      // Balance the tandem about the chassis datum. Scale the entire
+      // spring response so a level landing also produces zero pitch torque.
+      const share = 1 - axle(i) * (this.spec.middleAxleZ ?? 0) / (2 * halfBase);
+      const support = share * clamp(GRAVITY + omega ** 2 * compression + damper + 1600 * stop ** 2, 0, 78) / this.wheels.length;
       const hit = this.hits[i];
       if (hit.block) this.rocks.press(hit.block,hit.x,hit.z,course,speed,support*this.wheels.length/GRAVITY,dt);
       lift += support;

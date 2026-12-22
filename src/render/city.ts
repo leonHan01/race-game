@@ -5,6 +5,7 @@ import { MapProps } from './map-props';
 export function buildCity(scene: THREE.Object3D, id: CityId) {
   const { streets, west, east, north, south, blocks, columns, rows, river } = CITIES[id];
   const night = id === 'gotham';
+  const windowHeight = night ? .75 : 1.9;
   const props = new MapProps();
   const asphalt = night ? '#434957' : '#575e65', pavement = night ? '#858a9c' : '#b9b7ae';
   const window = night ? ['#ffbc67','#8eebff','#fb739b','#ffe9ba'] : ['#507588','#475e6f','#6995ac','#4e7578'];
@@ -47,7 +48,7 @@ export function buildCity(scene: THREE.Object3D, id: CityId) {
   };
   for (const { x, z, length, eastWest, bridge } of streets) {
     props.at(x, 0, z, eastWest ? Math.PI / 2 : 0);
-    props.add('box', asphalt, 0, eastWest ? -.49 : -.5, 0, STREET_HALF * 2, 1, length + (eastWest ? -24 : 24));
+    props.add(night ? 'street' : 'box', asphalt, 0, eastWest ? -.49 : -.5, 0, STREET_HALF * 2, 1, length + (eastWest ? -24 : 24));
     if (eastWest) markings(length, 0);
     else for (let i = 1; i < rows.length; i++) markings(rows[i] - rows[i - 1], (rows[i] + rows[i - 1]) / 2 - z);
     if (!bridge) continue;
@@ -89,7 +90,7 @@ export function buildCity(scene: THREE.Object3D, id: CityId) {
       // A single illuminated band wraps all four façades.
       for (let y = 5; y < h - 1; y += 6) {
         props.add(night && (seed + i + y) % 5 < 2 ? 'light' : 'box', night ? '#8fadc4' : window[style],
-          bx, y, bz, w + .25, night ? .75 : 1.9, d + .25);
+          bx, y, bz, w + .25, windowHeight, d + .25);
       }
       props.add('light', window[style], bx, 4, bz + Math.sign(bz) * d / 2, w * .56, 2.8, .7);
     }
@@ -121,6 +122,13 @@ export function buildCity(scene: THREE.Object3D, id: CityId) {
     }
   }
   props.build(scene, id);
+  if (!night) {
+    // These two dimensions identify street slabs and window courses in
+    // the existing batch, even after it is partitioned for culling.
+    const blocks = scene.getObjectByName('hikari-box') as THREE.InstancedMesh<THREE.BoxGeometry, THREE.MeshLambertMaterial>;
+    blocks.material.name = 'harbour-blocks';
+    blocks.material.userData.citySizes = new THREE.Vector2(STREET_HALF * 2, windowHeight);
+  }
 }
 
 // Continuous strips for the two retaining walls, road, centre line and shoulders.

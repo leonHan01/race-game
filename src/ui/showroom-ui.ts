@@ -1,3 +1,4 @@
+import { rimPicker } from './rim-picker';
 import type { PaintChoice } from '../content/shared-wraps';
 import { sprayPicker } from './spray-picker';
 import { featuredBrandCount, showroomBrands, showroomModels } from './showroom-catalog';
@@ -24,10 +25,12 @@ export function showroomPage(spray: PaintChoice = 'none', photo = true) {
           <button data-view="next" aria-label="下一辆" aria-keyshortcuts="]" title="下一辆 ]">›</button>
         </div>
         <div class="showroom-demo">
+          <button type="button" class="showroom-satisfied" aria-pressed="false" title="标记当前车型满意，后续跳过优化。再次点击取消" disabled>满意</button>
           <button type="button" class="showroom-flag" aria-pressed="false" title="标记当前车型不够逼真，再次点击取消">不够逼真</button>
           <button data-view="driver" aria-pressed="false">驾驶员特写</button>
           <button data-view="demo" aria-pressed="false">动作演示</button>
         </div>
+        <div class="showroom-save-status" role="status" hidden></div>
         <div class="showroom-specs" aria-live="polite"></div>
       </header>
       <div id="showroom-list" aria-label="选择欣赏车辆" role="group">
@@ -37,6 +40,7 @@ export function showroomPage(spray: PaintChoice = 'none', photo = true) {
           </div>
           <input type="search" placeholder="搜索车名、拼音或首字母" aria-label="搜索车名、拼音或首字母" autocomplete="off" spellcheck="false">
           <button type="button" class="showroom-flag-filter" aria-pressed="false" title="只看标记为不够逼真的车型">红灯 0</button>
+          <button type="button" class="showroom-satisfied-filter" aria-pressed="false" title="只看已标记满意的车型">满意 0</button>
           <button class="showroom-collapse" aria-label="收起选车面板">收起 ⌃</button>
         </div>
         <div role="tabpanel" id="showroom-panel-0" aria-labelledby="showroom-tab-0">
@@ -66,6 +70,7 @@ export function showroomPage(spray: PaintChoice = 'none', photo = true) {
           <button data-view="hood" aria-pressed="false">引擎盖</button>
           <button data-view="trunk" aria-pressed="false">后备箱</button>
         </div>
+        ${rimPicker()}
         <button data-view="front">车头</button><button data-view="side">侧面</button><button data-view="rear">车尾</button>
         <button data-view="auto" aria-pressed="false">自动旋转</button>
         <button data-view="out" aria-label="缩小">−</button><button data-view="in" aria-label="放大">+</button>

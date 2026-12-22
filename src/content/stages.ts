@@ -38,6 +38,7 @@ export interface StageDefinition {
   theme: { sky: string; horizon: string; fog: string; road: string; shoulder: string; ground: string; rock: string; trees: string; density: number };
   points: readonly { x: number; y: number; z: number }[];
   velocity?: boolean;
+  driftPad?: { x: number; radius: number };
   grandstands?: {
     accent: string;
     sections: readonly [centre: number, side: -1 | 1, bays: number][];
