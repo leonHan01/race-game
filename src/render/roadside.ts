@@ -50,8 +50,7 @@ export function buildRoadside(scene: THREE.Object3D, track: Track, landscape: La
     const ridge = landscape === 'mountains' && large;
     const geometry = ridge ? patchGeometry('gneiss') : large ? landmarks[landscape].large() : landmarks[landscape].small();
     const material = landmarkMaterial(landscape, large);
-    if (formations && (large || landscape === 'mountains')) {
-      material.name = 'bedrock';
+    if (material.name === 'bedrock') {
       material.userData.landscape = landscape === 'desert' ? 'wasteland' : landscape;
       if (ridge) material.color.set('#707782');
     }

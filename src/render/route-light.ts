@@ -54,6 +54,7 @@ export const exposures = {
   silverstone: exposure('circuit', -55, 34, 43, .84, .84),
   spa: exposure('grove', 42, 24, -27, .91, .57),
   fuji: exposure('snow', 31, 29, 19, .67, .61),
+  'fuji-lake': exposure('snow', -68, 24, 35, .54, .14),
   valley: exposure('meadow', -37, 42, 77, .65, .18),
   canyon: exposure('mesa', 57, 27, -70, .53, .08),
   alpine: exposure('snow', 46, 22, 9, .81, .12),

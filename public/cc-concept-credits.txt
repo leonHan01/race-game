@@ -1,0 +1,15 @@
+Vehicle body adaptations and comparison previews
+
+Bugatti Vision GT by weeadamp (https://sketchfab.com/weeadamp)
+https://sketchfab.com/3d-models/bugatti-vision-gt-caafea640b7d4b4fb26a16a2ce072181
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Changes include mesh reduction, refitting to the in-game chassis and wheels,
+remapped livery, and revised glazing, lights and trim.
+Adjusted wing and wheel arches.
+
+Aston Martin Valkyrie by Jojoking0611 (https://sketchfab.com/Jojoking0611)
+https://sketchfab.com/3d-models/aston-martin-valkyrie-62925942d1b94097bd778c320cb0439a
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Changes include mesh reduction, refitting to the in-game chassis and wheels,
+remapped livery, and revised glazing, lights and trim.
+Added side windows and camera mirrors.

@@ -8,7 +8,7 @@ import editions from './editions.json';
 // Specifications from https://github.com/HOPE028/driving-game/blob/main/cars.js.
 // A donor identifies local geometry only. Save keys, engine and handling belong to the new car.
 export type VelocityId = keyof typeof velocityMotors;
-export type VelocityShell = 'kite' | 'anvil' | 'r35nismo' | 'f458' | 'svj' | 'countach' | 'gt3rs' | 's13drift' | 'wrxsti' | 'mustanggt3';
+export type VelocityShell = 'kite' | 'anvil' | 'r35nismo' | 'f458' | 'svj' | 'countach' | 'gt3rs' | 's13drift' | 'mustanggt3';
 export type VelocitySetup = { gears: number; folder: 'racers' | 'sports' | 'editions' };
 type Tune = Pick<MotorVehicle, 'name' | 'type' | 'body' | 'drive' | 'power' | 'weight' | 'description' |
   'acceleration' | 'braking' | 'grip' | 'steering' | 'drift' | 'offroadDrag' | 'durability'>;
@@ -33,7 +33,7 @@ function car(id: VelocityId, edition: VelocityShell, color: string, gears: numbe
   if (edition === 'kite' || edition === 'anvil') {
     return { ...base, velocity: { gears, folder: 'racers' }, racer: { ...(edition === 'anvil' ? pickupSpec() : racers.kite), color } };
   }
-  if (edition === 'svj' || edition === 'countach' || edition === 's13drift' || edition === 'r35nismo' || edition === 'wrxsti') {
+  if (edition === 'svj' || edition === 'countach' || edition === 's13drift' || edition === 'r35nismo') {
     return { ...base, velocity: { gears, folder: 'sports' },
       sports: { ...exotics[edition], color, exhaustLayout: edition === 's13drift' ? 'left' : undefined } };
   }
@@ -80,10 +80,6 @@ export const VELOCITY_VEHICLES: readonly MotorVehicle[] = [
     name: '日产 Silvia S13 Drift', type: '1992 · 漂移改装', body: 'coupe', drive: 'RWD', power: 400, weight: 1220,
     description: '2.0 L 涡轮直四，短齿比五挡。后轮容易滑出，反打方向维持长距离漂移。',
     acceleration: 17.7, braking: 36, steering: 1.3, grip: .84, drift: 1.65, durability: .96, offroadDrag: 1.13 }),
-  car('wrxsti', 'wrxsti', '154eda', 6, {
-    name: '斯巴鲁 Impreza WRX STI', type: '2006 · 四驱拉力', body: 'sedan', drive: 'AWD', power: 300, weight: 1520,
-    description: '2.5 L 涡轮水平对置四缸，六挡四驱。碎石路肩损失小，适合山路和砂石赛段。',
-    acceleration: 15.6, braking: 35, steering: 1.18, grip: 1.21, drift: .95, durability: 1.29, offroadDrag: .54 }),
   car('f150raptor', 'anvil', 'e37724', 10, {
     name: '福特 F-150 Raptor SuperCab', type: '2017 · 四驱皮卡', body: 'truck', drive: 'AWD', power: 450, weight: 2584,
     description: '3.5 L 双涡轮 V6 搭配十挡自动变速箱。耐撞且不怕砂石，车重让入弯需要早刹车。',

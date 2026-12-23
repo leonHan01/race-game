@@ -1,0 +1,23 @@
+Dustline — adapted sports car bodies and previews
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Changes include mesh simplification, removal of donor wheels and textures,
+fitting to the existing chassis, remapping paint, trim, mirrors, glazing,
+lamps and exhausts, and adapting the wings and grilles. No endorsement implied.
+
+Lamborghini Aventador LP700 — sports/aventador.glb
+David_Holiday (https://sketchfab.com/David_Holiday)
+https://sketchfab.com/3d-models/lamborghini-aventador-lp700-67796ac0bfa54c5cbe34dffc9847264d
+
+McLaren P1 — sports/p1.glb
+hartwelkisaka (https://sketchfab.com/hartwelkisaka)
+https://sketchfab.com/3d-models/mclaren-p1-e791b5aee5c6497c83994f4e5f1db84b
+
+Koenigsegg Jesco — sports/jesko.glb
+tdh082 (https://sketchfab.com/tdh082)
+https://sketchfab.com/3d-models/koenigsegg-jesco-328d8a2b5db14133a1544fe4a371e8c4
+
+Bugatti Veyron 16.4 — sports/veyron.glb
+Abdul.Hannan (https://sketchfab.com/Abdul.Hannan)
+https://sketchfab.com/3d-models/bugatti-veyron-164-f5e9b76a11604276aacd468c8332f4ea

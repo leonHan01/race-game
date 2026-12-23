@@ -435,8 +435,8 @@ collection = set(entries) | {'m720gt3','hgold','f296piloti','z06gt3','nismo23','
 # The class board on unnumbered cars has room for a model code.
 codes = dict(bentleysilver='GT',grgt3='GR',xkrgt3='XKR',c7gt3r='C7',
              scg003c='003C',g55gt3='G55',b6gt3='B6',slsgt3='SLS',morgangt3='AERO')
-endmarks = {'gt3rpinky':'77','amgbull3':'','m720gt3':'','temerario':'',
-            'r8azure':'','m4blue33':'','vantageamr':'AMR','z06gt3':'','rcfgt3':'GT',
+endmarks = {'gt3rpinky':'77','amgbull3':'','temerario':'',
+            'r8azure':'','m4blue33':'','vantageamr':'AMR','rcfgt3':'GT',
             'grgt3':'','nsxgt3':'H','bentleysilver':'','kz1r':'ASCARI','exigegt3':'',
             'xkrgt3':'','c7gt3r':'','scg003c':'003C','venturigt3':'','g55gt3':'',
             'tlxgt':'','atsvr':'','mustang64':'Ford','b6gt3':'','mcgt3':'',
@@ -483,9 +483,6 @@ def details(a,m):
             elif m=='f488gt3':
                 l(white,3,24,y(64),295,y(45),414,y(87),819,y(86),994,y(103))
                 t(105,y(86),'NAC',13,red,'bold',1,white)
-            elif m=='m720gt3':
-                l('#208ca7',3,26,y(51),178,y(84),294,y(73),423,y(112))
-                l('#fe9e41',2,51,y(86),248,y(87),379,y(114))
             elif m=='hgold':
                 for j in range(7):
                     l('#eec05e',2,256+8*j,y(88),308+8*j,y(135))

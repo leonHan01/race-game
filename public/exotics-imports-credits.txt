@@ -72,33 +72,14 @@ Centenario LP 770 · sports/centenario.glb
 SDC PERFORMANCE™️ / SDC PERFORMANCE™️ (https://sketchfab.com/3Duae)
 https://sketchfab.com/3d-models/free-lamborghini-centenario-lp-770-f70732dbd53c4c9daef0b9904d51dd5a
 
-Zonda Revolución · sports/zonda.glb
-Yuniesque / Ria_Xana (https://sketchfab.com/Ria_Xana)
-https://sketchfab.com/3d-models/pagani-zonda-revolucion-86a9a131abc74ceea43608851c759cc6
-
-柯尼塞格 Gemera · sports/gemera.glb · 车身、材质、灯组和车轮适配
-ALIEEEN / Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)
-https://sketchfab.com/3d-models/free-koenigsegg-gemera-8bae74bd359940508717afb5c1f212a3
-CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
-
 奔驰 AMG Project ONE · sports/amgone.glb · 车身、材质、灯组和车轮适配
 srush651 / srush651 (https://sketchfab.com/srush651)
 https://sketchfab.com/3d-models/mercedes-amg-project-one-15690215e244466f9c4ae0f3acc20020
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 
-兰博基尼 Miura 1966 · sports/miura.glb · 车身、材质、灯组和车轮适配
-the 86 guy / the_86_guy (https://sketchfab.com/the_86_guy)
-https://sketchfab.com/3d-models/1966-lamborghini-miura-3484b0ddb0254da5bdd3c564ab3776e8
-CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
-
 柯尼塞格 One:1 · sports/one1.glb · 车身、材质、灯组和车轮适配
 jkazulyblanco / jkazulyblanco (https://sketchfab.com/jkazulyblanco)
 https://sketchfab.com/3d-models/koenigsegg-one1-low-poly-8d253a7f43404113838d72c7fc9cfa94
-CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
-
-锐马克 Rimac Concept One · electric/rimac.glb · 车身、材质、灯组和车轮适配
-aizataizma / aizataizma (https://sketchfab.com/aizataizma)
-https://sketchfab.com/3d-models/rimac-concept-one-31d8d36e371643d1a6cbd21a21a3de25
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 
 保时捷 718 Cayman GT4 2020 · sports/cayman.glb · 车身、材质、灯组和车轮适配

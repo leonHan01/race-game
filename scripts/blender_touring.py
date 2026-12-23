@@ -14,11 +14,8 @@ from blender_import_cars import clear_arch, simplify_details
 # Transverse centre, panel width, ground plane, front and rear wheel centres
 # in each author's units. End points come from the retained shell.
 stations = {
-    'gemera': (0,1.416,0,-1.0008,1.07),
     'amgone': (0,206,-.397,-141.235,137.33),
-    'miura': (0,2.084,.002,-1.53,1.495),
     'one1': (0,2.40,-.003,-1.586,1.644),
-    'rimac': (0,1.733,.0012,-1.11,1.264),
     'cayman': (.2629,1.96,.006,-1.427,1.234),
     'turbo930': (0,2.155,.118,-1.592,.982),
     'vulcan': (0,1.9,0,-1.294,1.263),
@@ -43,14 +40,9 @@ def slots(key):
         return table
 
     return {
-        'gemera': groups([*range(18),*range(23,30),*range(32,45),*range(46,53)], paint=[0], dark=[1,28,29],
-            gold=[3,43,46],window=[6,14,15,23],nickel=[8,10,11,13],led=[32,33],red=[37,39],ruby=[40]),
         'amgone': groups(set(range(41))-{22},paint=[35],led=[13],red=[14,20],chrome=[31],
             window=[37,38],nickel=[8,10,17,26],dark=[5,23,24]),
-        'miura': groups(range(16),paint=[0],chrome=[1,10],led=[3,5],alloy=[4],
-            dark=[6,11],window=[7],amber=[8],red=[9],nickel=[12]),
         'one1': groups([0,3,6],paint=[2],dark=[4],window=[5]),
-        'rimac': groups([17],dark=[0],paint=[1],window=[15],led=[16],ruby=[22],red=[23]),
         'cayman': groups([*range(71),*range(101,136)],paint=[6,101,113,120,131],
             window=[68,69,70,112,130],red=[34,43,45,47,54],led=[39,58],dark=[29,30,31],nickel=[12,24,59]),
         'turbo930': groups(set(range(74))-{3,4,5,6,16,47,48,51,62,63,64}, paint=[15,60],
@@ -79,13 +71,11 @@ def orient(key, point):
         return z,h,x
     if key == 'mx5':
         return -z,h,-x
-    if key == 'gemera':
-        return x,h,-z
     return -x,h,z
 
 
 # Single-material meshes with tyres welded into the panels.
-tyres = {'gemera': (27,.54,.236,.206), 'one1': (0,.77,.405,.43), 'm570s': (0,16.3,9.59,9.23), 'wrxsti': (0,2.30,-1.70,1.33)}
+tyres = {'one1': (0,.77,.405,.43), 'm570s': (0,16.3,9.59,9.23), 'wrxsti': (0,2.30,-1.70,1.33)}
 
 
 def split_mclaren(obj):
@@ -193,8 +183,8 @@ def lights(key, verts, panels):
     # Trace the outer surface so the light guides follow each bumper's curvature.
     tree = BVHTree.FromPolygons(verts,[face for mat,face in panels])
     front,back = {
-        'gemera': (.43,.55), 'amgone': (.44,.57), 'miura': (.55,.52), 'one1': (.48,.59),
-        'rimac': (.51,.58), 'cayman': (.47,.58), 'turbo930': (.47,.42), 'vulcan': (.42,.56),
+        'amgone': (.44,.57), 'one1': (.48,.59),
+        'cayman': (.47,.58), 'turbo930': (.47,.42), 'vulcan': (.42,.56),
         'veneno': (.42,.61), 'r8': (.46,.54), 'fordgt': (.48,.60), 'm570s': (.48,.57),
         'dbs': (.46,.53), 'mx5': (.455,.51), 'r35nismo': (.46,.54), 'wrxsti': (.45,.51),
     }[key]
@@ -289,7 +279,7 @@ def build(directory):
 
     verts = [fit(*v) for v in raw]
     # Discard loose tyre remnants in the wells, keeping the actual floorpan.
-    if key in ('gemera','r8','wrxsti','m570s'):
+    if key in ('r8','wrxsti','m570s'):
         panels = [(mat,f) for mat,f in panels if all(verts[i][1]>.042 for i in f)]
     if key in ('mx5','vulcan'):
         # Closed display models have a solid parcel shelf across the seats.
@@ -308,7 +298,7 @@ def build(directory):
     for mat,faces in batches.items():
         add_faces(mat,verts,faces)
     lights(key,verts,panels)
-    if key in ('rimac','fordgt','m570s','dbs','r35nismo','wrxsti','r8','mx5','vulcan'):
+    if key in ('fordgt','m570s','dbs','r35nismo','wrxsti','r8','mx5','vulcan'):
         seat = b.spec['driver']
         for s in (-1,1):
             x,y,z = s*abs(seat['x']),seat['y'],seat['z']
@@ -317,8 +307,7 @@ def build(directory):
         box(black,(0,y-.24,z-.443),(1.18,.13,.208),.032)
     if key in ('wrxsti','r35nismo'):
         velocity_trim(key)
-    if key!='rimac':
-        for s in (-1,1):
-            x,y,z = s*b.spec['exhaustX'],b.spec['exhaustY'],b.tail-b.spec['exhaustInset']
-            tube(nickel,(x,y,z-.16),(x,y,z),.057,24)
-            tube(black,(x,y,z-.01),(x,y,z+.002),.049,24)
+    for s in (-1,1):
+        x,y,z = s*b.spec['exhaustX'],b.spec['exhaustY'],b.tail-b.spec['exhaustInset']
+        tube(nickel,(x,y,z-.16),(x,y,z),.057,24)
+        tube(black,(x,y,z-.01),(x,y,z+.002),.049,24)

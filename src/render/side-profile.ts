@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import sections from '../content/side-profiles.json';
+import { fitDashboard } from './dashboard';
 
 // Dimensions in millimetres, relative to the axle midpoint and the road.
 type LampSeat = [distance: number, bottom: number, top: number, lift: number];
@@ -81,7 +82,8 @@ function curve(samples: number[], t: number) {
  * attached to the car. Never transform a hub, caliper or suspension link. */
 export function shapeSideProfile(body: THREE.Object3D, vehicle: VehicleDefinition, procedural = false) {
   // Procedural shells and low-detail stand-ins have their own fixed trim.
-  if (procedural) return;
+  if (procedural || body.userData.ccRoad || body.userData.source === 'SartheAtlas M4 LMGT3 Evo') return;
+  fitDashboard(body,vehicle);
   const id = vehicle.velocity ? vehicle.id : vehicle.edition ?? vehicle.id;
   const profile = profiles[id];
   if (!profile) return;

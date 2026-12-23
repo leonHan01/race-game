@@ -83,14 +83,27 @@ def build(style, spec, draft):
             def flank(u,v,inset=0):
                 x,y,z = rail(u,v)
                 return side*(x-inset),y,z
-            # The hardtop has a wide painted sail. The wedge gets a thin
-            # quarter post and a longer, almost horizontal glass opening.
+            # The wedge has a single door light. Its steep trailing edge
+            # leaves a painted pillar in front of the louvred backlight.
+            def opening(u,v,inset=0):
+                if muscle:
+                    # Challenger quarter sill turns up behind the door.
+                    z = rail(u,v)[2]
+                    v += .258*max(0,z-.606)*min(1,(1-u)/.198)*min(1,v/sill)*max(0,(.935-v)/(.935-sill))
+                if wedge:
+                    # FC door glass ends just behind the seat. The deep
+                    # body-coloured pillar separates it from the hatch.
+                    a,z = rail(0,v)[2],rail(1,v)[2]
+                    tail = .553-.152*v**3-.069*(1-v)**5
+                    edge = (tail-a)/(z-a)
+                    u = lerp(0,edge,u/.81) if u<=.81 else lerp(edge,1,(u-.81)/.19)
+                return flank(u,v,inset)
             sill = (spec['belt']-base)/(height-.066-base)
-            window(flank,(.042,.259 if muscle else .16,sill,.065),side>0)
-            if wedge:
+            window(opening,(.042,.198 if muscle else .19,sill,.065),side>0,rounded=wedge)
+            if muscle:
                 def divider(u,v):
-                    h = lerp(sill,.934,v)
-                    z = lerp(.541,.404,v) + .024*(2*u-1)
+                    h = lerp(sill+.035,.934,v)
+                    z = lerp(.606,.568,v) + .017*(2*u-1)
                     a,b = rail(0,h)[2], rail(1,h)[2]
                     return flank((z-a)/(b-a),h,-.005)
                 patch('trim',divider,[0,1],[0,.25,.5,.75,1],side>0)

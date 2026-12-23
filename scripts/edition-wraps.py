@@ -18,12 +18,12 @@ lineup = json.loads((root/'src/content/editions.json').read_text())
 white,black,red,blue,gold = '#f9fafb','#11141b','#df1526','#1349a5','#f2b531'
 mint,pink,lime,cyan = '#36d2c6','#ffadc3','#b1ec33','#00a8eb'
 bases = dict(gt3rsmist='#566b80',su7ultra='#ffbd08',amgblk='#25292f',gt3rsakura=pink,gt3reva='#592183',
-             f296rosso='#28292f',f296oro='#1c1c1b',m4gt3=blue,z4gt3='#101218',bugattivgt='#0082db',
+             f296rosso='#28292f',f296oro='#141519',m4gt3=blue,z4gt3='#101218',bugattivgt='#0082db',
              valkyrie='#0b624e',missionx='#79665a',mclarenvgt='#151a21',fvision='#c0d5dc',
              corvettecx='#b5bcc5',corvettecxr='#f2a115',mustang63='#535e41',mustanggt3='#102c59')
 navy, scarlet, lemon, jade, papaya = '#0b1b44','#da101c','#ffce02','#006557','#f77b15'
 bases.update(m4gt388=lemon, r8rowe='#134986', r8snap='#c00721', r8cat=papaya, f296piloti='#dbdcd7',
-             z06gt3='#ffc000',hgold='#101214',m720gt3=black,vantagegt3='#00654f',amgcamo='#2a322c')
+             z06gt3='#ffcf06',hgold='#101214',m720gt3=black,vantagegt3='#00654f',amgcamo='#2a322c')
 # Car number, screen title, sunstrip and wing endplate colours.
 race = {
     'amgbull':('','AMG',black,black),'amgblk':('3','AMG',black,mint),
@@ -37,7 +37,7 @@ race = {
     'm4gt388':('88','M  Motorsport',black,jade),'hevo2':('29','SQUADRA CORSE',blue,white),
     'hgold':('63','DTM',black,gold),'hart':('63','ABSOLUTE RACING',black,lemon),
     'nismogt3':('500','NISSAN   NISMO',navy,navy),'nismo23':('','NISSAN   NISMO',black,black),
-    'f296rosso':('25','FERRARI',black,red),'f296oro':('72','FERRARI',black,black),
+    'f296rosso':('25','FERRARI',black,red),'f296oro':('72','FERRARI',black,gold),
     'f296piloti':('21','Ferrari',lemon,black),'z06gt3':('74','CORVETTE',white,red),
     'rcfgt3':('54','LEXUS RACING',navy,navy),'m720gt3':('59','McLaren',white,scarlet),
     'vantagegt3':('007','FANATEC',black,lemon)
@@ -271,6 +271,49 @@ class Island:
             self.rect(x-3,140,4,31,'#fc2579')
         self.line(black,3,455,162,468,181,489,183)
 
+    def oro(self):
+        # Door and haunch share one continuous dragon. The head stays
+        # forward of the latch, with the tail running above the arch.
+        p,l,d = self.poly,self.line,self.dot
+        bronze,mid,light,ink = '#966028','#e0aa4c','#ffe4a0','#141519'
+        p('#080a0e',0,229,286,215,411,223,563,211,811,123,1000,165,1000,300,0,300)
+        l(mid,4,0,194,156,138,262,123,364,211,544,221,674,147)
+        l(light,1,0,201,154,144,261,129,362,215,544,225,674,151)
+        # Taper a double contour around the spine, with offset gold scales.
+        def spine(t):
+            y = 162+21*sin(3*pi*t)-58*min(1,t*2.25)
+            return 520+406*t,y+14*exp(-((t-.49)/.15)**2),20*(1-t)**1.32
+        for colour,lo,hi in ((bronze,-1,1),(mid,-1,.52),(light,-1,-.78)):
+            edge = []
+            for sign in (lo,hi):
+                for i in range(101):
+                    x,y,w = spine(i/100 if sign==lo else 1-i/100)
+                    edge.extend((x,y+sign*w))
+            p(colour,*edge)
+        for i in range(28):
+            u = .044+i*.029
+            x,y,w = spine(u)
+            _,next_y,_ = spine(u+.016)
+            p(mid,x-3,y-w+1,x+14,y-w-w*.7,x+8,next_y-w+2)
+            l(ink,1.6,x,y-w*.58,x+7,next_y,x,y+w*.61)
+        # Antlers, swept mane, open jaws, eye and paired whiskers.
+        p(bronze,471,153,494,117,494,132,527,106,514,128,559,108,533,138,
+          570,126,540,155,580,150,543,170,560,179,508,179,485,205,491,178)
+        p(light,467,150,477,130,470,115,484,126,507,107,488,135)
+        p(mid,487,144,523,118,515,137,545,128,516,150,550,141,511,165,536,174,
+          504,171,479,193,484,170,454,168,438,177,424,171,428,156,450,153,468,135)
+        p(ink,448,155,470,147,494,146,472,158,469,153)
+        p(light,466,150,484,148,471,154)
+        d(473,151,2,ink)
+        p(light,428,158,450,154,441,162,430,164)
+        d(433,160,2.2,ink)
+        p(mid,436,189,458,182,476,173,462,194,444,199,452,191)
+        p(light,442,173,451,169,448,180)
+        l(light,2,443,164,461,163,490,154,513,134)
+        l(mid,2,442,177,423,186,427,201,459,206,484,197,521,161)
+        self.text(536,201,'天鹅投资',16,light,'cn',1)
+        self.plate(376,167,'72',mid,white,ink,70)
+
     def flank(self,k):
         self.variant = k
         p,t,l,d,r,n = self.poly,self.text,self.line,self.dot,self.rect,self.plate
@@ -426,33 +469,51 @@ class Island:
                 n(412,166,'54',navy,white,black,91)
                 r(367,124,91,18,navy)
                 t(413,133,'premium',14,lemon)
-                r(324,151,36,22,navy)
-                t(342,162,'H&R',13,white,'bold')
+                # Leave the front wing extractor clear on both UV islands.
+                r(466,151,36,22,navy)
+                t(484,162,'H&R',13,white,'bold')
                 r(487,233,109,17,black)
                 for x in range(491,595,8): l('#696b74',1,x,235,x,248)
             elif k=='z06gt3':
-                p(black,0,270,682,224,881,123,1000,184,1000,300,0,300)
-                n(407,169,'74',white,red,white,79)
-                p(black,488,152,508,129,503,151,515,148,493,172,499,154)
-                t(508,183,'OSHKOSH',17,black,'bold')
-                r(334,176,31,26,black)
-                t(350,189,'GT',13)
-                t(501,231,'CORVETTE RACING',11,white,'bold',1)
-                t(774,110,'Mobil 1',19,black,'bold')
-                l(black,3,725,123,815,118)
-                l(red,5,0,147,221,79,325,105)
+                # Follow the upper door crease onto the rear wheel pod.
+                p(black,309,135,431,123,568,108,704,79,793,55,1000,41,
+                  1000,181,933,189,894,220,820,210,744,206,648,214,
+                  533,224,426,230,334,229)
+                p('#282a30',323,223,544,213,611,199,568,216,439,227)
+                l('#efa000',3,330,233,445,234,541,228,627,216,711,211)
+                p(black,650,242,684,225,703,246)
+                p(black,874,273,943,228,967,187,1000,163,1000,300,880,300)
+                for j in range(7):
+                    for i in range(8-j):
+                        d(346+8*i+2*j,141+j*10,2.35-.22*j,lemon)
+                n(442,171,'74',white,red,white,70)
+                r(370,158,30,33,'#303239')
+                t(385,175,'GT',16,white,'narrow')
+                p(lemon,511,165,532,137,527,158,541,155,515,182,522,164)
+                t(523,193,'OSHKOSH',13,white,'bold')
+                t(533,206,'CORVETTE RACING',7,lemon,'sport')
+                t(774,84,'Mobil 1',13,lemon,'bold')
+                t(694,197,'GT3.R',11,white,'sport')
             elif k=='m720gt3':
-                p(papaya,0,300,0,0,886,0,557,139,371,125,252,213,109,204)
-                l(mint,5,0,228,167,145,287,172,406,125,558,141,758,54)
-                l(papaya,6,294,262,598,207,779,147)
-                t(522,174,'driveway.com',29)
-                l(white,2,432,192,477,187)
-                t(532,201,'DRIFT',18)
-                t(622,220,'OET',14)
-                l(mint,3,315,159,383,138,556,153,681,99)
-                n(383,186,'59',white,red,white)
-                r(730,98,90,26,red)
-                t(775,111,'MOTUL',19)
+                # A continuous papaya shoulder above the double-skin door.
+                blue_edge = '#00b9e7'
+                r(0,276,30,24,blue_edge)
+                p(papaya,0,256,0,0,247,0,298,102,458,98,612,88,826,60,
+                  759,123,655,130,528,141,421,152,352,162,314,214,298,253)
+                p(papaya,311,213,356,167,337,207,336,261,315,261)
+                p('#252932',352,161,466,149,666,132,608,170,531,189,397,217)
+                l(blue_edge,4,323,197,352,162,414,153,541,139,634,131,728,127,808,64)
+                l(blue_edge,3,21,252,99,247,154,239)
+                p(papaya,346,252,453,229,568,211,685,202,593,222,493,244,422,264)
+                l(blue_edge,2,345,248,453,226,566,208,676,199)
+                n(396,190,'59',white,red,white,64)
+                t(529,179,'driveway.com',23,white,'sport')
+                t(520,201,'McLAREN   GT3 EVO',10,white,'bold')
+                t(486,124,'RICHARD MILLE',9,black,'bold')
+                r(749,89,72,18,red)
+                t(785,98,'MOTUL',16)
+                r(86,191,47,14,blue)
+                t(109,198,'MICHELIN',8)
             else:
                 r(0,238,1000,62,black)
                 r(0,246,1000,9,lemon)
@@ -551,14 +612,9 @@ class Island:
                 t(733,191,'KILO',19,black,'bold')
                 n(391,161,'22',w=59)
         elif k=='ae86':
-            r(0,188,1000,112,black)
-            r(685,96,315,116,black)
-            l(white,4,0,204,613,204,695,153)
-            t(485,144,'藤原とうふ店 (自家用)',20,black,'jp')
-            n(386,203,'86',black,black,white)
-            t(498,237,'TRUENO',32)
-            t(851,127,'HKS',36,white,'bold')
-            t(891,160,'one:it',17)
+            # Leave the white reveal between the lower paint and the rub strip.
+            r(0,186,1000,114,'#191c21')
+            t(482,133,'藤原とうふ店 (自家用)',16,black,'jp')
         elif k=='m4gt3':
             p('#04264c',0,255,662,119,987,115,657,216,1000,236,1000,300,0,300)
             p(cyan,158,165,875,83,423,177)
@@ -592,31 +648,14 @@ class Island:
                 t(763,114,'FastFwd',22,navy,'sport',1,white)
                 t(491,193,'www.providentm2h.com',13,blue)
                 n(371,154,'29')
-        elif k.startswith('f296'):
-            accent=gold if k=='f296oro' else red
+        elif k=='f296oro':
+            self.oro()
+        elif k=='f296rosso':
             p('#101116',0,246,599,195,905,221,1000,300,0,300)
-            l(accent,5,0,167,231,144,391,212,524,205,661,92,916,121)
-            if k=='f296oro':
-                for j in range(9):
-                    a=j*2*pi/9
-                    blade=[]
-                    for i in range(10):
-                        z=a+i*.108
-                        blade.extend((566+(29+i*5)*cos(z),163+(29+i*5)*sin(z)))
-                    p(gold,*blade,566+53*cos(a+.365),163+53*sin(a+.365))
-                p(gold,542,164,555,149,554,137,568,146,585,141,579,153,585,166,573,186,562,184,573,165,560,160,552,168)
-                d(558,154,2,black)
-                for j in range(13):
-                    a=j*2*pi/13
-                    for i in range(5):
-                        z=a+i*.08
-                        d(566+(51+i*3)*cos(z),163+(51+i*3)*sin(z),5-i*.7,gold)
-                t(449,170,'天鹅投资',21,gold,'cn')
-                n(365,153,'72')
-            else:
-                t(467,170,'VAJEV',35)
-                n(373,151,'25')
-                p(red,364,198,571,187,482,213,509,195)
+            l(red,5,0,167,231,144,391,212,524,205,661,92,916,121)
+            t(467,170,'VAJEV',35)
+            n(373,151,'25')
+            p(red,364,198,571,187,482,213,509,195)
 
         elif k in ('r35zero','nismogt3'):
             p(blue,0,212,243,137,337,165,634,99,1000,0,1000,300,719,223,237,271)
@@ -783,14 +822,18 @@ class Island:
                     r(left,y,width,16,color)
                     size = min(13,(width-4)*100/face(100,'bold').getlength(label))
                     t(left+width/2,y+8,label,size,white,'bold')
-        if k in ('r8rowe','r8cat','r8snap','f296piloti','z06gt3','rcfgt3','m720gt3',
+        if k in ('z06gt3','m720gt3'):
+            ink = black if k=='z06gt3' else white
+            for x,label in zip((381,442,513,575),('MOTUL',partners[k][0],partners[k][1],'OMP')):
+                t(x,261,label,8,ink,'bold')
+        if k in ('r8rowe','r8cat','r8snap','f296piloti','rcfgt3',
                  'amgcamo','hart','hgold','vantagegt3','m4gt388'):
             # Door sill sponsors stop ahead of the rear arch. Print each
             # label separately so the right side retains the graphic order.
             start = 410 if k in ('m4gt388','vantagegt3') else 385
             brand,sticker = partners[k]
-            team = {'m4gt388':'MICHELIN','rcfgt3':'premium','z06gt3':'OSHKOSH',
-                    'f296piloti':'PILOTI','r8rowe':'ADAC','m720gt3':'DRIFT',
+            team = {'m4gt388':'MICHELIN','rcfgt3':'premium',
+                    'f296piloti':'PILOTI','r8rowe':'ADAC',
                     'vantagegt3':'ASTON MARTIN','hgold':'TGI','amgcamo':'H&R'}.get(k,'GT3')
             for j,(label,bg,ink) in enumerate([('MOTUL',red,white),(brand,black,white),
                                                 (sticker,lemon,red),(team,navy,white)]):
@@ -921,7 +964,13 @@ class Island:
                 l(white,7,478+j*13,193,525+j*13,115)
             l(white,6,483,119,596,188)
         elif k=='z06gt3':
-            r(308,0,348,300,black)
+            r(322,84,349,132,black)
+            p(black,657,0,1000,0,1000,300,657,300,745,228,745,72)
+            l(lemon,9,853,89,899,150,853,211)
+            for s in (-1,1):
+                l(lemon,4,880,150+s*61,926,150)
+                p('#30333a',737,150+s*101,789,150+s*65,814,150+s*65,762,150+s*101)
+                l(black,3,102,150+s*26,161,150+s*40,282,150+s*57)
             self.hood_number(218,225,k)
             t(78,150,'CORVETTE',16,black)
             for j,color in enumerate((red,white,navy)):
@@ -939,13 +988,15 @@ class Island:
             for y in (70,230):
                 t(115,y,'ROWE',12,red,'bold',white)
         elif k=='m720gt3':
-            for y in (0,221):
-                p(papaya,0,y,568,y+14,721,y+78,219,y+69,0,y+79)
-            t(65,150,'driveway.com',18,white,'sport')
-            l(mint,4,0,96,117,76,211,77,277,91)
-            l(mint,4,0,204,117,224,211,223,277,209)
-            self.hood_number(166,234,k)
-            t(216,148,'McLAREN',13,white,'sport',red)
+            r(0,0,289,300,papaya)
+            p('#242933',42,116,246,53,296,56,296,244,246,247,42,184)
+            for s in (-1,1):
+                l('#00b9e7',3,43,150+s*34,246,150+s*97,305,150+s*97)
+                p(papaya,255,150+s*99,323,150+s*121,717,150+s*135,
+                  795,150+s*150,253,150+s*150)
+            t(82,150,'driveway.com',15,white,'sport')
+            self.hood_number(191,237,k)
+            t(224,150,'MOTUL',14,white,'sport',red)
         elif k=='vantagegt3':
             for y,w in [(105,2),(113,4),(121,6),(130,9),(141,18),(161,9),(173,6),(183,4),(193,2)]:
                 r(0,y,1000,w,'#e6f426')
@@ -997,13 +1048,19 @@ class Island:
             for y in (0,204):
                 p(blue,0,y,784,y+23,983,y+86,465,y+42,0,y+65)
                 l(red if k=='nismogt3' else gold,6,0,y+71,695,y+28)
-        elif k in ('ae86','a3sport'):
+        elif k=='a3sport':
             r(333,0,388,300,black)
         elif k=='z4gt3':
             p(mint,0,0,324,0,147,300,0,300)
             r(135,0,22,300,'#e91b76')
-        elif k in ('f296oro','f296rosso','m4gt3'):
-            r(0,130,1000,26,gold if k=='f296oro' else lime if k=='m4gt3' else red)
+        elif k=='f296oro':
+            for side in (-1,1):
+                r(0,150+side*9-6,1000,12,'#dba54a')
+                r(0,150+side*19-1,1000,2,'#ffe299')
+                p('#c89742',51,150+side*74,129,150+side*109,284,150+side*124,
+                  146,150+side*103)
+        elif k in ('f296rosso','m4gt3'):
+            r(0,130,1000,26,lime if k=='m4gt3' else red)
         elif k=='bugattivgt':
             r(441,0,559,300,black)
             r(0,148,1000,4,black)
@@ -1039,7 +1096,7 @@ class Island:
             title = {'amgrowe':'ROWE','amgblk':'BLK','r8lms':'FAW Audi','nismogt3':'5ZIGEN',
                      'm4gt3':'BMW M','z4gt3':'GSR','hevo2':'FastFwd','gt3rconspit':'CONSPIT',
                      'gt3rsakura':'AR box','gt3reva':'EVA R','f296rosso':'VAJEV','f296oro':'72'}[k]
-            ink = white if k in ('amgblk','m4gt3','gt3reva','f296rosso') else gold if k=='f296oro' else navy
+            ink = white if k in ('amgblk','m4gt3','gt3reva','f296rosso') else black if k=='f296oro' else navy
             t(81,150,title,22,ink,'sport')
         if k in ('r8rowe','f296piloti','z06gt3','hgold','z4gt3'):
             # Only the short panel between the two screens is painted.

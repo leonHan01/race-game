@@ -35,6 +35,7 @@ export const routeClimate = {
   silverstone: climate('flag', '#306acf', '#f35b50', 'airliner', -2.37, 1.61, .67),
   spa: climate('flower', '#c4b0ff', '#eeeee3', 'swifts', 2.78, .81, .79),
   fuji: climate('flag', '#faf5e1', '#dd3241', 'geese', -.29, 1.06, .29),
+  'fuji-lake': climate('leaf', '#ffb9c7', '#fff0ee', 'swifts', .34, .87, .21),
   valley: climate('butterfly', '#ffce42', '#fbf9c6', 'swifts', .67, .92, .38),
   canyon: climate('sand', '#ed8853', '#e3ae63', 'glider', 2.95, 1.35, .29),
   alpine: climate('snow', '#f2f7fd', '#bad6ee', 'glider', -.68, 1.51, .81),

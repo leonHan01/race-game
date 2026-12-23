@@ -1,4 +1,3 @@
 {
-  "a6l": { "halfTrack": 0.815, "halfBase": 1.512, "radius": 0.349, "width": 0.245, "nose": 2.438, "tail": 2.612, "bodyWidth": 1.886, "height": 1.475, "color": "101114", "exhaustX": 0.626, "exhaustY": 0.228, "exhaustInset": 0.095 },
   "a7":  { "halfTrack": 0.821, "halfBase": 1.463, "radius": 0.352, "width": 0.255, "nose": 2.391, "tail": 2.578, "bodyWidth": 1.908, "height": 1.422, "color": "657481", "exhaustX": 0.643, "exhaustY": 0.324, "exhaustInset": 0.096 }
 }

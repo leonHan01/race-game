@@ -1,18 +1,22 @@
 import type { VehicleDefinition } from '../content/vehicles';
 
-// Imported geometry is credited in public/exotics{,-imports}-credits.txt.
+// Imported geometry is credited in public/*-credits.txt.
 const adapted = new Set([
+  'f458', 'a3sport', 'slsgt3', 'missionx', 'grgt3', 'fvision', 'fvision75',
+  'f488gt3', 'kz1r', 'bentleygt3', 'rs01',
+  'amggtcc', 'model3', 'a7',
+  'aventador', 'p1', 'jesko', 'veyron',
   'rx7fd', 'gallardo', 'sesto', 'agera', 'nsx90', 'sl300', 'zproto', 'rx7fc', 'p918', 'svj',
-  'countach', 's13drift', 'huayra', 'chiron', 'centenario', 'zonda',
-  'p911', 'gt3rs', 'grsupra', 'brz',
-  'gemera', 'amgone', 'miura', 'one1', 'rimac', 'cayman', 'turbo930', 'vulcan',
-  'veneno', 'r8', 'fordgt', 'm570s', 'dbs', 'mx5', 'r35nismo', 'wrxsti',
+  'countach', 's13drift', 'huayra', 'chiron', 'centenario',
+  'p911', 'gt3rs', 'grsupra',
+  'amgone', 'one1', 'cayman', 'turbo930', 'vulcan',
+  'veneno', 'r8', 'm570s', 'dbs', 'r35nismo',
 ]);
 
 // Original bodies calibrated from open 3D references. See docs/sports.md
 // and docs/edition-review.md. A photo or a downloaded candidate alone doesn't qualify.
 const referenced = new Set([
-  'amggt', 'f458', 'gtr', 'r35zero', 'aventador', 'veyron', 'p1',
+  'amggt', 'gtr', 'r35zero',
   'ae86', 'senna', 'mustanggt3', 'r8lms', 'huracan', 'gt3r', 'm720gt3', 'z06gt3', 'nismogt3', 'hevo2',
 ]);
 

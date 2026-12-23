@@ -10,7 +10,7 @@ import { frontRack, rearSteering, Suspension } from './suspension';
 import { SUMMIT_Z, trailOffset } from './mountain';
 import { creekDepth, rangeLaunchVelocity, terrainPitch } from './free-roam';
 import { clamp, SECTORS, Track, type TrackFrame, type TrackPoint } from './track';
-import { getMountainBike, getOffroader, getVehicle, roadMargin, vehicleClearance, type VehicleDefinition } from '../content/vehicles';
+import { DEFAULT_CAR, getMountainBike, getOffroader, getVehicle, roadMargin, vehicleClearance, type VehicleDefinition } from '../content/vehicles';
 import { isMixedAircraft, MIXED_ALTITUDE, mixedRivals, mixedVehicle, type MixedVehicleId } from '../content/mixed';
 import { Opponents, RIVAL_DRIVERS, type Rival } from './opponents';
 import type { AIDifficulty, Difficulty } from '../content/difficulties';
@@ -35,7 +35,10 @@ export const MAX_REVERSE_SPEED_KMH = 30;
 const FREE_FLIGHT_CLEARANCE = 18;
 export const FINISH_COAST_SECONDS = 2.5;
 export { NITRO_SPEED_BONUS_KMH } from './nitro';
-const HANDBRAKE_DECELERATION_SCALE = 0.4;
+const FORWARD_BRAKE_DECELERATION_SCALE = 1.15;
+const HANDBRAKE_DECELERATION_SCALE = 0.46;
+const DRIFT_BRAKE_MULTIPLIER = 1.15;
+const BOARD_SLIDE_DECELERATION_SCALE = 0.4;
 const COLLISION_SPEED_LOSS_SCALE = 0.4;
 
 const angleDifference = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -111,7 +114,7 @@ export class Race {
   crashed = false;
   difficulty: Difficulty = 'medium';
   aiDifficulty: AIDifficulty = 'auto';
-  get hasRoadAI() { return !this.isFree && (this.isMixed || this.mode === 'classic'); }
+  get hasRoadAI() { return !this.isFree && (this.isMixed || this.isMini || this.mode === 'classic'); }
   get roadAILevel() { return this.aiDifficulty === 'auto' ? this.difficulty : this.aiDifficulty; }
 
   readonly feedback = new DrivingFeedback();
@@ -218,9 +221,10 @@ export class Race {
   readonly mixedVehicleId?: MixedVehicleId;
 
   constructor(readonly track: Track, readonly vehicle: VehicleDefinition = track.definition.offroad
-    ? getOffroader('ibex') : track.definition.flight ? getAircraft('falcon') : getVehicle('falcon'), event: EventId = 'race') {
+    ? getOffroader('ibex') : track.definition.flight ? getAircraft('falcon') : getVehicle(DEFAULT_CAR), event: EventId = 'race') {
     this.eventId = eventStageAllowed(event, track.definition) ? event : track.definition.freeRoam ? 'free' : 'race';
-    if (this.isFree ? vehicle.mode === 'bicycle' : track.definition.bikeTrail) {
+    if (track.definition.id === 'desktop') this.mode = 'mini';
+    else if (this.isFree ? vehicle.mode === 'bicycle' : track.definition.bikeTrail) {
       this.mode = 'mtb';
       this.vehicle = getMountainBike(vehicle.id);
     } else if (this.isMixed) {
@@ -252,6 +256,7 @@ export class Race {
   get stageId() { return this.track.definition.id; }
   get vehicleId() { return this.vehicle.id; }
   get vehicleMode() { return this.vehicle.mode; }
+  get isMini() { return this.mode === 'mini'; }
   get isMixed() { return this.eventId === 'mixed'; }
   get isMixedJet() { return this.isMixed && isMixedAircraft(this.vehicle); }
   get isAircraft() { return this.isFlying || this.isMixedJet; }
@@ -271,8 +276,9 @@ export class Race {
   get waterDepth() { return this.isPass && !this.airborne ? creekDepth(this.position.x, this.position.z) : 0; }
   get isLongboard() { return this.vehicle.mode === 'longboard'; }
   get isDownhillRider() { return this.isLongboard || this.isMTB; }
-  get followCameraKey(): 'longboardCamera' | 'vehicleCamera' | undefined {
+  get followCameraKey(): 'miniCamera' | 'longboardCamera' | 'vehicleCamera' | undefined {
     if (this.spectating || this.isAircraft || this.isMountain) return undefined;
+    if (this.isMini) return 'miniCamera';
     return this.isDownhillRider ? 'longboardCamera' : 'vehicleCamera';
   }
   get isSkyboard() { return this.isAircraft && this.vehicleId === 'skyboard'; }
@@ -341,7 +347,7 @@ export class Race {
       this.position.z = 96;
     }
     if (!this.isFlying || this.isFree) {
-      this.position.y = this.track.surfaceHeight(this.position.x, this.position.z) + (this.isFlying ? 130 : 0);
+      this.position.y = this.track.surfaceHeight(this.position.x, this.position.z, this.isMini ? distance : undefined) + (this.isFlying ? 130 : 0);
     }
     const pitch = this.isFree && !this.isFlying ? terrainPitch(this.track, this.position.x, this.position.z, heading)
       : this.track.hasJumps || this.isMTB ? Math.atan(this.track.grade(distance) * Math.cos(heading - roadHeading)) : 0;
@@ -607,6 +613,10 @@ export class Race {
       return;
     }
     if (this.phase === 'countdown') {
+      // Manual revving on the grid never applies drive to the wheels.
+      if (this.vehicleMode === 'car' && !this.isAircraft && !this.vehicle.electric) {
+        this.feedback.engineLoad = controls.throttle && !controls.brake ? 1 : 0;
+      }
       this.countdown -= dt;
       if (this.countdown <= 0) this.phase = 'racing';
       return;
@@ -712,7 +722,12 @@ export class Race {
     const grade = gravityDriven ? this.travelGrade() : 0;
     const reversing = !this.airborne && !gravityDriven && controls.brake && !this.handbrake && this.speed <= 0;
     const stopping = controls.brake || this.handbrake || (this.speed < 0 && throttle);
-    const braking = this.vehicle.braking * Math.sqrt(this.track.definition.grip) * wet;
+    // Keep route warnings on the base tune so the extra stopping margin stays with the player.
+    const brakeScale = this.speed > 0 && controls.brake ? FORWARD_BRAKE_DECELERATION_SCALE : 1;
+    const braking = this.vehicle.braking * Math.sqrt(this.track.definition.grip) * wet * brakeScale;
+    // The slide direction stays latched while the handbrake is held, even with neutral steering.
+    const driftScale = this.driftDirection !== 0 && this.speed > 0.5 ? DRIFT_BRAKE_MULTIPLIER : 1;
+    const handbrakeDeceleration = (this.vehicleMode === 'motorcycle' ? 15 : 18) * HANDBRAKE_DECELERATION_SCALE * wet * driftScale;
     const motor = motorAcceleration(this.vehicle, this.speed, this.isMixed);
     const acceleration = this.isMixed && gravityDriven && !stopping
       ? throttle || this.tucking || this.standingPedal ? this.vehicle.acceleration * (1 - this.speed / (maximumSpeed * 1.0656)) : -Math.min(2, this.speed / dt)
@@ -721,9 +736,9 @@ export class Race {
         this.standingPedal ? STANDING_EFFORT : 1)
       : reversing ? -motor * 0.45
       : this.feedback.cruising && !stopping ? cruiseDrive
-      : stopping ? -Math.sign(this.speed) * (controls.brake ? braking : this.handbrake ? (this.vehicleMode === 'motorcycle' ? 15 : 18) * HANDBRAKE_DECELERATION_SCALE * wet : braking)
+      : stopping ? -Math.sign(this.speed) * (this.handbrake && !controls.brake ? handbrakeDeceleration : braking)
       : throttle ? motor * (1 - this.speed / (this.vehicle.topSpeed / 3.6 * 1.0656)) : -Math.sign(this.speed) * 5;
-    const handbrakeScale = this.isLongboard && this.handbrake && !controls.brake ? HANDBRAKE_DECELERATION_SCALE : 1;
+    const handbrakeScale = this.isLongboard && this.handbrake && !controls.brake ? BOARD_SLIDE_DECELERATION_SCALE : 1;
     // Tyre inputs resume on contact; airborne momentum only loses a little to drag.
     // Brakes and coasting stop at zero; changing drive direction takes the next tick.
     const minimumSpeed = gravityDriven ? 0 : reversing ? -MAX_REVERSE_SPEED_KMH / 3.6 * condition : Math.min(0, this.speed);
@@ -764,9 +779,16 @@ export class Race {
     if (this.isMarsh && this.suspension && !this.airborne && tow === undefined) {
       this.speed = this.suspension.resistMud(this.speed, dt, this.lowRange, this.crawl.frontLock, this.crawl.rearLock);
     }
-    if (this.motorized && !this.airborne && !this.boosting) {
-      this.feedback.downshift(previousGear, this.gear, this.speed, this.engineRevs, !!this.vehicle.electric);
+    if (this.vehicleMode === 'car') {
+      // Use the actual drive request. Speed alone cannot distinguish coasting
+      // downhill from pulling up a slope or holding speed at the limiter.
+      this.feedback.engineLoad = reversing ? .45 : stopping || !throttle ? 0
+        : this.feedback.cruising ? clamp(.16 + cruiseDrive / motor, 0, .65) : 1;
+      if (!this.airborne && previousGear > 0 && this.gear > previousGear) {
+        this.feedback.shiftCut = this.feedback.engineLoad;
+      }
     }
+    if (this.motorized) this.feedback.updateExhaust(this, dt, previousGear, throttle && !stopping);
     this.drifting = !this.airborne && this.handbrake && (this.isLongboard ? this.longboard.style !== 'none' || this.longboard.switching : this.driftDirection !== 0) && this.speed > 0.5;
     if (this.drifting) this.driftTime += dt;
 
@@ -1023,7 +1045,7 @@ export class Race {
     const throttle = controls.throttle || this.autoThrottle || this.boosting;
     const thrust = this.vehicle.acceleration * (this.isMixedJet ? Math.max(0, 1 - this.speed / (maximum * 1.0656)) : 1);
     const acceleration = controls.brake ? -this.vehicle.braking
-      : sliding ? -this.vehicle.braking * this.longboard.brakingStrength * HANDBRAKE_DECELERATION_SCALE
+      : sliding ? -this.vehicle.braking * this.longboard.brakingStrength * BOARD_SLIDE_DECELERATION_SCALE
       : throttle ? thrust : -4;
     const limit = this.boosting ? maximum + (this.isMixedJet ? NITRO_SPEED_BONUS_KMH : FLIGHT_NITRO_SPEED_BONUS_KMH) / 3.6 : Math.max(maximum, this.speed - dt * 12);
     this.speed = clamp(this.speed + acceleration * dt + NITRO_ACCELERATION * boostTime, 0, limit);

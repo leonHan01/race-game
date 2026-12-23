@@ -1,4 +1,4 @@
-"""Conform the four imported trim pieces to the existing wrapped bodies."""
+"""Conform the imported trim pieces to the existing wrapped bodies."""
 import json
 from pathlib import Path
 import __main__ as b
@@ -32,8 +32,6 @@ def fit(c,key):
                 # Staggered pairs follow the wrap of the bumper at the outer grille.
                 x,y,z = c.bumper(-1,.696+.3*u,.24+.164*index+.172*h,.017+.077*(1-v))
                 return x+.024*u,y,max(z,-b.nose+.006)
-            if key=='brz':
-                return (u-.5)*1.736,c.sill-.023+h*.033,-b.nose+.004+.445*v
 
         vertices = [map_point(*(a/4095 for a in point)) for point in points]
         b.piece(b.black,vertices,[face[::-1] for face in faces])

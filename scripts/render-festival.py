@@ -182,6 +182,13 @@ def unwrap_kite(obj,paint,spec):
             layer.data[i].uv=(1-u if row==1 else u,1-(row+min(.993,max(.007,v)))*512/1664)
 
 
+if 'm4' in selected:
+    scene=studio(json.loads((root/'src/content/sports.json').read_text())['m4'])
+    bpy.ops.import_scene.gltf(filepath=str(root/'public/sports/m4.glb'))
+    dest=out_side if side else out_rear if rear else root/'public/sports'
+    scene.render.filepath=str(dest/'m4.png')
+    bpy.ops.render.render(write_still=True)
+
 if 'gtr' in selected:
     scene=studio(json.loads((root/'src/content/sports.json').read_text())['gtr'])
     bpy.ops.import_scene.gltf(filepath=str(root/'public/sports/gtr.glb'))
@@ -192,8 +199,9 @@ if 'gtr' in selected:
 for model,entry in catalog.items():
     ids=[k for k in entry['liveries']
          if (k in grid_wraps.collection if grid else
+             (side and k in ('z06gt3','m720gt3')) or
              k in festival_wraps.entries or k in formula or k in club_wraps.entries or
-             k in works_wraps.entries or k in grid_wraps.entries or k in ('r35zero','m4gaha'))
+             k in works_wraps.entries or k in grid_wraps.entries or k=='r35zero' or entry.get('family')=='m4')
          and (not works or k in works_wraps.entries) and (not selected or k in selected)]
     if not ids:
         continue

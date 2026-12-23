@@ -17,7 +17,7 @@ def build(model, spec, draft):
     rear = spec['rearBase'], spec['roofRear']
     posts = [front, spec['post']]
     if estate:
-        posts.append((1.063, .968))
+        posts.append((1.063, .884))
     posts.append(rear)
     base = 1.038
     height, drop = spec['roofHeight'], spec['drop']
@@ -66,17 +66,43 @@ def build(model, spec, draft):
             low = (spec['belt']-base)/(height-base-.085)
             margins = {
                 'swift': [(.061,.038,low,.061),(.041,.204,low,.079)],
-                'falcon': [(.05,.042,low,.066),(.045,.224,low,.112)],
-                'coast': [(.063,.039,low,.059),(.048,.045,low,.059),(.044,.16,low,.079)]
+                'falcon': [(.05,.042,low,.066),(.045,.268,low,.112)],
+                'coast': [(.063,.039,low,.059),(.048,.045,low,.059),(.044,.182,low,.079)]
             }[model][bay]
-            window(skin,margins,side>0)
+            def opening(u,v,inset=0):
+                if bay:
+                    # Lift the lower gasket toward the rear. Keep every
+                    # shared pillar and the roof and belt boundaries fixed.
+                    t = u*u*(1-u)*4*v*(1-v)
+                    if rally:
+                        # GR Yaris rear glass rises to a rounded end. Leave
+                        # the shared surfaces at the roof and sill untouched.
+                        weight = (u/.732)**3*(1-u)/.268
+                        r = (v-low)/(.888-low)
+                        u -= weight*(.299*(1-r)**3+.05*r**5)
+                        v += .38*t
+                    elif compact:
+                        # Pull the sill forward under the concealed grip.
+                        r = (v-low)/(.921-low)
+                        u -= (.055 if draft else .144)*(u/.796)**3*(1-u)/.204*max(0,1-2.65*r)**2
+                        v += .14*t
+                    elif estate and bay == 2:
+                        u -= .129*t*v
+                        v += .134*min(1,u/.044,(1-u)/.182,v/low)*max(0,(.921-v)/(.921-low))
+                return skin(u,v,inset)
+            window(opening,margins,side>0,rounded=rally and bay==1)
             if compact and bay == 1:
                 # Concealed rear handle in the black sail at the end of the glass.
                 # Use the same curved C-pillar for the panel, grip and gasket.
                 def sail(u,v):
-                    return skin(lerp(.786,.978-.076*v,u),lerp(low+.012,.895,v),-.009)
+                    # Share the outer gasket stations so the sail cannot
+                    # expose a sliver of paint on either detail level.
+                    corner = abs(2*v-1)**12
+                    edge = 1-margins[1]-.025*corner-.01
+                    h = lerp(low+.044*corner,1-margins[3]-.044*corner,v)
+                    return opening(lerp(edge,.978-.076*v,u),h,-.009)
                 patch('trim',sail,[0,1] if draft else [0,.5,1],
-                      [0,.5,1] if draft else [0,.25,.5,.75,1],side>0)
+                      [0,.5,1] if draft else [0,.12,.5,.88,1],side>0)
                 if not draft:
                     def grip(u,v):
                         inset = .014+.026*sin(pi*u)*sin(pi*v)

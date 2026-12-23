@@ -1,5 +1,5 @@
 import type { StageDefinition } from './stages';
-import { VEHICLES, type VehicleDefinition } from './vehicles';
+import type { VehicleDefinition } from './vehicles';
 
 // Keep the saved selection IDs and handling profiles while giving flight its own fleet.
 const aircraft = {
@@ -12,12 +12,21 @@ const aircraft = {
   summit: [200, 'SUMMIT F15', '重型战斗机', '宽直机翼、粗壮双发与分离双垂尾，飞行沉稳，适合平顺巡航。'],
 } as const;
 
-const legacyAircraft: readonly VehicleDefinition[] = Object.entries(aircraft).map(([id, [topSpeed, name, type, description]]) => {
-  const vehicle = VEHICLES.find(v => v.id === id);
-  if (!vehicle) throw new Error(`Missing legacy profile for ${id}`);
-  // Keep the original airspeed ratings independent of road engine upgrades.
-  const { engineSound, torque, ...profile } = vehicle;
-  return { ...profile, topSpeed, name, type, description, scale: [1, 1, 1] };
+// Preserve the original handling and mixed-event record IDs independently
+// of the retired road cars that used the same identifiers.
+export const legacyFlightIds = new Set<string>(Object.keys(aircraft));
+const handling = {
+  swift: { drive: 'FWD', body: 'hatch', power: 210, weight: 1050, acceleration: 13, braking: 36, steering: 1.1, grip: 1.22, drift: 0.64, durability: 0.9, offroadDrag: 1.12 },
+  falcon: { drive: 'AWD', body: 'hatch', power: 300, weight: 1230, acceleration: 14, braking: 34, steering: 1, grip: 1, drift: 1, durability: 1, offroadDrag: 1 },
+  comet: { drive: 'RWD', body: 'coupe', power: 380, weight: 1180, acceleration: 17, braking: 35, steering: 1.08, grip: 0.8, drift: 1.25, durability: 0.82, offroadDrag: 1.18 },
+  nomad: { drive: 'AWD', body: 'truck', power: 340, weight: 1780, acceleration: 11.5, braking: 29, steering: 0.78, grip: 1.1, drift: 0.8, durability: 1.8, offroadDrag: 0.65 },
+  thunder: { drive: 'RWD', body: 'muscle', power: 460, weight: 1560, acceleration: 16, braking: 30, steering: 0.88, grip: 0.76, drift: 1.48, durability: 1.18, offroadDrag: 1.28 },
+  vortex: { drive: 'RWD', body: 'supercar', power: 540, weight: 1120, acceleration: 19.2, braking: 41, steering: 1.16, grip: 1.28, drift: 0.82, durability: 0.68, offroadDrag: 1.55 },
+  summit: { drive: 'AWD', body: 'suv', power: 320, weight: 1960, acceleration: 10.8, braking: 28, steering: 0.74, grip: 1.18, drift: 0.68, durability: 2.05, offroadDrag: 0.46 },
+} as const;
+const legacyAircraft: readonly VehicleDefinition[] = (Object.keys(aircraft) as (keyof typeof aircraft)[]).map(id => {
+  const [topSpeed, name, type, description] = aircraft[id];
+  return { ...handling[id], id, mode: 'car', topSpeed, name, type, description, scale: [1, 1, 1] };
 });
 // Flight consumes speed, thrust, braking and steering from the shared vehicle contract.
 // These extra profiles live only in the hangar, never in the ground vehicle catalog.

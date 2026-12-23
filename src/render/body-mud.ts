@@ -76,7 +76,14 @@ export class BodyMud {
       if (original.name.startsWith('Paint_') || node.name.endsWith('-paint')) bindBodyPaint(original, material);
       const fork = this.bike && node.parent?.parent?.name === 'Axles';
       const offset = new THREE.Vector2(fork ? BIKE_WHEEL_RADIUS : spec ? body.position.y : 0, fork ? BIKE_AXLES[0] : 0);
-      material.onBeforeCompile = (shader: THREE.WebGLProgramParametersWithUniforms) => this.shade(shader, offset);
+      // Material.clone() omits the door relief hook and its program key.
+      const compile = original.onBeforeCompile;
+      const key = original.customProgramCacheKey() + '-body-mud';
+      material.customProgramCacheKey = () => key;
+      material.onBeforeCompile = (shader, renderer) => {
+        compile.call(material,shader,renderer);
+        this.shade(shader,offset);
+      };
     });
   }
 

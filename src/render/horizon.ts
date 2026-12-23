@@ -8,7 +8,7 @@ export function isMesa(stage: StageDefinition) {
   return stage.scenery?.mountains === 'mesa' || stage.id.includes('canyon');
 }
 
-export type Panorama = Landscape | 'woods' | 'autumn' | 'coast';
+export type Panorama = Landscape | 'woods' | 'autumn' | 'coast' | 'fuji';
 export type Valley = 'valley-pine' | 'valley-amber' | 'valley-gold' | 'valley-rock';
 
 export function valleyFor(stage: StageDefinition, range = panoramaFor(stage)): Valley | undefined {
@@ -24,6 +24,7 @@ export function valleyFor(stage: StageDefinition, range = panoramaFor(stage)): V
 export function panoramaFor(stage: StageDefinition): Panorama | undefined {
   if (stage.venue) return undefined;
   if (stage.scenery?.landscape) return stage.scenery.landscape;
+  if (stage.id === 'fuji-lake') return 'fuji';
   if (stage.city || stage.id === 'monaco') return 'coast';
   if (stage.id === 'bahrain') return 'desert';
   if (stage.id === 'kirisame') return 'autumn';
@@ -61,7 +62,7 @@ export function horizonGeometry(stage: StageDefinition, seed: number, sun: THREE
   const snowy = landscape === 'mountains';
   const mesa = landscape === 'wasteland';
   const rocky = snowy || mesa || stage.scenery?.mountains === 'peak';
-  const scale = { mountains: .52, prairie: .19, fields: .17, wasteland: .245, desert: .245, woods: .32, autumn: .31, coast: .1 }[landscape];
+  const scale = { mountains: .52, prairie: .19, fields: .17, wasteland: .245, desert: .245, woods: .32, autumn: .31, coast: .1, fuji: .1 }[landscape];
   const tint = new THREE.Color(night ? '#374d7b' : rain ? '#acbdce' : '#ffffff');
   const dunes = landscape === 'desert';
   const peaks = new THREE.Color(dunes ? theme.ground : rocky ? theme.rock : theme.trees).multiplyScalar(dunes ? 1 : .72);

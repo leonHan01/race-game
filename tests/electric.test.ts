@@ -17,24 +17,23 @@ import { Track } from '../src/simulation/track.ts';
 import { LIVERIES } from '../src/settings.ts';
 
 const near = (a: number, b: number, tolerance = .0001) => assert.ok(Math.abs(a-b) < tolerance, a + ' vs ' + b);
-test('P7 has a rear screen and AVATR 12 has a painted hatch within their collision bounds', async () => {
-  for (const id of ['p7', 'avatr12'] as const) {
-    const vehicle = getVehicle(id);
-    const spec = vehicle.electric!;
-    const file = readFileSync(new URL('../public/electric/' + id + '.glb', import.meta.url));
-    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
-    try {
-      const box = new THREE.Box3().setFromObject(scene, true);
-      near(box.min.z, -spec.nose, .005);
-      near(box.max.z, spec.tail, .005);
-      near(box.max.y, spec.height, .005);
-      assert.ok(Math.max(-box.min.x, box.max.x) <= vehicleBody(vehicle).halfWidth);
-      const ray = new THREE.Raycaster(new THREE.Vector3(0, 2, 1.885), new THREE.Vector3(0, -1, 0));
-      const hit = ray.intersectObject<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(scene)[0];
-      assert.equal(hit.object.material.name, id === 'p7' ? 'Tinted glass' : 'Paint_avatr12');
-    } finally {
-      disposeObject(scene);
-    }
+test('P7 has a rear screen within its collision bounds', async () => {
+  const id = 'p7';
+  const vehicle = getVehicle(id);
+  const spec = vehicle.electric!;
+  const file = readFileSync(new URL('../public/electric/' + id + '.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
+  try {
+    const box = new THREE.Box3().setFromObject(scene, true);
+    near(box.min.z, -spec.nose, .005);
+    near(box.max.z, spec.tail, .005);
+    near(box.max.y, spec.height, .005);
+    assert.ok(Math.max(-box.min.x, box.max.x) <= vehicleBody(vehicle).halfWidth);
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 2, 1.885), new THREE.Vector3(0, -1, 0));
+    const hit = ray.intersectObject<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(scene)[0];
+    assert.equal(hit.object.material.name, 'Tinted glass');
+  } finally {
+    disposeObject(scene);
   }
 });
 
@@ -95,7 +94,6 @@ for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLE
           : id === 'agera' ? [[0, .319, z]]
           : id === 'rx7fd' ? [[-.515, .226, z]]
           : id === 'centenario' ? [-.105, 0, .105].map(x => [x, .36, z])
-          : id === 'zonda' ? [-.052, .052].flatMap(x => [.641-.052, .641+.052].map(y => [x, y, z]))
           : id === 's13drift' ? [[-.504, .284, z]]
           : id === 'f40' ? [-.105, 0, .105].map(x => [x, .265, z])
           : id === 'huayra' ? [-.052, .052].flatMap(x => [.673-.052, .673+.052].map(y => [x, y, z]))

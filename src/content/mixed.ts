@@ -1,13 +1,13 @@
-import { AIRCRAFT } from './aircraft';
-import { VEHICLES, LONGBOARDS, MOUNTAIN_BIKES, OFFROAD_VEHICLES, type VehicleDefinition, type VehicleId } from './vehicles';
+import { AIRCRAFT, legacyFlightIds } from './aircraft';
+import { DEFAULT_CAR, VEHICLES, LONGBOARDS, MOUNTAIN_BIKES, OFFROAD_VEHICLES, type VehicleDefinition, type VehicleId } from './vehicles';
 
 export const MIXED_SPEED = 216;
 export const MIXED_ALTITUDE = 9;
 
-// Keep existing save keys. Only aircraft sharing a road vehicle ID need a prefix.
+// Keep existing save keys. Reserve historical aircraft prefixes even after a car leaves the garage.
 export type MixedVehicleId = VehicleId | `flight:${VehicleId}`;
 const ground = [...VEHICLES, ...LONGBOARDS, ...MOUNTAIN_BIKES, ...OFFROAD_VEHICLES];
-const sharedIds = new Set<string>(AIRCRAFT.filter(a => ground.some(v => v.id === a.id)).map(a => a.id));
+const sharedIds = new Set<string>(AIRCRAFT.filter(a => legacyFlightIds.has(a.id) || ground.some(v => v.id === a.id)).map(a => a.id));
 function entrant(vehicle: VehicleDefinition, flying: boolean) {
   const mixedId: MixedVehicleId = flying && sharedIds.has(vehicle.id) ? `flight:${vehicle.id}` : vehicle.id;
   return {
@@ -27,7 +27,7 @@ export function mixedVehicle(id: unknown, flying = false) {
     const vehicle = catalog.get(flying && sharedIds.has(id) ? `flight:${id}` : id);
     if (vehicle) return vehicle;
   }
-  return catalog.get('falcon')!;
+  return catalog.get(DEFAULT_CAR)!;
 }
 
 // Sample without replacement. Cars and aircraft with the same model ID have distinct keys.

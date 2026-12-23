@@ -1,4 +1,8 @@
+import { DESK_SUN } from '../content/mini';
 import { groundCoverShader, groundDrift } from './ground-cover';
+import { fadeMountainFog } from './terrain-fog';
+import { fujiReflection, mountFuji } from './fuji-lake';
+import { fujiUV } from './fuji-panorama';
 import { scenicRoute, stageMoods } from './stage-moods';
 import { climateFor } from './route-climate';
 import { routeLight } from './route-light';
@@ -151,7 +155,8 @@ const skyFragment = `
   // Moon terminator normal in disc space, settlement glow and storm density.
   uniform vec4 skyLight;
   uniform vec4 cloudLight;
-  uniform bool gunmaRange;
+  uniform bool gunmaRange, fujiRange;
+  ${fujiUV}
   uniform bool aurora, lightweight, night, rain, dust, warmSky, cityClouds;
   uniform sampler2D weather, panorama, valley;
   uniform bool hasPanorama, hasValley, manga;
@@ -342,7 +347,9 @@ const skyFragment = `
     float altitude = elevation + .39 * descent;
     if (hasPanorama) {
       float farV = gunmaRange ? ${bandV('far', 'altitude')} : altitude * 1.567 / rangeHeight;
-      vec4 range = sampleBand(panorama, vec2(azimuth + lateral * rangeParallax, farV));
+      vec2 rangeUV = fujiRange ? fujiUV(d, altitude, rangeParallax)
+                              : vec2(azimuth + lateral * rangeParallax, farV);
+      vec4 range = sampleBand(panorama, rangeUV);
       vec3 slopes = range.rgb;
       if (night) slopes *= vec3(.052, .094, .20);
       else if (rain) slopes *= vec3(.55, .68, .82);
@@ -362,6 +369,13 @@ const skyFragment = `
         float pockets = 1. - smoothstep(.0, .12, abs(altitude - bankHeight));
         float veil = routeWind.z * pockets * smoothstep(.25, .74, density);
         mist += veil * (night ? .24 : .48);
+        // Long, broken cloud banks below Fuji's snowfields. Keep the
+        // upper slopes clear and let the lower forest emerge underneath.
+        if (fujiRange) {
+          float layer = altitude - .083 + .04 * (density - .5) + .009 * d.x;
+          float wisp = 1. - smoothstep(.001, .018, abs(layer));
+          mist += wisp * smoothstep(.36, .65, density) * (night ? .23 : .57);
+        }
         if (!night && !aurora) slopes += sunlight * veil * (.038 + .24 * sun * sun * (1. - lightPath));
       }
       if (rain && !lightweight) {
@@ -420,6 +434,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
   readonly cloudLight = { value: new THREE.Vector4(), scale: { value: 1 } };
   private cloudStrength = 0;
   private hills?: ReturnType<typeof rangeHills>;
+  private fuji?: THREE.Mesh;
   private bands: Partial<Record<'panorama' | 'valley', { name: Band, texture: THREE.Texture }>> = {};
   private groundTile?: THREE.Texture;
   private mossyStone?: ReturnType<typeof passTile>;
@@ -454,7 +469,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         sunlight: { value: new THREE.Color() }, sunDirection: { value: new THREE.Vector3() },
         panorama: { value: null }, hasPanorama: { value: false }, rangeHeight: { value: 1 }, manga: { value: false },
         rangeParallax: { value: 0 }, horizonFade: { value: .045 },
-        gunmaRange: { value: false }, passAir: { value: new THREE.Vector3() },
+        gunmaRange: { value: false }, fujiRange: { value: false }, passAir: { value: new THREE.Vector3() },
         routeWind: { value: new THREE.Vector3(-1, 0, 0) },
         skyLight: { value: new THREE.Vector4(0, 1, 0, 0) },
         valley: { value: null }, hasValley: { value: false }, clearPass: { value: 0 },
@@ -495,6 +510,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       u[slot].value = texture;
       ready.value = true;
       if (slot === 'panorama') this.ridges.visible = false;
+      if (name === 'fuji') this.releaseFujiFallback();
       this.needsPaint = true;
     }, undefined, () => {
       if (pending === this.bands[slot]?.texture) this.setBand(slot, undefined);
@@ -502,11 +518,20 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     this.bands[slot] = { name, texture: pending };
   }
 
+  private releaseFujiFallback() {
+    if (this.fuji) {
+      this.remove(this.fuji);
+      this.fuji.geometry.dispose();
+      this.fuji = undefined;
+    }
+  }
+
   configure(stage: StageDefinition, sun: THREE.DirectionalLight, ambient: THREE.HemisphereLight,
     { night, rain }: Weather = { night: false, rain: false }) {
     this.visible = !stage.venue;
     const { theme, weather, venue } = stage;
     const route = scenicRoute(stage);
+    this.releaseFujiFallback();
     const mood = route && stageMoods[route];
     const air = climateFor(stage);
     const light = routeLight(stage, { night, rain });
@@ -528,6 +553,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     const view = gunmaView(stage);
     const daylight = !night && !rain ? view?.light : undefined;
     u.gunmaRange.value = !!view;
+    u.fujiRange.value = range === 'fuji';
     if (daylight) u.passAir.value.set(daylight.extinction, daylight.glow, daylight.cirrus);
     else u.passAir.value.set(0, 0, 0);
     this.cloudLight.scale.value = daylight ? .25 : 1;
@@ -541,6 +567,10 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       this.material.uniforms.rain.value = false;
       if (mood) ambient.color.lerp(new THREE.Color(mood.sun), .38);
       sun.color.set(venue.light); sun.intensity = 1.9; sun.position.set(15, 60, 20);
+      if (venue.kind === 'desk') {
+        ambient.color.set('#dceafb'); ambient.intensity = 1.34;
+        sun.position.copy(DESK_SUN); sun.intensity = 2.85;
+      }
       u.sunlight.value.copy(sun.color);
       u.sunDirection.value.copy(sun.position).normalize();
       u.haze.value.set(theme.fog);
@@ -555,7 +585,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     // A 22 km skyline moves more slowly than the nearer pass. Free roam
     // rebases the camera, so only its world-aligned geometry supplies motion.
     u.rangeParallax.value = stage.freeRoam ? 0 : 1 / (2 * Math.PI * 22000);
-    u.horizonFade.value = range === 'coast' ? .019 : range === 'prairie' ? .045 : .036;
+    u.horizonFade.value = range === 'coast' || range === 'fuji' ? .019 : range === 'prairie' ? .045 : .036;
     u.rangeHeight.value = stage.coaster && !landscape ? .62 : stage.flight ? .72
       : pass && range === 'mountains' ? .68 : range === 'wasteland' ? .85 : pass ? .9 : 1;
     u.night.value = night;
@@ -650,6 +680,13 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     else if (night) u.sunlight.value.multiplyScalar(.62 + .38 * light.moonLit);
     this.ridges.geometry.dispose();
     this.ridges.geometry = horizonGeometry(stage, seed, u.sunDirection.value, u.haze.value, { night, rain });
+    if (range === 'fuji' && !u.hasPanorama.value) {
+      // Retain the vertex-coloured cone while loading or if the image fails.
+      this.fuji = new THREE.Mesh(mountFuji(u.sunDirection.value, u.haze.value, { night, rain }), this.ridges.material);
+      this.fuji.name = 'mount-fuji';
+      this.fuji.renderOrder = this.ridges.renderOrder + 1;
+      this.add(this.fuji);
+    }
     return { sky: '#' + u.top.value.getHexString(), horizon: '#' + u.bottom.value.getHexString(), fog, light };
   }
 
@@ -740,6 +777,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     const aerial = water && material.userData.aerial;
     const bridge = water && material.userData.footbridge;
     const marina = water && material.userData.marina;
+    const fujiGate = water && material.userData.fujiGate;
     const currents = aerial || (creek && !cascade);
     const { weather, clockTime, lightweight, sunDirection, sunlight, bottom, valleyMist } = this.material.uniforms;
     if (material.name === 'gunma-built') {
@@ -842,11 +880,6 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
           '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
             if (scatterOpacity <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;`);
       }
-      // Match SceneryChunks' extended horizon without changing fog on the road.
-      if (passRange) shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
-        #ifdef USE_FOG
-          vFogDepth /= ${passRange.toFixed(2)};
-        #endif`);
       shader.uniforms.valleyMist = valleyMist;
       shader.uniforms.passAir = this.material.uniforms.passAir;
       shader.uniforms.airSun = this.material.uniforms.sunDirection;
@@ -873,6 +906,9 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             }
             gl_FragColor.rgb = mix(gl_FragColor.rgb, veilColor, veil);
           #endif`);
+      // Trees and outcrops should disappear with the slope supporting them.
+      if (passRange || material.name === 'landscape' || material.name === 'bedrock' || material.name === 'bark'
+        || material.userData.conifers || material.userData.broadleaf) fadeMountainFog(shader, passRange);
     };
     if (currents && !this.currentTile && typeof Image !== 'undefined') {
       this.currentTile = new THREE.TextureLoader().load((import.meta.env?.BASE_URL ?? '/') + 'scenery/granite-current.png', texture => {
@@ -912,7 +948,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
     if (material.name === 'turbine' || material.userData.freeLandmark) {
       const turbine = material.name === 'turbine';
       const fade = material.userData.freeLandmark;
-      material.customProgramCacheKey = () => `landmark-${turbine}-${fade}`;
+      material.customProgramCacheKey = () => `landmark-${material.name}-${fade}`;
       material.onBeforeCompile = shader => {
         // The open range has no collision walls. Fade the whole silhouette by
         // distance to its base, including tall parts that would hide the player.
@@ -925,6 +961,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
             '#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
               if (clearance < 1. && clearance <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))) discard;`);
         }
+        if (material.name === 'bedrock') fadeMountainFog(shader);
         if (!turbine) return;
         Object.assign(shader.uniforms, { clockTime, lightweight });
         shader.vertexShader = 'attribute float rotor; uniform float clockTime; uniform bool lightweight;\n' + shader.vertexShader.replace(
@@ -1229,7 +1266,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
       : landscape === 'prairie' ? `
           float gust = sin(dot(field, vec2(117., 31.)) * (6.283185307 / 4096.) + patchTint * 7. - clockTime * 1.6);
           diffuseColor.rgb *= 1. + vec3(.19, .095, .02) * smoothstep(.25, .95, gust + detailTint);` : '';
-    material.customProgramCacheKey = () => cascade ? 'mountain-cascade' : creek ? 'mountain-current' : aerial ? 'aerial-water' : bridge ? 'lake-footbridge' : marina ? 'marina-water' : water ? 'sunlit-water'
+    material.customProgramCacheKey = () => cascade ? 'mountain-cascade' : creek ? 'mountain-current' : aerial ? 'aerial-water' : bridge ? 'lake-footbridge' : fujiGate ? 'fuji-lake' : marina ? 'marina-water' : water ? 'sunlit-water'
       : `ground-${material.name}-${floor}-${landscape}-${detailed}-${granite}-${marsh}-${!!surfaceReady}-${!!material.userData.groveShade}-${!!stoneScan}-${crossing}-${!!brickPortal}${rangeKey}`;
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, { weather, clockTime, lightweight, sunDirection, sunlight, bottom });
@@ -1302,6 +1339,20 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         shader.vertexShader = 'varying float bedrock;\n' + shader.vertexShader.replace(
           '#include <begin_vertex>', '#include <begin_vertex>\nbedrock = uv.x;');
         shader.fragmentShader = 'varying float bedrock;\n' + shader.fragmentShader;
+      }
+      if (fujiGate) {
+        shader.uniforms.fujiGate = { value: fujiGate };
+        const { panorama, hasPanorama, rangeParallax } = this.material.uniforms;
+        Object.assign(shader.uniforms, { panorama, hasPanorama, rangeParallax });
+        const gate = 'uniform vec4 fujiGate; varying vec2 gateOffset;\n';
+        shader.vertexShader = gate + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\ngateOffset = position.xz - fujiGate.xy;');
+        shader.fragmentShader = gate + `
+          uniform sampler2D panorama;
+          uniform bool hasPanorama;
+          uniform float rangeParallax;
+          ${fujiUV}
+        ` + shader.fragmentShader;
       }
       if (bridge) {
         shader.uniforms.bridgeDeck = { value: bridge.deck };
@@ -1547,6 +1598,7 @@ export class ScenicSky extends THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMate
         vec3 waterNormal = normalize(vec3(ripple * 0.33, 1., swell * 0.52));
         float sparkle = max(0., dot(reflect(-eye, waterNormal), sunDirection));
         outgoingLight = mix(outgoingLight * (1. + 0.45 * swell), bottom, 0.48 * pow(grazing, 4.) ${cascade ? '* (1. - plunge)' : ''});
+        ${fujiGate ? fujiReflection : ''}
         outgoingLight += sunlight * (pow(sparkle, 48.) * 0.32 + pow(sparkle, 480.) * 1.6);
         if (moonlit && !lightweight) {
           // A narrow, broken path towards the moon, using the same wave samples.

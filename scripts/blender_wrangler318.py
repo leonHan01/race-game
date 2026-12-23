@@ -737,6 +737,15 @@ def body():
     extend_to_axles(.2)    # Keep the entire load bay together behind the seats
     for s in sides:
         half_door(s,extension)
+        # Slotted tread plates stand on two brackets over the long slider.
+        for z in (-.537,.292):
+            box(black,(s*.827,.167,z),(.187,.054,.064),.009)
+        rings(skirt,[[(s*x,h,z) for x,h in [(.777,.205),(w,.205),(w,.178),(.777,.178)]]
+                     for z,w in [(-.634,.842),(-.524,.934),(.306,.934),(.405,.842)]])
+        for z in steps(-.495,.277,11):
+            box(alloy,(s*.878,.207,z),(.084,.009,.021),.003)
+        for z in (-.479,-.113,.249):
+            tube(nickel,(s*.929,.191,z),(s*.938,.191,z),.008,6)
     roof(extension)
 
 

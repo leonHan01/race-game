@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Vector4 } from 'three';
-import { PROCEDURAL_VEHICLES } from '../src/content/vehicles.ts';
+import { getVehicle } from '../src/content/vehicles.ts';
 import { RouteArrowColors, RouteArrowTint, updateRouteArrows } from '../src/render/route-arrows.ts';
 import { routeSignal } from '../src/simulation/route-signal.ts';
 import type { Race } from '../src/simulation/race.ts';
@@ -10,7 +10,7 @@ import type { Race } from '../src/simulation/race.ts';
 function approach(bend: number, start = 0) {
   return {
     phase: 'racing', speed: 44, distance: 0, lane: 0, elapsed: 0, heading: 0, travelHeading: 0,
-    steerVisual: 0, driftIntensity: 0, vehicle: PROCEDURAL_VEHICLES[1], motorized: true, difficulty: 'medium',
+    steerVisual: 0, driftIntensity: 0, vehicle: getVehicle('relay'), motorized: true, difficulty: 'medium',
     opponents: { cars: [] },
     track: {
       length: 1200, roadWidth: 17, boundaryEdge: 11, definition: { grip: 1, surfaceCode: 'ASPHALT' },

@@ -217,6 +217,13 @@ export function routeEffects(root: THREE.Object3D, stage: StageDefinition, sky: 
   }
   if (stage.scenery?.landscape) return;
   switch (stage.id) {
+    case 'fuji-lake': {
+      const lake = root.getObjectByName('fuji-lake');
+      if (!lake) return;
+      const vapour = Array.from({ length: 14 }, (_, i) =>
+        lake.position.clone().add(new THREE.Vector3(-147 + 42 * Math.sin(i * 1.8), 1.45, 46 * i - 300)));
+      return wisps('lake', vapour, sky);
+    }
     case 'usui': {
       const lake = root.getObjectByName('usui-lake');
       if (!lake) return;

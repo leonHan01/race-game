@@ -33,7 +33,7 @@ export interface GhostRun {
 /** A changed layout must never replay a trajectory from the old road. */
 export function ghostTrackSignature(track: Track) {
   return JSON.stringify([track.definition.id, track.length, track.roadWidth, track.closed,
-    track.definition.points, track.definition.jumps ?? [], ...(track.definition.flight ? [track.definition.flight] : []),
+    track.definition.points, track.definition.jumps ?? [], ...(track.definition.overpass ? [track.definition.overpass] : []), ...(track.definition.flight ? [track.definition.flight] : []),
     ...(track.definition.trailRoughness ? [track.definition.trailRoughness] : [])]);
 }
 

@@ -1,5 +1,7 @@
 import type { Race } from './simulation/race';
 import type { EngineSound } from './content/powertrains';
+import { carEngineNote, exhaustWave, Turbo } from './car-engine-audio';
+import { engineVoice, type EngineVoice } from './content/engine-voices';
 import { windLoad } from './longboard-wind';
 import { GloveScrapeVoice, ScrapeVoice, WheelSlideVoice } from './scrape-audio';
 import { crossSlideStrength, railForce } from './simulation/longboard-motion';
@@ -17,6 +19,11 @@ export class RallyAudio {
   private master?: GainNode;
   private engine?: OscillatorNode;
   private overtone?: OscillatorNode;
+  private overtoneGain?: GainNode;
+  private intake?: { filter: BiquadFilterNode; gain: GainNode };
+  private resonance?: BiquadFilterNode;
+  private exhaust?: EngineVoice;
+  private readonly turbo = new Turbo();
   private engineGain?: GainNode;
   private engineFilter?: BiquadFilterNode;
   private noiseGain?: GainNode;
@@ -56,8 +63,8 @@ export class RallyAudio {
     }
     return () => {};
   }
-  private create() {
-    const c = this.context = new AudioContext();
+  private create(c = new AudioContext()) {
+    this.context = c;
     this.master = c.createGain();
     this.master.gain.value = 0;
     this.master.connect(c.destination);
@@ -67,7 +74,11 @@ export class RallyAudio {
     filter.connect(this.engineGain); this.engineGain.connect(this.master);
     this.engine = c.createOscillator(); this.engine.type = 'sawtooth'; this.engine.frequency.value = 35;
     this.overtone = c.createOscillator(); this.overtone.type = 'triangle'; this.overtone.frequency.value = 71;
-    this.engine.connect(filter); this.overtone.connect(filter);
+    this.overtoneGain = c.createGain();
+    const resonance = this.resonance = c.createBiquadFilter();
+    resonance.type = 'peaking'; resonance.Q.value = 1.35; resonance.gain.value = 0;
+    this.engine.connect(resonance).connect(filter);
+    this.overtone.connect(this.overtoneGain).connect(filter);
     this.engine.start(); this.overtone.start();
     const noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const data = noise.getChannelData(0);
@@ -76,6 +87,34 @@ export class RallyAudio {
     const gravelFilter = this.noiseFilter = c.createBiquadFilter(); gravelFilter.type = 'bandpass'; gravelFilter.frequency.value = 950;
     this.noiseGain = c.createGain(); this.noiseGain.gain.value = 0;
     source.connect(gravelFilter); gravelFilter.connect(this.noiseGain); this.noiseGain.connect(this.master); source.start();
+  }
+  private tuneCar(race: Race, revs: number, now: number, boost: number) {
+    const c = this.context!, sound = race.vehicle.engineSound!;
+    const voice = engineVoice(sound);
+    if (this.exhaust !== voice) {
+      // Keep only the active wavetable, even across a large showroom session.
+      this.engine!.setPeriodicWave(exhaustWave(c, voice));
+      this.resonance!.frequency.setTargetAtTime(voice.resonance, now, .03);
+      this.resonance!.gain.setTargetAtTime(3.5, now, .03);
+      this.exhaust = voice;
+      this.turbo.reset();
+    }
+    if (!this.intake) {
+      // Share the road noise buffer, but route intake through the engine bus
+      // so tyre slip and the tunnel return keep their independent levels.
+      const filter = c.createBiquadFilter(), gain = c.createGain();
+      filter.type = 'bandpass'; filter.Q.value = 1.15; gain.gain.value = 0;
+      this.roadNoise!.connect(filter).connect(gain).connect(this.engineGain!);
+      this.intake = { filter, gain };
+    }
+    const note = carEngineNote(sound, race.gear, revs, boost, race.feedback, now, this.turbo);
+    this.engine!.frequency.setTargetAtTime(note.cycleHz, now, note.response);
+    this.overtone!.frequency.setTargetAtTime(note.toneHz, now, note.response);
+    this.overtoneGain!.gain.setTargetAtTime(note.overtone, now, note.response);
+    this.engineFilter!.frequency.setTargetAtTime(note.cutoff, now, note.response);
+    this.engineGain!.gain.setTargetAtTime(note.level, now, note.response);
+    this.intake.filter.frequency.setTargetAtTime(note.intakeHz, now, .07);
+    this.intake.gain.gain.setTargetAtTime(note.intake, now, note.response);
   }
   private tuneMotor(sound: EngineSound, revs: number, now: number, boost: number, doppler = 1) {
     const pitch = (sound.idleHz + (sound.peakHz - sound.idleHz) * revs) * doppler * (1 + .045 * boost);
@@ -127,7 +166,7 @@ export class RallyAudio {
     const feedback = race.feedback;
     if (feedback.pops !== this.lastPop) {
       this.lastPop = feedback.pops;
-      if (active && feedback.flame > 0) this.burst(0, feedback.flame, true);
+      if (active && feedback.flame > 0) this.burst(0, feedback.popStrength, true);
     }
     const kerbs = race.kerbs;
     if (kerbs) for (let side = 0; side < 2; side++) {
@@ -147,10 +186,10 @@ export class RallyAudio {
     const c = this.context!;
     if (!this.roadNoise?.buffer) return;
     const source = c.createBufferSource(), gain = c.createGain(), filter = c.createBiquadFilter();
-    const start = c.currentTime, duration = pop ? .135 : .068;
+    const start = c.currentTime, duration = pop ? .048 + .087 * strength : .068;
     source.buffer = this.roadNoise.buffer;
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(pop ? 4200 : 820, start);
+    filter.frequency.setValueAtTime(pop ? 2300 + 1900 * strength : 820, start);
     filter.frequency.exponentialRampToValueAtTime(pop ? 160 : 100, start + duration);
     gain.gain.setValueAtTime(strength * (pop ? 1.6 : 1.05), start);
     gain.gain.exponentialRampToValueAtTime(.001, start + duration);
@@ -158,7 +197,7 @@ export class RallyAudio {
     stereo.pan.value = pan;
     source.connect(filter).connect(gain).connect(stereo).connect(this.master!);
     source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); stereo.disconnect(); };
-    source.start(start, 0, duration);
+    source.start(start, pop ? start % 1.8 : 0, duration);
   }
 
   reset() {
@@ -167,6 +206,7 @@ export class RallyAudio {
     this.lastPop = 0; this.lastStrike.fill(0); this.nextThump.fill(0);
     this.lastGate = 0; this.lastNote = -1; this.lastJump = -1; this.lastCountdown = -1; this.silence(); }
   silence() {
+    this.turbo.reset();
     this.ambient?.silence();
     this.circuit?.silence();
     if (this.context) this.wind?.gain.gain.setTargetAtTime(0, this.context.currentTime, .025);
@@ -245,6 +285,13 @@ export class RallyAudio {
     }
     const revs = race.engineRevs;
     const boost = race.boosting ? 1 : 0;
+    const combustionCar = race.vehicle.mode === 'car' && !race.isAircraft && !race.vehicle.electric;
+    if (!combustionCar && this.exhaust) {
+      this.exhaust = undefined;
+      this.resonance!.gain.setTargetAtTime(0, c.currentTime, .015);
+      this.overtoneGain!.gain.setTargetAtTime(1, c.currentTime, .015);
+      this.intake!.gain.gain.setTargetAtTime(0, c.currentTime, .015);
+    }
     if (race.isMTB) {
       this.engineGain!.gain.setTargetAtTime(0, c.currentTime, .02);
       this.noiseFilter!.frequency.setTargetAtTime(420 + load * 560 + race.rearWheelSlip * 800 + boost * 950, c.currentTime, .06);
@@ -278,13 +325,19 @@ export class RallyAudio {
       }
       this.lastGate = race.splits.length;
     } else {
-      const sound = race.vehicle.engineSound!;
-      // A shift drops back into the power band. Only first gear starts at idle.
-      const rpm = race.gear > 1 ? .55 + .45 * revs : revs;
-      this.tuneMotor(sound, rpm, c.currentTime, boost);
-      const level = race.vehicle.electric ? Math.min(1, rpm * 12) * (1 + .55 * boost)
-        : .72 + .35 * rpm + .12 * boost;
-      this.engineGain!.gain.setTargetAtTime(sound.gain * level, c.currentTime, .08);
+      if (combustionCar) this.tuneCar(race, revs, c.currentTime, boost);
+      else {
+        const sound = race.vehicle.engineSound!;
+        // A single-speed electric drive has the same pitch at the same road
+        // speed in either direction. Throttle and nitro only change its level.
+        const electric = race.vehicle.electric;
+        const rpm = electric && race.gear < 0 ? Math.abs(race.speed) * 3.6 / race.vehicle.topSpeed
+          : race.gear > 1 ? .55 + .45 * revs : revs;
+        this.tuneMotor(sound, rpm, c.currentTime, electric ? 0 : boost);
+        const level = electric ? Math.min(1, rpm * 12) * (.36 + .64 * race.feedback.engineLoad + .24 * boost)
+          : .72 + .35 * rpm + .12 * boost;
+        this.engineGain!.gain.setTargetAtTime(sound.gain * level, c.currentTime, .08);
+      }
       this.noiseFilter!.frequency.setTargetAtTime(950, c.currentTime, 0.1);
       this.noiseGain!.gain.setTargetAtTime(race.airborne ? 0 : Math.min(0.8, Math.abs(race.speed) / 95 + race.rearWheelSlip * 0.38), c.currentTime, 0.1);
     }

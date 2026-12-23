@@ -13,6 +13,8 @@ import { rearSteering, Suspension } from '../src/simulation/suspension.ts';
 import { Offroader } from '../src/render/offroader.ts';
 import { WheelTravel } from '../src/render/wheel-travel.ts';
 import { disposeObject } from '../src/render/dispose.ts';
+import { showroomDoors } from '../src/render/showroom-doors.ts';
+import { showroomLights } from '../src/render/showroom-lights.ts';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { readFileSync } from 'node:fs';
 
@@ -154,6 +156,39 @@ test('winch pulls towards an actual eye, releases on brake, manual release, reco
   race.speed=10.1/3.6;
   race.mountainAction('winch');
   assert.equal(race.crawl.anchor,undefined);
+});
+
+test('COBRA carries the spare below the roof and opens the skins clear of the cage and lights', async t => {
+  const vehicle = getOffroader('cobra');
+  const bytes = readFileSync(new URL('../public/offroad/cobra.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  t.after(() => disposeObject(scene));
+  const body = scene.getObjectByName('cobra_body')!;
+  const spare = scene.getObjectByName('cobra_cargo')!;
+  const roof = new THREE.Box3().setFromObject(body,true).max.y;
+  assert.ok(new THREE.Box3().setFromObject(spare,true).max.y < roof-.06);
+  const axis = new THREE.Vector3(1,0,0).applyQuaternion(spare.quaternion);
+  assert.ok(axis.z > .23 && axis.y > .92);
+
+  const lights = showroomLights(scene,vehicle)!;
+  lights(true,true,false);
+  const open = showroomDoors(scene,vehicle);
+  open(1,1);
+  for (const side of ['left','right']) {
+    const door = body.getObjectByName('showroom-door-front-'+side)!;
+    const parts = door.children[0].children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
+    const skin = parts.find(m => m.material.name === 'Paint_cobra')!;
+    const box = skin.geometry.boundingBox!;
+    assert.ok(box.min.z < -.79 && box.max.z > .76 && box.max.y < .72);
+    assert.ok(skin.geometry.hasAttribute('uv'));
+    assert.ok(parts.every(m => m.material.name !== 'Graphite'), 'fixed cage and window net');
+  }
+  const hood = body.getObjectByName('showroom-hood')!;
+  const parts = hood.children[0].children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
+  assert.ok(parts.some(m => m.material.name === 'Graphite' && m.geometry.boundingBox!.min.y > .68));
+  assert.ok(parts.every(m => m.material.name !== 'Daylight'), 'fixed headlamps');
+  open(0,0);
+  assert.ok(!hood.visible);
 });
 
 test('GECKO has independent front hubs and an offset live rear axle through cross articulation', async t => {

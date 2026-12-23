@@ -65,9 +65,14 @@ export class DrivingFeedback {
   rear = 0;
   cruising = false;
   cruiseBlocked = false;
+  engineLoad = 0;
+  shiftCut = 0;
   flame = 0;
   pops = 0;
-  private shiftLock = 0;
+  popStrength = 0;
+  private popLock = 0;
+  private poweredTime = 0;
+  private followUp = 0;
   roll = 0;
   private respawnRemaining = 0;
   private rollTarget = 0;
@@ -95,7 +100,9 @@ export class DrivingFeedback {
   }
 
   reset() {
-    this.front = this.rear = this.flame = this.shiftLock = 0;
+    this.front = this.rear = this.flame = this.popLock = 0;
+    this.popStrength = this.poweredTime = this.followUp = 0;
+    this.engineLoad = this.shiftCut = 0;
     this.roll = this.rollTarget = this.rollAge = this.rollDuration = 0;
     this.respawnRemaining = this.cooldown = 0;
     this.cruising = this.cruiseBlocked = false;
@@ -129,15 +136,18 @@ export class DrivingFeedback {
     this.rollTarget = (lateral < 0 ? -1 : 1) * turns * 2 * Math.PI;
     this.rollDuration = .42 + .5 * turns;
     this.rollAge = 0;
-    this.flame = 0;
+    this.flame = this.poweredTime = this.followUp = 0;
+    this.engineLoad = this.shiftCut = 0;
     return true;
   }
 
   /** True once, on the tick that needs a new road pose before reading input. */
   tick(dt: number) {
     this.cooldown = Math.max(0, this.cooldown - dt);
-    this.shiftLock = Math.max(0, this.shiftLock - dt);
-    this.flame = Math.max(0, this.flame - dt * 7);
+    this.popLock = Math.max(0, this.popLock - dt);
+    this.shiftCut = Math.max(0, this.shiftCut - dt * 8);
+    // Even a quiet pop must outlast the presentation loop's 100 ms frame cap.
+    this.flame = Math.max(0, this.flame - dt * 7 * this.popStrength);
     this.respawnRemaining = Math.max(0, this.respawnRemaining - dt);
     if (!this.overturned) return false;
     this.rollAge += dt;
@@ -151,12 +161,40 @@ export class DrivingFeedback {
     return false;
   }
 
+  private pop(strength: number) {
+    // The audio frame can arrive several physics ticks into the flame decay.
+    this.flame = this.popStrength = strength;
+    this.popLock = .26;
+    this.pops++;
+  }
+
   downshift(gear: number, next: number, speed: number, revs: number, electric: boolean) {
     // The automatic gearbox reports revs in the new gear after the shift.
-    if (electric || next < 1 || next >= gear || speed < 20 || revs < .6 || this.shiftLock || this.overturned) return;
-    this.flame = .55 + .45 * revs;
-    this.shiftLock = .26;
-    this.pops++;
+    if (electric || next < 1 || next >= gear || speed < 20 || revs < .6 || this.popLock || this.overturned) return;
+    this.pop(.55 + .45 * revs);
+  }
+
+  updateExhaust(race: Race, dt: number, previousGear: number, powered: boolean) {
+    if (race.vehicle.electric || race.airborne || race.boosting || this.overturned || this.cruising || race.speed < 10) {
+      this.poweredTime = this.followUp = 0;
+      return;
+    }
+    const gear = race.gear;
+    const lifted = !powered && this.poweredTime >= .16;
+    this.poweredTime = powered ? this.poweredTime + dt : 0;
+    if (powered || gear !== previousGear) this.followUp = 0;
+    if (gear < previousGear) {
+      this.downshift(previousGear, gear, race.speed, race.engineRevs, false);
+    } else if (powered && gear > previousGear && previousGear > 0 && !this.popLock) {
+      this.pop(.52 + .16 * clamp01(race.speed / 60));
+    } else if (lifted && !this.popLock && race.speed >= 15 && race.engineRevs >= .62) {
+      this.pop(.4 + .5 * race.engineRevs);
+      if (race.engineRevs >= .88) this.followUp = .14;
+    } else if (this.followUp > 0) {
+      // A single softer crackle belongs to the same lift, inside the lockout.
+      this.followUp = Math.max(0, this.followUp - dt);
+      if (!this.followUp) this.pop(.44);
+    }
   }
 
   // Estimated friction-circle use, not a wheel force sensor. Braking shifts

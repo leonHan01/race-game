@@ -117,6 +117,7 @@ export class RoadProfile {
 
   height(x: number, distance: number) {
     const track = this.track;
+    if (track.definition.surfaceCode === 'WOOD') return 0;
     if (track.definition.freeRoam) return trailRelief(x, distance, track.definition.offroad);
     let d = distance;
     if (track.closed && (d < 0 || d >= track.length)) d -= Math.floor(d / track.length) * track.length;

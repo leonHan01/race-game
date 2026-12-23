@@ -127,22 +127,22 @@ test('menu selections update the real race, timeline, renderer and HUD together;
   const ui = { race, track, setSelection(next: Race) { this.race = next; this.track = next.track; }, closeDialog() {}, toast() {} };
   const context = vm.createContext({
     Track, Race, RaceTimeline, getStage, getVehicle, AIRCRAFT, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), view, ui,
-    settings: { ...settings, stageId: 'pine', vehicleId: 'falcon' }, saveSettings() { saved++; },
+    settings: { ...settings, stageId: 'pine', vehicleId: 'm4' }, saveSettings() { saved++; },
     input: { clear() {} }, audio: { reset() {} }, performance: { now: () => 1000 }, dirty: false, lastFrame: 0,
   });
   vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);
-  context.ui.onSelect('stage', 'alpine'); context.ui.onSelect('vehicle', 'nomad');
-  assert.equal(context.race.stageId, 'alpine'); assert.equal(context.race.vehicleId, 'nomad');
+  context.ui.onSelect('stage', 'alpine'); context.ui.onSelect('vehicle', 'gtr');
+  assert.equal(context.race.stageId, 'alpine'); assert.equal(context.race.vehicleId, 'gtr');
   assert.equal(ui.track, view.track); assert.equal(ui.track, context.race.track);
   assert.equal(ui.race, context.race); assert.equal(view.vehicle, context.race.vehicle);
   assert.deepEqual(context.timeline.pose.position, context.race.position);
-  assert.equal(context.settings.stageId, 'alpine'); assert.equal(context.settings.vehicleId, 'nomad');
+  assert.equal(context.settings.stageId, 'alpine'); assert.equal(context.settings.vehicleId, 'gtr');
   assert.equal(saved, 2); assert.equal(resets, 2); assert.equal(context.dirty, true);
   context.ui.onSelect('stage', 'dome');
   assert.equal(context.race.stageId, 'dome'); assert.ok(context.race.track.venueBounds);
   assert.equal(context.race.opponents.cars.length, 5); assert.equal(ui.track, view.track);
   assert.equal(context.settings.stageId, 'dome');
-  const additions = ['thunder', 'vortex', 'summit', 'neon', 'coast', 'dune', 'solar', 'relay', 'pulse'];
+  const additions = ['relay', 'm4', 'p911', 'a7', 's13drift', 'f458', 'apex'];
   for (const id of additions) {
     context.ui.onSelect('vehicle', id);
     assert.equal(context.race.vehicleId, id); assert.equal(context.settings.vehicleId, id);
@@ -151,7 +151,7 @@ test('menu selections update the real race, timeline, renderer and HUD together;
     assert.deepEqual(context.timeline.pose.position, context.race.position);
   }
   const active = context.race; active.start();
-  context.ui.onSelect('stage', 'valley'); active.pause(); context.ui.onSelect('vehicle', 'swift');
+  context.ui.onSelect('stage', 'valley'); active.pause(); context.ui.onSelect('vehicle', 'relay');
   assert.equal(context.race, active);
   assert.equal(saved, 3 + additions.length); assert.equal(resets, saved);
 });

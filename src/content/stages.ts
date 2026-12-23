@@ -1,3 +1,4 @@
+import { MINI_STAGE } from './mini';
 import { AKAGI } from './akagi';
 import { AKINA } from './akina';
 import { MYOGI } from './myogi';
@@ -15,11 +16,11 @@ import { FLIGHT_STAGES } from './flight-stages';
 
 export { MTB_STAGE, MTB_STAGES, getMountainBikeStage } from './mountain-bike-stages';
 
-export type StageId = GrandPrixId | VelocityCircuitId | CityId | 'akina' | 'akagi' | 'myogi' | 'usui' | 'fir-trail' | 'pine' | 'valley' | 'canyon' | 'alpine' | 'hangar' | 'dome' | 'depot' | 'ridge-descent' | 'meadow' | 'quarry' | 'skyline'
+export type StageId = 'desktop' | GrandPrixId | VelocityCircuitId | CityId | 'akina' | 'akagi' | 'myogi' | 'usui' | 'fir-trail' | 'pine' | 'valley' | 'canyon' | 'alpine' | 'hangar' | 'dome' | 'depot' | 'ridge-descent' | 'meadow' | 'quarry' | 'skyline'
   | 'prairie-trail' | 'mesa-trail' | 'dune-trail' | 'harvest-trail' | 'frost-trail'
   | 'bamboo-descent' | 'sunset-descent' | 'maple-descent' | 'canyon-descent' | 'mist-descent'
   | 'jade-serpent' | 'dune-switchbacks' | 'frost-serpent' | 'amber-ridge' | 'basalt-run' | 'highland-crest'
-  | 'forest-ring' | 'mesa-ring' | 'cedar-descent' | 'terrace-descent'
+  | 'forest-ring' | 'mesa-ring' | 'cedar-descent' | 'terrace-descent' | 'fuji-lake'
   | 'glacier-ring' | 'caldera-ring' | 'maple-ring' | 'dune-ring'
   | 'clover-garden' | 'corkscrew-pass' | 'crescent-dunes' | 'canyon-staircase' | 'triple-jump-ring'
   | 'windmill-ring' | 'redstone-ring' | 'frostwood-ring' | 'twin-jump-ring'
@@ -29,7 +30,7 @@ export type StageId = GrandPrixId | VelocityCircuitId | CityId | 'akina' | 'akag
 /** A rounded earth crest, measured along the road in metres. */
 export interface JumpCrest { distance: number; height: number; approach: number; landing: number }
 export interface IndoorVenue {
-  kind: 'hangar' | 'dome' | 'depot'; height: number; margin: number;
+  kind: 'desk' | 'hangar' | 'dome' | 'depot'; height: number; margin: number;
   wall: string; structure: string; accent: string; light: string;
 }
 export interface StageDefinition {
@@ -61,6 +62,8 @@ export interface StageDefinition {
   bikeTrail?: boolean;
   /** Scale of rolling ground, wheel ruts and chatter on the bike trails. */
   trailRoughness?: number;
+  /** Upper and lower stations of a grade-separated crossing, in metres. */
+  overpass?: { distance: number; under: number; halfSpan: number; ramp: number; height: number };
   jumps?: readonly JumpCrest[];
 }
 const points = (values: number[][]) => values.map(([x, y, z]) => ({ x, y, z }));
@@ -149,6 +152,21 @@ export const STAGES: readonly StageDefinition[] = [
   AKAGI,
   MYOGI,
   USUI,
+  {
+    id: 'fuji-lake', number: '27', name: '富士山湖畔环线', english: 'FUJI LAKESIDE', level: '标准', closed: true,
+    description: '迎着富士山雪顶沿湖加速，经过朱红五重塔后右转上坡。山脊上连续换向，出末弯再向雪峰冲线。',
+    roadWidth: 20, grip: 1.23, goldSpeed: 34, surface: '干燥柏油', surfaceCode: 'ASPHALT', weather: '16°C 晴',
+    scenery: { trees: 'broadleaf' },
+    theme: { sky: '#519ad1', horizon: '#ffebd9', fog: '#c2d9e6', road: '#656a75', shoulder: '#b4ad99', ground: '#87aa70', rock: '#818998', trees: '#42745b', density: .31 },
+    points: points([
+      [0,28,0],[0,28,-210],[0,27,-435],[-28,26,-630],[0,26,-830],[84,28,-958],
+      [261,34,-1010],[433,41,-955],[588,47,-1000],[699,51,-1130],[849,55,-1152],
+      [954,57,-1046],[945,56,-888],[833,51,-774],[813,49,-649],[925,49,-539],
+      [1103,53,-498],[1195,57,-385],[1167,58,-260],[1040,55,-208],[883,48,-282],
+      [749,42,-242],[684,37,-98],[734,35,54],[891,37,149],[951,40,274],[889,42,388],
+      [724,42,428],[568,38,359],[449,34,232],[314,31,227],[174,29,351],[62,28,338],[0,28,214],
+    ]),
+  },
 ];
 export const DOWNHILL_STAGE: StageDefinition = {
   id: 'ridge-descent', number: 'DH01', name: '云脊速降', english: 'RIDGELINE DESCENT', level: '标准', downhill: true,
@@ -233,4 +251,4 @@ export const isMountainPass = (stage: StageDefinition) => !!stage.downhill || !!
 export const stageDrop = (stage: StageDefinition) => Math.round(stage.points[0].y - stage.points[stage.points.length - 1].y);
 // Old saves fall back to Pine Ridge even when the catalogue is reordered.
 const defaultStage = STAGES.find(stage => stage.id === 'pine')!;
-export const getStage = (id: unknown): StageDefinition => MTB_STAGES.find(stage => stage.id === id) ?? FREE_STAGES.find(stage => stage.id === id) ?? FLIGHT_STAGES.find(stage => stage.id === id) ?? DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? defaultStage;
+export const getStage = (id: unknown): StageDefinition => id === MINI_STAGE.id ? MINI_STAGE : MTB_STAGES.find(stage => stage.id === id) ?? FREE_STAGES.find(stage => stage.id === id) ?? FLIGHT_STAGES.find(stage => stage.id === id) ?? DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? defaultStage;

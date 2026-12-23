@@ -1,0 +1,34 @@
+{
+  "aventador": {
+    "author": "David_Holiday (https://sketchfab.com/David_Holiday)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/lamborghini-aventador-lp700-67796ac0bfa54c5cbe34dffc9847264d",
+    "title": "Lamborghini Aventador LP700",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-134/67796ac0bfa54c5cbe34dffc9847264d.glb",
+    "sha256": "6489a80970e15eaa4dcc9aab7e2f43f8f9021bfc15cd9d1081563540f8c85d8a"
+  },
+  "p1": {
+    "author": "hartwelkisaka (https://sketchfab.com/hartwelkisaka)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/mclaren-p1-e791b5aee5c6497c83994f4e5f1db84b",
+    "title": "McLaren P1",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-037/e791b5aee5c6497c83994f4e5f1db84b.glb",
+    "sha256": "25506d474d5a0b6d6cf65f2e082f3bf3bc4b6e795cee3adb5113ad165d0d534d"
+  },
+  "jesko": {
+    "author": "tdh082 (https://sketchfab.com/tdh082)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/koenigsegg-jesco-328d8a2b5db14133a1544fe4a371e8c4",
+    "title": "Koenigsegg Jesco",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-067/328d8a2b5db14133a1544fe4a371e8c4.glb",
+    "sha256": "d223996005d45d911db424fbd48626dd161c5874f92ab59b1079d228a2d245c6"
+  },
+  "veyron": {
+    "author": "Abdul.Hannan (https://sketchfab.com/Abdul.Hannan)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/bugatti-veyron-164-f5e9b76a11604276aacd468c8332f4ea",
+    "title": "Bugatti Veyron 16.4",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-040/f5e9b76a11604276aacd468c8332f4ea.glb",
+    "sha256": "29a61187b3940ebc6c18d675d7f07b858ab469454e99cd43d3916f9190eb003b"
+  }
+}

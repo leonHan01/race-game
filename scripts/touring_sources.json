@@ -7,14 +7,6 @@
     "source": "https://sketchfab.com/3d-models/toyota-gr-supra-widebody-e669453ec515472c99a2c9828c9324e2",
     "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-086/e669453ec515472c99a2c9828c9324e2.glb"
   },
-  "brz": {
-    "file": "brz.glb",
-    "sha256": "36f0a796afc1f1d5fcad5fe1cea886f9c0172efa6160a0c9fbb1444ed00e3182",
-    "author": "Ashkan.Khelghati",
-    "original": "Ashkan.Khelghati (https://sketchfab.com/Ashkan.Khelghati)",
-    "source": "https://sketchfab.com/3d-models/subaru-brz-d63ec738b71d4435898dcdef55a2f483",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-061/d63ec738b71d4435898dcdef55a2f483.glb"
-  },
   "gt3rs": {
     "file": "911-gt3.glb",
     "sha256": "2c8ecc16ff979bd09aaac8eca6775cc838fdbc2ca618c24db704aced69c00d32",

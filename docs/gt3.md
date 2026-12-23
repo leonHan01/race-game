@@ -1,5 +1,9 @@
 # GT3 赛车追车与前后视角
 
+[8 款 GT3 的开源车身、35 套原涂装和换装前后对照](sarthe-gt3.md)
+
+以下旧版建模记录和配图保留作参考。上述 8 款车的现有模型以开源车身对照页为准。
+
 [查看 8 张参考图对应的 32 款车型与涂装](gt-grid.md)
 
 [查看全套涂装](editions.md) · [车身截面与参考来源](edition-review.md)
@@ -49,7 +53,7 @@
 | [Vantage GT3](previews/gt3/vantagegt3-chase.png) | 贯穿灯在中央水平相接，外端平滑上扬。翼子板延续到尾灯上方，底板做弧形后缘。 | [Motor1](https://www.motor1.com/news/708008/aston-martin-new-vantage-gt3/) | 108,495 | 111,555 |
 | [奔驰 AMG GT3](previews/gt3/amggt3-chase.png) | 灯内的棱镜加厚，外端收窄并绕向侧面。加深翼子板到保险杠的圆弧，底板改用四对导流片。 | [Race Cars Direct](https://racecarsdirect.com/Advert/Details/121683/mercedes-amg-gt3-evo) | 105,915 | 115,619 |
 | [保时捷 911 GT3 R](previews/gt3/gt3r-chase.png) | 贯穿光带延伸至后轮拱，[尾翼支架](previews/gt3/gt3r-profile.png)向后倾斜，后窗车号下移。双排气向中央靠拢，两侧各留出四片导流板。 | [Porsche 911 GT3 R 图册](https://autocatalogarchive.com/wp-content/uploads/2023/03/Porsche-911-GT3-R-2022-INT.pdf) | 105,327 | 112,227 |
-| [宝马 Z4 GT3](previews/gt3/z4gt3-chase.png) | 上、下光导共用收尖的内角，外端分开上扬。收圆车肩，后部风道在低位排气旁抬升。 | [Autocar](https://www.autocar.co.uk/car-news/new-cars/bmw-z4-gt3-race-cars-delivered) | 108,716 | 115,796 |
+| [宝马 Z4 GT3](previews/gt3/z4gt3-chase.png) | 两道光带沿灯壳下沿向外上挑。尾翼支架从短尾箱向前倾，避开后窗的 4 号标识。 | [Autocar](https://www.autocar.co.uk/car-news/new-cars/bmw-z4-gt3-race-cars-delivered) | 115,956 | 117,962 |
 | [Mustang GT3](previews/gt3/mustanggt3-chase.png) | 三组双竖灯各用两段相切的弧线，光带之间留暗槽。尾部保留宽肩，扩散器后缘较平直。 | [Automobiles Review](https://www.automobilesreview.com/pictures/ford/2024-mustang-gt3-racecar/wallpaper-26.html) | 110,524 | 116,084 |
 
 13 款车的扩散器改用连续底板、带折边的风道顶部和向外倾斜的导流片。底板两端向上翻入保险杠。各车分别设置导流片间距、出口高度和外侧后掠量。保时捷 911 GT3 R 的双排气口移到距中线各 162 毫米处，喷焰沿用同一组坐标。尺寸按模型空间和可见性调整，未做风洞或空气动力学仿真。
@@ -71,7 +75,7 @@
 | **[阿斯顿·马丁 Vantage GT3 · 007 翡翠黄](../public/editions/vantagegt3.png)**<br>车鼻转角变圆，拉开两枚投射器并补三块反光片，贯穿尾灯两端转向车侧。007 号机盖牌前移，侧标加下划线。<br>[Car Racing Reporter · 斯帕](https://www.carracingreporter.com/home/sro-2024-s24-race-pro) | [![阿斯顿·马丁 Vantage GT3 前脸](previews/gt3/vantagegt3-front.png)](previews/gt3/vantagegt3-front.png) | [![阿斯顿·马丁 Vantage GT3 尾部](previews/gt3/vantagegt3-rear.png)](previews/gt3/vantagegt3-rear.png) |
 | **[奔驰 AMG GT3 · 85 迷彩公牛](../public/editions/amgcamo.png)**<br>[机盖双风道](previews/gt3/amggt3-hood.png)向下收口，每侧内置五片导流片，轮拱上方保留同色百叶。前灯光导变细，尾灯改为十四枚斜向棱镜。85 号尾盖补白色划线标。<br>[Endurance-Info · 斯帕](https://www.endurance-info.com/auto/article/116976-24h-de-spa-h6-mercedes-et-getspeed-prennent-lavantage) | [![奔驰 AMG GT3 前脸](previews/gt3/amggt3-front.png)](previews/gt3/amggt3-front.png) | [![奔驰 AMG GT3 尾部](previews/gt3/amggt3-rear.png)](previews/gt3/amggt3-rear.png) |
 | **[保时捷 911 GT3 R · 22 樱花](../public/editions/gt3rsakura.png)**<br>下压双风口内面，放大四点灯芯，尾灯桥增加深红下沿及渐变短齿。樱花 22 号补后肩花瓣，粉白 22 号放大门标。<br>[Manthey · 纽博格林](https://www.manthey-racing.com/manthey-ema-finishes-24-hour-race-nurburgring-second-place-after-premature-race-finish) | [![保时捷 911 GT3 R 前脸](previews/gt3/gt3r-front.png)](previews/gt3/gt3r-front.png) | [![保时捷 911 GT3 R 尾部](previews/gt3/gt3r-rear.png)](previews/gt3/gt3r-rear.png) |
-| **[宝马 Z4 GT3 · 04 GSR 初音](../public/editions/z4gt3.png)**<br>双圆灯调整开口并加外角反光片，双弧尾灯延伸到收腰上方。4 号车门加黑白方格和 GSR 描边。<br>[Motorsports Forum · 铃鹿](https://www.fmotor.jp/photos/20710/) | [![宝马 Z4 GT3 前脸](previews/gt3/z4gt3-front.png)](previews/gt3/z4gt3-front.png) | [![宝马 Z4 GT3 尾部](previews/gt3/z4gt3-rear.png)](previews/gt3/z4gt3-rear.png) |
+| **[宝马 Z4 GT3 · 04 GSR 初音](../public/editions/z4gt3.png)**<br>双肾格栅两侧各有一大一小两枚圆灯，下方是梯形进气口。[侧视图](previews/gt3/z4gt3-profile.png)可见后移的硬顶、上翘的后侧窗和七组 Y 形轮辐。<br>[Motorsports Forum · 铃鹿](https://www.fmotor.jp/photos/20710/) | [![宝马 Z4 GT3 前脸](previews/gt3/z4gt3-front.png)](previews/gt3/z4gt3-front.png) | [![宝马 Z4 GT3 尾部](previews/gt3/z4gt3-rear.png)](previews/gt3/z4gt3-rear.png) |
 | **[福特 Mustang GT3 · 65 蓝白红奔马](../public/editions/mustanggt3.png)**<br>[侧视图](previews/gt3/mustanggt3-side.png)按两轮中心对齐，车窗后部带计时牌和加油口，尾翼红色端板印有 FORD。另可选[63 森林迷彩](../public/editions/mustang63.png)和[64 白蓝双条纹](../public/editions/mustang64.png)。<br>[Speedweek · HRT 展示图](https://www.speedweek.com/a/24h-nuerburgring/ford-mustang-gt3-im-tarndesign-bundeswehr-wird-partner-von-hrt) | [![福特 Mustang GT3 前脸](previews/gt3/mustanggt3-front.png)](previews/gt3/mustanggt3-front.png) | [![福特 Mustang GT3 尾部](previews/gt3/mustanggt3-rear.png)](previews/gt3/mustanggt3-rear.png) |
 
 ## 赛事照片与对照车号

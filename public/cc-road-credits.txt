@@ -1,0 +1,24 @@
+Dustline — road car bodies and their previews
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Changes include mesh reduction, fitting to the existing axles, wheel arches,
+bodywork details, lights, materials and UVs for the original Dustline liveries.
+The source wheels, textures, display stages and animations are not included.
+No endorsement is implied.
+
+Toyota AE86 Sprinter Trueno Zenki — editions/ae86.glb
+Martin Trafas (https://sketchfab.com/Bexxie)
+https://sketchfab.com/3d-models/toyota-ae86-sprinter-trueno-zenki-a5737bf3cc9b4179a6e5ebe173ff70d9
+
+Lamborghini Huracan (Rigged) — editions/huracan.glb
+TorresVisuals (https://sketchfab.com/TorresVisuals)
+https://sketchfab.com/3d-models/lamborghini-huracan-rigged-f3ed79fbfe9b422cb2fbb1d3653d512f
+
+McLaren Senna — editions/senna.glb
+LiteBeet (https://sketchfab.com/litebeet)
+https://sketchfab.com/3d-models/mclaren-senna-42a67f79f3d64ba58c7746b6d48d0ab7
+
+Nissan GTR 2018 — sports/gtr.glb and editions/r35zero.glb
+Tanvir.Ahmed (https://sketchfab.com/Tanvir.Ahmed)
+https://sketchfab.com/3d-models/nissan-gtr-2018-e595ef868dd94f77b83c332f9d5c6f5d

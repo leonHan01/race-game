@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import type { Input } from '../src/input.ts';
-import { followCameras, nextFollowCamera } from '../src/settings.ts';
+import { followCameras, nextFollowCamera, miniCameras, nextMiniCamera } from '../src/settings.ts';
 import { idleControls } from '../src/simulation/race.ts';
 import { Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
@@ -174,7 +174,7 @@ test('Enter restores zoom and orbit without switching presets or spectator targe
   const spectator = new Race(new Track()); spectator.spectating = true;
   const bikeSpectator = new Race(new Track(MTB_STAGE), MTB); bikeSpectator.spectating = true;
   for (const race of [new Race(new Track()), new Race(new Track(), getVehicle('apex')),
-    new Race(new Track(MTB_STAGE), MTB), bikeSpectator,
+    new Race(new Track(MTB_STAGE), MTB), bikeSpectator, new Race(new Track(getStage('desktop'))),
     new Race(new Track(DOWNHILL_STAGE), LONGBOARD), new Race(new Track(getStage('cloud-gates'))),
     new Race(new Track(MOUNTAIN), OFFROAD_VEHICLES[0]), spectator]) {
     const { input, window } = setup();
@@ -183,8 +183,8 @@ test('Enter restores zoom and orbit without switching presets or spectator targe
     let returns = 0;
     const view = { contextAvailable: true, freeCamera: { active: false, reset() {} },
       beginCameraReturn() { returns++; }, cancelCameraReturn() {} };
-    const settings = { camera: 1, vehicleCamera: 'follow', longboardCamera: 'follow' };
-    script.runInContext(vm.createContext({ input, ui, view, race, settings, followCameras, nextFollowCamera, saveSettings() {}, dirty: false,
+    const settings = { camera: 1, miniCamera: 'follow', vehicleCamera: 'follow', longboardCamera: 'follow' };
+    script.runInContext(vm.createContext({ input, ui, view, race, settings, followCameras, nextFollowCamera, miniCameras, nextMiniCamera, saveSettings() {}, dirty: false,
       climbKeys: {}, cameraInput: { setEnabled() {} } }));
     const pressC = () => {
       dispatch(window, 'keydown', { code: 'KeyC' });
@@ -246,7 +246,15 @@ test('Enter restores zoom and orbit without switching presets or spectator targe
     pressC();
     if (race.spectating) assert.equal(race.spectatorTarget, 0);
     else if (race.isMountain) assert.equal(race.mountainCamera, 'right');
-    else if (!race.isAircraft) {
+    else if (race.isMini) {
+      assert.equal(settings.miniCamera, 'overhead');
+      for (const next of ['oblique', 'near', 'close', 'low', 'follow']) {
+        wheel(-100); pressC();
+        assert.equal(settings.miniCamera, next);
+        assert.equal(race.cameraDistanceScale, 1);
+        assert.equal(settings.vehicleCamera, 'follow');
+      }
+    } else if (!race.isAircraft) {
       const key = race.isDownhillRider ? 'longboardCamera' : 'vehicleCamera';
       assert.equal(settings[key], 'near');
       for (const next of ['close', 'low', 'follow']) {

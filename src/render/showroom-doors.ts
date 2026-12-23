@@ -1,161 +1,172 @@
 import * as THREE from 'three';
-import { roadSpec, type VehicleDefinition } from '../content/vehicles';
-import { driverSeat } from './driver';
-import { cabinDeck, paintedDeck, partition, type Plane } from './showroom-cut';
+import type { VehicleDefinition } from '../content/vehicles';
+import { driverSeat, steeringColumn } from './driver';
+import { locallyApproved } from '../ui/showroom-flags';
+import { cabinDeck, paintedDeck, partition, pathPlane, type CutPath, type Plane } from './showroom-cut';
 import { bayInterior, showroomBays } from './showroom-bays';
 import { cabinTrim, doorTrim } from './showroom-interior';
-import { tintGeometry } from './vehicle-geometry';
+import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
 import { projectWrap } from './team-wrap';
-
-export const hasDoors = (v: VehicleDefinition) => v.mode === 'car' && (v.edition ?? v.id) !== 'kite';
-
-// B and C pillars, in the same longitudinal frame as the body generators.
-// The rear opening narrows at the bottom to clear the wheel arch.
-const fourDoor: Record<string, [number,number]> = {
-  swift: [.236,1.21], coast: [.316,1.063], summit: [.3,1.096], relay: [.163,1.21],
-  a6l: [.222,1.28], a7: [.267,1.27], a3sport: [.22,1.04], model3: [.131,1.172],
-  su7: [.305,1.27], su7ultra: [.194,1.172], g6: [.174,1.172], mega: [-.081,1.093],
-  p7: [.248,1.172], avatr12: [.228,1.172], g63: [.268,1.193], defender: [.302,1.272],
-  landcruiser: [.291,1.275], wrangler: [.244,1.136], atlas: [.39,1.41], strata: [.405,1.39],
-  aero: [.206,1.091], ridge: [.117,.93], tlxgt: [.27,1.13],
-};
-const rearEdge: Record<string,number> = {
-  falcon: .549, comet: .67, nomad: .388, vortex: .3, dune: .483, pulse: .29,
-  bronco: .566, jimny: .448, ibex: .586, bison: .487, titan: .54, oryx: .36,
-  anvil: .473, chisel: .36, spire: .36, quartz: .38, clipper: .26,
-  jesko: .413, jeskoabsolut: .413, chiron: .543, huayra: .441, p918: .448, f40: .478, rx7fd: .53,
-  gallardo: .496, sesto: .5, agera: .393, nsx90: .508, sl300: .795, zproto: .724, rx7fc: .716,
-  m4: .59, p911: .53, gtr: .6, amggt: .71, f458: .34, aventador: .38, svj: .327, countach: .432, s13drift: .675, centenario: .437, zonda: .41,
-  gemera: .82, amgone: .38, miura: .42, one1: .4, rimac: .44, cayman: .48, turbo930: .46, vulcan: .46,
-  veneno: .38, r8: .48, fordgt: .37, m570s: .42, dbs: .56, mx5: .55, r35nismo: .61, wrxsti: .214, p1: .35,
-};
+import { finishDoors, isDoorInsert, setDoorOpening, type DoorProfile } from './door-finish';
+import { doorOutlines, postHalfWidth, windowTransition } from './door-outline';
+import { paneCuts } from './window-runs';
+import { doorFrame, isGlass } from './door-frame';
+export { hasDoors } from './door-frame';
 
 function isGullwing(id: string) {
   return id === 'slsgt3' || id === 'huayra' || id === 'sl300';
 }
 
-function isGlass(mesh: THREE.Mesh) {
-  return mesh.name === 'vehicle-glass' || (!Array.isArray(mesh.material) && mesh.material.name === 'Tinted glass');
-}
-
-function doorLayout(vehicle: VehicleDefinition, meshes: THREE.Mesh[]) {
+function doorLayout(vehicle: VehicleDefinition, meshes: THREE.Mesh[], shape?: DoorProfile) {
   const id = vehicle.edition ?? vehicle.id;
-  const road = roadSpec(vehicle), trail = vehicle.suspension;
-  const cage = trail && vehicle.body === 'raid';
-  const side = new THREE.Box3();
-  const p = new THREE.Vector3();
-  const panes: THREE.Vector3[] = [];
-  // The Ford GT's side panes slope further inboard than its windscreen.
-  const sideNormal = id === 'fordgt' ? .48 : .72;
-  for (const mesh of meshes) {
-    if (!isGlass(mesh) || vehicle.body === 'roadster') continue;
-    const {position, normal} = mesh.geometry.attributes;
-    for (let i = 0; i < position.count; i++) {
-      if (normal.getX(i) * position.getX(i) <= 0 || Math.abs(normal.getX(i)) < sideNormal) continue;
-      p.fromBufferAttribute(position,i);
-      if (p.x > .28) {
-        side.expandByPoint(p);
-        panes.push(p.clone());
-      }
-    }
-  }
-
-  // The GLBs use axle height as zero. Procedural shells use road level.
-  const spec = road ?? trail;
-  const clearance = spec ? spec.halfBase - spec.radius - (trail ? .16 : .105) : .636;
-  let width = road ? road.bodyWidth/2 : trail ? Math.min(1.04,trail.halfTrack+.06) : 1;
-  let sill = road ? .245-road.radius : trail ? .15 : .485;
-  let top = side.isEmpty() ? (road ? .46 : 1.15) : side.max.y+.009;
-  let inset = side.isEmpty() ? width*.7 : side.min.x-.018;
-  let front = side.isEmpty() ? -.61 : Math.max(-clearance,side.min.z-.036);
-  let back = rearEdge[id] ?? (road && !side.isEmpty()
-    ? THREE.MathUtils.clamp(side.min.z + 1.24,.32,Math.min(.78,side.max.z)) : .6);
-  if (!spec) front = -.795;
-  if (id === 'm4clubsport') { front = -.646; back = .647; }
-  if (id === 'mustanggt3') { front = -.695; back = .692; }
-  if (id === 'relay') front = -1.08;
-  if (vehicle.id === 'f150raptor') sill = .05;
-  if (id === 'mammoth') { front = -2.16; back = -1.054; sill = .615; }
-  if (vehicle.body === 'roadster') { front = -.61; top = road ? .54 : 1.16; inset = width*.73; }
-  if (id === 'broncor') {
-    // The window is open. Only the skin below the bar swings out.
-    width = .929; inset = .83; front = -.72; back = .36; sill = .236; top = 1.052;
-  }
-  if (id === 'wrangler318' && trail) {
-    // The hinge and latch stay fixed relative to their respective axles.
-    width = .814; inset = .725; sill = .226; top = 1.126;
-    front = .796 - trail.halfBase;
-    back = trail.halfBase - 1.014;
-  }
-  if (cage) {
-    width = id === 'gecko' ? .48 : .76;
-    inset = width-.104;
-    front = -.55; back = .49; top = .79;
-  }
-  const posts = vehicle.id === 'f150raptor' ? [.393,.986] : fourDoor[id];
+  const { width, inset, front, back, sill, top, side, panes, posts, clearance } = doorFrame(vehicle, meshes, true);
   // Bound the top edge by the sweep of the side windows, including narrow
   // prototype canopies. A horizontal cut alone can take part of the roof.
+  const authored = meshes[0]?.parent?.userData;
   const header: Plane[] = [];
   let slope = (width*.76-inset)/(top-sill);
   if (panes.length) {
     for (const point of panes) slope = Math.min(slope, (point.x-inset-.008)/(top-point.y));
+    // The imported mirrors stand ahead of the sloping window header.
+    // Include the entire stalk and housing in the moving skin.
+    if (authored?.sartheGT3 || authored?.ccRoad) {
+      const [a,b,h] = authored.mirrorTop;
+      panes.push(new THREE.Vector3(width,h,a),new THREE.Vector3(width,h,b));
+    }
     for (const rake of [-.3,.3,.65]) {
       const intercept = panes.reduce((h,v) => Math.max(h,v.y-rake*v.z),-Infinity);
       header.push([0,-1,rake,intercept+.012]);
     }
   }
   const doors = [];
+  const outlines = shape ? doorOutlines(shape,front,posts?.[1] ?? back) : [];
   for (const sign of [-1,1]) {
     for (const rear of posts ? [false,true] : [false]) {
-      const start = rear ? posts[0]+.032 : front;
-      const end = posts ? (rear ? posts[1] : posts[0]-.032) : back;
-      const planes: Plane[] = [
-        [0,0,1,-start], [0,0,-1,end], [sign,0,0,-inset], [0,1,0,-sill], [0,-1,0,top], ...header,
-      ];
+      const start = rear ? posts[0]+postHalfWidth : front;
+      const end = posts ? (rear ? posts[1] : posts[0]-postHalfWidth) : back;
+      const shell: Plane[] = [[sign,0,0,-inset], [0,-1,0,top], ...header];
       // Follow the inward slope of the side glass. Leave the seats, floor
       // tunnel and the centre of the roof attached to the fixed chassis.
-      if (slope > 0) planes.push([sign,slope,0,-inset-slope*top]);
-      if (rear) planes.push([0,.68,-1,clearance-.68*sill]);
-      if (start < -clearance && id !== 'mammoth') planes.push([0,.65,1,clearance-.65*sill]);
+      if (slope > 0) shell.push([sign,slope,0,-inset-slope*top]);
+      const pane: Plane[] = [[0,0,1,-start], [0,0,-1,end], [0,1,0,-sill], ...shell];
+      if (rear) pane.push([0,.68,-1,clearance-.68*sill]);
+      if (start < -clearance && id !== 'mammoth') pane.push([0,.65,1,clearance-.65*sill]);
+      const outline = outlines[Number(rear)];
+      // Keep the roof and depth restrictions. The photographed jambs and
+      // rising sill replace the straight pane and wheel clearance cuts.
+      const planes = outline ? shell : pane;
       const pivot = new THREE.Group(), panel = new THREE.Group();
       pivot.name = 'showroom-door-' + (rear ? 'rear-' : 'front-') + (sign < 0 ? 'left' : 'right');
       const wing = isGullwing(id);
-      pivot.position.set(sign*(wing ? inset : width*.94), wing ? top : sill+(top-sill)*.46, start);
+      const hingeZ = outline ? -outline[0].outer[3] : start;
+      pivot.position.set(sign*(wing ? inset : width*.94), wing ? top : sill+(top-sill)*.46, hingeZ);
       panel.position.copy(pivot.position).negate();
       pivot.add(panel);
       const opening = { sign, rear, width, sill, belt: side.isEmpty() ? top : side.min.y,
         front: id === 'mammoth' ? start : Math.max(start,-clearance), back: rear ? Math.min(end,clearance) : end };
       const inside: Plane = [-sign,-Math.max(0,slope),0,inset+Math.max(0,slope)*top];
-      doors.push({ pivot, panel, sign, planes, inside, rear, opening, hinge: pivot.position.clone(), bounds: new THREE.Box3() });
+      const glazing = side.isEmpty() ? pane : paneCuts(id,rear,pane,side.min.z,side.max.z);
+      // The imported glass has its own B-pillar position.
+      if (authored?.ccRoad && authored.glassEnd !== undefined && !rear && !side.isEmpty()) {
+        glazing[1] = [0,0,-1,authored.glassEnd];
+      }
+      doors.push({ pivot, panel, sign, planes, pane: glazing, outline, inside, rear, opening,
+        liners: [] as THREE.BufferGeometry[], hinge: pivot.position.clone(), bounds: new THREE.Box3() });
     }
   }
   return doors;
 }
 
-// Line the inside of the original pressed skin and fold its cut edges back
-// into the seal, so the open door has thickness from either viewing angle.
+// Across the 45 mm return, roll the outer hem inward, then let the
+// rubber bulb stand proud of its channel. Tones share the lining batch.
+const hem = [
+  [.003, .002, '#535b61'], [.009, .003, '#383e44'], [.012, .006, '#161b20'],
+  [.023, .006, '#242b31'], [.026, .001, '#101316'], [.032, -.001, '#303438'],
+  [.036, .001, '#1e2226'], [.039, .005, '#101316'], [.045, 0, '#242931'],
+] as const;
+const hemColors = hem.map(([, , color]) => new THREE.Color(color));
+
 function lining(indices: number[], point: (i: number) => THREE.Vector3, planes: Plane[],
-  inset: THREE.Vector3, jamb: number[], floor?: number) {
-  const vertices: number[] = [];
+  inset: THREE.Vector3, jamb: number[], options: {
+    floor?: number; outline?: CutPath[]; insert?: boolean; postTop?: number; rear?: boolean;
+  }) {
+  const {floor,outline,insert,postTop,rear} = options;
+  const vertices: number[] = [], folds: number[] = [];
   const inner = (p: THREE.Vector3) => p.clone().add(inset);
-  const edge = (a: THREE.Vector3, b: THREE.Vector3) => {
-    if (!planes.some(([x,y,z,d]) => Math.abs(x*a.x+y*a.y+z*a.z+d) < .0001 &&
-      Math.abs(x*b.x+y*b.y+z*b.z+d) < .0001)) return;
-    const u = inner(a), v = inner(b);
-    function strip(dest: number[]) {
-      dest.push(a.x,a.y,a.z,b.x,b.y,b.z,u.x,u.y,u.z, b.x,b.y,b.z,v.x,v.y,v.z,u.x,u.y,u.z);
+  // At a corner both edges need the same offset or the seal opens up.
+  const turn = (p: THREE.Vector3) => {
+    const inward = new THREE.Vector3();
+    const faces = outline ? planes.concat(outline.map(path=>pathPlane(path,p.y,p.z))) : planes;
+    for (const [x,y,z,d] of faces) {
+      if (x!==0 || Math.abs(y*p.y+z*p.z+d)>=.0001) continue;
+      const length = Math.hypot(y,z);
+      inward.y += y/length;
+      inward.z += z/length;
     }
-    strip(vertices);
-    if (floor === undefined) { u.add(inset); v.add(inset); }
-    else { u.set(a.x,floor,a.z); v.set(b.x,floor,b.z); }
-    strip(jamb);
+    return inward.normalize();
+  };
+  const edge = (a: THREE.Vector3, b: THREE.Vector3) => {
+    if (a.distanceToSquared(b)<1e-12) return;
+    const onEdge = ([x,y,z,d]: Plane) => Math.abs(x*a.x+y*a.y+z*a.z+d) < 1e-6 &&
+      Math.abs(x*b.x+y*b.y+z*b.z+d) < 1e-6;
+    let plane = insert ? undefined : planes.find(onEdge);
+    let post = false;
+    if (!plane && outline) {
+      for (const path of outline) {
+        const segment = pathPlane(path,(a.y+b.y)/2,(a.z+b.z)/2);
+        if (onEdge(segment)) {
+          plane = segment;
+          post = path===outline[rear ? 0 : 1];
+          break;
+        }
+      }
+    }
+    if (!plane) return;
+    let start = a, end = b;
+    function strip(dest: number[], u: THREE.Vector3, v: THREE.Vector3) {
+      dest.push(start.x,start.y,start.z,end.x,end.y,end.z,u.x,u.y,u.z,
+        end.x,end.y,end.z,v.x,v.y,v.z,u.x,u.y,u.z);
+      start = u; end = v;
+    }
+    if (floor !== undefined) {
+      strip(vertices,inner(a),inner(b));
+      strip(jamb,new THREE.Vector3(a.x,floor,a.z),new THREE.Vector3(b.x,floor,b.z));
+      return;
+    }
+    // Only profile the exposed perimeter. Cuts at the inboard roof limit
+    // are parallel to the return and stay inside the headliner.
+    if (plane[0]===0) {
+      const first = turn(a), last = turn(b);
+      for (const [depth,step] of hem) {
+        const dx = Math.sign(inset.x)*depth;
+        strip(folds,a.clone().addScaledVector(first,step).setX(a.x+dx),
+          b.clone().addScaledVector(last,step).setX(b.x+dx));
+      }
+    } else strip(vertices,inner(a),inner(b));
+    // The two outer skins meet along a single seam. Recess the solid
+    // B-pillar behind it, tapering into the fixed strip between the panes.
+    if (post && postTop!==undefined) {
+      const shoulder = (p: THREE.Vector3) => {
+        const t = THREE.MathUtils.clamp((p.y-postTop)/windowTransition,0,1);
+        return p.clone().setZ(p.z+(rear ? 1 : -1)*postHalfWidth*(1-t));
+      };
+      strip(jamb,shoulder(start),shoulder(end));
+    }
+    strip(jamb,inner(start),inner(end));
   };
   for (let i = 0; i < indices.length; i += 3) {
     const a = point(indices[i]), b = point(indices[i+1]), c = point(indices[i+2]);
-    for (const p of [a,b,c]) vertices.push(p.x+inset.x,p.y+inset.y,p.z+inset.z);
+    if (!insert) for (const p of [a,b,c]) vertices.push(p.x+inset.x,p.y+inset.y,p.z+inset.z);
     edge(a,b); edge(b,c); edge(c,a);
   }
-  return trimGeometry(vertices);
+  if (floor !== undefined) return trimGeometry(vertices);
+  const geometry = tintGeometry(trimGeometry(vertices.concat(folds)),'#232830');
+  const color = geometry.attributes.color;
+  for (let i=0; i<folds.length/3; i++) {
+    const tone = hemColors[Math.floor(i/6)%hem.length];
+    color.setXYZ(vertices.length/3+i,tone.r,tone.g,tone.b);
+  }
+  return geometry;
 }
 
 function trimGeometry(vertices: number[]) {
@@ -165,6 +176,55 @@ function trimGeometry(vertices: number[]) {
   return geometry;
 }
 
+// These shells retain a static steering assembly, a deep fascia or a
+// footwell return in the same batch as the body. Only recess the stationary
+// triangles in the driver's reach, after separating the doors and lids.
+const steeringTrim: Partial<Record<string,string[]>> = {
+  aventador:['Graphite','Forged','Bright rim'], countach:['Bright rim','Forged'],
+  cayman:['Graphite'], amggtcc:['Graphite','Recess'], sl300:['Recess'],
+  slsgt3:['Graphite','Recess'], vulcan:['Graphite'], a7:['Graphite','Paint_a7'],
+  grsupra:['Graphite','jamb'], grgt3:['Recess'], one1:['Graphite'],
+  wrangler318:['Graphite','Forged'], huayra:['Bright rim','Graphite','Recess','Polished chrome','Forged'],
+  jetv8:['Graphite'], strata:['jamb'],
+  bentleygt3:['Graphite','Forged'], hevo2:['jamb'], atlas:['jamb'], bison:['jamb'], ibex:['jamb'],
+};
+for (const id of ['g63','landcruiser','bronco','wrangler','jimny','defender']) {
+  steeringTrim[id] = ['Paint_'+id,'Graphite'];
+}
+
+function wheelOpening(vehicle: VehicleDefinition, head: THREE.Vector3) {
+  const materials = steeringTrim[vehicle.velocity ? vehicle.id : vehicle.edition ?? vehicle.id];
+  if (!materials || locallyApproved(vehicle.id)) return;
+  const {y,z,tilt} = steeringColumn(vehicle);
+  const scale = vehicle.racer?.driver?.scale ?? 1;
+  const cx = head.x, cy = head.y+y*scale, cz = head.z+z*scale;
+  // The hands sweep past the hub on both sides. Bevel the four corners
+  // so the recess stays inside the A-pillar and above the knee bolster.
+  const slope = -Math.tan(tilt);
+  const planes: Plane[] = [
+    [0,slope,1,.068*scale-cz-slope*cy], [0,0,-1,head.z-.16*scale],
+  ];
+  for (let i=0;i<8;i++) {
+    const a = Math.cos(i*Math.PI/4), b = Math.sin(i*Math.PI/4);
+    planes.push([a,b,0,.216*scale-a*cx-b*cy]);
+  }
+  // Turn the exposed edges back to the sloping face behind the column.
+  // Only the octagonal perimeter gets a lining. Leave the driver's side open.
+  const sides = planes.slice(2);
+  function line(indices: number[], point: (i:number)=>THREE.Vector3, dest: number[]) {
+    function edge(a: THREE.Vector3,b: THREE.Vector3) {
+      if (!sides.some(([x,y,,d]) => Math.abs(x*a.x+y*a.y+d)<1e-6 && Math.abs(x*b.x+y*b.y+d)<1e-6)) return;
+      const za = -planes[0][3]-slope*a.y, zb = -planes[0][3]-slope*b.y;
+      dest.push(a.x,a.y,a.z,b.x,b.y,b.z,a.x,a.y,za, b.x,b.y,b.z,b.x,b.y,zb,a.x,a.y,za);
+    }
+    for (let i=0;i<indices.length;i+=3) {
+      const a=point(indices[i]), b=point(indices[i+1]), c=point(indices[i+2]);
+      edge(a,b); edge(b,c); edge(c,a);
+    }
+  }
+  return {materials,planes,line};
+}
+
 /** Only called on the first opening request for the current showroom model.
  * The stationary and hinged meshes share vertex buffers and live materials.
  * At rest use the original index order and draw count, including glass. */
@@ -172,19 +232,24 @@ export function showroomDoors(root: THREE.Group, vehicle: VehicleDefinition, fra
   const id = vehicle.edition ?? vehicle.id;
   const generated = root.getObjectByName('vehicle-paint');
   const body = generated?.parent ?? root.getObjectByName(id+'_body')!;
+  const shape = finishDoors(body,vehicle);
   const meshes = [...body.children, ...root.getObjectsByProperty('name','vehicle-number')]
     .filter((node): node is THREE.Mesh => node instanceof THREE.Mesh);
-  const doors = doorLayout(vehicle,meshes);
+  const doors = doorLayout(vehicle,meshes,shape);
   const bays = showroomBays(vehicle,meshes,meshes.find(isGlass));
   const lidPlanes = bays.map(b => b.planes);
   const doorPlanes = doors.map(d => d.planes);
+  const outlines = shape ? doors.map(d => d.outline) : [];
+  const panePlanes = doors.map(d => d.pane);
   const panels = [...doors,...bays];
   const head = driverSeat(vehicle);
   head.y += (vehicle.suspension?.radius ?? 0) - body.position.y;
+  const opening = wheelOpening(vehicle,head);
   const rear = doors.find(d => d.rear);
   const bulkhead = rear ? rear.opening.back+.24 : Math.max(head.z+.32,doors[0].opening.back+.04);
   const rim: THREE.Vector3[] = [];
   const jamb: number[] = [];
+  const returns: number[] = [];
   const liningMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .67, side: THREE.DoubleSide });
   const cage = vehicle.suspension && vehicle.body === 'raid';
   const sides = doors.filter(d => !d.rear).map(d => d.inside);
@@ -206,9 +271,14 @@ export function showroomDoors(root: THREE.Group, vehicle: VehicleDefinition, fra
       const underlay = vehicle.suspension ? cabinDeck(source,head,bulkhead,sides) : undefined;
       deck = paintedDeck(source,sides,sheet,underlay);
     }
-    const split = partition(source,doorPlanes,isGlass(mesh) ? (id === 'fordgt' ? .48 : .65) : 0,deck,lidPlanes);
+    const glazing = isGlass(mesh);
+    const recess = opening?.materials.includes(finish) ? opening.planes : undefined;
+    const split = partition(source,glazing ? panePlanes : doorPlanes,glazing ? (body.userData.ccRoad==='jesko' ? .59 : .65) : 0,
+      deck,recess ? [...lidPlanes,recess] : lidPlanes,glazing ? [] : outlines);
+    const cut = recess && split.parts.pop();
+    if (cut?.length) opening?.line(cut,split.point,returns);
     if (deck) rim.push(...deck.rim);
-    if (!deck && !split.parts.some(indices => indices.length)) continue;
+    if (!deck && !cut?.length && !split.parts.some(indices => indices.length)) continue;
     const geometry = new THREE.BufferGeometry();
     for (const [name,attr] of Object.entries(source.attributes)) geometry.setAttribute(name,split.expand(attr));
     const {original} = split;
@@ -246,23 +316,42 @@ export function showroomDoors(root: THREE.Group, vehicle: VehicleDefinition, fra
         const bay = bays[i-doors.length];
         const lip: number[] = [];
         const inset = new THREE.Vector3(0,bay.gate ? 0 : -.019,bay.hatch || bay.gate ? -.023 : 0);
-        const base = lining(indices,split.point,planes,inset,lip,bay.sill);
+        const base = lining(indices,split.point,planes,inset,lip,{floor:bay.sill});
         const liner = new THREE.Mesh(tintGeometry(base,'#282e35'),liningMaterial);
         liner.name = 'showroom-lid-trim';
         panel.add(liner);
         const seal = new THREE.Mesh(tintGeometry(trimGeometry(lip),'#20262d'),liningMaterial);
         seal.name = 'showroom-'+bay.key+'-seal';
         body.add(seal);
-      } else if (paint) {
-        const base = lining(indices,split.point,planes,new THREE.Vector3(-sign*.045,0,0),jamb);
-        const trim = cage ? tintGeometry(base,'#232830') : doorTrim(base,part,doors[i].opening,accent);
-        const card = new THREE.Mesh(trim,liningMaterial);
-        card.name = 'showroom-door-trim';
-        panel.add(card);
+      } else if (i<doors.length && (paint || isDoorInsert(id,finish))) {
+        const {opening,outline,liners} = doors[i];
+        const base = lining(indices,split.point,planes,new THREE.Vector3(-sign*.045,0,0),jamb,{
+          outline, insert:!paint, rear:opening.rear, postTop:rear ? shape?.corners.w : undefined,
+        });
+        if (base.attributes.position.count) {
+          liners.push(paint && !cage ? doorTrim(base,part,opening,accent,outline) : base);
+        }
       }
     });
   }
-  const base = trimGeometry(jamb);
+  // A camouflage or carbon insert can carry part of the same hem. Keep
+  // its return in the one lining batch attached to this hinge.
+  for (const {liners,panel} of doors) {
+    if (!liners.length) continue;
+    const card = new THREE.Mesh(liners.length===1 ? liners[0] : mergeVehicleGeometry(liners,'solid'),liningMaterial);
+    liners.length = 0;
+    card.name = 'showroom-door-trim';
+    panel.add(card);
+  }
+  let base = trimGeometry(returns.length ? jamb.concat(returns) : jamb);
+  if (opening?.materials.includes('jamb')) {
+    const split = partition(base,[opening.planes]);
+    const kept: number[] = [];
+    for (const i of split.fixed) split.point(i).toArray(kept,kept.length);
+    opening.line(split.parts[0],split.point,kept);
+    base.dispose();
+    base = trimGeometry(kept);
+  }
   const trim = cage ? tintGeometry(base,'#232830') :
     cabinTrim(base,vehicle,head,doors.map(d => d.opening),accent,rim);
   const seals = new THREE.Mesh(trim,liningMaterial);
@@ -293,12 +382,13 @@ export function showroomDoors(root: THREE.Group, vehicle: VehicleDefinition, fra
   const roof = frame?.max.y;
   const raised = new THREE.Box3();
   const scissor = id === 'aventador' || id === 'svj' || id === 'centenario' || id === 'countach' ||
-    ['veneno','one1','gemera','amgone','fordgt','m570s'].includes(id);
+    ['veneno','one1','amgone','m570s'].includes(id);
   const butterfly = id === 'p1' || id === 'senna' || id === 'm720gt3' || vehicle.id === 'laferrari';
   body.updateWorldMatrix(true,false);
   for (const bay of bays) bay.focus.applyMatrix4(body.matrixWorld);
   function move(amount: number, hood = 0, trunk = 0) {
     if (frame && roof !== undefined) frame.max.y = roof;
+    setDoorOpening(body,amount);
     const split = amount > 0 || hood > 0 || trunk > 0;
     seals.visible = split;
     for (const {geometry,original,fixed,hood:hoodCount,trunk:trunkCount} of ranges) {
@@ -308,7 +398,7 @@ export function showroomDoors(root: THREE.Group, vehicle: VehicleDefinition, fra
     }
     for (const {pivot,sign,rear,hinge,panel,bounds} of doors) {
       pivot.visible = split;
-      if (rear && (id === 'mega' || id === 'relay')) {
+      if (rear && id === 'relay') {
         pivot.position.x = hinge.x + sign*.17*Math.min(1,amount*4);
         pivot.position.z = hinge.z + .84*amount;
       } else if (id === 'jesko' || id === 'jeskoabsolut' || id === 'agera') {

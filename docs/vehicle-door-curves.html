@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>车门曲线 · 侧面取点对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:clamp(16px,3vw,48px);max-width:1060px;background:#101519;color:#eff4f6;font:15px/1.65 system-ui,sans-serif;color-scheme:dark}
+h1{margin:0;font-size:clamp(24px,3vw,34px)}p{margin:.6em 0;color:#b7c5cc}small,a{color:#89e4d1}
+nav,header,footer{display:flex;align-items:center;gap:.7em;flex-wrap:wrap;margin:1em 0}
+header,footer{justify-content:space-between}button,select{font:inherit;padding:.4em .65em;background:#202b31;border:1px solid #475963;color:inherit;border-radius:.4em;max-width:100%;cursor:pointer}
+select{flex:1;min-width:min(100%,16em)}button:hover,button:focus-visible{background:#36484f}
+button[aria-pressed=true]{border-color:#89e4d1;color:#89e4d1}figure{margin:0;position:relative;background:#161e23}
+svg,img{width:100%;display:block}svg{position:absolute;inset:0;height:100%;pointer-events:none}
+path,circle{stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}path{fill:none;stroke-width:2}
+circle{stroke:#112028;stroke-width:1}figure:active svg,figure.hide svg{display:none}
+b{color:#61ffdb}b:nth-of-type(2){color:#ffce53}b:nth-of-type(3){color:#fda1dc}
+</style>
+<header><h1>车门曲线 · 侧面取点对照</h1><small id="count"></small></header>
+<nav>
+<button type="button" id="prev">上一张</button>
+<select aria-label="车型"></select>
+<button type="button" id="next">下一张</button>
+<button type="button" id="toggle" aria-pressed="true">显示取点</button>
+</nav>
+<figure><img draggable="false" alt=""><svg aria-hidden="true"></svg></figure>
+<footer><span><b>前缘</b>　<b>后缘</b>　<b>中缝</b></span><span>按住图片看原图　·　方向键切换</span><a id="source" href="">原图</a></footer>
+<p>圆点是从窗沿向门槛量到 0%、20%、50%、80%、100% 时的横向位置。遇到轮眉、拉花或深色饰板遮挡时，按相邻可见边缘估算。末点取在下角圆弧与门槛的延长线交会处。</p>
+<p>这里展示照片取点。游戏中的门缝另按车窗、轮拱和进气口的位置调整。单排皮卡取双排参考车的前门，缺少清晰同车侧照的车型沿用自身尺寸，借用相近车型的曲率。</p>
+<p><a href="../src/content/door-traces.json">原始像素记录</a>　·　<a href="../src/render/door-curves.ts">车型对应与拟合</a>　·　<a href="vehicle-references.md">车辆参考资料</a></p>
+<script>
+const photos = [
+["su7","Xiaomi SU7",[224,304,249,243,241,241,243],[216,302,489,495,480,457,442],[220,303,378,372,369,369,371]],
+["a7","Audi A7 Sportback C8",[293,371,239,233,232,233,235],[278,365,472,479,464,449,437],[286,368,366,362,359,359,363]],
+["a6l","Audi A6L C8",[293,368,237,231,230,230,232],[285,362,482,487,474,461,450],[288,365,362,358,356,357,357]],
+["model3","Tesla Model 3 Highland",[284,365,244,234,233,235,237],[273,361,500,501,482,462,446],[280,363,378,374,372,372,373]],
+["g6","XPeng G6",[269,364,232,226,223,224,226],[252,353,497,503,496,474,461],[258,357,371,366,363,363,363]],
+["mega","Li Auto Mega",[230,326,219,215,214,215,216],[224,325,457,458,457,455,452],[226,326,330,328,327,326,326]],
+["p7","小鹏 P7（第二代）",[263,354,230,218,213,214,216],[254,351,481,490,487,473,465],[259,350,363,358,357,357,358]],
+["avatr12","阿维塔 12",[215,288,162,154,152,153,155],[211,286,369,375,369,355,346],[210,288,271,268,266,266,267]],
+["swift","Suzuki Swift Sport",[233,342,240,231,232,237,242],[222,337,531,530,513,490,478],[225,339,395,390,387,385,386]],
+["falcon","Toyota GR Yaris",[273,364,236,230,230,235,242],[267,361,393,399,395,383,369]],
+["comet","Toyota GR Supra A90",[254,366,263,252,249,252,255],[250,351,468,486,478,461,442]],
+["coast","Audi RS6 Avant C8",[295,373,242,235,233,234,235],[287,371,479,481,467,453,443],[289,372,367,362,360,361,361]],
+["thunder","Dodge Challenger",[225,289,265,251,249,251,254],[223,289,373,375,373,370,366]],
+["neon","Mazda RX7 FC",[239,346,451,455,456,454,450],[237,345,230,229,235,244,253]],
+["solar","Mazda MX-5 ND",[242,331,273,266,264,266,270],[241,329,450,459,453,436,420]],
+["nomad","Ford Ranger Raptor",[208,297,210,204,205,208,215],[207,300,431,431,428,424,419],[210,298,328,326,326,327,330]],
+["f150raptor","Ford F-150 Raptor",[144,203,321,324,324,322,319],[132,200,162,161,160,160,160],[134,201,223,222,222,221,221]],
+["wrxsti","Subaru Impreza WRX STI",[279,372,253,247,245,245,246],[272,372,525,528,521,494,487],[277,372,398,396,394,394,394]],
+["g63","Mercedes G63 W463",[254,341,251,250,251,251,252],[253,340,466,467,465,448,438],[254,340,367,367,367,367,367]],
+["defender","Land Rover Defender 110 L663",[260,337,250,240,237,238,238],[257,334,487,488,479,463,454],[258,336,368,365,363,364,364]],
+["summit","Toyota Land Cruiser 300",[223,326,245,239,237,239,243],[226,326,484,490,489,454,443],[230,326,368,366,364,365,366]],
+["wrangler","Jeep Wrangler JL",[255,337,256,255,255,255,258],[263,336,470,472,459,444,435],[255,337,375,375,375,375,374]],
+["bronco","Ford Bronco 2 door",[184,272,218,218,219,221,224],[179,271,370,372,372,371,368]],
+["jimny","Suzuki Jimny JB74",[184,265,409,414,414,413,407],[178,264,261,260,259,260,267]],
+["m4","BMW M4 G82",[292,368,257,246,244,246,249],[284,361,404,410,410,402,392]],
+["p911","Porsche 911 992",[231,301,435,446,449,447,445],[229,299,306,301,305,317,333]],
+["gt3rs","Porsche 911 GT3 RS 992",[291,366,267,257,255,256,259],[288,365,411,418,414,402,390]],
+["amggt","Mercedes AMG GT Black Series",[254,332,310,298,295,296,298],[250,322,453,456,452,443,433]],
+["gtr","Nissan GT-R R35",[182,280,438,454,451,446,445],[176,280,278,268,279,295,304]],
+["f458","Ferrari 458 Italia",[290,353,245,238,237,238,239],[278,351,373,380,383,377,370]],
+["aventador","Lamborghini Aventador LP700",[248,313,461,482,479,476,474],[231,305,303,302,311,320,322]],
+["p1","McLaren P1",[253,342,532,529,501,480,469],[239,342,307,303,309,333,340]],
+["veyron","Bugatti Veyron",[182,261,252,245,244,247,250],[188,255,426,419,409,399,392]],
+["ae86","Toyota Sprinter Trueno AE86",[271,359,245,240,237,238,241],[275,358,422,427,430,428,422]],
+["brz","Subaru BRZ ZD8",[290,369,259,253,251,253,258],[284,365,422,431,428,417,396]],
+["a3sport","Audi A3 Sportback 8Y",[282,367,241,234,234,236,238],[267,360,488,498,482,464,452],[272,363,379,374,373,373,375]],
+["huracan","Lamborghini Huracan",[330,395,246,243,243,244,245],[328,388,410,407,399,387,374]],
+["s13drift","Nissan Silvia S13 Drift",[279,358,263,257,255,256,261],[274,357,441,438,434,429,423]],
+["r8lms","Audi R8 LMS GT3 Evo II",[205,283,227,222,223,224,225],[196,278,391,389,382,374,369]],
+["su7ultra","Xiaomi SU7 Ultra",[224,304,460,467,468,468,467],[215,296,185,190,203,219,231],[217,301,319,323,325,325,325]],
+["amggt3","Mercedes AMG GT3 2020",[265,335,308,301,300,301,302],[258,325,453,462,460,455,449]],
+["strata","Range Rover Sport",[221,341,225,218,217,218,219],[208,334,513,510,497,466,450],[214,337,370,365,363,363,363]],
+["aero","BMW X6",[274,362,246,241,240,240,241],[256,352,488,493,485,469,461],[263,357,378,373,370,371,371]],
+["laurel","AC Cobra",[160,227,344,340,341,345,353],[164,226,463,459,454,441,425]],
+["vortex","Audi R8 V10",[292,375,448,453,453,451,450],[286,374,275,280,289,296,301]],
+["dune","Audi RS Q e-tron Dakar",[215,262,316,315,313,313,313],[212,261,405,396,390,389,392]]
+];
+const select = document.querySelector('select'), image = document.querySelector('img');
+const svg = document.querySelector('svg'), figure = document.querySelector('figure');
+const toggle = document.querySelector('#toggle');
+const t = [0,.2,.5,.8,1];
+function draw([top,bottom,...x],i) {
+  const color = ['#61ffdb','#ffce53','#fda1dc'][i];
+  const y = t.map(f=>top+f*(bottom-top));
+  const d = x.slice(1).map((v,j)=>(v-x[j])/(y[j+1]-y[j]));
+  const slope = [d[0],...d.slice(1).map((v,j)=>v*d[j]<=0?0:2*v*d[j]/(v+d[j])),d[3]];
+  let path = 'M'+x[0]+' '+y[0];
+  for(let k=0;k<4;k++){
+    const h = (y[k+1]-y[k])/3;
+    path += ' C'+[x[k]+h*slope[k],y[k]+h,x[k+1]-h*slope[k+1],y[k+1]-h,x[k+1],y[k+1]].join(' ');
+  }
+  return '<path stroke="#102630" style="stroke-width:4;opacity:.6" d="'+path+'"/><path stroke="'+color+'" d="'+path+'"/>'+
+    x.map((v,j)=>'<circle fill="'+color+'" cx="'+v+'" cy="'+y[j]+'" r="2.4"/>').join('');
+}
+function show(index){
+  select.selectedIndex = (index+photos.length)%photos.length;
+  const [key,subject,...edges] = photos[select.selectedIndex];
+  document.querySelector('#count').textContent = (select.selectedIndex+1)+' / '+photos.length;
+  svg.replaceChildren();
+  image.onload = ()=>{
+    svg.setAttribute('viewBox','0 0 '+image.naturalWidth+' '+image.naturalHeight);
+    svg.innerHTML = edges.map(draw).join('');
+  };
+  image.alt = subject+' 侧面参考';
+  document.querySelector('#source').href = image.src = '../public/showroom/'+key+'-s.webp';
+  history.replaceState(null,'','#'+key);
+}
+photos.forEach(([key,subject])=>select.add(new Option(subject,key)));
+select.onchange = ()=>show(select.selectedIndex);
+document.querySelector('#prev').onclick = ()=>show(select.selectedIndex-1);
+document.querySelector('#next').onclick = ()=>show(select.selectedIndex+1);
+toggle.onclick = ()=>toggle.setAttribute('aria-pressed',String(!figure.classList.toggle('hide')));
+document.onkeydown = e=>{
+  if(e.target===select || e.altKey || e.ctrlKey || e.metaKey)return;
+  if(e.key==='ArrowLeft' || e.key==='ArrowRight')show(select.selectedIndex+(e.key==='ArrowLeft'?-1:1));
+};
+show(Math.max(0,photos.findIndex(([key])=>key===location.hash.slice(1))));
+</script>
+</html>

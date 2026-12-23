@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { crownInsert, crownRibbons } from './lamp-geometry';
 
 /** A shallow lens with a rolled perimeter for the add-on light modules. */
 export function auxiliaryLens(width: number, height: number, depth: number) {
@@ -20,7 +21,7 @@ export function auxiliaryLens(width: number, height: number, depth: number) {
  * rectangular (-1), swept (.25), curved tube (-.5) or unclassified (0)
  * lens. W is the bore.
  */
-export function mapLampProfiles(geometry: THREE.BufferGeometry) {
+export function mapLampProfiles(geometry: THREE.BufferGeometry, formLenses = false) {
   if (geometry.hasAttribute('lampProfile')) return;
   const p = geometry.getAttribute('position'), index = geometry.index?.array;
   const profile = new THREE.Int8BufferAttribute(new Int8Array(p.count * 4), 4, true);
@@ -43,11 +44,14 @@ export function mapLampProfiles(geometry: THREE.BufferGeometry) {
     boundary[b] += c-a;
     boundary[c] += a-b;
   }
-  // The swept guides have up to five rails. Mark the two shoulders one
-  // edge in from the perimeter, leaving the centre rail at zero.
+  // Keep a shoulder mask for irregular grids. Projected area tells a
+  // narrow ring from a triangulated solid cap with no centre vertex.
   const shoulder = new Uint8Array(p.count);
+  const projectedArea = new Float32Array(p.count);
   for (let i = 0; i < index.length; i += 3) {
     const a = index[i], b = index[i+1], c = index[i+2];
+    projectedArea[root(a)] += .5*Math.abs((p.getX(b)-p.getX(a))*(p.getY(c)-p.getY(a)) -
+      (p.getY(b)-p.getY(a))*(p.getX(c)-p.getX(a)));
     if (boundary[a] || boundary[b] || boundary[c]) shoulder[a] = shoulder[b] = shoulder[c] = 1;
   }
   const islands = new Map<number, number[]>();
@@ -58,8 +62,9 @@ export function mapLampProfiles(geometry: THREE.BufferGeometry) {
     else islands.set(key, [i]);
   }
 
+  const strips: number[][] = [];
   const box = new THREE.Box3(), point = new THREE.Vector3();
-  for (const part of islands.values()) {
+  for (const [key,part] of islands) {
     if (part.length < 4) continue;
     box.makeEmpty();
     for (const i of part) box.expandByPoint(point.fromBufferAttribute(p, i));
@@ -86,6 +91,7 @@ export function mapLampProfiles(geometry: THREE.BufferGeometry) {
           const radius = Math.sqrt(1-u*u);
           for (let k=0; k<rails; k++) profile.setXYZW(part[j+k],u,radius*(2*k/(rails-1)-1),1,0);
         }
+        if (formLenses && max.z < -1) crownInsert(geometry,part,rails);
         continue;
       }
     }
@@ -103,13 +109,23 @@ export function mapLampProfiles(geometry: THREE.BufferGeometry) {
     }
     const round = frontal && part.length >= 10 && width/height > .65 && width/height < 1.55 &&
       outer < 1.29 && quadrants === 15;
-    // A two-rail ribbon has no interior samples. Follow the two perimeter
-    // chains instead of fitting a rectangle across the bend (M4, GT3 R).
-    // The boundary sum above gives the difference between adjacent stations.
-    if (!round && part.length >= 10 && part.length%2 === 0 &&
-        part.every((i,j) => boundary[i] && (j<2 || j>=part.length-2 ||
-          Math.abs(boundary[i]) === part[j+2]-part[j-2]))) {
-      for (const [j,i] of part.entries()) profile.setXYZW(i, j%2 ? 1 : -1, 0, .25, 0);
+    // Identify ordered cross sections by their two boundary chains.
+    // A full-width strip can fill all four corners of its bounding box
+    // even though neither edge is straight. Follow the actual rails.
+    const rails = !round && [2,3,4,5,6,7].find(k => part.length>=5*k && part.length%k===0 &&
+      part.every((i,j) => {
+        if (j<k || j>=part.length-k) return boundary[i] !== 0;
+        if (j%k !== 0 && j%k !== k-1) return !boundary[i];
+        return Math.abs(boundary[i]) === part[j+k]-part[j-k];
+      }));
+    if (rails) {
+      if (formLenses && rails === 2 && (min.z > 1 || max.z < -1)) strips.push(part);
+      for (const [j,i] of part.entries()) {
+        const t = 2*(j%rails)/(rails-1)-1;
+        // Even sections need a sign change for a peak between the two
+        // middle rails. Odd sections have an explicit centre sample.
+        profile.setXYZW(i, rails%2 ? Math.abs(t) : t, 0, .25, 0);
+      }
       continue;
     }
     const shape = round ? 1 : corners === 15 ? -1 : 0;
@@ -153,8 +169,12 @@ export function mapLampProfiles(geometry: THREE.BufferGeometry) {
       }
       continue;
     }
-    // Flat polygon caps often have perimeter vertices only, with no centre.
-    const bore = round && inner > .055 && inner < .86 ? Math.sqrt(inner) : 0;
+    // Thin annular bevels may start beyond 93% of the outer radius.
+    // A solid polygon cap can also have no centre vertex, but its
+    // perimeter triangles span the opening instead of tracing two rims.
+    const thin = inner >= .86 && inner < .99 && projectedArea[key] < .25*width*height;
+    const bore = round && inner > .055 && (inner < .86 || thin) ? Math.sqrt(inner) : 0;
     for (const i of part) profile.setXYZW(i, x(i), y(i), shape, bore);
   }
+  if (strips.length) crownRibbons(geometry,strips);
 }

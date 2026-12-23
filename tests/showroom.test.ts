@@ -10,11 +10,15 @@ import { MOUNTAIN_BIKES, OFFROAD_VEHICLES, VEHICLES, getVehicle, roadAssetPath, 
 import { LIVERIES, settings } from '../src/settings.ts';
 import { showroomModels, showroomPage } from '../src/ui/showroom-ui.ts';
 import { photoPanel, showroomPhotos } from '../src/ui/showroom-photos.ts';
-import { showroomBrands, showroomFinish, showroomOptions, showroomPaths } from '../src/ui/showroom-catalog.ts';
+import { adjacentShowroomFinish, showroomBrands, showroomFinish, showroomModelCount, showroomOptions, showroomPaths, showroomSpray } from '../src/ui/showroom-catalog.ts';
 import { bindShowroomPicker } from '../src/ui/showroom-picker.ts';
 import { showroomFlags, saveShowroomFlags } from '../src/ui/showroom-flags.ts';
 import { showroomSource, showroomSourceLight } from '../src/ui/showroom-source.ts';
 import sources from '../scripts/exotic_sources.json';
+import ccShowroom from '../scripts/cc-showroom-sources.json';
+import ccConcept from '../scripts/cc-concept-sources.json';
+import ccTouring from '../scripts/cc-touring-sources.json';
+import ccSports from '../scripts/cc-sports-sources.json';
 import components from '../scripts/touring_sources.json';
 import { showroomFilter, showroomSearchKeys } from '../src/ui/showroom-search.ts';
 import { VehicleShowroom, frameShowroom } from '../src/render/showroom.ts';
@@ -24,12 +28,13 @@ import { Driver } from '../src/render/driver.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { buildVehicleBody, createVehicleMaterials } from '../src/render/vehicle-model.ts';
 
-test('the showroom lists every road vehicle exactly once without race selection actions', () => {
+test('the showroom lists each vehicle once and offers one explicit return action without starting a race', () => {
   const html = showroomPage();
   const ids = [...html.matchAll(/<button data-model="([^"]+)"[^>]*><img /g)].map(match => match[1]);
   assert.deepEqual(ids, showroomModels.map(model => model.id));
   assert.deepEqual(ids.slice().sort(), [...VEHICLES, ...OFFROAD_VEHICLES, ...MOUNTAIN_BIKES].map(v => v.id).sort());
   assert.doesNotMatch(html, /data-vehicle=|data-action="start"/);
+  assert.equal(html.match(/data-action="showroom-use"/g)?.length, 1);
 });
 
 test('showroom ranks brands by model count and folds brands with at most one model', () => {
@@ -63,7 +68,8 @@ test('showroom groups all paint choices by displayed model', () => {
       }
     }
   }
-  assert.equal(seen.size, showroomModels.length);
+  // Walking the displayed brands, models and unique editions must visit every index in order.
+  assert.deepEqual([...seen], [...showroomModels.keys()]);
   const path = (id: string) => showroomPaths[showroomModels.findIndex(v => v.id === id)];
   assert.equal(path('gt3rpinky').model.name, '911 GT3 R');
   assert.equal(path('m4gaha').model.name, 'M4 GT3 GAHA RACING');
@@ -75,8 +81,8 @@ test('showroom groups all paint choices by displayed model', () => {
   assert.equal(path('mtb-san-andreas').brand.name, 'MOUNTAIN CYCLE');
   assert.equal(path('kite').model, path('kitepeach').model);
   assert.ok(path('gtr').model.finishes.some(f => f.name === 'Racing Zero'));
-  assert.deepEqual(path('falcon').finishes.map(f => f.paint), ['team', ...LIVERIES.keys()]);
-  assert.deepEqual(path('a6l').finishes.map(f => f.paint), [...LIVERIES.keys()]);
+  assert.deepEqual(path('relay').finishes.map(f => f.paint), ['team', ...LIVERIES.keys()]);
+  assert.deepEqual(path('a7').finishes.map(f => f.paint), [...LIVERIES.keys()]);
   for (const [index, vehicle] of showroomModels.entries()) {
     const options = showroomOptions(index);
     for (const name of ['哑光黑', '哑光灰', '白色', '银色', '深绿', '深红色']) {
@@ -84,6 +90,23 @@ test('showroom groups all paint choices by displayed model', () => {
       assert.equal(matches.length, 1, vehicle.id + ' ' + name);
       assert.equal(matches[0].index, index);
       assert.equal(showroomFinish(index, matches[0].paint), matches[0]);
+    }
+  }
+});
+
+test('showroom navigation skips sibling liveries in both directions and wraps in brand order', () => {
+  const models = showroomBrands.flatMap(brand => brand.models);
+  assert.equal(showroomModelCount, models.length);
+  assert.ok(showroomModelCount < showroomModels.length);
+  for (const [position, model] of models.entries()) {
+    for (const index of new Set(model.finishes.map(finish => finish.index))) {
+      assert.equal(showroomPaths[index].modelIndex, position);
+      for (const step of [-1, 1] as const) {
+        const expected = models[(position + step + models.length) % models.length];
+        const next = adjacentShowroomFinish(index, step, 'team');
+        assert.equal(showroomModels[next.index].id, expected.id);
+        assert.equal(next, showroomFinish(expected.finishes[0].index, 'team'));
+      }
     }
   }
 });
@@ -96,7 +119,8 @@ test('showroom search covers the catalogue with full pinyin, initials and mixed 
     return showroomModels.filter((_, index) => matches(keys[index])).map(v => v.name);
   };
   assert.equal(results('  ').length, showroomModels.length);
-  assert.equal(results('AD')[0], '奥迪 A6L');
+  assert.equal(results('AD')[0], '奥迪 A7 Sportback');
+  assert.deepEqual(results('anquanche'),[getVehicle('amggt').name,getVehicle('amggtcc').name]);
   assert.ok(!results('AD').includes('NOMAD T4'));
   assert.deepEqual(results('bǎo shí jié 911'), results('保时捷911'));
   assert.deepEqual(results('bsj911'), results('保时捷911'));
@@ -108,11 +132,11 @@ test('showroom search covers the catalogue with full pinyin, initials and mixed 
   assert.deepEqual(results('梅赛德斯 AMG GT3 EVO'), [getVehicle('amgbull3').name]);
   assert.equal(results('fenhong shachi')[0], getVehicle('gt3rpinky').name);
   assert.equal(results('leinuo rs01')[0], getVehicle('rs01').name);
-  assert.deepEqual(results('kenisaige'), ['柯尼塞格 Jesko Absolut', '柯尼塞格 Jesko', '柯尼塞格 Agera RS', '柯尼塞格 Gemera', '柯尼塞格 One:1']);
+  assert.deepEqual(results('kenisaige'), ['柯尼塞格 Jesko Absolut', '柯尼塞格 Jesko', '柯尼塞格 Agera RS', '柯尼塞格 One:1']);
   assert.deepEqual(results('mazida rx7'), ['马自达 RX-7 FD', '马自达 RX-7 FC']);
   assert.deepEqual(results('ouyimen'), ['奔驰 300 SL 鸥翼门']);
   assert.deepEqual(results('nsx1990'), ['本田 NSX 1990']);
-  assert.deepEqual(results('帕加尼'), ['帕加尼 Huayra', '帕加尼 Zonda Revolución']);
+  assert.deepEqual(results('帕加尼'), ['帕加尼 Huayra']);
   assert.deepEqual(results('无此车型'), []);
 });
 
@@ -146,11 +170,21 @@ test('showroom photo sets use distinct local images and keep the correct body ac
   const photos = (id: string) => showroomPhotos(showroomModels.find(v => v.id === id)!)!;
   assert.equal(photos('gt3rpinky'), photos('gt3rsakura'));
   assert.notEqual(photos('laferrari').subject, photos('f458').subject);
-  assert.match(photoPanel(photos('tomahawkx')), /暂无实拍/);
+  assert.match(photoPanel(undefined), /暂无实拍/);
   assert.match(photoPanel(photos('chiron')), /Bugatti Chiron · 正俯视/);
   const panel = photoPanel(photos('clipper'));
   assert.deepEqual([...panel.matchAll(/class="photo-preview" popovertarget="photo-(\w+)"/g)].map(m => m[1]),
     ['front', 'side', 'rear', 'top']);
+});
+
+test('296 GT3 stock liveries clear the previous AMG preview while custom paint keeps it', () => {
+  const index = showroomModels.findIndex(v => v.id === 'f296oro');
+  const stock = showroomFinish(index,0);
+  assert.equal(stock.name,'72 黑金龙纹');
+  assert.equal(showroomSpray(stock,'edition:amgbull'),'none');
+  for (const finish of showroomOptions(index)) {
+    assert.equal(showroomSpray(finish,'edition:amgbull'),finish.paint === 0 ? 'none' : 'edition:amgbull');
+  }
 });
 
 test('Mustang GT3 side view keeps the projected axle spacing close to the reference', () => {
@@ -190,7 +224,7 @@ test('all corners fit the usable viewport throughout a full orbit on phone and d
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-5, a + ' != ' + b);
 
 test('the two hands follow opposite grips at both locks without stretching elbows or knees', () => {
-  const d = new Driver(getVehicle('falcon'));
+  const d = new Driver(getVehicle('relay'));
   for (const turn of [-.55, -.3, 0, .3, .55]) for (const brake of [true, false]) {
     d.update(turn, -.22, 25, brake, !brake, 0);
     for (const { arm, leg, shoulder, grip, foot, hip, side } of d.limbs) {
@@ -230,8 +264,8 @@ async function driverShell(vehicle: VehicleDefinition) {
 }
 
 test('boot soles and toes stay inside the floor and front wheel arches throughout pedal travel', async () => {
-  for (const id of ['miura', 'rimac', 'rx7fc', 'f40', 'clipper', 'tomahawkx', 'p911', 'fordgt', 'wrxsti',
-    'suprasanyo', 'relay', 'oryx', 'broncor', 'lynx', 'jimny', 'ibex']) {
+  for (const id of ['rx7fc', 'f40', 'clipper', 'p911',
+    'suprasanyo', 'relay', 'wrangler', 'broncor', 'lynx', 'jimny', 'ibex']) {
     const vehicle = getVehicle(id);
     const scene = await driverShell(vehicle);
     const body = scene.getObjectByName((vehicle.edition ?? id) + '_body') ?? scene;
@@ -379,7 +413,7 @@ test('the helmet stays under the roof and hands clear the windows across the fle
         const hoop = new THREE.Raycaster(new THREE.Vector3(0,4,.41), new THREE.Vector3(0,-1,0)).intersectObject(shell)[0];
         assert.ok(hoop && hoop.point.y > head.y + .16);
         assert.ok(Math.abs(head.x) < .04);
-      } else if (id !== 'solar') {
+      } else {
         const roof = new THREE.Raycaster(head.clone().setY(4), new THREE.Vector3(0,-1,0)).intersectObject(shell)[0];
         assert.ok(roof && roof.point.y > head.y + .16, id + ' roof');
       }
@@ -445,7 +479,8 @@ function showroomDOM() {
         if (this !== panels[0]) this.options = Array.from(this.innerHTML.matchAll(/<button /g), () => new Element());
         return this.options;
       }
-      return selector === '[data-model]' ? choices : buttons;
+      if (selector === '[data-model]') return choices;
+      return selector === '[data-view]' ? buttons : [];
     }
     fire(type: string, data = {}) { this.dispatchEvent(Object.assign(new Event(type), data)); }
   }
@@ -486,19 +521,20 @@ function showroomDOM() {
 
 test('green lights distinguish adapted models from measurement references and unused candidates', () => {
   const html = showroomPage();
-  const adapted = new Set([...Object.keys(sources), ...Object.keys(components), 'rx7fd']);
+  const adapted = new Set([...Object.keys(sources), ...Object.keys(components), ...Object.keys(ccSports), ...Object.keys(ccTouring), ...Object.keys(ccConcept), ...Object.keys(ccShowroom), 'fvision75', 'rx7fd']);
   const rows = new Map([...html.matchAll(/<button data-model="([^"]+)"[^>]*>(.*?)<\/button>/g)]
     .map(match => [match[1],match[2]]));
   for (const car of showroomModels) {
     assert.equal(showroomSource(car) === '开源改造', adapted.has(car.velocity ? car.id : car.edition ?? car.id), car.id);
     assert.equal(rows.get(car.id)?.includes('class="showroom-source"'), !!showroomSource(car), car.id);
   }
-  for (const id of ['senna','gtr','veyron','gt3rpinky']) assert.match(rows.get(id)!, /开源参考/);
+  for (const id of ['senna','gtr','gt3rpinky']) assert.match(rows.get(id)!, /开源参考/);
+  assert.match(rows.get('f458')!, /开源改造/);
   for (const id of ['laferrari','rs992','jetv8']) assert.doesNotMatch(rows.get(id)!, /开源/);
 });
 
 test('original racer badges follow the displayed model and paint, excluding Velocity conversions', () => {
-  const originals = new Set(['kite', 'chisel', 'quartz', 'anvil', 'laurel', 'clipper', 'spire', 'mammoth']);
+  const originals = new Set(['kite', 'anvil', 'clipper', 'mammoth']);
   const { root, current, choices, tabs, panels } = showroomDOM();
   const ac = new AbortController();
   const picker = bindShowroomPicker(root as unknown as HTMLDialogElement, ac.signal, () => {}, () => {});
@@ -513,7 +549,7 @@ test('original racer badges follow the displayed model and paint, excluding Velo
       }
     }
     const index = (id: string) => showroomModels.findIndex(v => v.id === id);
-    picker.update(showroomFinish(index('chisel'), 0));
+    picker.update(showroomFinish(index('anvil'), 0));
     tabs[1].click();
     assert.match(panels[1].innerHTML, /原创赛车/);
     picker.update(showroomFinish(index('f12022'), 0));
@@ -525,7 +561,7 @@ test('original racer badges follow the displayed model and paint, excluding Velo
 
 test('red flags persist per displayed model, coexist with green and can be reviewed and cleared', () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  let record = '["stale-id",42]';
+  let record = '["stale-id","brzstars","fordgt","mx5","wrxsti","dune","solar",42]';
   let blocked = false;
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: () => record,
@@ -687,7 +723,9 @@ test('satisfied models persist in the project across finishes and can be filtere
   assert.equal(readFileSync(file, 'utf8'), 'broken');
 });
 
-test('the studio sleeps when idle, supports touch zoom and releases each preview on exit', () => {
+test('the studio sleeps when idle, supports touch zoom and releases each preview on exit', t => {
+  // Navigation can pass through GLB models. Leave their loads pending until the next selection.
+  t.mock.method(GLTFLoader.prototype, 'loadAsync', () => new Promise(() => {}));
   const gradient = { addColorStop() {} };
   const ctx = { createRadialGradient: () => gradient, createLinearGradient: () => gradient,
     save() {}, restore() {}, scale() {}, transform() {}, moveTo() {}, lineTo() {}, fill() {}, strokeText() {},
@@ -722,10 +760,10 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
   Object.assign(globalThis, { window: { innerWidth: 1300, innerHeight: 800 },
     document: { createElement: () => ({ getContext: () => ctx }) } });
   try {
-    const room = new VehicleShowroom(root as unknown as HTMLDialogElement, 'falcon', 0);
+    const room = new VehicleShowroom(root as unknown as HTMLDialogElement, 'relay', 0);
     root.showPopover();
     keydown(']');
-    assert.match(photos.innerHTML, /Toyota GR Yaris/);
+    assert.match(photos.innerHTML, /Ford Transit Custom/);
     root.popoverOpen = false;
     const draw = (now: number) => room.paint(renderer as unknown as THREE.WebGLRenderer, now, false);
     draw(100); draw(200);
@@ -747,11 +785,13 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     assert.equal(frames.length, 7);
     let disposed = 0;
     first.driver.geometry.addEventListener('dispose', () => disposed++);
-    next.fire('click'); draw(800);
+    const apex = showroomModels.findIndex(v => v.id === 'apex');
+    const index = showroomModels.findIndex(v => v.id === 'relay');
+    choices[apex].click();
+    choices[index].click();
+    draw(800);
     assert.equal(disposed, 1);
-    const index = choices.findIndex(choice => choice.pressed);
-    assert.equal(showroomModels[index].id, 'comet');
-    assert.match(photos.innerHTML, /Toyota GR Supra/);
+    assert.match(photos.innerHTML, /Ford Transit Custom/);
     assert.equal(current.innerHTML, showroomModels[index].name);
     stage.fire('pointerdown', { button: 1, pointerId: 3, clientX: 100, clientY: 100 });
     stage.fire('pointermove', { pointerId: 3, clientX: 230, clientY: 100 });
@@ -776,24 +816,26 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     const count = frames.length;
     draw(1800); assert.equal(frames.length, count);
     frames.at(-1)!.driver.geometry.addEventListener('dispose', () => disposed++);
-    choices[0].fire('click');
-    assert.equal(current.innerHTML, showroomModels[0].name);
+    next.fire('click');
+    assert.notEqual(showroomPaths[index + 1].model, showroomPaths[index].model);
+    assert.ok(choices[index + 1].pressed);
     assert.equal(choices[index].pressed, false);
     assert.equal(disposed, 2);
+    keydown('【', { code: 'BracketLeft' });
+    assert.ok(choices[index].pressed);
     keydown(']', { ctrlKey: true });
     keydown(']', { repeat: true });
-    assert.ok(choices[0].pressed);
+    assert.ok(choices[index].pressed);
     keydown(']');
-    assert.equal(current.innerHTML, 'FALCON R4');
-    keydown('【', { code: 'BracketLeft' });
-    assert.ok(choices[0].pressed);
+    assert.ok(choices[index + 1].pressed);
+    choices[apex].click();
+    assert.equal(current.innerHTML, showroomModels[apex].name);
     assert.equal(picker.hidden, false);
     current.click();
     assert.equal(picker.hidden, true);
     current.click();
     assert.equal(focused(), tabs[0]);
     assert.equal(picker.hidden, false);
-    draw(1900);
     keydown('ArrowUp');
     assert.equal(focused(), more);
     panels[0].pick(more);
@@ -810,11 +852,11 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     assert.equal(focused(), tabs[1]);
     assert.match(panels[1].innerHTML, /911 GT3 R/);
     assert.doesNotMatch(panels[1].innerHTML, /GT-R R35/);
-    assert.ok(choices[0].pressed);
+    assert.ok(choices[apex].pressed);
     tabs[0].click();
     panels[0].pick(more);
-    panels[0].pick(showroomBrands.findIndex(brand => brand.name === 'COMET'));
-    assert.ok(choices[0].pressed);
+    panels[0].pick(showroomBrands.findIndex(brand => brand.name === 'RELAY'));
+    assert.ok(choices[apex].pressed);
     const models = panels[1].options;
     panels[1].scrollTop = 24;
     models[0].focus();
@@ -824,35 +866,35 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     assert.equal(panels[1].scrollTop, 24);
     assert.ok(models[0].pressed && !panels[1].hidden && panels[2].hidden);
     assert.ok(choices[index].pressed);
-    assert.equal(current.innerHTML, 'COMET RS');
-    assert.match(photos.innerHTML, /Toyota GR Supra/);
-    assert.equal(tabs[1].title, 'RS');
-    assert.equal(tabs[2].title, '暮紫渐变');
+    assert.equal(current.innerHTML, 'RELAY V5');
+    assert.match(photos.innerHTML, /Ford Transit Custom/);
+    assert.equal(tabs[1].title, 'V5');
+    assert.equal(tabs[2].title, '蓝白服务车');
     tabs[2].click();
     assert.ok(panels[1].hidden && !panels[2].hidden);
-    assert.match(panels[2].innerHTML, /暮紫渐变/);
+    assert.match(panels[2].innerHTML, /蓝白服务车/);
     keydown('Home');
     assert.equal(focused(), tabs[0]);
-    panels[0].pick(showroomBrands.findIndex(brand => brand.name === 'SWIFT'));
+    panels[0].pick(showroomBrands.findIndex(brand => brand.name === 'RELAY'));
     panels[1].pick(0);
     draw(1950);
     const originalDriver = frames.at(-1)!.driver;
-    assert.ok(choices[0].pressed);
+    assert.ok(choices[index].pressed);
     assert.equal(paint!.map?.name, 'team-wrap');
-    assert.equal(tabs[2].title, showroomPaths[0].model.finishes[0].name);
+    assert.equal(tabs[2].title, showroomPaths[index].model.finishes[0].name);
     tabs[2].click();
     const swatches = panels[2].options;
-    const swiftPhotos = photos.innerHTML;
-    assert.match(swiftPhotos, /Suzuki Swift/);
+    const relayPhotos = photos.innerHTML;
+    assert.match(relayPhotos, /Ford Transit Custom/);
     panels[2].scrollTop = 20;
     panels[2].pick(2);
-    assert.equal(photos.innerHTML, swiftPhotos);
+    assert.equal(photos.innerHTML, relayPhotos);
     draw(2000);
     assert.equal(frames.at(-1)!.driver, originalDriver);
     assert.equal(paint!.map, null);
     assert.equal(paint!.color.getHexString(), LIVERIES[1].color.slice(1));
     assert.deepEqual([settings.livery, settings.teamWrap], garagePaint);
-    assert.ok(choices[0].pressed);
+    assert.ok(choices[index].pressed);
     assert.equal(picker.hidden, false);
     assert.equal(panels[2].hidden, false);
     assert.equal(panels[2].options, swatches);
@@ -861,19 +903,21 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     panels[2].pick(3);
     assert.ok(swatches[3].pressed && !swatches[2].pressed);
     assert.equal(tabs[2].title, LIVERIES[2].name);
+    assert.equal(room.selection.finish, showroomFinish(index, 2));
     assert.equal(picker.hidden, false);
     tabs[1].click();
     panels[1].pick(0);
-    assert.equal(tabs[2].title, showroomPaths[0].model.finishes[0].name);
+    assert.equal(tabs[2].title, showroomPaths[index].model.finishes[0].name);
     assert.ok(!panels[1].hidden && panels[2].hidden);
     tabs[2].click();
+    choices[apex].click();
     search.focus();
-    search.value = 'comet';
+    search.value = 'relay';
     search.fire('input');
     assert.deepEqual(choices.filter(choice => !choice.hidden), [choices[index]]);
     keydown(']', { code: 'BracketRight' });
     keydown('Enter', { isComposing: true });
-    assert.ok(choices[0].pressed);
+    assert.ok(choices[apex].pressed);
     keydown('ArrowDown');
     assert.equal(focused(), choices[index]);
     keydown('ArrowUp');
@@ -883,7 +927,7 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     assert.equal(picker.hidden, false);
     assert.equal(panels[2].hidden, false);
     assert.equal(focused(), tabs[2]);
-    assert.match(panels[2].innerHTML, /暮紫渐变/);
+    assert.match(panels[2].innerHTML, /蓝白服务车/);
     keydown('Escape');
     assert.equal(picker.hidden, true);
     assert.ok(lights.pressed && !hazards.pressed && !doors.pressed);
@@ -926,15 +970,15 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     rimButtons.find(button => button.dataset.rim === 'fork')!.click();
     const casting = studio!.getObjectByName('Custom rim') as THREE.Mesh;
     assert.ok(casting);
-    assert.equal(settings.rims.comet, 'fork');
+    assert.equal(settings.rims.relay, 'fork');
     const originalTint = casting.geometry.attributes.color.array.slice();
     rimSwatches.find(button => button.dataset.rimColor === 'blue')!.click();
-    assert.equal(settings.rimColors.comet, 'blue');
+    assert.equal(settings.rimColors.relay, 'blue');
     assert.notDeepEqual(casting.geometry.attributes.color.array, originalTint);
     const orange = caliperSwatches.find(button => button.dataset.caliperColor === 'orange')!;
     orange.click();
-    assert.equal(settings.caliperColors.comet, 'orange');
-    assert.ok(orange.pressed && settings.rimColors.comet === 'blue');
+    assert.equal(settings.caliperColors.relay, 'orange');
+    assert.ok(orange.pressed && settings.rimColors.relay === 'blue');
     let released = 0;
     casting.geometry.addEventListener('dispose', () => released++);
     panels[2].pick(2);
@@ -948,14 +992,14 @@ test('the studio sleeps when idle, supports touch zoom and releases each preview
     const idle = frames.length;
     draw(5700);
     assert.equal(frames.length,idle);
-    choices[0].click();
+    choices[apex].click();
     assert.equal(released, 1);
     assert.ok(rimButtons[0].pressed && rimSwatches[0].pressed && caliperSwatches[0].pressed);
     assert.ok(lights.pressed && !hazards.pressed && !doors.pressed && !hood.pressed && !trunk.pressed);
     room.dispose(); next.fire('click'); choices[index].fire('click');
     assert.equal(backdropReleases, 1);
     assert.equal(disposed, 2);
-    assert.equal(choices.findIndex(choice => choice.pressed), 0);
+    assert.equal(choices.findIndex(choice => choice.pressed), apex);
   } finally {
     settings.rims = garageRims;
     settings.rimColors = garageColors;

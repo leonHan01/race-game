@@ -11,7 +11,7 @@ root = Path(sys.argv[sys.argv.index('--')+1])
 sources = json.loads((folder/'touring_sources.json').read_text())
 # Connected components in the source mesh. Use the unique welded vertex count
 # to distinguish the rear vents and the lip from other parts in the same slot.
-selectors = {'p911':(0,{381,372}), 'gt3rs':(186,{414}), 'grsupra':(85,{770}), 'brz':(26,{166})}
+selectors = {'p911':(0,{381,372}), 'gt3rs':(186,{414}), 'grsupra':(85,{770})}
 parts = {}
 for key,(slot,sizes) in selectors.items():
     src = sources[key]

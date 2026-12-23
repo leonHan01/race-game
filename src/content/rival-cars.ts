@@ -1,4 +1,4 @@
-import { VEHICLES, type VehicleDefinition } from './vehicles';
+import { DEFAULT_CAR, VEHICLES, type VehicleDefinition } from './vehicles';
 
 // The garage lists each wrap separately, but it still occupies the same grid slot.
 const model = (car: VehicleDefinition) => car.edition ?? car.id;
@@ -11,7 +11,7 @@ const gt3 = contenders.filter(car => car.type === 'GT3');
 const specials = contenders.filter(car => car.edition && car.type !== 'GT3');
 
 /** Keep a repeatable grid for retries, with a different draw for each course and player car. */
-export function rivalCarLineup(playerId = 'falcon', stageId = 'pine') {
+export function rivalCarLineup(playerId: string = DEFAULT_CAR, stageId = 'pine') {
   const player = VEHICLES.find(car => car.id === playerId);
   const taken = new Set(player ? [model(player)] : []);
   let seed = 0;

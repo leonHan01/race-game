@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { headlightColors, type HeadlightColor } from '../content/headlight-colors';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { auxiliaryLens, mapLampProfiles } from './lamp-profile';
 import { applyDiffuser, emitters, stopIntensity } from './vehicle-lamps';
@@ -219,9 +220,26 @@ export function showroomLights(root: THREE.Group, vehicle: VehicleDefinition) {
     if (!marker) material.emissive.multiplyScalar((brake ? .98 : 1)/peak);
     const intensity = brake || marker ? material.emissiveIntensity :
       material.name === 'Beam' ? 3.2 : material.name === 'Amber DRL' ? 1.75 : 2.25;
-    return {material,color,intensity,brake};
+    const original = brake || marker ? undefined : material.emissive.clone();
+    return {material,color,intensity,brake,original};
   });
-  return (on: boolean, flash: boolean, braking: boolean) => {
+  const frontTint = glow.front.geometry.getAttribute('tint');
+  let originalTint: typeof frontTint | undefined;
+  let applied: HeadlightColor | undefined;
+  return (on: boolean, flash: boolean, braking: boolean, choice?: HeadlightColor) => {
+    if (choice !== applied) {
+      const tint = choice && new THREE.Color(headlightColors[choice].hex);
+      for (const {material,original} of bulbs) {
+        if (original) material.emissive.copy(tint ?? original);
+      }
+      // The glare and floor reflection share this buffer. Preserve its flash weights in W.
+      originalTint ??= frontTint.clone();
+      if (tint) {
+        for (let i = 0; i < frontTint.count; i++) frontTint.setXYZ(i,tint.r,tint.g,tint.b);
+      } else frontTint.array.set(originalTint.array);
+      frontTint.needsUpdate = true;
+      applied = choice;
+    }
     pulse.value = flash ? 1 : 0;
     for (const {material,color,intensity,brake} of bulbs) {
       const stop = brake && braking;

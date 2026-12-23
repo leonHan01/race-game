@@ -284,7 +284,7 @@ export class DustTrail {
 
     this.time += dt;
     const stage = race.track.definition;
-    const paved = stage.surfaceCode === 'ASPHALT' || stage.surfaceCode === 'CONCRETE';
+    const paved = stage.surfaceCode === 'WOOD' || stage.surfaceCode === 'ASPHALT' || stage.surfaceCode === 'CONCRETE';
     // Dunes and red clay share a surface code. Scenery overrides don't change the road.
     const duneRoad = stage.surfaceCode === 'LOOSE DIRT' && landscapeFor(stage, 'auto') === 'desert';
     // The interpolated pose can trail the physics position by part of a tick.

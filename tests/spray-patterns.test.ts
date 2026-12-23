@@ -265,27 +265,8 @@ test('GT3 banners, wings, bumper tabs and plates use separate strips with uprigh
   geometry.dispose();
 });
 
-test('the GT500 wing samples the DENSO lettering separately from its body', () => withCanvas(labels => {
-  const car = getVehicle('supradenso');
-  const body = new THREE.Group();
-  body.name = 'supragt500_body';
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0,.8,2, 0,.8,2],3));
-  geometry.setAttribute('uv',new THREE.Float32BufferAttribute([128/1536,1640/1664,.5,.5],2));
-  const material = new THREE.MeshStandardMaterial();
-  material.name = 'Paint_supragt500';
-  body.add(new THREE.Mesh(geometry,material));
-  applyTeamWrap(body,car,'stock','glacier');
-  const uv = geometry.attributes.sprayUv;
-  assert.ok(uv.getY(0)>.95 && Math.abs(uv.getX(0)-.75)<.001);
-  assert.ok(Math.abs(uv.getY(1)-.5)<.001);
-  assert.ok(labels.includes('KOBELCO') && labels.includes('DENSO'));
-  geometry.dispose();
-  material.dispose();
-}));
-
 test('recessed doors keep numbers at one height across the intake', () => {
-  for (const id of ['valkyrie','scg003c','missionx','fvision75','morgangt3'] as const) {
+  for (const id of ['scg003c','missionx','fvision75','morgangt3'] as const) {
     const car = getVehicle(id);
     const width = roadSpec(car)!.bodyWidth/2;
     const geometry = new THREE.BufferGeometry();

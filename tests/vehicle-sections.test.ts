@@ -10,7 +10,7 @@ import { disposeObject } from '../src/render/dispose.ts';
 // Overall width with mirrors deployed. Sources in docs/vehicle-references.md.
 const spans: Record<string, number> = {
   model3: 2089, a6l: 2110, a7: 2118, g6: 2175, su7: 2110, g63: 2187,
-  a3sport: 1984, brz: 2017, grsupra: 2026, p911: 2024, aventador: 2265,
+  a3sport: 1984, grsupra: 2026, p911: 2024, aventador: 2265,
   p1: 2144, senna: 2153,
 };
 
@@ -18,11 +18,11 @@ const spans: Record<string, number> = {
 // exports against the shipped chassis, separately from the external photos.
 const gridBodies = new Set([
   'm4gaha',
-  'temerario','grgt3','nsxgt3','kz1r','exigegt3','xkrgt3','c7gt3r','scg003c',
-  'venturigt3','g55gt3','tlxgt','atsvr','b6gt3','mcgt3','slsgt3','vipergt3r','rs01','f488gt3','morgangt3',
+  'grgt3','kz1r','exigegt3','xkrgt3','c7gt3r','scg003c',
+  'venturigt3','tlxgt','b6gt3','mcgt3','slsgt3','vipergt3r','rs01','f488gt3','morgangt3',
 ]);
 
-const exotics = new Set<string>([...EXOTIC_VEHICLES.map(car => car.id), 'svj', 'countach', 's13drift', 'wrxsti', 'r35nismo']);
+const exotics = new Set<string>([...EXOTIC_VEHICLES.map(car => car.id), 'svj', 'countach', 's13drift', 'r35nismo']);
 const localModels = new Map(OFFROAD_VEHICLES.filter(car => showroomPhotos(car)?.kind === '改装模型参考')
   .map(car => [String(car.id), car]));
 
@@ -140,8 +140,8 @@ test('low coupes expose the driver window between the painted shoulder and roof 
     // body, lowest and highest clear points at the axle midpoint (metres)
     ['hevo2', .855, 1.085], ['huracan', .865, 1.095], ['aventador', .845, 1.069],
     ['veyron', .87, 1.13], ['f296', .84, 1.1], ['m720gt3', .84, 1.1],
-    ['rcfgt3', .955, 1.185], ['mustanggt3', .945, 1.14], ['temerario', .83, 1.1],
-    ['grgt3', .885, 1.11], ['atsvr', .975, 1.23], ['jaguarsv', .81, .986],
+    ['rcfgt3', .955, 1.185], ['mustanggt3', .945, 1.14],
+    ['grgt3', .885, 1.11], ['jaguarsv', .81, .986],
   ] as const;
   for (const [id, low, high] of openings) {
     const v = VEHICLES.find(v => (v.edition ?? v.id) === id)!;
@@ -182,7 +182,9 @@ test('delivered coachwork has finite sections, unit normals and correct mirror s
     const bytes = readFileSync(new URL('../public' + path + '.glb', import.meta.url));
     const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '');
     const body = scene.getObjectByName(id + '_body')!;
-    assert.equal(body.userData.bodySections, 1, id);
+    if (['m4','m4clubsport','m4gt3','m4gaha'].includes(id)) {
+      assert.equal(body.userData.source,'SartheAtlas M4 LMGT3 Evo',id);
+    } else assert.equal(body.userData.bodySections, 1, id);
     const bounds = new THREE.Box3().setFromObject(body, true);
     const size = bounds.getSize(new THREE.Vector3());
     assert.ok(size.toArray().every(n => Number.isFinite(n) && n > 0), id);

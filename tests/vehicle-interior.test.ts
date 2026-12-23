@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { roadAssetPath, roadSpec } from '../src/content/vehicles.ts';
 import { showroomModels } from '../src/ui/showroom-catalog.ts';
+import { locallyApproved } from '../src/ui/showroom-flags.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { Driver, driverSeat } from '../src/render/driver.ts';
 import { bayLayout } from '../src/render/showroom-bays.ts';
@@ -26,14 +27,106 @@ async function model(id: string) {
   return {vehicle, root};
 }
 
+test('the steering rim and gloves clear the dashboard through both locks', async () => {
+  const seen = new Set<string>();
+  const collisions: string[] = [];
+  const triangle = new THREE.Triangle(), nearest = new THREE.Vector3();
+  const bounds = new THREE.Box3(new THREE.Vector3(-.22,-.22,-.052),new THREE.Vector3(.22,.22,.052));
+  // Test the tube all the way round, including the lower arc concealed inside
+  // the Mustang dash. A ray from the driver's eyes misses that intersection.
+  const ring = Array.from({length:96},(_,i) => new THREE.Vector3(
+    .158*Math.cos(i*Math.PI/48), .158*Math.sin(i*Math.PI/48), 0));
+  // Rotate each triangle into the glove's local frame and normalize the
+  // three radii of the palm from Driver.buildGeometry to a unit sphere.
+  const palm = new THREE.Triangle(), origin = new THREE.Vector3();
+  const hands = Array.from({length:33},(_,i) => (i-16)*1.12/16).flatMap(turn =>
+    [turn,turn+Math.PI].map(angle => {
+      const c = Math.cos(angle), s = Math.sin(angle);
+      return (v: THREE.Vector3, out: THREE.Vector3) =>
+        out.set((v.x*c+v.y*s-.158)/.049,(v.y*c-v.x*s)/.062,v.z/.051);
+    }));
+  for (const v of showroomModels.filter(v => v.mode === 'car')) {
+    const key = v.velocity ? v.id : v.edition ?? v.id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const {vehicle,root} = await model(v.id);
+    const driver = new Driver(vehicle);
+    root.position.y = -(vehicle.suspension?.radius ?? 0);
+    root.updateMatrixWorld(true);
+    const body = root.getObjectByName((v.edition ?? v.id)+'_body') ?? root.getObjectByName('vehicle-paint')!.parent!;
+    showroomInstruments(driver.mesh,body,vehicle);
+    if (hasDoors(vehicle)) showroomDoors(root,vehicle)(1);
+    root.updateMatrixWorld(true);
+    driver.mesh.updateMatrixWorld(true);
+    const inverse = driver.wheel.matrixWorld.clone().invert();
+    function check(mesh: THREE.Object3D) {
+      if (!(mesh instanceof THREE.Mesh)) return;
+      const transform = inverse.clone().multiply(mesh.matrixWorld);
+      const {index,attributes:{position},drawRange:{start,count}} = mesh.geometry;
+      const end = Math.min(start+count,index?.count ?? position.count);
+      for (let i=start; i<end; i+=3) {
+        triangle.setFromAttributeAndIndices(position,index ? index.getX(i) : i,
+          index ? index.getX(i+1) : i+1,index ? index.getX(i+2) : i+2);
+        triangle.a.applyMatrix4(transform);
+        triangle.b.applyMatrix4(transform);
+        triangle.c.applyMatrix4(transform);
+        if (!bounds.intersectsTriangle(triangle)) continue;
+        if (ring.some(p => triangle.closestPointToPoint(p,nearest).distanceTo(p)<.017) || hands.some(local => {
+          local(triangle.a,palm.a);
+          local(triangle.b,palm.b);
+          local(triangle.c,palm.c);
+          return palm.closestPointToPoint(origin,nearest).lengthSq()<1;
+        })) {
+          collisions.push(key+' '+(mesh.material.name || mesh.name));
+          return;
+        }
+      }
+    }
+    root.traverseVisible(check);
+    check(driver.mesh.getObjectByName('showroom-instruments')!);
+    disposeObject(driver.mesh);
+    disposeObject(root);
+  }
+  assert.deepEqual(collisions,[]);
+});
+
+test('local approval protects all paint variants of the same cockpit', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis,'window');
+  const storage = Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis,'window',original);
+    else Reflect.deleteProperty(globalThis,'window');
+    if (storage) Object.defineProperty(globalThis,'localStorage',storage);
+    else Reflect.deleteProperty(globalThis,'localStorage');
+  });
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{}});
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem: (key:string) => key === 'dustline-showroom-satisfied' ? '["mustanggt3","amgbull"]' : null,
+  }});
+  for (const id of ['mustanggt3','mustang63','mustang64','amgblk']) assert.ok(locallyApproved(id),id);
+  assert.ok(!locallyApproved('jetv8'));
+  const {vehicle,root} = await model('mustang64');
+  const driver = new Driver(vehicle);
+  const body = root.getObjectByName('mustanggt3_body')!;
+  root.updateMatrixWorld(true);
+  showroomInstruments(driver.mesh,body,vehicle);
+  const gauges = driver.mesh.getObjectByName('showroom-instruments')!;
+  assert.ok(Math.abs(gauges.position.z-driver.wheel.position.z+.084)<1e-6);
+  const trim = body.children.find(m => m instanceof THREE.Mesh && m.material.name === 'Graphite') as THREE.Mesh;
+  const stock = new THREE.Raycaster(new THREE.Vector3(-.372,1,-.36),new THREE.Vector3(0,-1,0));
+  assert.ok(stock.intersectObject(trim,false).some(hit => hit.point.y>.75 && hit.point.y<.79));
+  disposeObject(driver.mesh);
+  disposeObject(root);
+});
+
 test('wheel switches turn with the grips and the fixed dials clear the windscreen', async () => {
-  for (const id of ['falcon','thunder','sl300','mustanggt3','wrangler318']) {
+  for (const id of ['relay','p911','sl300','mustanggt3','wrangler318']) {
     const {vehicle,root} = await model(id);
     const driver = new Driver(vehicle);
     const body = root.getObjectByName(id+'_body') ?? root.getObjectByName('vehicle-paint')!.parent!;
     root.position.y = -(vehicle.suspension?.radius ?? 0);
     root.updateMatrixWorld(true);
-    showroomInstruments(driver.mesh,body);
+    showroomInstruments(driver.mesh,body,vehicle);
     const switches = driver.wheel.getObjectByName('showroom-wheel-controls')!;
     const gauges = driver.mesh.getObjectByName('showroom-instruments')!;
     driver.mesh.updateMatrixWorld(true);
@@ -56,7 +149,7 @@ test('wheel switches turn with the grips and the fixed dials clear the windscree
 });
 
 test('the graphite deck clears both occupants on opening and returns intact on closing', async () => {
-  for (const id of ['mustanggt3','mustang64','p911','model3','g63']) {
+  for (const id of ['gt3rs','gt3rsmist','p911','g63','mustanggt3','mustang64','model3']) {
     const {vehicle,root} = await model(id);
     const body = root.getObjectByName((vehicle.edition ?? id)+'_body')!;
     const trim = body.children.find(m => m instanceof THREE.Mesh && m.material.name === 'Graphite') as THREE.Mesh;
@@ -70,7 +163,10 @@ test('the graphite deck clears both occupants on opening and returns intact on c
     }
     const seating = () => [-.37,-.12,.12,.37].flatMap(x => profile(x,-.09));
     const closed = seating(), shelf = profile(.12,1.38);
-    assert.ok(closed.length >= 4 && shelf.length,id);
+    // Imported cabins already have an open seating well. The Porsche
+    // and G63 shells still have a continuous sheet that must be cut.
+    if (id.startsWith('mustang') || id==='model3') assert.deepEqual(closed,[],id);
+    else assert.ok(closed.length >= 4 && shelf.length,id);
     const move = showroomDoors(root,vehicle);
     for (const t of [.01,.5,1]) {
       move(t);
@@ -218,7 +314,7 @@ test('pressed floor channels retain ground clearance and packed GLB attributes',
 });
 
 test('underbody recesses follow the original rake and meet the side rails without a gap', async () => {
-  for (const id of ['model3','mustanggt3','wrangler318','clipper','jaguarsv','rx7fd','zonda']) {
+  for (const id of ['model3','mustanggt3','wrangler318','clipper','jaguarsv','rx7fd']) {
     const {vehicle,root} = await model(id);
     const body = root.getObjectByName((vehicle.edition ?? id)+'_body')!;
     const mesh = body.children.find(m => m instanceof THREE.Mesh && m.material.name === 'Graphite') as THREE.Mesh;
@@ -249,7 +345,7 @@ test('underbody recesses follow the original rake and meet the side rails withou
       assert.ok(bay>.01 && relief(side*.4,.49)<.001,id+' pressed bay and crossmember');
       if (vehicle.electric) assert.ok(relief(side*.4,.36)<bay-.008,id+' battery bead');
       if (vehicle.suspension) assert.ok(bay>.032,id+' deep guard');
-      if (id==='rx7fd' || id==='zonda') continue; // Keep the original outboard skins.
+      if (id==='rx7fd') continue; // Keep the original outboard skins.
       assert.ok(Math.abs(relief(side*.999,.5)-relief(side*1.001,.5))<.003,id+' open seam');
     }
     assert.ok(relief(0,.38)>.022,id+' tunnel');

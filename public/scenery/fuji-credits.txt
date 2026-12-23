@@ -1,0 +1,10 @@
+fuji.webp — Fuji Lakeside
+
+出典：国土地理院ウェブサイト
+https://maps.gsi.go.jp/development/demtile.html
+地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
+https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
+
+Derived from Geospatial Information Authority of Japan elevation tiles.
+The projected elevations, crater profile, lighting, snow and vegetation
+are artistically adjusted for the fictional circuit.

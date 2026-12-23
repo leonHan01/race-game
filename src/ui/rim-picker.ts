@@ -1,9 +1,10 @@
-import { caliperColors, isCaliperColor, isRimColor, isRimStyle, rimColors, rims } from '../content/rims';
+import { headlightColors, isHeadlightColor, supportsHeadlightColor } from '../content/headlight-colors';
+import { caliperColors, isCaliperColor, isRimColor, isRimStyle, rimColors, rims, type RimDesign } from '../content/rims';
 import type { VehicleId } from '../content/vehicles';
 import { saveSettings, settings } from '../settings';
 
-function palette(part: 'rim' | 'caliper', label: string, colors: typeof rimColors | typeof caliperColors) {
-  return `<div class="rim-colors" role="group" aria-label="${label}颜色">${label}
+function palette(part: 'rim' | 'caliper' | 'headlight', label: string, colors: Record<string, { name: string; hex: string }>) {
+  return `<div class="rim-colors" data-palette="${part}" role="group" aria-label="${label}颜色">${label}
     <button type="button" data-${part}-color="default" title="恢复${label}原色">原色</button>
     ${Object.entries(colors).map(([id, { name, hex }]) =>
       `<button type="button" data-${part}-color="${id}" aria-label="${name}" title="${label} · ${name}" style="--swatch:${hex}"></button>`).join('')}
@@ -11,30 +12,45 @@ function palette(part: 'rim' | 'caliper', label: string, colors: typeof rimColor
   </div>`;
 }
 
+function rimButton(id: string, { name, count, color, outline, windows, inspiration, crossed, beadlock, vane }: RimDesign) {
+  const contour = (points: RimDesign['outline']) =>
+    'M' + points.map(([x, y]) => Math.round(x * 10) / 10 + ',' + Math.round(-y * 10) / 10).join(' ') + 'Z';
+  const spoke = contour(outline) + (windows ?? []).map(contour).join('');
+  const blade = vane ? `<path d="${contour(vane.outline)}" transform="rotate(${vane.angle})" fill="var(--rim-color, ${vane.color})"/>` : '';
+  const title = inspiration ? `${name} · 灵感来自 ${inspiration}` : name;
+  const ring = beadlock ? `<circle r="89" fill="none" stroke="var(--rim-color, #d5c5ab)" stroke-width="17"/>
+    <circle r="89" fill="none" stroke="#363e48" stroke-width="7" stroke-dasharray="8 26.95"/>` : '';
+  return `<button type="button" data-rim="${id}" aria-label="${name}" title="${title}">
+    <svg aria-hidden="true" viewBox="-112 -112 224 224" fill="var(--rim-color, ${color})" fill-rule="evenodd">
+      <circle r="99" fill="#151e27" stroke="var(--rim-color, ${color})" stroke-width="12"/>
+      ${Array.from({ length: count }, (_, i) => `<g transform="rotate(${i * 360 / count})">
+        ${blade}<path d="${spoke}"/>${crossed ? `<path d="${spoke}" transform="scale(-1 1)"/>` : ''}</g>`).join('')}
+      ${ring}
+      <circle r="24"/><circle r="11" fill="#151e27"/>
+    </svg></button>`;
+}
+
 export function rimPicker() {
-  return `<div class="rim-picker" role="group" aria-label="轮毂与刹车卡钳" title="为当前车辆单独保存轮毂和卡钳颜色">
-    <div class="rim-shapes">轮毂造型<button type="button" data-rim="stock" title="恢复原厂轮毂造型">原厂</button>
-    ${Object.entries(rims).map(([id, { name, count, color, outline }]) => {
-      const points = outline.map(([x, y]) => x + ',' + -y).join(' ');
-      return `<button type="button" data-rim="${id}" aria-label="${name}" title="${name}">
-        <svg aria-hidden="true" viewBox="-112 -112 224 224" fill="var(--rim-color, ${color})">
-          <circle r="99" fill="#151e27" stroke="var(--rim-color, ${color})" stroke-width="12"/>
-          ${Array.from({ length: count }, (_, i) => `<polygon points="${points}" transform="rotate(${i * 360 / count})"/>`).join('')}
-          <circle r="24"/><circle r="11" fill="#151e27"/>
-        </svg></button>`;
-    }).join('')}
-    <span aria-live="polite"></span></div>
+  return `<div class="rim-picker" role="group" aria-label="车辆配件与配色" title="为当前车辆单独保存外观设置">
+    <div class="rim-shapes">
+      <div>轮毂造型<span aria-live="polite"></span></div>
+      <button type="button" data-rim="stock" title="恢复原厂轮毂造型">原厂</button>
+      ${Object.entries(rims).map(([id, design]) => rimButton(id, design)).join('')}
+    </div>
     <div class="wheel-paints">
       ${palette('rim', '轮毂', rimColors)}
       ${palette('caliper', '卡钳', caliperColors)}
+      ${palette('headlight', '前灯', headlightColors)}
     </div></div>`;
 }
 
-export function bindRimPicker(root: HTMLElement, changed: () => void, signal?: AbortSignal) {
+export function bindRimPicker(root: HTMLElement, changed: (part: 'wheels' | 'headlight') => void, signal?: AbortSignal) {
   const picker = root.querySelector<HTMLElement>('.rim-picker')!;
   const buttons = picker.querySelectorAll<HTMLButtonElement>('[data-rim]');
   const swatches = picker.querySelectorAll<HTMLButtonElement>('[data-rim-color]');
   const calipers = picker.querySelectorAll<HTMLButtonElement>('[data-caliper-color]');
+  const headlights = picker.querySelectorAll<HTMLButtonElement>('[data-headlight-color]');
+  const headlightRow = picker.querySelector<HTMLElement>('[data-palette="headlight"]')!;
   let vehicle: VehicleId;
   function update(id: VehicleId) {
     vehicle = id;
@@ -48,11 +64,15 @@ export function bindRimPicker(root: HTMLElement, changed: () => void, signal?: A
     const caliper = settings.caliperColors[id];
     for (const button of calipers) button.setAttribute('aria-pressed', String(button.dataset.caliperColor === (caliper ?? 'default')));
     picker.querySelector('[data-caliper-name]')!.textContent = caliper ? caliperColors[caliper].name : '原色';
+    headlightRow.hidden = !supportsHeadlightColor(id);
+    const light = settings.headlightColors[id];
+    for (const button of headlights) button.setAttribute('aria-pressed', String(button.dataset.headlightColor === (light ?? 'default')));
+    picker.querySelector('[data-headlight-name]')!.textContent = light ? headlightColors[light].name : '原色';
   }
-  function commit() {
+  function commit(part: 'wheels' | 'headlight' = 'wheels') {
     update(vehicle);
     saveSettings();
-    changed();
+    changed(part);
   }
   for (const button of buttons) button.addEventListener('click', () => {
     const style = button.dataset.rim;
@@ -74,6 +94,14 @@ export function bindRimPicker(root: HTMLElement, changed: () => void, signal?: A
     else if (isCaliperColor(color)) settings.caliperColors[vehicle] = color;
     else return;
     commit();
+  }, { signal });
+  for (const button of headlights) button.addEventListener('click', () => {
+    if (headlightRow.hidden) return;
+    const color = button.dataset.headlightColor;
+    if (color === 'default') delete settings.headlightColors[vehicle];
+    else if (isHeadlightColor(color)) settings.headlightColors[vehicle] = color;
+    else return;
+    commit('headlight');
   }, { signal });
   return update;
 }

@@ -188,6 +188,37 @@ export function scenicLandmark(id: ScenicRoute) {
       m.box(timber, 0, 8, 7.7, 21, .68, .5);
       for (let i = -4; i <= 4; i++) m.box(i % 2 ? ivory : red, i * 2, 3.9, 8, 2, 1, 3, .0, .18);
       break;
+    case 'fuji-lake':
+      m.box(stone, 0, -1, 0, 13, 5, 13);
+      for (let i = 0; i < 5; i++) {
+        const y = 1.5 + i * 5, width = 10 - i * 1.05;
+        m.box(ivory, 0, y + 2, 0, width, 4, width);
+        for (const s of sides) for (let j = -2; j <= 2; j++) {
+          m.box(red, s * width / 2, y + 2, j * width / 4, .45, 4, .45);
+          if (Math.abs(j) < 2) m.box(red, j * width / 4, y + 2, s * width / 2, .45, 4, .45);
+        }
+        for (const s of sides) {
+          m.box(timber, 0, y + 1.65, s * width / 2, width * .45, 3.3, .16);
+          m.box(timber, s * width / 2, y + 1.65, 0, .16, 3.3, width * .45);
+          m.glow(.82);
+          for (const q of sides) m.drum('#ff9952', s * (width * .5 + .62), y + 2.88,
+            q * (width * .5 + .62), .32, 1.28, .32, 6);
+          m.glow(0);
+        }
+        m.box(red, 0, y + 3.8, 0, width + 2, .6, width + 2);
+        const eave = (width + 5) / Math.SQRT2, mid = (width + 1.8) / Math.SQRT2;
+        m.drum('#172b3a', 0, y + 3.94, 0, eave, .22, eave, 4);
+        m.drum('#3c5461', 0, y + 4.31, 0, eave, .52, mid, 4);
+        m.drum('#293d4d', 0, y + 5.34, 0, mid, 1.54, (width - 2) / Math.SQRT2, 4);
+      }
+      m.drum(brass, 0, 31, 0, .36, 9, .08);
+      for (let i = 0; i < 7; i++) m.drum(brass, 0, 28 + .8 * i, 0, 1.1 - .1 * i, .32);
+      for (const s of sides) {
+        m.drum(timber, s * 11, 2, 1, .6, 10);
+        for (let j = 0; j < 5; j++) m.ball(j % 2 ? '#ffb8c4' : '#ffdfdf',
+          s * 11 + 3 * Math.sin(j * 2.5), 7 + 1.6 * Math.sin(j), 1 + 3 * Math.cos(j * 2.5), 3.7, 2.6, 3.7, 7);
+      }
+      break;
     case 'fuji':
       // A broken snowline wraps the volcanic cone. The flat summit retains
       // a narrow dark rim even in the pale morning mist.

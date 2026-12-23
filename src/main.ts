@@ -18,9 +18,10 @@ import { nightFinishTime } from './circuit-finish';
 import { GameRecorder } from './recording';
 import { Input, climbKeys } from './input';
 import { FreeCameraInput } from './free-camera-input';
-import { followCameras, nextFollowCamera, saveSettings, settings } from './settings';
+import { miniCameras, nextMiniCamera, followCameras, nextFollowCamera, saveSettings, settings } from './settings';
 import { ghostRecords } from './ghost-records';
 import { UI } from './ui/ui';
+import { selectShowroomVehicle } from './ui/showroom-catalog';
 import { getVehicle } from './content/vehicles';
 import { AIRCRAFT } from './content/aircraft';
 import { eventSelection } from './content/modes';
@@ -154,6 +155,7 @@ function setRaceMode(mode: RaceMode) {
   race.reset();
   timeline = new RaceTimeline(race);
   view.setVehicle(selection.vehicle); view.reset();
+  if (selection.mode === 'mini') settings.miniVehicleId = selection.vehicle.id;
   settings.mode = selection.mode; saveSettings(); ui.setSelection(race);
   lastFrame = performance.now(); dirty = true;
 }
@@ -163,6 +165,7 @@ function savedSelection(mode: RaceMode) {
   if (event === 'mixed') return eventSelection(event, 'classic', settings.mixedStageId, settings.mixedVehicleId);
   const map = event === 'free' ? settings.freeStageId : undefined;
   switch (mode) {
+    case 'mini': return eventSelection(event, mode, 'desktop', settings.miniVehicleId ?? settings.vehicleId);
     case 'mtb': return eventSelection(event, mode, map ?? settings.mtbStageId, settings.mtbVehicleId);
     case 'mountain': return eventSelection(event, mode, map ?? settings.mountainStageId, settings.mountainVehicleId);
     case 'flight': return eventSelection(event, mode, map ?? settings.flightStageId, settings.flightVehicleId);
@@ -220,6 +223,14 @@ ui.onAction = (action, mode) => {
     view.openShowroom(ui.dialog, race.isAircraft || race.isLongboard ? settings.vehicleId : race.vehicleId);
     dirty = true;
   }
+  else if (action === 'showroom-use') {
+    if (race.phase !== 'menu' || !view?.contextAvailable || !view.showroom) return;
+    const target = selectShowroomVehicle(settings, view.showroom.selection);
+    returnToGarage = false;
+    closeDialog();
+    setRaceMode(target);
+    ui.toast(`已选用 ${race.vehicle.name} · ${race.isMini ? 'Mini 模式' : race.isMixed ? '混合竞速' : '标准竞速'}`);
+  }
   else if (action === 'home') home();
   else if (action === 'settings' || action === 'stage' || action === 'garage' || action === 'controls' || action === 'events') openDialog(action);
   else if (action === 'pause') pause();
@@ -256,7 +267,11 @@ ui.onAction = (action, mode) => {
       return;
     }
     const key = race.followCameraKey;
-    if (key) {
+    if (key === 'miniCamera') {
+      const next = nextMiniCamera(settings.miniCamera);
+      settings.miniCamera = next;
+      ui.toast(miniCameras[next]);
+    } else if (key) {
       const next = nextFollowCamera(settings[key]);
       if (next === 'near' || next === 'close') view?.beginCameraReturn();
       settings[key] = next;
@@ -270,7 +285,7 @@ ui.onAction = (action, mode) => {
 };
 ui.onSetting = key => {
   dirty = true;
-  if (key === 'longboardCamera' || key === 'vehicleCamera') {
+  if (key === 'miniCamera' || key === 'longboardCamera' || key === 'vehicleCamera') {
     view?.cancelCameraReturn();
     input.endOrbitDrag();
     race.resetCameraView();
@@ -315,7 +330,7 @@ ui.onSelect = (kind, id, categoryMode, cityStart) => {
   } else if (kind === 'vehicle') {
     const selected = (race.isFlying ? AIRCRAFT.find(aircraft => aircraft.id === id) : undefined) ?? getVehicle(id);
     if (race.isMTB && selected.mode !== 'bicycle') return;
-    garageModeSwitch = selected.mode !== race.vehicleMode
+    garageModeSwitch = !race.isMini && selected.mode !== race.vehicleMode
       && ui.dialog?.open && ui.dialog.dataset.page === 'garage';
     const leavingFlight = race.isFlying && selected.mode !== 'car';
     if ((race.isLongboard && selected.mode !== 'longboard') || leavingFlight) {
@@ -354,7 +369,9 @@ ui.onSelect = (kind, id, categoryMode, cityStart) => {
   }
   // A single free map is shared by all garages and independent of race routes.
   if (race.isFree) settings.freeStageId = stage.id;
-  if (race.mixedVehicleId) {
+  if (race.isMini) {
+    settings.miniVehicleId = vehicle.id;
+  } else if (race.mixedVehicleId) {
     settings.mixedStageId = stage.id; settings.mixedVehicleId = race.mixedVehicleId;
   } else if (race.isMTB) {
     if (!race.isFree) settings.mtbStageId = stage.id;

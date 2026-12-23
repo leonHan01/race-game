@@ -28,6 +28,18 @@ export function saveShowroomFlags(flags: Set<string>) {
 const endpoint = '/__showroom/satisfied';
 const satisfactionKey = 'dustline-showroom-satisfied';
 
+// A static preview can have approvals that never reached the project file.
+// Resolve the model ID to every paint variant before fitting its cockpit.
+export function locallyApproved(vehicleId: string) {
+  if (typeof window === 'undefined') return false;
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(satisfactionKey) ?? '[]');
+    if (!Array.isArray(ids)) return true;
+    return ids.some(id => showroomPaths.some(({model}) => model.id === id &&
+      model.variants.some(({vehicle}) => vehicle.id === vehicleId)));
+  } catch { return true; }
+}
+
 // Static deployments have no project to write to. Keep those marks separate.
 export function satisfactionStore() {
   let project = typeof location !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);

@@ -1,4 +1,5 @@
 import { trafficRim } from './wheel-material';
+import { fitLampAssemblies } from './lamp-fit';
 import { WheelTravel } from './wheel-travel';
 import { ROAD_SURFACE_OFFSET } from './road';
 import { applyTeamWrap } from './team-wrap';
@@ -79,7 +80,7 @@ export class RivalCars {
         return { car: bike.group, bike };
       }
       if (vehicle.suspension || roadSpec(vehicle)) {
-        const imported = vehicle.suspension ? new Offroader(vehicle) : new RoadCar(vehicle, undefined, this.sharedDriver);
+        const imported = vehicle.suspension ? new Offroader(vehicle, false) : new RoadCar(vehicle, undefined, this.sharedDriver, false);
         if (imported instanceof RoadCar) this.sharedDriver ??= imported.driver;
         this.group.add(imported.group);
         if (imported.exhaust) this.exhausts.set(i, imported.exhaust);
@@ -91,6 +92,7 @@ export class RivalCars {
       materials.glass.opacity = .55;
       materials.glass.depthWrite = false;
       const body = buildVehicleBody(vehicle, materials, 'rival', undefined, true);
+      fitLampAssemblies(body,vehicle);
       // Only the paint batch needs UVs for the compact race wrap.
       for (const part of body.children) if (part instanceof THREE.Mesh) part.geometry.deleteAttribute('uv');
       car.add(body);
@@ -186,7 +188,7 @@ export class RivalCars {
         const car = model.imported;
         if (car.needsPaint) applyTeamWrap(car.group, car.vehicle, 'rival');
         if (car instanceof Offroader) {
-          car.articulate(pose, (x, z) => race.track.surfaceHeight(x, z));
+          car.articulate(pose, (x, z) => race.track.surfaceHeight(x, z, race.isMini ? race.opponents.cars[i].distance : undefined));
         } else {
           if (pose.ride) car.setTravel(pose.ride.travel);
           model.car.updateWorldMatrix(true, false);

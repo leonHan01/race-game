@@ -27,9 +27,9 @@ screens = {
 screen_metal = b.material('Outlet mesh','373e43',.38,.62)
 
 
-def honeycomb(m,back):
-    rows = screens[m]
-    pitch = .036 if m in ('f296','r8lms','hevo2','m720gt3') else .033
+def honeycomb(m,back,rows=None,pitch=None):
+    rows = rows or screens[m]
+    pitch = pitch or (.036 if m in ('f296','r8lms','hevo2','m720gt3') else .033)
     # Convert physical spacing into local bumper coordinates. Offset alternate
     # rows by half a cell. Shared edges have half a web on either side.
     dx = pitch/back(1,.4,0)[0]
@@ -95,11 +95,11 @@ def rear_screen(c,m,decal):
                      for t in steps(0,.99,24)])
         for t in (.045,.483,.944):
             b.tube(alloy,brace(t,0,.01),brace(t,0,.016),.007,8)
-    # Set timing numbers below the wing sightline. Use a physical height
+    # Keep timing numbers clear of the wing sightline. Use a physical height
     # along the glass so the shorter canopies don't squash the artwork.
     at = end-{'grgt3':.207,'kz1r':.209,'slsgt3':.207,'rs01':.213,
-              'gt3r':.392,'amggt3':.417,'nismogt3':.388,'z06gt3':.303,
-              'z4gt3':.31,'f296':.284,'m720gt3':.302,'hevo2':.302}.get(m,.346)
+              'gt3r':.392,'amggt3':.417,'nismogt3':.388,'z06gt3':.528,
+              'z4gt3':.31,'f296':.284,'m720gt3':.627,'hevo2':.302}.get(m,.346)
     # Shorten the footprint on steeply raked panes without moving its centre.
     length = {'z4gt3':.12,'vantagegt3':.137}.get(m,.188)
     decal(lambda u,v:c.screen(at+.094+length*(v-.5),.349*(u-.5),.01),(6,250),10,(1540,1611))
@@ -137,7 +137,7 @@ mounts = {
     'gt3r':(-.389,.406), 'mustanggt3':(.494,.389), 'z4gt3':(.652,.31),
     'rcfgt3':(-.394,.311), 'vantagegt3':(.396,.362), 'hevo2':(-.414,.502),
     'm720gt3':(.507,.559), 'r8lms':(-.338,.539), 'f296':(.383,.585),
-    'z06gt3':(-.524,.381), 'bentleygt3':(-.412,.382)
+    'z06gt3':(-.524,.349), 'bentleygt3':(-.412,.382)
 }
 
 
@@ -195,6 +195,12 @@ def badges(back,m):
                   for t in steps(j*pi/2,(j+1)*pi/2,8)] for r in (.001,1)])
         word('Z4',.367,.892,.047,black)
     elif m=='rcfgt3':
+        # Upper cooling screen under the boot badge, separate from the
+        # lower diffuser outlet. The two outer returns meet the L lamps.
+        upper = [(0,.422,.704),(.316,.422,.705),(.43,.449,.715),(.486,.614,.712)]
+        insert(back,[(-x,l,h) for x,l,h in reversed(upper[1:])]+upper,
+               .015,cuts=7,bevel=(.028,.054))
+        honeycomb(m,back,[(0,.464,.663),(.341,.465,.667),(.406,.49,.672)],.069)
         oval(0,.767,.079,.065)
         ribbon(nickel,back,curve((.012,.823),(-.056,.729),(-.067,.74),(.059,.74),18),.022,.009)
         word('RC F',.608,.564,.044,black)

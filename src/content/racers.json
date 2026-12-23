@@ -1,7 +1,5 @@
 {
   "kite":   { "halfTrack": 0.8475, "halfBase": 1.633, "radius": 0.360, "width": 0.305, "nose": 2.625, "tail": 2.374, "bodyWidth": 2.000, "height": 1.224, "color": "e52631", "exhaustX": 0, "exhaustY": 0.525, "exhaustInset": 0.168,
               "rearAxle": { "halfTrack": 0.7975, "radius": 0.360, "width": 0.405 } },
-  "chisel": { "halfTrack": 0.842, "halfBase": 1.365, "radius": 0.351, "width": 0.292, "nose": 2.421, "tail": 2.310, "bodyWidth": 2.008, "height": 1.264, "color": "ff790e", "exhaustX": 0.226, "exhaustY": 0.379, "exhaustInset": 0.037 },
-  "quartz": { "halfTrack": 0.774, "halfBase": 1.238, "radius": 0.335, "width": 0.222, "nose": 2.130, "tail": 1.965, "bodyWidth": 1.826, "height": 1.580, "roofHeight": 1.488, "color": "1a54bd", "exhaustX": 0.568, "exhaustY": 0.316, "exhaustInset": 0.037 },
   "anvil":  { "halfTrack": 0.852, "halfBase": 1.483, "radius": 0.353, "width": 0.276, "nose": 2.388, "tail": 2.558, "bodyWidth": 2.024, "height": 1.447, "color": "05877f", "exhaustX": 0.648, "exhaustY": 0.274, "exhaustInset": 0.037 }
 }

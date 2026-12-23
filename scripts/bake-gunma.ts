@@ -6,7 +6,8 @@
  * Store each as {x}-{y}.txt. The two zooms have disjoint tile numbers.
  * Z11: 1811..1817 x 799..803. Z13: the rectangles below.
  */
-import { readFileSync, mkdirSync } from 'node:fs';
+import { elevationGrid } from './elevation-grid.ts';
+import { mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { projection } from '../src/render/gunma-air.ts';
@@ -31,34 +32,7 @@ function noise(x: number, y: number) {
   return mix(mix(hash(i,j),hash(i+1,j),u), mix(hash(i,j+1),hash(i+1,j+1),u), v);
 }
 
-function grid(z: number, left: number, top: number, nx: number, ny: number) {
-  const w = nx * 256, h = ny * 256;
-  const heights = new Float32Array(w * h);
-  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-    const file = join(dir, (left+i) + '-' + (top+j) + '.txt');
-    const values = readFileSync(file, 'utf8').trim().split(/[,\s]+/).map(Number);
-    if (values.length !== 65536 || !values.every(Number.isFinite)) throw new Error(file);
-    for (let y = 0; y < 256; y++) {
-      heights.set(values.slice(y * 256, y * 256 + 256), (256 * j + y) * w + 256 * i);
-    }
-  }
-  return (lat: number, lon: number) => {
-    const rad = lat * Math.PI / 180, tiles = 2 ** z;
-    const cx = ((lon / 360 + .5) * tiles - left) * 256 - .5;
-    const cy = ((.5 - Math.asinh(Math.tan(rad)) / tau) * tiles - top) * 256 - .5;
-    const pitch = 40075017 * Math.cos(rad) / (tiles * 256);
-    function sample(east: number, south: number) {
-      const x = cx + east / pitch, y = cy + south / pitch;
-      const i = Math.floor(x), j = Math.floor(y);
-      if (i < 0 || i >= w-1 || j < 0 || j >= h-1) throw new Error('Outside DEM at ' + [x,y]);
-      const k = i + j * w;
-      return mix(mix(heights[k], heights[k+1], x-i), mix(heights[k+w], heights[k+w+1], x-i), y-j);
-    }
-    return { sample, pitch };
-  };
-}
-
-const regional = grid(11,1811,799,7,5);
+const regional = elevationGrid(dir,11,1811,799,7,5);
 // Approximate viewpoints. Turn the view towards the most legible ridge on
 // the opening straight. The courses are fictional and don't use GPS headings.
 const locations = {
@@ -69,7 +43,7 @@ const locations = {
 };
 for (const [id,[lat,lon,yaw,tx,ty,nx,ny]] of Object.entries(locations)) {
   if (process.argv[3] && process.argv[3] !== id) continue;
-  const local = grid(13,tx,ty,nx,ny)(lat,lon), wide = regional(lat,lon);
+  const local = elevationGrid(dir,13,tx,ty,nx,ny)(lat,lon), wide = regional(lat,lon);
   const eye = local.sample(0,0) + 9;
   const sun = Math.atan2(PASS_SUN.x, -PASS_SUN.z) + yaw * Math.PI / 180;
   const sx = Math.sin(sun), sy = -Math.cos(sun);

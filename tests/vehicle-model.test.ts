@@ -128,7 +128,7 @@ test('new cars keep distinct hood, cabin and roof silhouettes in player and oppo
 });
 
 test('road-only variants keep their defining parts visible on both player and replay bodies', () => {
-  for (const id of ['neon', 'coast', 'dune']) {
+  for (const id of ['neon', 'coast']) {
     const car = getVehicle(id);
     assert.equal(car.id, id);
     for (const detail of ['player', 'rival'] as const) {
@@ -146,17 +146,6 @@ test('road-only variants keep their defining parts visible on both player and re
         assert.ok(top(0, 0.38).point.y > 1.91, 'board above the roof');
         assert.ok(top(0, 1.32).point.y > 2.04, 'fin above the board');
         assert.ok(top(0.51, 1.29).point.y > 1.67, 'extended passenger cell');
-      } else {
-        for (const x of [-0.398, -0.133, 0.133, 0.398]) {
-          assert.equal(front(x + 0.04, 1.99).object.name, 'vehicle-light');
-        }
-        for (const side of [-1,1]) {
-          const rail = Array.from({length:9},(_,i) => top(side*.738,.771+i*.106).point.y);
-          assert.ok(rail[0]>1.7 && rail[8]<1.4,'rear cage slopes down over the radiator');
-          rail.forEach((y,i) => assert.ok(Math.abs(y-THREE.MathUtils.lerp(rail[0],rail[8],i/8))<.001,
-            'straight rear stay on both sides'));
-        }
-        assert.ok(top(0, 1.52).point.y < 1.48, 'short cabin with exposed rear deck');
       }
       disposeObject(body);
       Object.values(materials).forEach(material => material.dispose());
@@ -177,8 +166,7 @@ test('all vehicle silhouettes leave open wheel wells and face their glazing outw
       }
       const window = new THREE.Raycaster(new THREE.Vector3(side * 1.5, 1.4, 0), new THREE.Vector3(-side, 0, 0), 0, 1);
       if (vehicle.body === 'roadster') {
-        if (vehicle.id==='solar') assert.ok(window.intersectObject(glass).length>0, 'side pane beneath the fabric top');
-        else assert.equal(window.intersectObject(glass).length, 0, 'open side above the roadster door');
+        assert.equal(window.intersectObject(glass).length, 0, 'open side above the roadster door');
         const windshield = new THREE.Raycaster(new THREE.Vector3(side * 0.43, 1.4, -2), new THREE.Vector3(0, 0, 1));
         assert.ok(windshield.intersectObject(glass)[0].point.z < -0.26);
       } else assert.ok(window.intersectObject(glass).length > 0, `${vehicle.id}/${detail}: inward-facing side glass`);
@@ -186,21 +174,15 @@ test('all vehicle silhouettes leave open wheel wells and face their glazing outw
       assert.ok(door.intersectObject(paint).length > 0, `${vehicle.id}/${detail}: missing door skin`);
     }
     const roof = new THREE.Raycaster(new THREE.Vector3(0, 3, 0), new THREE.Vector3(0, -1, 0));
-    if (vehicle.body === 'roadster' && vehicle.id!=='solar') {
+    if (vehicle.body === 'roadster') {
       assert.ok(roof.intersectObject(body)[0].point.y < 1.1, 'open cockpit above the centre console');
-    } else if (vehicle.id==='solar') {
-      const fabric = roof.intersectObject(body)[0];
-      assert.equal(fabric.object.name, 'vehicle-trim');
-      assert.ok(fabric.point.y > 1.64 && fabric.point.y < 1.69, 'soft top above the helmet');
-      const backlight = new THREE.Raycaster(new THREE.Vector3(0,1.44,2),new THREE.Vector3(0,0,-1));
-      assert.equal(backlight.intersectObject(body)[0].object.name, 'vehicle-glass');
     } else assert.ok(roof.intersectObject(paint)[0].point.y > 1.58);
     disposeObject(body); Object.values(materials).forEach(material => material.dispose());
   }
 });
 
 test('new silhouettes retain their cockpit, cargo roof and aero parts at both detail levels', () => {
-  for (const id of ['solar', 'relay', 'pulse']) {
+  for (const id of ['relay', 'pulse']) {
     const car = getVehicle(id);
     assert.equal(car.id, id);
     for (const detail of ['player', 'rival'] as const) {
@@ -209,12 +191,8 @@ test('new silhouettes retain their cockpit, cargo roof and aero parts at both de
       body.updateMatrixWorld(true);
       const top = (x: number, z: number) => new THREE.Raycaster(new THREE.Vector3(x, 3, z),
         new THREE.Vector3(0, -1, 0)).intersectObject(body)[0].point.y;
-      if (id === 'solar') assert.ok(top(-0.346, 0.132) > 1.55, 'closed helmet crown');
       for (const side of [-1, 1]) {
-        if (id === 'solar') {
-          assert.ok(top(side * 0.348, 0.58) > 1.5, 'twin roll hoops');
-          assert.ok(top(side * 0.348, 0.4) > 1.39, 'seat headrest');
-        } else if (id === 'relay') {
+        if (id === 'relay') {
           assert.ok(top(side * 0.65, 1.87) > 2.16, 'full-height cargo area');
           const rear = new THREE.Raycaster(new THREE.Vector3(side * 0.42, 1.74, 3), new THREE.Vector3(0, 0, -1));
           assert.equal(rear.intersectObject(body)[0].object.name, 'vehicle-glass', 'split rear door glazing');
@@ -371,7 +349,7 @@ test('classic shoulder lines rise smoothly across both wheel arches and end in c
 });
 
 test('classic cabins and rear fairings keep their profiles in both detail levels', () => {
-  for (const id of ['thunder','neon','solar']) for (const detail of ['player','rival'] as const) {
+  for (const id of ['thunder','neon']) for (const detail of ['player','rival'] as const) {
     const materials = createVehicleMaterials('#fff','#abc',detail);
     const body = buildVehicleBody(getVehicle(id),materials,detail);
     body.updateMatrixWorld(true);
@@ -381,11 +359,6 @@ test('classic cabins and rear fairings keep their profiles in both detail levels
       assert.equal(hit.object.name,'vehicle-glass',id+' clear windshield');
       if (id === 'thunder') assert.ok(hit.point.z>-.45,'long hood');
       if (id === 'neon') assert.ok(hit.point.z<-.49,'raked screen');
-      if (id === 'solar') {
-        const top = (z: number) => new THREE.Raycaster(new THREE.Vector3(side*.348,3,z),
-          new THREE.Vector3(0,-1,0)).intersectObject(body)[0].point.y;
-        assert.ok(top(.89)>1.35 && top(.89)>top(1.12) && top(1.12)>top(1.34),'taper behind each hoop');
-      }
     }
     disposeObject(body);
     Object.values(materials).forEach(material => material.dispose());
@@ -412,7 +385,11 @@ test('hatches keep different windshield positions, roof lengths and quarter wind
           new THREE.Vector3(-side,0,0)).intersectObject(body)[0].object.name;
         assert.equal(windowAt(.755),'vehicle-glass',id);
         assert.equal(windowAt(1.358),id === 'falcon' ? 'vehicle-paint' : 'vehicle-glass',id);
-        if (id === 'coast') assert.equal(windowAt(1.016),'vehicle-trim','separate cargo window');
+        if (id === 'coast') {
+          // The raked post runs from 1.063 at the sill to .884 at the roof.
+          assert.equal(windowAt(.968),'vehicle-trim','separate cargo window');
+          assert.equal(windowAt(1.062),'vehicle-glass','clear behind the post');
+        }
         if (id === 'falcon') {
           const back = new THREE.Raycaster(new THREE.Vector3(side*.68,1.414,3),new THREE.Vector3(0,0,-1));
           const hits = back.intersectObject(body);
@@ -441,7 +418,7 @@ test('each Blender front clip meets the wheel housing on the full section', () =
 });
 
 test('closed sports, hatchback and utility windscreens and side glazing clear the driver at eye height', () => {
-  for (const car of VEHICLES.filter(v => sportsBody(v) || ['nomad', 'relay', 'summit', 'dune', 'swift', 'falcon', 'coast', 'neon', 'thunder'].includes(v.id))) {
+  for (const car of VEHICLES.filter(v => sportsBody(v) || ['nomad', 'relay', 'summit', 'swift', 'falcon', 'coast', 'neon', 'thunder'].includes(v.id))) {
     const materials = createVehicleMaterials('#fff', '#abc');
     const body = buildVehicleBody(car, materials, 'player', undefined, true);
     body.updateMatrixWorld(true);
@@ -512,7 +489,7 @@ test('radiator blades and grille inserts stay level and centred across the curve
     const position = metal.geometry.getAttribute('position');
     // Bespoke intakes have staggered mesh or unequal-length fins. Compare
     // every metal insert inside the ducts, collapsing repeated UV seams.
-    const inserts = new Map([['swift',215],['falcon',47],['coast',234],['solar',25]]);
+    const inserts = new Map([['swift',215],['falcon',47],['coast',234]]);
     const count = inserts.get(vehicle.id);
     if (count) {
       const halves = [-1,1].map(side => {
@@ -569,8 +546,8 @@ test('grilles and LED signatures stay ahead of the curved bumper on both sides',
   }
 });
 
-test('four street cars retain their intake shoulders and distinct rear optics at both detail levels', () => {
-  for (const id of ['swift','falcon','coast','solar'] as const) for (const detail of ['player','rival'] as const) {
+test('street cars retain their intake shoulders and distinct rear optics at both detail levels', () => {
+  for (const id of ['swift','falcon','coast'] as const) for (const detail of ['player','rival'] as const) {
     const materials = createVehicleMaterials('#ddd','#bbb',detail);
     const body = buildVehicleBody(getVehicle(id),materials,detail);
     body.updateMatrixWorld(true);
@@ -582,15 +559,11 @@ test('four street cars retain their intake shoulders and distinct rear optics at
       // Test the upper shoulder, side wall and lower corner independently.
       const exposed = [[.598,.71],[.591,.647],[.421,.44]].map(([x,y]) => material(x,y,-1) === 'vehicle-paint');
       const expected = { swift:[true,true,false], falcon:[false,true,false],
-        coast:[false,false,false], solar:[true,true,true] };
+        coast:[false,false,false] };
       assert.deepEqual(exposed,expected[id],id+' / '+detail);
       assert.equal(material(.71,1.075,1) === 'vehicle-brake',id==='swift','tall upper chamber');
       assert.equal(material(.15,.934,1) === 'vehicle-brake',id==='falcon','tailgate light guide');
       assert.equal(material(.19,.98,1) === 'vehicle-trim',id==='falcon' || id==='coast','smoked panel');
-      if (id==='solar') {
-        assert.equal(material(.67,.978,1),'vehicle-brake','annular light');
-        assert.notEqual(material(.605,.946,1),'vehicle-brake','separate inner lens');
-      }
       if (detail === 'player' && id==='swift') assert.equal(material(.765,.54,-1),'vehicle-light','fog lamp');
       if (detail === 'player' && id==='falcon') assert.equal(material(.31,.486,1),'vehicle-alloy','lower slats');
     }
@@ -599,8 +572,8 @@ test('four street cars retain their intake shoulders and distinct rear optics at
   }
 });
 
-test('four utility lamp layouts stay distinct around the plate, tailgate and window pillars', () => {
-  for (const id of ['nomad','summit','dune','relay']) for (const detail of ['player','rival'] as const) {
+test('utility lamp layouts stay distinct around the plate, tailgate and window pillars', () => {
+  for (const id of ['nomad','summit','relay']) for (const detail of ['player','rival'] as const) {
     const materials = createVehicleMaterials('#eee','#888',detail);
     const body = buildVehicleBody(getVehicle(id),materials,detail);
     body.updateMatrixWorld(true);
@@ -610,7 +583,6 @@ test('four utility lamp layouts stay distinct around the plate, tailgate and win
         .intersectObject(body)[0]?.object.name === 'vehicle-brake';
       assert.equal(lit(.86,.843),id==='nomad','vertical pickup lamp');
       assert.equal(lit(.573,.945),id==='summit','wide horizontal cluster');
-      assert.equal(lit(.365,.953),id==='dune','segmented strip');
       assert.equal(lit(.857,1.293),id==='relay','door pillar stack');
     }
     disposeObject(body);
@@ -661,7 +633,7 @@ test('race number decals follow the door skin and read in the same direction on 
 test('vehicle swaps own their materials and reflection sources can be released independently', () => {
   const first = createVehicleMaterials('#dedbd0', '#d77c35');
   const second = createVehicleMaterials('#ae4133', '#efebe0');
-  const body = buildVehicleBody(VEHICLES[1], first);
+  const body = buildVehicleBody(getVehicle('relay'), first);
   let disposed = 0; let replacementDisposed = false;
   first.paint.addEventListener('dispose', () => { disposed++; });
   second.paint.addEventListener('dispose', () => { replacementDisposed = true; });

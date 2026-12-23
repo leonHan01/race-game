@@ -368,7 +368,8 @@ def landcruiser(w,h,roof,front):
         rail(silver,[(s*.673,roof+.048,-.308),(s*.673,roof+.134,-.091),
                      (s*.673,roof+.134,1.744),(s*.673,roof+.04,1.987)],.023)
         rail(nickel,[(s*(w-.021),h+.037,front+.139),(s*(w-.021),h+.037,1.33),
-                     (s*(w-.03),h+.062,1.752),(s*(w-.044),h+.124,t-.293)],.013)
+                     (s*(w-.038),h+.052,1.41),(s*(w-.054),h+.105,1.662),
+                     (s*(w-.06),h+.136,t-.54)],.013)
     gate(w,h)
     # Split spoiler with black underside and end plates over the rear glass.
     rings(b.paint,[[(u*width,roof+dy-.053*u**6,z) for u in steps(-1,1,20)]

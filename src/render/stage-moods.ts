@@ -19,6 +19,7 @@ export const stageMoods = {
   silverstone: scene('银翼展馆', 369, 71, '#566d89', '#dedbd1', '#ebf3ff', .14),
   spa: scene('松谷山庄', 720, -50, '#507d96', '#d3dfc7', '#ffedd4', .08),
   fuji: scene('长直道雪顶', 1040, -225, '#3d83bd', '#ffe1ce', '#fff0d5', -.13),
+  'fuji-lake': scene('湖畔五重塔', 593, -47, '#418fce', '#ffead6', '#ffefda', -.15),
   valley: scene('溪谷水车', 337, 38, '#51a2ce', '#ffefba', '#ffe7ab', -.02),
   canyon: scene('峡谷铁路栈桥', 630, -65, '#357390', '#ffb286', '#ffd192', -.16),
   alpine: scene('冰川缆车', 545, 66, '#637ea5', '#f7dfdc', '#e3efff', .13),

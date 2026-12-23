@@ -18,6 +18,7 @@ const set = (selector: string, value: string) => {
   if (element && element.textContent !== value) element.textContent = value;
 };
 export function competitionCourses(race: Race) {
+  if (race.isMini) return [race.track.definition];
   if (race.isFree) return FREE_MAPS;
   if (race.track.definition.freeRoam) return [race.track.definition];
   const courses = race.isMixed ? STAGES : race.isMTB ? MTB_STAGES : race.isFlying ? FLIGHT_STAGES
@@ -32,6 +33,19 @@ export function configureCompetitionUI(race: Race) {
   set('#selected-event', race.isFree ? name : `${discipline} · ${definition.name}`);
   set('.stage-stats > span:first-child > span', race.isFree ? '地图范围' : '赛段距离');
   set('.stage-stats > span:last-child > span', race.isFree ? '探索方式' : '地图难度');
+  if (race.isMini) {
+    set('#selected-event', 'Mini 模式 · 玩具车竞速');
+    set('#mode-description', race.track.definition.description);
+    set('.hero h2', '飞越直尺，穿过书堆。');
+    set('#start-label', '开始书桌竞速');
+    set('#start-button small', 'DESKTOP GP');
+    set('#stage-action-label', '查看书桌赛道');
+    set('#vehicle-selection-label', '选择玩具车');
+    set('#countdown > span', 'DESKTOP GP');
+    set('#countdown > p', '六辆玩具车 · 三座跳台 · 一圈决胜');
+    document.querySelector('#world')?.setAttribute('aria-label', '书桌大环线 3D 玩具车竞速');
+    return;
+  }
   if (race.isMTB) {
     if (!active) {
       set('#selected-event', '山地自行车 · 六人速降');
@@ -123,6 +137,7 @@ function eventMenu(race: Race) {
     </div>
     <div class="event-catalog racing">
       ${preset('classic', 'race', '经典竞速', '汽车与摩托车同场竞速')}
+      ${preset('mini', 'race', 'Mini 模式', '玩具车书桌竞速 · 飞跃与立交桥')}
       ${preset('downhill', 'race', '长板速降', '六人下坡，压弯抢线')}
       ${preset('flight', 'race', '飞行模式', '低空穿越门环')}
       ${option('event-mixed', EVENTS.mixed.name, '六类载具任选，与五名对手同场竞速', race.eventId === 'mixed')}
@@ -151,6 +166,18 @@ export function competitionDialog(type: string, race: Race, formatTime: (n: numb
       <button class="secondary-button" data-action="restart">重新观赛</button>
       <button class="text-button" data-action="home">退出观赛</button></div>`;
   }
+  if (race.isMini) {
+    if (type === 'garage') return vehicleGarage(race) + back;
+    if (type === 'stage') {
+      const stage = race.track.definition;
+      return `<span class="eyebrow">MINI / ${stage.english}</span><h2>${stage.name}</h2>
+        <p class="dialog-intro">${stage.description}</p>
+        <div class="catalog-card selected" style="--terrain:${stage.theme.ground};--route:${stage.theme.road}">
+          ${stagePreview(stage).html}<strong>一圈 · ${(race.track.length / 1000).toFixed(2)} KM</strong>
+          <span class="catalog-description">从彩铅门出发，穿越两座书本隧道和一座立交桥。三座直尺跳台前摆正车头，加速腾空，落地后再转向。</span>
+        </div>${back}`;
+    }
+  }
   if (race.isFree) return freeDialog(type, race);
   if (!race.isMixed) return null;
   if (type === 'controls') return `<span class="eyebrow">${EVENTS[race.eventId].name}</span><h2>混合竞速规则</h2><p class="dialog-intro">${mixedRules}</p><div class="controls-list">${[
@@ -159,7 +186,7 @@ export function competitionDialog(type: string, race: Race, formatTime: (n: numb
     ['SPACE', race.isAircraft ? '上升' : race.isLongboard ? '低速站立横刹，高速手刹' : '手刹漂移'], ['SHIFT', race.isLongboard ? '收身并喷射氮气' : '加速'],
     ...(race.vehicleMode === 'car' && !race.isAircraft ? [['Q / E', '按住从左侧 / 右侧看车，松开恢复']] : []),
     ...(race.isAircraft ? [['Q', '下降'], ['双击空格', '翻滚闪避']] : race.isLongboard ? [['F', '按住俯冲'], ['G', '只喷射氮气'], ['Q', '切换站姿'], ['X', '站立刹滑']] : [])]),
-    ['R', '救援 · +5 秒罚时'], ['ESC / P', '暂停 / 继续'], ['C', race.followCameraKey ? '跟随 / 近距 / 贴身 / 低位' : '切换镜头'],
+    ['R', '救援 · +5 秒罚时'], ['ESC / P', '暂停 / 继续'], ['C', race.isMini ? '跟随 / 俯视 / 斜上方 / 近距 / 贴身 / 低位' : race.followCameraKey ? '跟随 / 近距 / 贴身 / 低位' : '切换镜头'],
   ].map(([key, value]) => `<div><kbd>${key}</kbd><strong>${value}</strong></div>`).join('')}</div><p class="driver-tip">混合竞速按地图、载具、难度和油门设置分别保存最佳用时。</p>${back}`;
   if (type === 'stage') return `<span class="eyebrow">${EVENTS[race.eventId].name} / COURSES</span><h2>选择混合竞速地图</h2><p class="dialog-intro">${EVENTS[race.eventId].brief} 此处仅列出适用地图。</p><div class="catalog-grid">${competitionCourses(race).map(stage => {
     const preview = stagePreview(stage);

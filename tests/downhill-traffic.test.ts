@@ -58,7 +58,7 @@ test('occasional uphill motorcycles and cars cycle independently across restarts
     assert.ok(drawn.length >= pool.length * 2);
     for (let i = 0; i + pool.length <= drawn.length; i += pool.length) {
       assert.deepEqual(new Set(drawn.slice(i, i + pool.length)), new Set(pool));
-      if (i) assert.notEqual(drawn[i], drawn[i-1]);
+      if (i && pool.length > 1) assert.notEqual(drawn[i], drawn[i-1]);
     }
   }
 });

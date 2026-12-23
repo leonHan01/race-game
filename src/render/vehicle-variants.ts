@@ -146,41 +146,7 @@ export function raidTread(side: number) {
   });
 }
 
-/** Raised soft top for the SOLAR roadster. */
-function addSoftTop(add: Add, detailed: boolean) {
-  // Fabric bows and a glazed rear curtain. Start exactly at the existing
-  // windscreen header. The last bow clears both fixed rollover hoops.
-  const bows: Point[] = [[.762,1.625,-.273],[.762,1.664,-.098],[.763,1.677,.223],
-    [.767,1.665,.434],[.775,1.625,.602],[.792,1.54,.772],[.825,1.309,1.13],[.852,1.148,1.394]];
-  const cloth = (i: number,x: number): Point => {
-    const [w,y,z] = bows[i];
-    return [x*w,y-.039*x*x-.027*x**8,z];
-  };
-  const span = detailed ? 12 : 6;
-  add('trim',surface(5,span,(u,v) => cloth(Math.round(5*u),2*v-1)),true);
-  add('glass',surface(1,span,(u,v) => cloth(5+u,.68*(2*v-1))),true);
-  add('trim',surface(1,span,(u,v) => cloth(6+u,2*v-1)),true);
-  for (const side of [-1,1]) {
-    // The side pane shares the curved A-pillar of blender-classics.py
-    // and the leading seam of the sail panel. Keep the sill level.
-    add('glass',surface(2,detailed ? 8 : 4,(u,v) => {
-      const [x,y] = cloth(Math.round(2*u),side);
-      const t = .225+.775*v;
-      const front = -.788+.515*t-.288*t*(1-t);
-      return [x+side*((.137*(1-t)+.084*t*(1-t))*(1-u)+.048*(1-v)*u),
-        1.128+(y-1.128)*v,front*(1-u)+u*(.223+.209*(1-v))];
-    },side>0),true);
-    add('trim',surface(1,3,(u,v) => cloth(5+u,side*(.68+.32*v)),side<0),true);
-    add('trim',surface(5,2,(u,v) => {
-      const [x,y,z] = cloth(2+Math.round(5*u),side);
-      return [x+side*.048*(1-v),1.113+(y-1.113)*v,z+(1-v)*(.209-.22*u)];
-    },side>0),true);
-    add('trim',tube(bows.slice(0,4).map((_,i) => cloth(i,side)),.021,5),true);
-  }
-}
-
-export function addRoadster(add: Add, detailed: boolean, animatedDriver: boolean, raised: boolean) {
-  if (raised) addSoftTop(add,detailed);
+export function addRoadster(add: Add, detailed: boolean, animatedDriver: boolean) {
   add('trim', box(1.28, 0.112, 1.046, 0, 0.774, 0));
   add('trim', fitting([1.475, 0.236, 0.261], [0, 1.072, -0.496], 0.061));
   add('trim', box(1.376, 0.404, 0.104, 0, 0.973, 0.515));

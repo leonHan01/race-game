@@ -91,6 +91,82 @@ JOINS = {
 }
 
 
+# The Exige has two closely spaced folds on opposite sides of the same
+# joint. Rebuild the neighbours and the profile constraints between passes.
+REFINEMENTS = {
+    'exigegt3': [(826, 502, -1670, 191, 174, 200, 49),
+                 (826, 502, -1670, 184, 184, 197, 34)],
+    'valkyrie': [(855, 556, -1961, 180, 165, 187, 40)],
+    'veyron': [(744, 830, 1915, 245, 173, 236, 34)],
+}
+
+
+# Local finish after the broader shoulder passes. Each row contains
+# (centre xyz, radii xyz, travel limit) in mm, smoothing iterations and
+# outward, upward and longitudinal support (mm) before limiting travel.
+# Centres and lateral offsets are mirrored about the car centreline.
+FINISH = {
+    'm4clubsport': [((1008, 874, 1854, 136, 132, 160, 13), 66, (3, 0, 0))],
+    'veyron': [((813, 838, 1833, 94, 86, 100, 4), 8, (1, 1, -1.5))],
+    'kz1r': [((815, 622, -1930, 169, 151, 189, 24), 105, (9, 9, -8))],
+    'mclarenvgt': [((910, 562, -2194, 169, 151, 189, 24), 105, (9, 9, -8))],
+    'scg003c': [((878, 622, -1981, 208, 196, 234, 24), 81, (4, 4, -3))],
+    'tomahawkx': [((927, 481, -2315, 169, 151, 189, 24), 105, (9, 9, -8))],
+    'xkrgt3': [((885, 664, -1998, 147, 136, 163, 18), 78, (4, 4, -4))],
+    'nismogt3': [((965, 684, -1913, 237, 220, 249, 26), 171, (15, 15, -12)),
+                 ((925, 770, 2144, 124, 119, 132, 6), 35, (3, 1, 2))],
+    'm720gt3': [((908, 617, -2067, 169, 151, 189, 24), 105, (9, 9, -8))],
+    'mega': [((795, 752, -2298, 202, 208, 254, 23), 127, (7, 7, -5))],
+    'tomahawkr': [((919, 481, -2322, 169, 151, 189, 24), 105, (9, 9, -8))],
+    'f488gt3': [((920, 589, -1961, 169, 151, 189, 24), 105, (9, 9, -8))],
+    'corvettecx': [((935, 563, -2108, 143, 130, 164, 16), 78, (6, 6, -5))],
+    'supragt500': [((848, 598, -1931, 169, 151, 189, 24), 105, (1, 2, 1))],
+    'missionx': [((878, 588, -2002, 143, 130, 164, 16), 78, (6, 6, -5))],
+    'z4gt3': [((899, 657, -1835, 124, 117, 141, 12), 58, (3, 3, -2))],
+    'brz': [((718, 578, -1822, 143, 130, 164, 16), 78, (1, 2, 1))],
+    'c7gt3r': [((862, 583, -2004, 143, 130, 164, 16), 78, (6, 6, -5))],
+    'avatr12': [((824, 758, -2115, 124, 117, 141, 12), 58, (3, 3, -2))],
+    # Carry the shoulder up to the deck on both shared 458 profiles.
+    'f458': [((777, 872, 1925, 190, 175, 204, 22), 36, (21, 0, 26)),
+             ((748, 902, 1817, 128, 117, 121, 8), 18, (1, 5, 1))],
+    'vantagegt3': [((852, 687, -1976, 143, 130, 164, 16), 78, (6, 6, -5))],
+    'fvision75': [((950, 572, -2094, 143, 130, 164, 16), 78, (6, 6, -5))],
+    'fvision': [((935, 541, -2060, 185, 194, 219, 18), 99, (4, 4, -3))],
+    'mcgt3': [((934, 659, -2040, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'corvettecxr': [((965, 571, -2185, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'vipergt3r': [((890, 645, -1929, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'a3sport': [((829, 751, -1916, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'g55gt3': [((876, 620, -1916, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'model3': [((810, 702, -1923, 144, 156, 161, 15), 82, (1, 1, 0))],
+    'jesko': [((926, 515, -2058, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'senna': [((879, 576, -2003, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'quartz': [((695, 683, -1771, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'jeskoabsolut': [((930, 516, -2053, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'chisel': [((823, 454, -2013, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'hevo2': [((919, 558, -2038, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'gtr': [((860, 733, 2136, 103, 90, 104, 4), 13, (2, 0, 1))],
+    'r35zero': [((860, 733, 2136, 103, 90, 104, 4), 13, (2, 0, 1))],
+    'nsxgt3': [((940, 634, -1954, 123, 109, 135, 11), 55, (4, 4, -3))],
+    'f296': [((924, 602, -2014, 151, 142, 167, 11), 42, (2, 2, -1))],
+    'temerario': [((921, 536, -2075, 104, 99, 125, 6), 32, (2, 2, -2))],
+    'grsupra': [((755, 565, -1874, 104, 99, 125, 6), 32, (2, 2, -2))],
+    'valkyrie': [((871, 568, -1977, 129, 110, 156, 9), 39, (3, 3, -2))],
+    'bugattivgt': [((954, 665, -2055, 104, 99, 125, 6), 32, (2, 2, -2))],
+    'jaguarsv': [((981, 648, -2405, 104, 99, 125, 6), 32, (2, 2, -2))],
+    'amggt': [((879, 696, -1833, 124, 109, 128, 7), 45, (1, 1, -1))],
+    'z06gt3': [((908, 610, -2088, 81, 75, 89, 3), 14, (1, 1, -1))],
+    'r8lms': [((852, 645, -2071, 81, 75, 89, 3), 14, (1, 1, -1))],
+    'exigegt3': [((831, 510, -1685, 106, 109, 121, 5), 21, (2, 2, -1))],
+    'slsgt3': [((830, 710, -2090, 81, 75, 89, 3), 14, (1, 1, -1))],
+    'tlxgt': [((838, 750, -2157, 81, 75, 89, 3), 14, (1, 1, -1))],
+    'rs01': [((835, 648, -2133, 166, 152, 172, 3), 12, (1, 1, -1))],
+    'grgt3': [((836, 691, -2166, 113, 98, 123, 3), 6, (1, 1, -1))],
+    'bentleygt3': [((851, 752, -2074, 81, 75, 89, 3), 14, (1, 1, -1))],
+    'b6gt3': [((835, 717, -2118, 100, 98, 110, 3), 11, (0, 0, 0))],
+    'rcfgt3': [((836, 772, -2127, 144, 130, 152, 3), 8, (1, 1, -1))],
+}
+
+
 def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
 
@@ -143,17 +219,56 @@ def _pin_profile(shift, original, tri, edges, counts, weight, i, j, separation):
 
 def fair_corners(doc, binary, key):
     if key in PATCHES:
-        _fair(doc, binary, key, PATCHES[key], False)
+        _fair(doc, binary, key, PATCHES[key], 'lamp')
     fair_joins(doc, binary, key)
 
 
 def fair_joins(doc, binary, key):
     """Apply only the seam pass to an asset with finished lamp seats."""
     if key in JOINS:
-        _fair(doc, binary, key, JOINS[key], True)
+        _fair(doc, binary, key, JOINS[key], 'join')
+    refine_shoulders(doc, binary, key)
+    polish_joins(doc, binary, key)
 
 
-def _fair(doc, binary, key, patches, join):
+def polish_joins(doc, binary, key):
+    """Apply the local finish once to a body with its shoulders already shaped."""
+    for patch, steps, support in FINISH.get(key, ()):
+        _fair(doc, binary, key, [patch], 'finish', steps, support)
+
+
+def refine_shoulders(doc, binary, key):
+    for patch in REFINEMENTS.get(key, ()):
+        _fair(doc, binary, key, [patch], 'shoulder')
+
+
+def _sweep_foil(shift, mirrored, side, labels, normal, inv):
+    # The retractable Veyron foil is a separate closed part. Follow its
+    # leading edge across the deck and ease the aft corners inwards in X.
+    # The fore/aft limits and the section height stay fixed.
+    x, y, z = mirrored.T
+    tip = (abs(x-735) < 1) & (abs(y-861) < 2) & (abs(z-2079) < 2)
+    surface = np.unique(labels[tip])
+    if len(surface) != 1:
+        raise ValueError('Missing Veyron foil tip')
+    wing = labels == surface[0]
+    if np.any(wing & ((y < 800) | (z < 1800))):
+        raise ValueError('Foil must be separate from the quarter panels')
+    span = np.clip((x-240)/495, 0, 1)
+    sweep = np.clip((z-1888)/191, 0, 1)
+    shift[wing, 0] = -side[wing]*span[wing]**1.6*sweep[wing]*69
+
+    # Inverse transpose of the lateral taper, keeping the sharp cap splits.
+    active = wing[inv] & (sweep[inv] > 0)
+    k = inv[active]
+    n = normal[active].astype(float)/32767
+    n[:, 0] /= 1-(69*1.6/495)*span[k]**.6*sweep[k]
+    n[:, 2] += (69/191)*side[k]*span[k]**1.6*n[:, 0]
+    normal[active] = np.rint(unit(n)*32767)
+
+
+def _fair(doc, binary, key, patches, stage, steps=48, support=None):
+    join = stage != 'lamp'
     body = next(n for n in doc['nodes'] if n['name'] == key+'_body')
     parts = doc['meshes'][body['mesh']]['primitives']
     part = next(p for p in parts if doc['materials'][p['material']]['name'] == 'Paint_'+key)
@@ -245,7 +360,9 @@ def _fair(doc, binary, key, patches, join):
         # Support the thin painted lip below the open rear duct.
         p[:, 2] += weight*16
     # Inverse edge lengths avoid pulling dense edge loops into sparse panels.
-    for _ in range(48):
+    if stage == 'shoulder':
+        steps = 205 if key == 'exigegt3' else 135
+    for _ in range(steps):
         p[idx] += .55*weight[idx, None]*(average(p)-p[idx])
         balance(p)
     # Bound travel near the optics without a hard step at the limit.
@@ -254,7 +371,26 @@ def _fair(doc, binary, key, patches, join):
     if not join and key == 'p1':
         shift[:, 1:] *= np.clip((810-y)/75, 0, 1)[:, None]
         shift[z > 0, 1:] = 0
-    if join:
+    if support is not None:
+        outward, rise, reach = support
+        shift[:, 0] += side*weight*outward
+        shift[:, 1] += weight*rise
+        shift[:, 2] += weight*reach
+    elif stage == 'shoulder' and key == 'veyron':
+        # Carry the shoulder towards the foil without raising the deck
+        # through it or changing the round lamp seats below.
+        x = mirrored[:, 0]
+        shift *= .18
+        shift[:, 1] += 14*weight*np.exp(
+            -((x-661)/98)**2 - ((y-840)/75)**2 - ((z-1897)/78)**2)
+        shift[:, 0] += 10*side*weight*np.exp(
+            -((x-797)/93)**2 - ((y-826)/66)**2 - ((z-1839)/61)**2)
+    elif stage == 'shoulder':
+        # Compensate for shrinkage at the convex turn under the headlight.
+        shift[:, 0] += side*weight*11
+        shift[:, 1] += weight*11
+        shift[:, 2] -= weight*9
+    elif join:
         _support_joins(shift, patches, mirrored, side, weight)
     shift /= np.sqrt(1+(np.linalg.norm(shift, axis=1)/limit)**2)[:, None]
     if join:
@@ -279,6 +415,8 @@ def _fair(doc, binary, key, patches, join):
         shift *= fade[:, None]
     else:
         raise ValueError('Folded paint on '+key)
+    if stage == 'shoulder' and key == 'veyron':
+        _sweep_foil(shift, mirrored, side, labels, normal, inv)
     pos[:] += shift[inv]*.001
     doc['accessors'][attrs['POSITION']].update(min=pos.min(axis=0).tolist(), max=pos.max(axis=0).tolist())
 

@@ -21,12 +21,12 @@ test('retired layouts are absent from both catalogues and old preferences resolv
 });
 
 test('playable course numbers stay consecutive', () => {
-  assert.equal(STAGES.length, 26);
-  assert.equal(STAGES.filter(stage => stage.closed).length, 15);
+  assert.equal(STAGES.length, 27);
+  assert.equal(STAGES.filter(stage => stage.closed).length, 16);
   assert.equal(STAGES.filter(stage => stage.jumps?.length).length, 3);
   assert.equal(STAGES.filter(stage => stage.venue).length, 2);
   assert.equal(STAGES.filter(stage => stage.grandstands).length, 6);
-  assert.equal(FREE_MAPS.length, 49);
+  assert.equal(FREE_MAPS.length, 50);
   assert.ok(STAGES.slice(0, 11).every(stage => stage.velocity || stage.grandstands));
   assert.ok(!STAGES.some(stage => stage.coaster));
   assert.equal(FREE_MAPS.filter(stage => stage.velocity).length, 10);

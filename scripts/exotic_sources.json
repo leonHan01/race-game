@@ -118,23 +118,6 @@
     "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-108/f70732dbd53c4c9daef0b9904d51dd5a.glb",
     "sha256": "213dca96a2f9498d02b7575bc4333e3bceed01b8d010b9bc0f365047a4950cce"
   },
-  "zonda": {
-    "file": "zonda.glb",
-    "author": "Yuniesque",
-    "original": "Ria_Xana (https://sketchfab.com/Ria_Xana)",
-    "source": "https://sketchfab.com/3d-models/pagani-zonda-revolucion-86a9a131abc74ceea43608851c759cc6",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-133/86a9a131abc74ceea43608851c759cc6.glb",
-    "sha256": "76474a9df09714487aefbc7be3ea9eeaa3af8c9cc4f7dbee842e279aadb31dc6"
-  },
-  "gemera": {
-    "file": "gemera.glb",
-    "author": "ALIEEEN",
-    "original": "Desiccated_Lemon (https://sketchfab.com/Desiccated_Lemon)",
-    "source": "https://sketchfab.com/3d-models/free-koenigsegg-gemera-8bae74bd359940508717afb5c1f212a3",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-148/8bae74bd359940508717afb5c1f212a3.glb",
-    "sha256": "0f5265c7ce5c54e01533582da2d2a6802a89023810a67c3c0c1a0f07cd3bf6e8",
-    "touring": true
-  },
   "amgone": {
     "file": "amg-project-one.glb",
     "author": "srush651",
@@ -144,15 +127,6 @@
     "sha256": "819fe5764bc40a2fc2879b756c8936ed4319587f17dac6fa98802aada320f568",
     "touring": true
   },
-  "miura": {
-    "file": "miura.glb",
-    "author": "the 86 guy",
-    "original": "the_86_guy (https://sketchfab.com/the_86_guy)",
-    "source": "https://sketchfab.com/3d-models/1966-lamborghini-miura-3484b0ddb0254da5bdd3c564ab3776e8",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-007/3484b0ddb0254da5bdd3c564ab3776e8.glb",
-    "sha256": "324c6780e167ef8e782b67208ee537f583f2d16440c2b3d757adb49a49d5e7ac",
-    "touring": true
-  },
   "one1": {
     "file": "one-1.glb",
     "author": "jkazulyblanco",
@@ -160,15 +134,6 @@
     "source": "https://sketchfab.com/3d-models/koenigsegg-one1-low-poly-8d253a7f43404113838d72c7fc9cfa94",
     "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-032/8d253a7f43404113838d72c7fc9cfa94.glb",
     "sha256": "b4218693cce2a1b0e7cd9eb82ae879852b5011f2d52d4b3d7ec9858e7735e5dc",
-    "touring": true
-  },
-  "rimac": {
-    "file": "rimac-concept-one.glb",
-    "author": "aizataizma",
-    "original": "aizataizma (https://sketchfab.com/aizataizma)",
-    "source": "https://sketchfab.com/3d-models/rimac-concept-one-31d8d36e371643d1a6cbd21a21a3de25",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-046/31d8d36e371643d1a6cbd21a21a3de25.glb",
-    "sha256": "eaf9fe7d756e49eacf3903948e6403d0281a9599063e970b36a5daedcf335d26",
     "touring": true
   },
   "cayman": {
@@ -216,15 +181,6 @@
     "sha256": "fea02483c1d0677f9a827399c5327ab357e744d1e51c76f8dffc5cc2f7b8f7b0",
     "touring": true
   },
-  "fordgt": {
-    "file": "ford-gt.glb",
-    "author": "38 grados",
-    "original": "38 grados (https://sketchfab.com/somos.alta)",
-    "source": "https://sketchfab.com/3d-models/ford-gt-3a5265296fb848ac8f136e6d4e665811",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-013/3a5265296fb848ac8f136e6d4e665811.glb",
-    "sha256": "f6e6bb8916378b93bb3bf4bad803b7c19782a69ea52b4ad3b1c8fd6bf2be6ce0",
-    "touring": true
-  },
   "m570s": {
     "file": "570s.glb",
     "author": "sebastian33",
@@ -243,15 +199,6 @@
     "sha256": "d3f92c92dae8d5defca828a6ee79b7886aaea96ee83f7b43d598578f049d2233",
     "touring": true
   },
-  "mx5": {
-    "file": "mx5.glb",
-    "author": "Atlas",
-    "original": "Atlas (https://sketchfab.com/Atlasmodels)",
-    "source": "https://sketchfab.com/3d-models/miata-0f95e680f0274a3f84860f99a245c1e5",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-085/0f95e680f0274a3f84860f99a245c1e5.glb",
-    "sha256": "154b3c696cde9bd95694823097051507281b0361166decc88f3ce23f1e68764a",
-    "touring": true
-  },
   "r35nismo": {
     "file": "gt-r-nismo.glb",
     "author": "JandroS",
@@ -259,15 +206,6 @@
     "source": "https://sketchfab.com/3d-models/nissan-gtr-nismo-3b9783a52c754dbba6f7e08bb27c89a3",
     "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-148/3b9783a52c754dbba6f7e08bb27c89a3.glb",
     "sha256": "a1d229c7da94733fd996176e52eb87612e42c961ec0f03d829a942a66413762a",
-    "touring": true
-  },
-  "wrxsti": {
-    "file": "impreza-wrx.glb",
-    "author": "David_Holiday",
-    "original": "David_Holiday (https://sketchfab.com/David_Holiday)",
-    "source": "https://sketchfab.com/3d-models/subaru-impreza-wrx-07afb3b74d5e4c78832c6ab91e5d93a1",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-032/07afb3b74d5e4c78832c6ab91e5d93a1.glb",
-    "sha256": "7e7671c32b410cf19fc1374a1b2c6cf3cbc4cce478714e7e32a1f49649e1aa77",
     "touring": true
   }
 }

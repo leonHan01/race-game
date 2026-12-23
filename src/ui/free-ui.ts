@@ -44,7 +44,7 @@ function vehicleCards(race: Race, group: typeof groups[number]) {
       : v.engineSound ? `${motorSpecs(v)}<br>${chassis}`
       : `${v.topSpeed} KM/H · ${chassis}`;
     return `<button class="catalog-card vehicle-card ${selected ? 'selected' : ''}" data-vehicle="${v.id}" data-mode="${group.mode}"
-      aria-pressed="${selected}" title="${v.description}" ${race.isMixed && race.phase !== 'menu' ? 'disabled' : ''}>
+      aria-pressed="${selected}" title="${v.description}" ${!race.isFree && race.phase !== 'menu' ? 'disabled' : ''}>
       ${flying ? aircraftThumbnail(v) : vehicleThumbnail(v)}<span class="offroad-info">
         <strong>${v.name}</strong><span class="offroad-type">${v.type}${v.engineSound ? ' · ' + v.engineSound.name : ''}</span>
         <span class="catalog-description">${v.description}</span><span class="catalog-specs">${details}</span>
@@ -52,16 +52,21 @@ function vehicleCards(race: Race, group: typeof groups[number]) {
   }).join('');
 }
 
+const miniGroups = groups.filter(group => group.mode === 'classic' || group.mode === 'mountain');
+const garageGroups = (race: Race) => race.isMini ? miniGroups : groups;
+
 function activeGroup(race: Race) {
   return groups.find(group => (group.mode === 'flight') === Boolean(race.isAircraft) && group.vehicles.some(v => v.id === race.vehicleId)) ?? groups[0];
 }
 
 export function vehicleGarage(race: Race) {
   const current = activeGroup(race);
-  const title = race.isMixed ? '选择参赛载具' : race.phase === 'menu' ? '选择载具' : '原地切换载具';
-  return `<header><span class="eyebrow">${race.isMixed ? 'MIXED RACE' : 'FREE ROAM'}</span><h2>${title}</h2></header>
+  const title = race.isMini ? '选择玩具车' : race.isMixed ? '选择参赛载具' : race.phase === 'menu' ? '选择载具' : '原地切换载具';
+  return `<header class="garage-heading">
+      <div><span class="eyebrow">${race.isMini ? 'DESKTOP GP' : race.isMixed ? 'MIXED RACE' : 'FREE ROAM'}</span><h2>${title}</h2></div>
+    </header>
     <div class="stage-filters free-categories" role="group" aria-label="载具类别">
-      ${groups.map((group, i) => `<button data-free-category="${i}" aria-pressed="${group === current}">${group.label}<span>${group.vehicles.length}</span></button>`).join('')}
+      ${garageGroups(race).map((group, i) => `<button data-free-category="${i}" aria-pressed="${group === current}">${group.label}<span>${group.vehicles.length}</span></button>`).join('')}
     </div>
     <div class="catalog-grid offroad-grid">${vehicleCards(race, current)}</div>`;
 }
@@ -70,6 +75,7 @@ export function vehicleGarage(race: Race) {
 export function bindFreeGarage(dialog: HTMLDialogElement, race: Race) {
   const buttons = dialog.querySelectorAll<HTMLButtonElement>('[data-free-category]');
   const current = activeGroup(race);
+  const groups = garageGroups(race);
   buttons.forEach((button, i) => button.addEventListener('click', () => {
     const grid = dialog.querySelector<HTMLElement>('.catalog-grid')!;
     dialog.querySelector('.garage-tools')?.classList.toggle('hidden', groups[i] !== current);

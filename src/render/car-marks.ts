@@ -45,7 +45,7 @@ export class CarMarks extends SkidMarks {
       if (i < 2) wheels[i].getWorldPosition(point);
       const x = point.x - offsetX, z = point.z - offsetZ;
       if (race.isPass && creekDepth(x, z) > .01) continue;
-      if (i < 2) point.y = race.track.surfaceHeight(x, z) + .065;
+      if (i < 2) point.y = race.track.surfaceHeight(x, z, race.isMini ? pose.distance : undefined) + .065;
       this.strengths[i] = strength;
     }
     this.drawContacts(this.contacts, 4, this.strengths, pose.elapsed);

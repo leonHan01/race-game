@@ -1,5 +1,6 @@
 /** Orthographic mesh inspection, no game, browser, canvas, GPU or Blender.
  * node --import tsx scripts/vehicle-elevations.ts /tmp/views [body ids...]
+ * Add --rear-check for a matched pair of low rear corners per body.
  * Set VEHICLE_SNAPSHOT to a flat folder of earlier GLBs for comparison.
  * The neutral finish exposes panel shape independently of the selected wrap.
  */
@@ -18,19 +19,21 @@ import { shapeSideProfile } from '../src/render/side-profile.ts';
 import { pressUndertray } from '../src/render/undertray.ts';
 
 const [out, ...selected] = process.argv.slice(2);
+const rearCheck = selected.includes('--rear-check');
+if (rearCheck) selected.splice(selected.indexOf('--rear-check'),1);
 if (!out) throw Error('Supply a destination folder');
 mkdirSync(out, {recursive:true});
 const loader = new GLTFLoader();
 async function load(v: VehicleDefinition) {
   if (v.suspension || roadSpec(v)) {
     const snapshot = process.env.VEHICLE_SNAPSHOT;
-    const file = snapshot ? snapshot + '/' + (v.edition ?? v.id)
+    const file = snapshot ? snapshot + '/' + (v.bodyAsset ?? v.edition ?? v.id)
       : 'public' + (v.suspension ? '/offroad/' + v.id : roadAssetPath(v));
     const asset = await loader.parseAsync(Uint8Array.from(readFileSync(file + '.glb')).buffer, '');
     if (!v.suspension) {
       if (v.velocity) fitVelocityBody(asset.scene, v);
       const body = asset.scene.getObjectByName((v.edition ?? v.id) + '_body')!;
-      finishCoachwork(body, v.edition ?? v.id);
+      finishCoachwork(body, v.edition ?? v.id, v.bodyAsset);
       asset.scene.traverse(node => {
         if (node instanceof THREE.Mesh && node.parent === body && node.material.name === 'Graphite') {
           pressUndertray(node.geometry, v);
@@ -81,14 +84,15 @@ async function load(v: VehicleDefinition) {
 
 // A depth buffer and interpolated vertex lighting suffice for checking shapes.
 // Render at twice the delivery size. Each row has one common pixels/metre scale.
-const width = 2000, height = 440;
-function inspect(scene: THREE.Group) {
+const width = rearCheck ? 224 : 2000, height = rearCheck ? 154 : 440;
+function inspect(scene: THREE.Group, side = 0, radius = .34) {
   const bounds = new THREE.Box3();
   scene.traverseVisible(node => {
     if (node instanceof THREE.Mesh) bounds.expandByObject(node, true);
   });
   const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
-  const scale = Math.min(390/size.y, 488/size.x, 930/size.z);
+  const scale = side ? Math.min(123,47/radius) : Math.min(390/size.y, 488/size.x, 930/size.z);
+  if (side) center.set(0,bounds.min.y+(height/2-6)/scale,bounds.max.z-(width/2-12)/scale);
   const rgb = new Uint8Array(width*height*3).fill(235);
   const depth = new Float32Array(width*height).fill(-Infinity);
   // Keep a separate nearest-pane buffer. Opposite windows and overlapping
@@ -97,7 +101,8 @@ function inspect(scene: THREE.Group) {
   const tint = new Uint8Array(width*height*4);
   const point = new THREE.Vector3(), normal = new THREE.Vector3();
   const light = new THREE.Vector3(.36,.74,.56).normalize();
-  for (const [x0,angle] of [[255,Math.PI],[1000,-Math.PI/2],[1745,0]]) {
+  const views = side ? [[width/2,side*Math.PI/2]] : [[255,Math.PI],[1000,-Math.PI/2],[1745,0]];
+  for (const [x0,angle] of views) {
     const view = new THREE.Matrix4().makeRotationY(angle);
     scene.traverseVisible(node => {
       if (!(node instanceof THREE.Mesh)) return;
@@ -114,7 +119,7 @@ function inspect(scene: THREE.Group) {
         const j = 6*i;
         point.fromBufferAttribute(p,i).applyMatrix4(node.matrixWorld).sub(center).applyMatrix4(view);
         normal.fromBufferAttribute(n,i).applyNormalMatrix(nm);
-        a[j] = x0 + scale*point.x;
+        a[j] = x0 + scale*point.x*(side || 1);
         a[j+1] = height/2 - scale*point.y;
         a[j+2] = point.z;
         const shine = Math.max(0,normal.y*normal.z*2);
@@ -133,9 +138,9 @@ function inspect(scene: THREE.Group) {
         const x=a[j], y=a[j+1], dx=a[k]-x, dy=a[k+1]-y, ex=a[l]-x, ey=a[l+1]-y;
         const determinant = dx*ey-dy*ex;
         if(Math.abs(determinant)<.00001) continue;
-        const right=Math.floor(Math.max(x,a[k],a[l])), bottom=Math.floor(Math.max(y,a[k+1],a[l+1]));
-        const left=Math.ceil(Math.min(x,a[k],a[l]));
-        for(let row=Math.ceil(Math.min(y,a[k+1],a[l+1]));row<=bottom;row++) for(let col=left;col<=right;col++){
+        const right=Math.min(width-1,Math.floor(Math.max(x,a[k],a[l]))), bottom=Math.min(height-1,Math.floor(Math.max(y,a[k+1],a[l+1])));
+        const left=Math.max(0,Math.ceil(Math.min(x,a[k],a[l])));
+        for(let row=Math.max(0,Math.ceil(Math.min(y,a[k+1],a[l+1])));row<=bottom;row++) for(let col=left;col<=right;col++){
           const u=((col-x)*ey-(row-y)*ex)/determinant, v=((row-y)*dx-(col-x)*dy)/determinant;
           if(u<0 || v<0 || u+v>1) continue;
           const z=(1-u-v)*a[j+2]+u*a[k+2]+v*a[l+2], index=row*width+col;
@@ -164,11 +169,14 @@ function inspect(scene: THREE.Group) {
 
 const done = new Set<string>();
 for(const v of [...VEHICLES,...OFFROAD_VEHICLES]){
-  const id = v.velocity ? v.id : v.edition ?? v.id;
+  const id = v.velocity ? v.id : v.bodyAsset ?? v.edition ?? v.id;
   if(v.mode !== 'car' || done.has(id) || selected.length && !selected.includes(id)) continue;
   const scene = await load(v);
   scene.updateMatrixWorld(true);
-  writeFileSync(out+'/'+id+'.ppm',inspect(scene));
+  if (rearCheck) {
+    const radius = v.suspension?.radius ?? roadSpec(v)?.radius;
+    for (const side of [-1,1]) writeFileSync(out+'/'+id+'-'+(side<0?'left':'right')+'.ppm',inspect(scene,side,radius));
+  } else writeFileSync(out+'/'+id+'.ppm',inspect(scene));
   disposeObject(scene);
   done.add(id);
 }

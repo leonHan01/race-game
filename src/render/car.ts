@@ -1,3 +1,5 @@
+import { fitLampAssemblies } from './lamp-fit';
+import { addLampCovers } from './lamp-covers';
 import { rimMaterial } from './tyre-surface';
 import type { WheelTravel } from './wheel-travel';
 import { Driver } from './driver';
@@ -8,7 +10,7 @@ import { LongboardRider } from './longboard';
 import * as THREE from 'three';
 import { LIVERIES, settings } from '../settings';
 import { applyVehiclePaint } from './vehicle-paint';
-import { getVehicle, roadSpec, type VehicleDefinition } from '../content/vehicles';
+import { DEFAULT_CAR, getVehicle, roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials, wheelLayout, playerWheelYaw, WHEEL_RADIUS, carExhaustPorts, REAR_PLATE } from './vehicle-model';
 import { MountainBike } from './mountain-bike';
 import { Motorcycle } from './motorcycle';
@@ -35,7 +37,7 @@ export class RallyCar {
   private readonly hubs: THREE.Group[] = [];
   private materials = createVehicleMaterials(LIVERIES[0].color, LIVERIES[0].accent);
 
-  constructor(readonly vehicle: VehicleDefinition = getVehicle('falcon')) {
+  constructor(readonly vehicle: VehicleDefinition = getVehicle(DEFAULT_CAR)) {
     this.group.scale.set(...vehicle.scale);
     this.group.add(this.suspension);
     const g = this.suspension;
@@ -60,6 +62,8 @@ export class RallyCar {
     }
     this.driver = new Driver(vehicle);
     const body = buildVehicleBody(vehicle, this.materials, 'player', this.hubs, true);
+    fitLampAssemblies(body,vehicle);
+    addLampCovers(body,vehicle);
     // Only rubber uses a normal map. Decals, plates and wheels are separate meshes.
     for (const part of body.children) {
       if (part instanceof THREE.Mesh && part.material !== this.materials.rubber) part.geometry.deleteAttribute('uv');

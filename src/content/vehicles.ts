@@ -15,11 +15,11 @@ export type RoadAxle = Pick<typeof sports.m4, 'halfTrack' | 'radius' | 'width'>;
 export type VehicleMode = 'bicycle' | 'car' | 'motorcycle' | 'longboard';
 type EditionModel = keyof typeof editions;
 type EditionId = { [K in EditionModel]: keyof typeof editions[K]['liveries'] }[EditionModel];
-export type VehicleId = VelocityId | EditionId | keyof typeof formulaWraps | 'mtb' | keyof typeof legends | keyof typeof racers | keyof typeof audi | keyof typeof sports | keyof typeof exotics | keyof typeof electric | keyof typeof offroad | 'falcon' | 'swift' | 'comet' | 'nomad' | 'thunder' | 'vortex' | 'summit'
+export type VehicleId = 'amggtcc' | VelocityId | EditionId | keyof typeof formulaWraps | 'mtb' | keyof typeof legends | keyof typeof racers | keyof typeof audi | keyof typeof sports | keyof typeof exotics | keyof typeof electric | keyof typeof offroad | 'falcon' | 'swift' | 'comet' | 'nomad' | 'thunder' | 'vortex' | 'summit'
   | 'mtb-xc' | 'mtb-enduro' | 'mtb-fat' | 'mtb-truss' | 'mtb-beam' | 'mtb-arc' | 'mtb-reign' | 'mtb-big-nine' | 'mtb-p8'
   | 'mtb-mu-p10' | 'mtb-mu-p9' | 'mtb-k3' | 'mtb-stumpjumper' | 'mtb-zaskar' | 'mtb-super-v'
   | 'mtb-attitude' | 'mtb-y33' | 'mtb-857' | 'mtb-san-andreas' | 'mtb-atx770' | 'mtb-duke600'
-  | 'neon' | 'coast' | 'dune' | 'solar' | 'relay' | 'pulse'
+  | 'neon' | 'coast' | 'relay' | 'pulse'
   | 'manta' | 'kestrel' | 'specter' | 'lancer' | 'tomcat' | 'j20' | 'su35' | 'rafale' | 'f35a' | 'skyboard' | 'carpet' | 'cloud' | 'sword'
   | 'apex' | 'trail' | 'ember' | 'iron' | 'north'
   | 'longboard' | 'breeze' | 'needle' | 'switchblade' | 'carbon' | 'endurance';
@@ -50,13 +50,13 @@ export interface VehicleDefinition {
   velocity?: VelocitySetup;
   gears?: number;
   electric?: typeof electric.model3 & { driver?: typeof sports.amggt.driver; roofHeight?: number };
-  racer?: typeof racers.chisel & {
+  racer?: typeof racers.anvil & {
     rearAxle?: RoadAxle;
     roofHeight?: number;
     driver?: { x: number; y: number; z: number; scale?: number };
   };
-  audi?: typeof audi.a6l;
-  sports?: typeof sports.m4 & {
+  audi?: typeof audi.a7;
+  sports?: Omit<typeof sports.m4, 'roofHeight' | 'sideExhaust'> & {
     exhaustLayout?: 'up' | 'left' | 'triple' | 'quad';
     rearAxle?: RoadAxle; driver?: typeof sports.amggt.driver; roofHeight?: number;
     /** For side outlets exhaustX is the lip and exhaustInset is measured inwards from it. */
@@ -68,50 +68,14 @@ export type MotorVehicle = VehicleDefinition & { torque: number; engineSound: En
 export const fuelRoadSpec = (vehicle: VehicleDefinition) => vehicle.racer ?? vehicle.audi ?? vehicle.sports;
 export const roadSpec = (vehicle: VehicleDefinition) => fuelRoadSpec(vehicle) ?? vehicle.electric;
 export const roadRearAxle = (vehicle: VehicleDefinition) => vehicle.racer?.rearAxle ?? vehicle.sports?.rearAxle;
-export const roadAssetPath = (vehicle: VehicleDefinition) => vehicle.velocity ? `/${vehicle.velocity.folder}/${vehicle.edition}`
+export const roadAssetPath = (vehicle: VehicleDefinition) => vehicle.velocity ? `/${vehicle.velocity.folder}/${vehicle.id === 'jetv8' || vehicle.id === 'laferrari' ? vehicle.id : vehicle.edition}`
   : vehicle.edition === 'kite' ? '/racers/kite'
   : vehicle.edition ? `/editions/${vehicle.bodyAsset ?? vehicle.edition}` : `/${vehicle.racer ? 'racers' : vehicle.audi ? 'audi' : vehicle.sports ? 'sports' : 'electric'}/${vehicle.id}`;
 
 export const PROCEDURAL_VEHICLES: readonly MotorVehicle[] = [
-  { id: 'swift', mode: 'car', name: 'SWIFT F2', type: '前驱小钢炮', drive: 'FWD', body: 'hatch',
-    description: '轻巧、抓地力强、甩尾温和。适合入门与狭窄弯道。', power: 210, weight: 1050, ...motors.swift,
-    acceleration: 13, braking: 36, steering: 1.1, grip: 1.22, drift: 0.64, durability: 0.9, offroadDrag: 1.12, scale: [0.8,0.816,0.9] },
-  { id: 'falcon', mode: 'car', name: 'FALCON R4', type: '四驱拉力车', drive: 'AWD', body: 'hatch',
-    description: '加速、转向与漂移均衡。能适应所有赛段的全能赛车。', power: 300, weight: 1230, ...motors.falcon,
-    acceleration: 14, braking: 34, steering: 1, grip: 1, drift: 1, durability: 1, offroadDrag: 1, scale: [0.858,0.851,1] },
-  { id: 'comet', mode: 'car', name: 'COMET RS', type: '后驱拉力跑车', drive: 'RWD', body: 'coupe',
-    description: '加速迅猛、车尾活跃、反应敏捷。大角度漂移需要及时反打。', power: 380, weight: 1180, ...motors.comet,
-    acceleration: 17, braking: 35, steering: 1.08, grip: 0.8, drift: 1.25, durability: 0.82, offroadDrag: 1.18, scale: [0.906,0.799,1.13] },
-  { id: 'nomad', mode: 'car', name: 'NOMAD T4', type: '四驱越野皮卡', drive: 'AWD', body: 'truck',
-    description: '耐损、擅长路肩行驶。车身较重，转向较慢，需要提前减速。', power: 340, weight: 1780, ...motors.nomad,
-    acceleration: 11.5, braking: 29, steering: 0.78, grip: 1.1, drift: 0.8, durability: 1.8, offroadDrag: 0.65, scale: [0.925,0.98,1.17] },
-  { id: 'thunder', mode: 'car', name: 'THUNDER V8', type: '复古后驱肌肉车', drive: 'RWD', body: 'muscle',
-    description: '长车头、四圆灯与双赛车条纹。直线加速强劲，甩尾幅度大，重车身需要提前制动与反打。', power: 460, weight: 1560, ...motors.thunder,
-    acceleration: 16, braking: 30, steering: 0.88, grip: 0.76, drift: 1.48, durability: 1.18, offroadDrag: 1.28, scale: [0.916,0.854,1.16] },
-  { id: 'vortex', mode: 'car', name: 'VORTEX GT', type: '中置后驱赛道超跑', drive: 'RWD', body: 'supercar',
-    description: '低伏座舱、侧进气与高尾翼。加速和制动出色，铺装路面抓地强；驶入路肩会明显减速。', power: 540, weight: 1120, ...motors.vortex,
-    acceleration: 19.2, braking: 41, steering: 1.16, grip: 1.28, drift: 0.82, durability: 0.68, offroadDrag: 1.55, scale: [0.926,0.722,1.14] },
-  { id: 'summit', mode: 'car', name: 'SUMMIT X4', type: '四驱远征 SUV', drive: 'AWD', body: 'suv',
-    description: '方正高顶、车顶行李架与越野护板。耐损、抓地稳定，路肩速度损失小，急弯需要更早收油。', power: 320, weight: 1960, ...motors.summit,
-    acceleration: 10.8, braking: 28, steering: 0.74, grip: 1.18, drift: 0.68, durability: 2.05, offroadDrag: 0.46, scale: [0.91,0.969,1.09] },
-  { id: 'neon', mode: 'car', name: 'NEON RX', type: '后驱翻灯跑车', drive: 'RWD', body: 'retro',
-    description: '翻起式方灯、低矮车顶和后窗百叶。车身轻，收油入弯时车尾灵活，适合连续漂移。', power: 275, weight: 1080, ...motors.neon,
-    acceleration: 15.6, braking: 35, steering: 1.19, grip: 0.86, drift: 1.37, durability: 0.84, offroadDrag: 1.23, scale: [0.849,0.788,1.04] },
-  { id: 'coast', mode: 'car', name: 'COAST W6', type: '四驱性能旅行车', drive: 'AWD', body: 'wagon',
-    description: '长车顶、独立后侧窗和车顶冲浪板。高速弯抓地稳定，出弯加速有力，发卡弯需提前减速。', power: 395, weight: 1650, ...motors.coast,
-    acceleration: 15.2, braking: 37, steering: 0.94, grip: 1.24, drift: 0.75, durability: 1.28, offroadDrag: 0.93, scale: [0.884,0.86,1.15] },
-  { id: 'dune', mode: 'car', name: 'DUNE XR', type: '四驱沙漠赛车', drive: 'AWD', body: 'raid',
-    description: '短座舱、带散热百叶的斜背后舱和车顶辅助灯。粗胎能应付松软路肩，低速转向比重型越野车灵活。', power: 430, weight: 1470, ...motors.dune,
-    acceleration: 16.2, braking: 32, steering: 0.99, grip: 1.03, drift: 1.12, durability: 1.66, offroadDrag: 0.38, scale: [0.977,1.015,1.11] },
-  { id: 'solar', mode: 'car', name: 'SOLAR S2', type: '后驱双座敞篷车', drive: 'RWD', body: 'roadster',
-    description: '黑色软篷、双防滚环与短车尾。车身轻巧，连续变向快，弯中大油门容易甩尾。', power: 235, weight: 985, ...motors.solar,
-    acceleration: 14.8, braking: 38, steering: 1.24, grip: 0.98, drift: 1.18, durability: 0.79, offroadDrag: 1.17, scale: [0.807,0.756,0.96] },
   { id: 'relay', mode: 'car', name: 'RELAY V5', type: '前驱高顶厢式赛车', drive: 'FWD', body: 'van',
     description: '前移驾驶舱、高顶货厢与对开尾门。直线稳定、车身耐撞，急弯前要留足制动距离。', power: 310, weight: 1890, ...motors.relay,
     acceleration: 11.9, braking: 29, steering: 0.81, grip: 1.09, drift: 0.62, durability: 1.74, offroadDrag: 0.87, scale: [0.908,0.921,1.19] },
-  { id: 'pulse', mode: 'car', name: 'PULSE P1', type: '后驱耐力赛原型车', drive: 'RWD', body: 'prototype',
-    description: '窄座舱、中央背鳍与宽幅尾翼。铺装高速弯抓地力强，制动灵敏，压上路肩时容易失速。', power: 620, weight: 960, ...motors.pulse,
-    acceleration: 20.2, braking: 43, steering: 1.11, grip: 1.38, drift: 0.71, durability: 0.57, offroadDrag: 1.82, scale: [0.952,0.735,1.18] },
   { id: 'apex', mode: 'motorcycle', name: 'APEX R600', type: '赛道运动摩托', drive: 'RWD', body: 'motorcycle',
     description: '低伏骑姿、迅猛加速、灵敏压弯。适合场馆与快弯，注意提前制动。', power: 128, weight: 190, ...motors.apex,
     acceleration: 21.5, braking: 39, steering: 1.25, grip: 1.12, drift: 0.5, durability: 0.62, offroadDrag: 1.05, scale: [1,1,1] },
@@ -143,38 +107,30 @@ export const ELECTRIC_VEHICLES: readonly MotorVehicle[] = [
     description: '四驱抓地稳定，较高的离地间隙适合铺装路与碎石混合赛段。', power: 487, weight: 2120, ...motors.g6,
     acceleration: 17.1, braking: 34, steering: 1.01, grip: 1.24, drift: .72, durability: 1.41, offroadDrag: .74,
     scale: [1,1,1], electric: electric.g6 },
-  { id: 'mega', mode: 'car', name: '理想 MEGA', type: '纯电旗舰 MPV', drive: 'AWD', body: 'van',
-    description: '长轴距、三排大座舱。直线稳健，发夹弯前要提早减速并放宽入弯路线。', power: 544, weight: 2785, ...motors.mega,
-    acceleration: 13.6, braking: 29, steering: .79, grip: 1.09, drift: .59, durability: 1.85, offroadDrag: .99,
-    scale: [1,1,1], electric: electric.mega },
   { id: 'p7', mode: 'car', name: '小鹏 P7', type: '第二代纯电轿跑', drive: 'AWD', body: 'coupe',
     description: '低车头、四辐轮圈和贯穿式灯带。转向灵敏，适合连续弯，出弯时四驱能快速提速。', power: 594, weight: 2150, ...motors.p7,
     acceleration: 19.8, braking: 39, steering: 1.13, grip: 1.21, drift: .97, durability: 1.08, offroadDrag: 1.31,
     scale: [1,1,1], electric: electric.p7 },
-  { id: 'avatr12', mode: 'car', name: '阿维塔 12', type: '纯电豪华轿跑', drive: 'AWD', body: 'coupe',
-    description: '无后窗溜背、圆盘轮圈和细长双尾灯。宽轮距让高速过弯更稳，重刹前要留足距离。', power: 578, weight: 2365, ...motors.avatr12,
-    acceleration: 18.7, braking: 37, steering: 1.01, grip: 1.26, drift: .81, durability: 1.22, offroadDrag: 1.27,
-    scale: [1,1,1], electric: electric.avatr12 },
 ];
 export const AUDI_VEHICLES: readonly MotorVehicle[] = [
-  { id: 'a6l', mode: 'car', name: '奥迪 A6L', type: '55 TFSI quattro · 长轴轿车', drive: 'AWD', body: 'sedan',
-    description: '长轴距让高速弯更稳，车尾不易滑出。入弯前提早减速，适合高速巡航。', power: 340, weight: 1980, ...motors.a6l,
-    acceleration: 16.1, braking: 36, steering: .98, grip: 1.2, drift: .79, durability: 1.35, offroadDrag: 1.04,
-    scale: [1,1,1], audi: audi.a6l },
   { id: 'a7', mode: 'car', name: '奥迪 A7 Sportback', type: '55 TFSI quattro · 溜背轿跑', drive: 'AWD', body: 'coupe',
     description: '低矮溜背，转向灵敏，制动有力。适合连续变向，急弯可以轻拉手刹带动车尾。', power: 340, weight: 1890, ...motors.a7,
     acceleration: 17.6, braking: 39, steering: 1.1, grip: 1.25, drift: .92, durability: 1.13, offroadDrag: 1.22,
     scale: [1,1,1], audi: audi.a7 },
 ];
-export const SPORTS_VEHICLES: readonly MotorVehicle[] = [
-  { id: 'm4', mode: 'car', name: '宝马 M4', type: '直六后驱轿跑', drive: 'RWD', body: 'coupe',
-    description: '双肾格栅和四出排气。轻点手刹就能带出车尾，适合用油门控制长弯漂移。', power: 510, weight: 1725, ...motors.m4,
-    acceleration: 18.1, braking: 37, steering: 1.12, grip: .96, drift: 1.34, durability: 1.07, offroadDrag: 1.21,
-    scale: [1,1,1], sports: sports.m4 },
-  { id: 'amggt', mode: 'car', name: '奔驰 AMG GT', type: '前中置 V8 跑车', drive: 'RWD', body: 'coupe',
+const safetyCar: MotorVehicle = { id: 'amggt', mode: 'car', name: '奔驰 AMG GT 安全车（原版）', type: '前中置 V8 跑车', drive: 'RWD', body: 'coupe',
     description: 'Black Series 安全车涂装，双风道机盖和双层尾翼。直道提速快，高速弯沉稳，出弯时逐渐加大油门。', power: 557, weight: 1640, ...motors.amggt,
     acceleration: 19.6, braking: 39, steering: 1.01, grip: 1.12, drift: 1.13, durability: 1.04, offroadDrag: 1.39,
-    scale: [1,1,1], sports: sports.amggt },
+    scale: [1,1,1], sports: sports.amggt };
+
+export const SPORTS_VEHICLES: readonly MotorVehicle[] = [
+  { id: 'm4', mode: 'car', name: '宝马 M4', type: '直六后驱轿跑', drive: 'RWD', body: 'coupe',
+    description: 'LMGT3 Evo 宽体、双层大尾翼和双侧排气。轻点手刹就能带出车尾，适合用油门控制长弯漂移。', power: 510, weight: 1725, ...motors.m4,
+    acceleration: 18.1, braking: 37, steering: 1.12, grip: .96, drift: 1.34, durability: 1.07, offroadDrag: 1.21,
+    scale: [1,1,1], sports: sports.m4 },
+  safetyCar,
+  { ...safetyCar, id: 'amggtcc', name: '奔驰 AMG GT 安全车（新版）',
+    description: '基于开放公路版车身改装，保留红黑安全车涂装和双层尾翼。与原版安全车共用驾驶参数。' },
   { id: 'p911', mode: 'car', name: '保时捷 911 Carrera S', type: '后置后驱跑车', drive: 'RWD', body: 'coupe',
     description: '圆形头灯和贯穿尾灯。短轴距让车头响应更快，制动有力，适合多弯山路。', power: 450, weight: 1515, ...motors.p911,
     acceleration: 18.8, braking: 42, steering: 1.23, grip: 1.29, drift: .97, durability: .91, offroadDrag: 1.41,
@@ -262,30 +218,14 @@ export const EXOTIC_VEHICLES: readonly MotorVehicle[] = [
     description: '楔形车头、贯穿车尾的扩散器和中置三出排气。七挡四驱，出弯能较早开油，高速弯里保持小幅转向。', power: 770, weight: 1520, ...motors.centenario,
     acceleration: 21.9, braking: 44, steering: 1.16, grip: 1.4, drift: .76, durability: .95, offroadDrag: 1.6,
     gears: 7, scale: [1,1,1], sports: { ...exotics.centenario, exhaustLayout: 'triple' } },
-  { id: 'zonda', mode: 'car', name: '帕加尼 Zonda Revolución', type: 'V12 赛道超跑', drive: 'RWD', body: 'supercar',
-    description: '车顶进气口、大尾翼和中置四出排气。轻量车身配六挡序列变速箱，制动点可以放晚，低挡出弯注意控制油门。', power: 800, weight: 1070, ...motors.zonda,
-    acceleration: 23.3, braking: 48, steering: 1.24, grip: 1.48, drift: 1.02, durability: .76, offroadDrag: 1.86,
-    gears: 6, scale: [1,1,1], sports: { ...exotics.zonda, exhaustLayout: 'quad' } },
-  { id: 'gemera', mode: 'car', name: '柯尼塞格 Gemera', type: '三缸混动四座超跑', drive: 'AWD', body: 'supercar',
-    description: '长车门和后排侧窗保留了四座布局。四驱出弯加速快，连续变向前要为长轴距留出空间。', power: 1700, weight: 1850, ...motors.gemera,
-    acceleration: 22.4, braking: 43, steering: 1.05, grip: 1.38, drift: 0.78, durability: 1, offroadDrag: 1.58,
-    gears: 8, scale: [1,1,1], sports: exotics.gemera },
   { id: 'amgone', mode: 'car', name: '奔驰 AMG Project ONE', type: 'V6 混动超跑', drive: 'AWD', body: 'supercar',
     description: '车顶进气道接上纵向背鳍。入弯先收油，越过弯心再用四驱把速度带出来。', power: 1063, weight: 1695, ...motors.amgone,
     acceleration: 22.1, braking: 46, steering: 1.18, grip: 1.42, drift: 0.74, durability: 1, offroadDrag: 1.58,
     gears: 7, scale: [1,1,1], sports: exotics.amgone },
-  { id: 'miura', mode: 'car', name: '兰博基尼 Miura 1966', type: '经典中置 V12', drive: 'RWD', body: 'supercar',
-    description: '低矮车鼻、圆灯和横向后窗百叶。五挡后驱，弯中保持油门平稳能减少甩尾。', power: 350, weight: 1292, ...motors.miura,
-    acceleration: 14.2, braking: 32, steering: 1.03, grip: 1.07, drift: 1.24, durability: 1, offroadDrag: 1.58,
-    gears: 5, scale: [1,1,1], sports: exotics.miura },
   { id: 'one1', mode: 'car', name: '柯尼塞格 One:1', type: '双涡轮 V8 超跑', drive: 'RWD', body: 'supercar',
     description: '环绕式风挡配大尾翼。动力集中在后轮，低挡先摆正方向再全油门。', power: 1360, weight: 1360, ...motors.one1,
     acceleration: 23.3, braking: 45, steering: 1.13, grip: 1.39, drift: 1.01, durability: 1, offroadDrag: 1.58,
     gears: 7, scale: [1,1,1], sports: exotics.one1 },
-  { id: 'rimac', mode: 'car', name: '锐马克 Concept One', type: '四电机超跑', drive: 'AWD', body: 'supercar',
-    description: '无换挡间隔的四轮电驱，短直道上响应很快。重刹时提前对准弯心。', power: 1224, weight: 1850, ...motors.rimac,
-    acceleration: 22.7, braking: 43, steering: 1.08, grip: 1.34, drift: 0.71, durability: 1, offroadDrag: 1.58,
-    scale: [1,1,1], electric: exotics.rimac },
   { id: 'cayman', mode: 'car', name: '保时捷 718 Cayman GT4', type: '中置水平对置六缸', drive: 'RWD', body: 'coupe',
     description: '紧凑轴距、侧进气口和固定尾翼。转向响应快，适合连续发卡弯。', power: 420, weight: 1420, ...motors.cayman,
     acceleration: 16.7, braking: 41, steering: 1.24, grip: 1.34, drift: 1.04, durability: 1, offroadDrag: 1.58,
@@ -306,10 +246,6 @@ export const EXOTIC_VEHICLES: readonly MotorVehicle[] = [
     description: '短车头和侧面进气板围绕中置引擎。四驱起步稳，适合中速连续弯。', power: 610, weight: 1595, ...motors.r8,
     acceleration: 19.4, braking: 41, steering: 1.14, grip: 1.31, drift: 0.83, durability: 1, offroadDrag: 1.58,
     gears: 7, scale: [1,1,1], sports: exotics.r8 },
-  { id: 'fordgt', mode: 'car', name: '福特 GT', type: 'V6 双涡轮超跑', drive: 'RWD', body: 'supercar',
-    description: '后舱两侧的拱桥连接车顶与后翼子板。直道提速快，入弯前留足制动空间。', power: 656, weight: 1485, ...motors.fordgt,
-    acceleration: 20.1, braking: 43, steering: 1.17, grip: 1.37, drift: 0.94, durability: 1, offroadDrag: 1.58,
-    gears: 7, scale: [1,1,1], sports: exotics.fordgt },
   { id: 'm570s', mode: 'car', name: '迈凯伦 570S', type: '中置 V8 跑车', drive: 'RWD', body: 'supercar',
     description: '车门向内收出侧进气通道。车身轻巧，适合用油门微调出弯方向。', power: 570, weight: 1440, ...motors.m570s,
     acceleration: 19.6, braking: 41, steering: 1.2, grip: 1.34, drift: 1.03, durability: 1, offroadDrag: 1.58,
@@ -318,10 +254,6 @@ export const EXOTIC_VEHICLES: readonly MotorVehicle[] = [
     description: '长发动机盖和后移座舱。直道巡航稳定，进急弯前要提早减速。', power: 517, weight: 1695, ...motors.dbs,
     acceleration: 16.6, braking: 38, steering: 1.01, grip: 1.22, drift: 1.06, durability: 1, offroadDrag: 1.58,
     gears: 6, scale: [1,1,1], sports: exotics.dbs },
-  { id: 'mx5', mode: 'car', name: '马自达 MX-5 Miata 宽体', type: '宽体轻量跑车', drive: 'RWD', body: 'coupe',
-    description: '短轴距配宽轮拱。低速弯转向轻快，适合练习用油门控制后轮滑移。', power: 184, weight: 1080, ...motors.mx5,
-    acceleration: 13.3, braking: 35, steering: 1.28, grip: 1.16, drift: 1.32, durability: 1, offroadDrag: 1.58,
-    gears: 6, scale: [1,1,1], sports: exotics.mx5 },
 ];
 
 export const RACING_VEHICLES: readonly MotorVehicle[] = [
@@ -329,30 +261,14 @@ export const RACING_VEHICLES: readonly MotorVehicle[] = [
     description: '开放式车轮、多层前翼与座舱保护环。制动和变向很快，压上路肩容易失速，尽量避免碰撞。', power: 718, weight: 805, ...motors.kite,
     acceleration: 21.2, braking: 45, steering: 1.28, grip: 1.42, drift: .63, durability: .48, offroadDrag: 1.96,
     scale: [1,1,1], racer: racers.kite },
-  { id: 'chisel', mode: 'car', name: 'CHISEL GT3', type: '中置宽体 GT 赛车', drive: 'RWD', body: 'supercar',
-    description: '低车头、宽轮拱与高位尾翼。高速弯抓地稳定，直道末端可以晚刹，出弯时逐步给油。', power: 585, weight: 1270, ...motors.chisel,
-    acceleration: 18.7, braking: 42, steering: 1.05, grip: 1.34, drift: .88, durability: .91, offroadDrag: 1.52,
-    scale: [1,1,1], racer: racers.chisel },
-  { id: 'quartz', mode: 'car', name: 'QUARTZ 4R', type: '短轴四驱拉力车', drive: 'AWD', body: 'hatch',
-    description: '四盏辅助灯、车顶进气口与短后悬。发夹弯转向轻快，驶过碎石路肩仍能有力加速。', power: 325, weight: 1165, ...motors.quartz,
-    acceleration: 15.9, braking: 35, steering: 1.23, grip: 1.13, drift: .97, durability: 1.22, offroadDrag: .59,
-    scale: [1,1,1], racer: racers.quartz },
   { id: 'anvil', mode: 'car', name: 'ANVIL 88', type: '后驱漂移皮卡', drive: 'RWD', body: 'truck',
     description: '低趴车身和货斗斜撑，后桥负载轻。大油门容易甩尾，适合用反打维持长弯漂移。', power: 528, weight: 1430, ...motors.anvil,
     acceleration: 17.4, braking: 32, steering: 1.02, grip: .72, drift: 1.55, durability: 1.19, offroadDrag: 1.31,
     scale: [1,1,1], racer: racers.anvil },
-  { id: 'laurel', mode: 'car', name: 'LAUREL 62', type: '复古双座敞篷赛车', drive: 'RWD', body: 'roadster',
-    description: '圆灯、低风挡和驾驶席防滚环。车身轻，转向灵活，适合收油入弯、轻点油门带出车尾。', power: 254, weight: 914, ...motors.laurel,
-    acceleration: 15.3, braking: 34, steering: 1.26, grip: .91, drift: 1.29, durability: .76, offroadDrag: 1.12,
-    scale: [1,1,1], racer: legends.laurel },
   { id: 'clipper', mode: 'car', name: 'CLIPPER LM', type: '长尾耐力赛车', drive: 'RWD', body: 'prototype',
     description: '水滴形座舱和长尾车身。加速强劲，高速弯转向平稳，窄弯要给车尾多留空间。', power: 598, weight: 1038, ...motors.clipper,
     acceleration: 19.7, braking: 39, steering: .96, grip: 1.29, drift: .86, durability: .81, offroadDrag: 1.62,
     scale: [1,1,1], racer: legends.clipper },
-  { id: 'spire', mode: 'car', name: 'SPIRE HX', type: '四驱爬山赛特改车', drive: 'AWD', body: 'hatch',
-    description: '宽体短轴、前分流板和双层尾翼。发夹弯出弯加速快，适合铺装山路，压上路肩容易损速。', power: 661, weight: 1095, ...motors.spire,
-    acceleration: 21.8, braking: 43, steering: 1.31, grip: 1.32, drift: .81, durability: .73, offroadDrag: 1.46,
-    scale: [1,1,1], racer: legends.spire },
   { id: 'mammoth', mode: 'car', name: 'MAMMOTH T16', type: '平头赛道卡车', drive: 'RWD', body: 'truck',
     description: '高位驾驶室、外露车架和大直径轮胎。车重耐撞，出弯提速有力，急弯前要提前制动。', power: 1120, weight: 5160, ...motors.mammoth,
     acceleration: 12.9, braking: 26, steering: .69, grip: 1.08, drift: .73, durability: 2.38, offroadDrag: 1.03,
@@ -373,12 +289,15 @@ export const EDITION_VEHICLES: readonly MotorVehicle[] = (Object.keys(editions) 
     drive: drive === 'AWD' ? 'AWD' : 'RWD', description, weight, power, scale: [1, 1, 1],
     ...motors[edition],
     acceleration: Math.min(26, 12 + 21 * ratio), braking: gt ? 47 : classic ? 34 : 42,
-    steering: 1.16 + (1.35 - spec.halfBase) * .58,
+    // Keep the Clubsport's original steering calibration with the longer visual wheelbase.
+    steering: 1.16 + (1.35 - (edition === 'm4clubsport' ? 1.428 : spec.halfBase)) * .58,
     grip: classic ? .91 : gt ? 1.48 : drive === 'AWD' ? 1.34 : 1.23,
     drift: classic ? 1.55 : drive === 'AWD' ? .8 : 1.04, durability: weight > 1600 ? 1.04 : .91,
     offroadDrag: hatch ? 1.16 : 1.46,
     ...(bodyVariants[id] && { bodyAsset: id as EditionId }),
-    ...('exhaustX' in spec ? { sports: bodyVariants[id] ? { ...spec, ...bodyVariants[id] } : spec } : { electric: spec }),
+    ...('exhaustX' in spec ? {
+      sports: classic ? { ...spec, exhaustLayout: 'left' } : bodyVariants[id] ? { ...spec, ...bodyVariants[id] } : spec,
+    } : { electric: spec }),
   }));
 });
 const singleSeater = RACING_VEHICLES.find(car => car.id === 'kite')!;
@@ -421,14 +340,6 @@ export const OFFROAD_VEHICLES: readonly MotorVehicle[] = [
     description: '车身窄、轴距短，方便绕开大石和连续掉头。轮胎较小，过深沟时要放慢车速。', power: 102, weight: 1135, ...motors.jimny,
     acceleration: 7.7, braking: 15.8, steering: 1.43, grip: 1.24, drift: .61, durability: 1.54, offroadDrag: .21,
     scale: [1,1,1], suspension: offroad.jimny },
-  { id: 'oryx', mode: 'car', name: 'ORYX RS', type: '复古越野轿跑', drive: 'AWD', body: 'retro',
-    description: '圆灯宽翼子板、短轴距和轻量车身。擅长碎石发夹弯，遇到深沟要减速。', power: 352, weight: 1320, ...motors.oryx,
-    acceleration: 11.5, braking: 19, steering: 1.26, grip: 1.17, drift: .86, durability: 1.45, offroadDrag: .29,
-    scale: [1,1,1], suspension: offroad.oryx },
-  { id: 'aero', mode: 'car', name: 'AERO X', type: '溜背全地形 SUV', drive: 'AWD', body: 'suv',
-    description: '弧形车顶和宽肩车身。回弹阻尼较强，适合连续起伏的快速山路。', power: 453, weight: 1980, ...motors.aero,
-    acceleration: 12.1, braking: 19.7, steering: 1.05, grip: 1.25, drift: .68, durability: 1.67, offroadDrag: .3,
-    scale: [1,1,1], suspension: offroad.aero },
   { id: 'ridge', mode: 'car', name: 'RIDGE D4', type: '双排穿越皮卡', drive: 'AWD', body: 'truck',
     description: '双排座舱、货斗斜撑和加长轴距。悬挂行程充足，适合低速跨越沟坎。', power: 368, weight: 2290, ...motors.ridge,
     acceleration: 9.2, braking: 15.6, steering: .94, grip: 1.26, drift: .57, durability: 2.4, offroadDrag: .16,
@@ -664,7 +575,9 @@ export function bikeHalfLength(vehicle: VehicleDefinition) {
   return halfBase + wheelRadius + .01;
 }
 export const getMountainBike = (id: unknown) => MOUNTAIN_BIKES.find(v => v.id === id) ?? MTB;
-export const getVehicle = (id: unknown): VehicleDefinition => MOUNTAIN_BIKES.find(v => v.id === id) ?? OFFROAD_VEHICLES.find(v => v.id === id) ?? LONGBOARDS.find(vehicle => vehicle.id === id) ?? VEHICLES.find(vehicle => vehicle.id === id) ?? VEHICLES[1];
+// A retired ground selection must still resolve to a playable car.
+export const DEFAULT_CAR = 'm4' as const;
+export const getVehicle = (id: unknown): VehicleDefinition => MOUNTAIN_BIKES.find(v => v.id === id) ?? OFFROAD_VEHICLES.find(v => v.id === id) ?? LONGBOARDS.find(vehicle => vehicle.id === id) ?? VEHICLES.find(vehicle => vehicle.id === id) ?? SPORTS_VEHICLES.find(v => v.id === DEFAULT_CAR)!;
 
 /** Conservative footprint for course barriers and venue walls at any heading. */
 export function vehicleClearance(vehicle: VehicleDefinition) {

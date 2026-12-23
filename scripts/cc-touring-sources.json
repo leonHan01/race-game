@@ -1,0 +1,26 @@
+{
+  "model3": {
+    "author": "wintrez (https://sketchfab.com/wintrez)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705",
+    "title": "Tesla M3 model",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-135/3a602469d7874d1397efa67182198705.glb",
+    "sha256": "d60c89e6df9d1b8c4f376a6315ce817a437be963e120f239c1b06912bbbd273c"
+  },
+  "a7": {
+    "author": "daelus (https://sketchfab.com/chrisaelus)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/audi-a7-sportback-2018-55-tfsi-8a045bc6d5744992828026d7ff78c735",
+    "title": "Audi A7 Sportback 2018 55 TFSI",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-157/8a045bc6d5744992828026d7ff78c735.glb",
+    "sha256": "dfdf203d8a237532d0e634eb72d9d30aeb41f903a87153728e47e5a9ea18758a"
+  },
+  "amggtcc": {
+    "author": "Yan Carvalho (https://sketchfab.com/carvalhoyan)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/mercedes-benz-amg-gt-661dcab94455463784651a3ebc63cfb9",
+    "title": "Mercedes Benz AMG GT",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-136/661dcab94455463784651a3ebc63cfb9.glb",
+    "sha256": "28efb2e0cd593d8b02103fd051a826b5eb35e0314baa3f4a5df8c58de561080b"
+  }
+}

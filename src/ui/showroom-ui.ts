@@ -1,3 +1,4 @@
+import { driverHelmetPicker } from './driver-helmet-picker';
 import { rimPicker } from './rim-picker';
 import type { PaintChoice } from '../content/shared-wraps';
 import { sprayPicker } from './spray-picker';
@@ -25,6 +26,7 @@ export function showroomPage(spray: PaintChoice = 'none', photo = true) {
           <button data-view="next" aria-label="下一辆" aria-keyshortcuts="]" title="下一辆 ]">›</button>
         </div>
         <div class="showroom-demo">
+          <button type="button" class="showroom-use" data-action="showroom-use" title="将当前车辆和涂装设为比赛用车，返回首页">选用并返回首页</button>
           <button type="button" class="showroom-satisfied" aria-pressed="false" title="标记当前车型满意，后续跳过优化。再次点击取消" disabled>满意</button>
           <button type="button" class="showroom-flag" aria-pressed="false" title="标记当前车型不够逼真，再次点击取消">不够逼真</button>
           <button data-view="driver" aria-pressed="false">驾驶员特写</button>
@@ -70,6 +72,7 @@ export function showroomPage(spray: PaintChoice = 'none', photo = true) {
           <button data-view="hood" aria-pressed="false">引擎盖</button>
           <button data-view="trunk" aria-pressed="false">后备箱</button>
         </div>
+        ${driverHelmetPicker()}
         ${rimPicker()}
         <button data-view="front">车头</button><button data-view="side">侧面</button><button data-view="rear">车尾</button>
         <button data-view="auto" aria-pressed="false">自动旋转</button>

@@ -18,7 +18,7 @@ test('twin flame origins meet the bent exhaust outlets on every car body', () =>
     const body = buildVehicleBody(vehicle, materials); body.updateMatrixWorld(true);
     const trim = body.getObjectByName('vehicle-trim')!;
     const ports = carExhaustPorts(vehicle);
-    if (vehicle.id === 'solar') {
+    if (vehicle.body === 'roadster') {
       assert.ok(ports[0][0] > 0 && ports[1][0] - ports[0][0] > .12, 'two distinct tips on the right');
     } else assert.deepEqual(ports, CAR_EXHAUST_PORTS);
     for (const port of ports) {

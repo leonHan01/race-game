@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addProjector, lampSeat } from './lamp-geometry';
 import { tintGeometry, vehicleSurface as surface } from './vehicle-geometry';
 import type { VehicleMaterials } from './vehicle-model';
 
@@ -15,7 +16,7 @@ interface Fascia {
   projector: XY;
 }
 
-const profiles: Record<'swift' | 'falcon' | 'coast' | 'solar', Fascia> = {
+const profiles: Record<'swift' | 'falcon' | 'coast' | 'roadster', Fascia> = {
   swift: {
     grille: [[.421,.391],[.433,.461],[.468,.513],[.551,.557],[.603,.556],[.808,.445],[.821,.423]],
     duct: [[.618,.469],[.669,.638],[.854,.686],[.899,.664],[.89,.474],[.843,.437],[.689,.439]],
@@ -37,7 +38,7 @@ const profiles: Record<'swift' | 'falcon' | 'coast' | 'solar', Fascia> = {
     guide: [[.491,.991],[.868,.988],[.863,.958],[.659,.954],[.604,.961],[.542,.973]],
     projector: [.696,.914],
   },
-  solar: {
+  roadster: {
     grille: [[.413,.275],[.419,.354],[.442,.427],[.51,.498],[.617,.565],[.707,.592],[.729,.568],[.752,.415]],
     duct: [[.709,.637],[.777,.609],[.878,.472],[.784,.505]],
     lamp: [[.41,.875],[.571,.938],[.73,.997],[.858,.994],[.82,.896],[.751,.864],[.597,.869]],
@@ -74,13 +75,13 @@ export function addRoadFascia(id: RoadFascia, front: number, detailed: boolean, 
       const [x,y] = outline[i%outline.length];
       return [scale*x,(low+high)/2+(y-(low+high)/2)*scale,front-depth];
     };
-    add(id === 'solar' ? 'paint' : 'trim',surface(outline.length,2,(u,v) => {
+    add(id === 'roadster' ? 'paint' : 'trim',surface(outline.length,2,(u,v) => {
       const [k,d] = [[.977,.024],[1.024,.036],[1.048,-.012]][2*v];
       return edge(k,d,Math.round(u*outline.length));
     }));
     alloy(surface(outline.length,1,(u,v) =>
-      edge(.963+.026*v,.017+.012*v,Math.round(u*outline.length))), id === 'solar' ? '#313940' : '#65717a');
-    if (id === 'solar') {
+      edge(.963+.026*v,.017+.012*v,Math.round(u*outline.length))), id === 'roadster' ? '#313940' : '#65717a');
+    if (id === 'roadster') {
       for (const y of [.493,.578,.665]) {
         alloy(surface(1,2,(u,v) => [(2*u-1)*span(y)*.962,y+.013*v,front-.016-.006*Math.sin(v*Math.PI)],true),'#58616a');
       }
@@ -115,7 +116,7 @@ export function addRoadFascia(id: RoadFascia, front: number, detailed: boolean, 
   for (const side of [-1,1]) {
     const face = (p: XY[], depth: number) => panel(p.map(([x,y]) => [side*x,y]),front-depth,true);
     add('trim',face(duct,.017));
-    add('trim',face(lamp,.021));
+    add('trim',lampSeat(face(lamp,.021)));
     add('light',face(guide,.042));
     if (!detailed) continue;
     const ring = (x: number,y: number,r0: number,r1: number,depth: number) =>
@@ -124,10 +125,8 @@ export function addRoadFascia(id: RoadFascia, front: number, detailed: boolean, 
         return [side*(x+r*Math.cos(a)),y+r*Math.sin(a),front-depth+.004*v];
       },side<0);
     const [x,y] = projector;
-    const radius = id==='swift' ? .059 : id==='solar' ? .049 : .041;
-    alloy(ring(x,y,.001,radius,.031),'#324657');
-    alloy(ring(x,y,radius*.72,radius,.038),'#b0bcc2');
-    add('light',ring(x,y,.001,radius*.43,.041));
+    const radius = id==='swift' ? .059 : id==='roadster' ? .049 : .041;
+    addProjector(add,side*x,y,radius,front-.027);
     if (id==='swift') {
       alloy(ring(.765,.542,.047,.077,.029),'#495157');
       alloy(ring(.765,.542,.028,.046,.036),'#a3b2be');

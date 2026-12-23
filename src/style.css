@@ -818,28 +818,39 @@ body[data-event='free'] #race-time { font-size: clamp(24px, 3vw, 36px); }
 .vehicle-preview { width: 100%; height: auto; display: block; border-radius: 5px; }
 .offroad-preview { width: 100%; height: auto; display: block; object-fit: contain; background: radial-gradient(ellipse at 50% 65%, #6f786e, #26302c); }
 
-/* Keep the garage controls in view while the vehicle list scrolls by row. */
+/* Free roam and mixed races share a catalogue and an optional appearance panel. */
 dialog[data-page='garage']:has(.offroad-grid) {
-  height: min(92dvh, 900px);
+  width: min(1480px, calc(100vw - 48px));
+  height: min(92dvh, 960px);
   max-height: none;
   padding: 14px 18px;
 }
 #dialog-content:has(> .offroad-grid) {
   height: 100%;
   display: grid;
-  grid-template: auto auto minmax(100px, 1fr) auto / auto minmax(0, 1fr);
-  gap: 10px;
+  grid-template:
+    "heading heading" auto
+    "categories categories" auto
+    "vehicles appearance" minmax(0, 1fr)
+    "back back" auto / minmax(0, 1fr) auto;
+  row-gap: 12px;
 }
-dialog:has(.offroad-grid) h2 { margin: 3px 0 0; font-size: 23px; }
-dialog:has(.offroad-grid) .garage-tools { grid-area: 1 / 2; margin: 0 46px 0 0; gap: 10px; justify-content: flex-end; }
-.free-categories { grid-column: 1 / -1; margin: 0; }
-.free-categories button { flex: 1 auto; justify-content: center; white-space: nowrap; }
-dialog:has(.offroad-grid) .livery-picker { margin: 0; }
-dialog:has(.offroad-grid) .dialog-primary { grid-column: 1 / -1; margin: 0; padding: 9px; justify-content: center; }
+.garage-heading, .garage-actions, .garage-toggle { display: flex; align-items: center; gap: 8px; }
+.garage-heading { grid-area: heading; justify-content: space-between; padding-right: 44px; }
+.garage-heading h2 { margin: 3px 0 0; font-size: 23px; }
+.garage-toggle { height: 38px; padding: 0 13px; border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
+.garage-toggle svg { width: 18px; height: 18px; }
+.garage-toggle[aria-expanded=true] { color: var(--gold); background: #e8b94b14; border-color: var(--gold); }
+#dialog-content:has(> .garage-tools.hidden) .garage-actions { display: none; }
+.free-categories { grid-area: categories; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; }
+body[data-race-mode='mini'] .free-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.free-categories button { justify-content: center; white-space: nowrap; padding: 9px 4px; font-size: 13px; }
+dialog:has(.offroad-grid) .dialog-primary { grid-area: back; margin: 0; padding: 9px; justify-content: center; }
 .offroad-grid {
   --row-gap: 8px;
-  grid-column: 1 / -1;
-  grid-auto-rows: max(var(--min-row-height, 74px), calc((100% - 3 * var(--row-gap)) / 4));
+  grid-area: vehicles;
+  grid-auto-rows: minmax(96px, auto);
+  align-content: start;
   gap: var(--row-gap) 12px;
   margin: 0;
   overflow-y: auto;
@@ -847,7 +858,8 @@ dialog:has(.offroad-grid) .dialog-primary { grid-column: 1 / -1; margin: 0; padd
   scroll-snap-type: y proximity;
 }
 .offroad-grid .vehicle-card {
-  container-type: size;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
   flex-direction: row;
   align-items: center;
   padding: 7px;
@@ -855,39 +867,108 @@ dialog:has(.offroad-grid) .dialog-primary { grid-column: 1 / -1; margin: 0; padd
   scroll-snap-align: start;
   outline-offset: -3px;
 }
-.offroad-grid :is(.offroad-preview, .vehicle-preview) { width: min(42%, 167cqh); flex: none; object-fit: contain; }
+.offroad-grid :is(.offroad-preview, .vehicle-preview) { width: min(38%, 200px); flex: none; object-fit: contain; }
 .offroad-info { display: grid; gap: 3px; min-width: 0; line-height: 1.2; }
 .offroad-info strong { font: italic 600 19px/1.15 var(--condensed); }
 .offroad-info .offroad-type { color: var(--gold); font-size: 12px; }
 .offroad-info .catalog-description { min-height: 0; line-height: 1.4; }
-@container (height < 105px) or (width < 405px) {
+@container (width < 405px) {
   .offroad-info .catalog-description { display: none; }
 }
-@container (height < 68px) or (width < 325px) {
+@container (width < 325px) {
   .offroad-info strong { font-size: 16px; }
   .offroad-info .offroad-type { font-size: 11px; }
   .offroad-info .catalog-specs { display: none; }
 }
 @media (width > 740px) {
-  dialog[data-page='garage'] .catalog-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  dialog[data-page='garage'] .catalog-grid:not(.offroad-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .vehicle-card { padding: 10px; overflow-wrap: anywhere; }
   .vehicle-card > strong { font-size: 21px; }
   .vehicle-card .catalog-top { flex-wrap: wrap; gap: 5px; }
-  .offroad-grid { --min-row-height: 148px; }
-  .offroad-grid .vehicle-card { flex-direction: column; gap: 5px; text-align: center; }
+  .offroad-grid {
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    grid-auto-rows: max(164px, calc((100% - 3 * var(--row-gap)) / 4));
+  }
+  .offroad-grid .vehicle-card { flex-direction: column; gap: 7px; text-align: center; }
   .offroad-grid :is(.offroad-preview, .vehicle-preview) { width: 100%; min-height: 0; flex: 1; }
-  .offroad-info .catalog-specs { display: block; }
+  .offroad-info .catalog-specs { display: block; font-size: 11px; }
+}
+#garage-appearance {
+  grid-area: appearance;
+  width: clamp(390px, 33vw, 480px);
+  margin: 0 0 0 16px;
+  padding: 14px;
+  background: #18221bb3;
+  border: 1px solid var(--line);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  container-type: inline-size;
+}
+#garage-appearance[hidden] { display: none; }
+#garage-appearance:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
+#garage-appearance > * { margin: 0; min-width: 0; }
+#garage-appearance > * + * { padding-top: 12px; border-top: 1px solid var(--line); }
+.garage-current { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--gold); font-size: 12px; }
+.garage-current strong { color: var(--paper); font: italic 600 19px/1.2 var(--condensed); text-align: right; max-width: 75%; overflow-wrap: anywhere; }
+#garage-appearance .livery-picker { gap: 4px; }
+#garage-appearance .livery-picker span { margin-left: auto; }
+#garage-appearance .livery-picker::after { content: ''; flex-basis: 100%; }
+#garage-appearance .livery-picker button { order: 1; flex: 1 1 0; min-width: 0; }
+#garage-appearance .rim-picker, #garage-appearance .spray-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#garage-appearance .rim-shapes { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+#garage-appearance .rim-shapes > div { grid-area: auto / 1 / auto / -1; display: flex; justify-content: space-between; margin-bottom: 3px; }
+#garage-appearance .rim-shapes span { margin: 0; text-align: right; }
+#garage-appearance [data-rim] { width: 100%; }
+#garage-appearance .rim-colors { flex-wrap: nowrap; }
+#garage-appearance .rim-colors button { flex: 1; }
+#garage-appearance .rim-colors button:first-of-type { flex: 0 0 36px; }
+#garage-appearance .rim-colors output { text-align: right; }
+#garage-appearance .spray-controls span { flex: 1; overflow-wrap: anywhere; }
+#garage-appearance .spray-options[data-set=new] { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: none; }
+#garage-appearance .spray-options[data-set=new] button::after { font-size: 11px; }
+#garage-appearance .wrap-cards, #garage-appearance .outfit-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#garage-appearance .pants-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#garage-appearance .helmet-styles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#garage-appearance button:focus-visible { outline-offset: -2px; }
+@container (width < 330px) {
+  #garage-appearance .rim-shapes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #garage-appearance .rim-colors { flex-wrap: wrap; }
+  #garage-appearance .rim-colors button { min-width: 26px; }
+  #garage-appearance .spray-sets button { font-size: 11px; }
+}
+@media (width < 1024px) {
+  #dialog-content:has(> .offroad-grid) {
+    grid-template:
+      "heading" auto
+      "categories" auto
+      "appearance" auto
+      "vehicles" minmax(0, 1fr)
+      "back" auto / minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .garage-heading, .free-categories { margin-bottom: 8px; }
+  #garage-appearance { width: 100%; margin: 0 0 8px; max-height: 40dvh; padding: 10px; }
+  #garage-appearance :is(.spray-options, .shared-wraps) { max-width: none; }
+  .offroad-grid { margin-bottom: 8px; }
 }
 @media (max-width: 740px) {
-  dialog[data-page='garage']:has(.offroad-grid) { padding: 12px; width: calc(100vw - 16px); }
-  #dialog-content:has(> .offroad-grid) { display: flex; flex-direction: column; }
-  dialog:has(.offroad-grid) .garage-tools { margin: 0; gap: 4px; }
-  dialog:has(.offroad-grid) .livery-picker { gap: 4px; }
-  dialog:has(.offroad-grid) .showroom-entry { padding: 0 6px; }
-  .offroad-grid { flex: 1; min-height: 120px; grid-template-columns: 1fr; }
+  dialog[data-page='garage']:has(.offroad-grid) { padding: 10px; width: calc(100vw - 16px); height: calc(100dvh - 16px); }
+  dialog:has(.offroad-grid) .dialog-close { top: 14px; right: 10px; }
+  .garage-heading { padding-right: 36px; }
+  .garage-heading h2 { font-size: 18px; }
+  .garage-actions :is(.showroom-entry, .garage-toggle) { padding: 0 7px; gap: 4px; height: 34px; }
+  .free-categories { gap: 4px; }
+  .free-categories button { padding: 7px 2px; gap: 5px; font-size: 12px; }
+  .offroad-grid { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 400px) {
-  dialog:has(.offroad-grid) .showroom-entry span { display: none; }
+@media (max-width: 600px) {
+  .free-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .garage-actions .showroom-entry span, .garage-toggle svg { display: none; }
+}
+@media (width < 1024px) and (max-height: 500px) {
+  #garage-appearance { max-height: 32dvh; }
 }
 
 /* The studio uses the existing WebGL canvas behind a transparent modal. */
@@ -936,7 +1017,7 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
 .showroom-picker { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
 .showroom-picker > [data-view] { font-size: 26px; width: 36px; height: 38px; border: 1px solid var(--line); line-height: 1; }
 .showroom-current { display: flex; align-items: center; gap: 10px; font: italic 800 clamp(22px, 3.4vw, 48px)/1.22 var(--condensed); }
-.showroom-current { max-width: min(65vw, calc(92vw - 500px)); padding: 0; }
+.showroom-current { max-width: min(65vw, calc(92vw - 600px)); padding: 0; }
 .showroom-current span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .showroom-current::after { content: '▾'; color: var(--gold); font-size: .7em; }
 .showroom-picker img { width: clamp(52px, 7vw, 90px); flex: none; border-radius: 3px; }
@@ -1063,7 +1144,10 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
 .showroom-switches { display: flex; justify-content: center; gap: inherit; margin-right: 10px; }
 .rim-picker { display: flex; align-items: center; justify-content: center; gap: 4px 12px; flex-wrap: wrap; font-size: 13px; white-space: nowrap; }
 .wheel-paints { display: grid; gap: 2px; }
-.rim-shapes, .rim-colors { display: flex; align-items: center; gap: 4px; }
+.rim-shapes { display: grid; grid-template-columns: auto repeat(12, auto); align-items: center; gap: 4px; }
+.rim-shapes > div { grid-row: span 2; text-align: center; }
+.rim-colors { display: flex; align-items: center; gap: 4px; }
+.rim-colors[hidden] { display: none; }
 .rim-picker .rim-colors button {
   display: grid; place-items: center; min-width: 0; width: 29px; height: 34px; padding: 0;
   border: 1px solid transparent; background: transparent; color: var(--paper); font-size: 12px;
@@ -1088,14 +1172,22 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
 .rim-picker button[data-rim]:is(:hover, [aria-pressed=true]) { border-color: var(--gold); color: var(--gold); background: #423721; }
 .rim-picker svg { width: 29px; height: 29px; }
 .rim-picker:has([data-rim-color=black][aria-pressed=true]) svg circle:first-child { fill: #87929b; }
-.rim-picker span { min-width: 5em; color: var(--muted); font-size: 12px; }
+.rim-shapes span { display: block; margin-top: 4px; min-width: 5em; color: var(--muted); font-size: 12px; }
 .garage-tools .rim-picker { margin: 5px 0; flex-wrap: wrap; }
 .showroom-tools .rim-picker { padding: 0 9px; background: #111f27de; }
 @media (max-width: 760px), (max-height: 500px) {
-  .rim-shapes { flex-wrap: wrap; justify-content: center; }
+  .rim-shapes { gap: 2px; }
   .rim-picker button[data-rim] { width: 34px; height: 34px; }
   .rim-picker svg { width: 26px; height: 26px; }
   .showroom-tools .rim-picker { padding: 0 4px; }
+}
+@media (max-width: 1024px) {
+  .rim-shapes { grid-template-columns: auto repeat(8, auto); }
+  .rim-shapes > div { grid-row: span 3; }
+}
+@media (max-width: 450px) {
+  .rim-shapes { grid-template-columns: auto repeat(6, auto); }
+  .rim-shapes > div { grid-row: span 4; }
 }
 .showroom-switches button:disabled { opacity: .52; cursor: default; }
 .showroom-switches [data-view=hazards][aria-pressed=true] { background: #ff9b40; }
@@ -1124,6 +1216,8 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
 }
 .showroom-demo { position: absolute; right: calc(4vw + 60px); top: max(18px, env(safe-area-inset-top)); display: flex; gap: 5px; }
 .showroom-demo button { height: 40px; padding: 0 13px; border: 1px solid var(--line); font-size: 12px; background: #19232b9e; white-space: nowrap; }
+.showroom-demo .showroom-use { background: var(--gold); color: var(--ink); font-weight: 700; }
+.showroom-demo .showroom-use:hover { background: #f4cc69; }
 .showroom-demo button[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
 .showroom-demo button:disabled { opacity: .5; cursor: default; }
 .showroom .showroom-satisfied[aria-pressed=true],
@@ -1136,14 +1230,14 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
 .showroom .showroom-flag[aria-pressed=true], .showroom-flag-filter[aria-pressed=true] {
   color: #ffe3e3; border-color: var(--model-red); background: #67262cea;
 }
-@media (max-width: 840px) {
+@media (max-width: 960px) {
   .showroom-current { max-width: calc(92vw - 108px); gap: 6px; }
-  .showroom-demo { position: static; margin: 6px 0; }
+  .showroom-demo { position: static; margin: 6px 0; flex-wrap: wrap; }
   .showroom-demo button { height: 34px; padding: 0 8px; }
 }
 @media (max-height: 500px) {
   .showroom header { display: flex; align-items: center; gap: 8px; }
-  .showroom-current { max-width: max(100px, calc(92vw - 490px)); font-size: 19px; }
+  .showroom-current { max-width: max(100px, calc(92vw - 590px)); font-size: 19px; }
   .showroom header:has(.showroom-save-status:not([hidden])) { flex-wrap: wrap; }
   #showroom-list { margin-top: 4px; }
   #showroom-list :is([role=tabpanel], .showroom-results):not([hidden]) { max-height: 24dvh; padding: 4px; }
@@ -1152,13 +1246,11 @@ dialog[data-page='showroom'] #dialog-content { height: 100%; }
   .showroom-tabs { flex-basis: 0; }
   .showroom-browser input { flex: none; width: 23vw; }
   .showroom-collapse { padding: 0 6px; }
-  .showroom-demo { position: static; margin: 0; }
+  .showroom-demo { position: static; margin: 0; flex-wrap: wrap; padding-right: 48px; }
   .showroom-demo button { padding: 0 7px; }
 }
 @media (max-height: 500px) and (max-width: 720px) {
   .showroom-picker img { display: none; }
-}
-@media (max-height: 500px) and (max-width: 640px) {
   .showroom header { display: block; }
   .showroom-current { max-width: calc(92vw - 150px); }
   .showroom-browser { flex-wrap: wrap; }
@@ -1211,6 +1303,10 @@ body[data-offroad=''] .crawl-panel :is([data-action='climb-trail'], .crawl-gates
   .crawl-panel button { min-height: 25px; }
 }
 
+.driver-helmet-picker { display: flex; align-items: center; gap: 8px; padding: 0 8px; font-size: 13px; background: #1a262bd9; border: 1px solid var(--line); }
+.driver-helmet-picker select { cursor: pointer; background: #15232d; color: var(--gold); font: inherit; border: 0; padding: 7px; }
+.garage-tools .driver-helmet-picker { justify-content: space-between; padding: 6px 10px; }
+.driver-helmet-picker[hidden], .showroom:not(:has([data-view=driver][aria-pressed=true])) .driver-helmet-picker { display: none; }
 .helmet-picker { flex: 0 0 100%; margin: 6px 0 12px; }
 .helmet-heading, .helmet-heading label { display: flex; align-items: center; gap: 7px; font-size: 13px; }
 .helmet-heading { flex-wrap: wrap; gap: 0 14px; margin-bottom: 7px; }
@@ -1309,8 +1405,9 @@ body[data-race-mode='mtb'][data-downhill-style='original'] .nitro-button { --nit
 .mtb-garage .catalog-top { font-size: 12px; }
 .mtb-garage .vehicle-preview { height: 112px; object-fit: contain; }
 .mtb-garage .catalog-card strong { color: var(--gold); }
-@media (min-width: 721px) {
-  .event-catalog.racing [data-mode='mtb'] { grid-column: 1 / -1; grid-row: 3; }
+.event-catalog.racing [data-mode='mini'] {
+  border-left: 4px solid #ff9954;
+  background-image: linear-gradient(105deg, transparent 65%, #ff995421);
 }
 
 body[data-event='free']:is([data-city='gotham'], [data-city='hikari']) .race-map { display: block; width: clamp(115px, 16vw, 182px); }

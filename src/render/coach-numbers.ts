@@ -5,7 +5,7 @@ import { roadSpec, type VehicleDefinition } from '../content/vehicles';
 // Number plates in blender_coachwork.py are solid geometry batched with the
 // trim. Split only their indices so that full wraps can supply their own
 // numbers. The showroom already hinges vehicle-number with the door.
-const plateY: Record<string,number> = { chisel:.404, quartz:.49, anvil:.49, spire:.404, clipper:.384 };
+const plateY: Record<string,number> = { anvil:.49, clipper:.384 };
 
 export function separateCoachNumbers(body: THREE.Object3D, vehicle: VehicleDefinition) {
   const id = vehicle.edition ?? vehicle.id;
@@ -29,7 +29,7 @@ export function separateCoachNumbers(body: THREE.Object3D, vehicle: VehicleDefin
         // The longtail repeats its roundel on both lids.
         return x < .27 && y > .38 && (Math.abs(z+1.942) < .27 || Math.abs(z-2.032) < .25);
       }
-      return white && (id === 'chisel' || id === 'spire') && x > .975 && z > 1.95;
+      return false;
     }
     // Keep connected trim (e.g. stripes crossing the bonnet roundel)
     // intact if any of its vertices lies outside the number region.

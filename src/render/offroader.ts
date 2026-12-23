@@ -1,4 +1,7 @@
+import { fitLampAssemblies } from './lamp-fit';
+import { addLampCovers } from './lamp-covers';
 import { finishCoachwork } from './finish-panels';
+import { finishDoors } from './door-finish';
 import { shapeSideProfile } from './side-profile';
 import { prepareCarWheels } from './wheel-finish';
 import type { WheelTravel } from './wheel-travel';
@@ -109,13 +112,15 @@ export class Offroader {
   needsPaint = false;
   loadError = false;
 
-  constructor(readonly vehicle: VehicleDefinition) {
+  constructor(readonly vehicle: VehicleDefinition, detailed = true) {
     const { halfTrack, halfBase, radius, width, lift, tail, tower, nose, sideExhaust } = vehicle.suspension!;
     this.indices = wheelIndices(vehicle.suspension!);
     this.treadSlip = this.indices.map(() => 0);
     this.hubs = this.indices.map(() => new THREE.Group());
     this.wheels = this.indices.map(() => new THREE.Group());
-    this.fairlead.set(0, lift + .244, -nose - .047);
+    const cobra = vehicle.id === 'cobra';
+    if (cobra) this.fairlead.set(0, .268, -1.923);
+    else this.fairlead.set(0, lift + .244, -nose - .047);
     this.cable.name = 'recovery-cable';
     this.cable.visible = false;
     this.group.add(this.cable);
@@ -124,7 +129,7 @@ export class Offroader {
     const titan = vehicle.id === 'titan';
     const expedition = vehicle.id === 'wrangler318' || vehicle.id === 'broncor';
     const gecko = vehicle.id === 'gecko';
-    const ultra4 = vehicle.id === 'scorpion' || vehicle.id === 'cobra';
+    const ultra4 = vehicle.id === 'scorpion' || cobra;
     if (sideExhaust) {
       const { x, y, z } = sideExhaust;
       const ports = [-1, 1].flatMap(sign => z.map(offset => [sign * x, lift + y, offset] as const));
@@ -132,6 +137,8 @@ export class Offroader {
       for (const jet of this.exhaust.group.children) {
         jet.rotation.y = Math.sign(jet.position.x) * Math.PI / 2;
       }
+    } else if (cobra) {
+      this.exhaust = new ExhaustFlames([[-.064, .422, 1.888], [.064, .422, 1.888]]);
     } else {
       this.exhaust = new ExhaustFlames([[-.38, lift + .02, tail + .11], [.38, lift + .02, tail + .11]]);
     }
@@ -161,7 +168,7 @@ export class Offroader {
       hub.add(this.wheels[i]);
       const link = (x: number, y: number, depth: number, height: number, endX = .807) => ({
         pivot: new THREE.Vector3(side(i) * x, y, depth), height, endX,
-        mesh: new THREE.Mesh(arm, gecko ? chrome : graphite),
+        mesh: new THREE.Mesh(arm, gecko || cobra ? chrome : graphite),
       });
       const arms: ReturnType<typeof link>[] = [];
       if (expedition) {
@@ -171,7 +178,7 @@ export class Offroader {
       } else if (liveRear && ultra4) {
         // The Campbell car triangulates the uppers. The Healy car carries
         // the trailing arms above the converging pair instead.
-        const upperTrailing = vehicle.id === 'cobra';
+        const upperTrailing = cobra;
         arms.push(link(.51, .088, .17, -.048, upperTrailing ? .151 : .852),
           link(.52, .274, .32, .063, upperTrailing ? .852 : .151));
       } else if (liveRear) {
@@ -330,7 +337,11 @@ export class Offroader {
           else node.material = this.rimPaint ??= node.material.clone();
         }
       });
-      shapeSideProfile(scene.getObjectByName(id + '_body')!, vehicle);
+      const body = scene.getObjectByName(id + '_body')!;
+      fitLampAssemblies(body,vehicle);
+      shapeSideProfile(body,vehicle);
+      if (detailed) addLampCovers(body,vehicle);
+      finishDoors(body, vehicle);
       const wheels = this.indices.map(i => scene.getObjectByName(id + '_hub' + i)!);
       prepareCarWheels(wheels, vehicle);
       for (const [i, mesh] of wheels.entries()) {

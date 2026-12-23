@@ -47,7 +47,7 @@ function footprint(kind: IndoorVenue['kind']) {
   return g;
 }
 
-export function addInfield(root: THREE.Group, track: Track, kind: IndoorVenue['kind']) {
+export function addInfield(root: THREE.Group, track: Track, kind: Exclude<IndoorVenue['kind'], 'desk'>) {
   const { minX, maxX, minZ, maxZ, floor } = track.venueBounds!;
   const model = { hangar: 'trainer', dome: 'race-control', depot: 'gantry-crane' } as const;
   const geometry = venueGeometry(model[kind]);

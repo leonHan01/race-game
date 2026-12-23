@@ -5,8 +5,8 @@ Append -- --electric, -- --racers, -- --legends, -- --sports or -- --audi to bui
 Use --electric --fastbacks for the standalone P7 and Avatr 12 library and sheets.
 Use --editions after running python3 scripts/edition-wraps.py to build the race liveries and concepts.
 Use --exotics --imports DIR to adapt the seven CC BY cars (see docs/exotics-imports.md).
-Use --exotics --touring DIR for the 16 touring imports.
-Use --exotics --collection DIR for the six additional imported bodies.
+Use --exotics --touring DIR for the 13 touring imports.
+Use --exotics --collection DIR for the five additional imported bodies.
 Use --exotics --refined DIR for 918 Spyder and Aventador SVJ.
 Use --exotics --rx7-source PATH (with p918.glb alongside it) for the seven road specials (see docs/exotics.md).
 Add --gt3-views for front and rear images, --gt3-profile for a side view or --gt3-chase for the near rear view in docs/previews/gt3.
@@ -16,6 +16,8 @@ Use --broncor for the Baja truck and thumbnail. Add --views for its showroom ima
 Use --wrangler318 for the standalone long-wheelbase expedition Jeep and its garage thumbnail.
 Use --hardtops (Wrangler, Bronco, Jimny) or --wagons (G 63, Defender, Land Cruiser) for one trio of GLBs and thumbnails.
 Append --only ID to either trio to rebuild a single car.
+Use --crawlers --only cobra for the Cobra GLB and thumbnail.
+Use --offroad --only ID for a GLB and thumbnail. Repeat --only for a selection.
 Use --crawlers --skip-gallery to update the six crawlers, or --utvs --skip-gallery to update the three sports UTVs and the off-road library.
 Use --sports --profile-only --draft to inspect silhouettes without the other perspectives.
 Use --sports --nose-only --draft for straight-on and oblique front views.
@@ -66,7 +68,7 @@ if exotics:
         specs = {k:v for k,v in specs.items() if k not in sources or k in ('p918','huayra','chiron')}
 if category=='electric' and '--fastbacks' in sys.argv:
     library = 'electric-fastbacks'
-    specs = {key: specs[key] for key in ('p7','avatr12')}
+    specs = {'p7': specs['p7']}
 if editions:
     lineup = specs
     specs = {}
@@ -77,12 +79,6 @@ draft = '--draft' in sys.argv
 folder = 'racers' if racers else 'sports' if exotics else category
 out = Path('/tmp')/(category+'-draft') if draft else root/'public'/folder
 out.mkdir(exist_ok=True)
-
-
-def asset_folder(key):
-    if key == 'rimac' and not draft:
-        return root/'public/electric'
-    return out
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -273,6 +269,23 @@ def sidewall_script(s,contour,at,size,label,angle=0,ink=stamp_ink):
                 return (s*(mix(u,v,(r0-rad)/(r0-r1))+.0016),rad*cos(a),rad*sin(a))
         raise ValueError((key,rad))
     lettering(label,size,ink,project)
+
+def sidewall_grips(contour, count):
+    # A second row of tapered shoulder lugs, formed on the actual carcass
+    # profile. Keep them inside the rolling radius and clear of the bead.
+    outer,inner = contour[2:4]
+    for i in range(count):
+        a = 2*pi*i/count
+        rows=[]
+        for t,w,d in [(0,.35,.001),(.22,.34,.006),(.78 if i%2 else .97,.19,.004),(1,.125,.001)]:
+            x = mix(outer[0],inner[0],t)
+            radius = mix(outer[1],inner[1],t)
+            row=[]
+            for bias,depth in [(-1,-.004),(-.77,d),(.77,d),(1,-.004)]:
+                u=a+(bias*w+.28*t)*2*pi/count
+                row.append((x+depth,radius*cos(u),radius*sin(u)))
+            rows.append(row)
+        rings(tyre,rows)
 
 def lug(s,a,start,end,lo,hi,depth,count):
     # Tapered tread blocks with chamfered leading edges. The bias changes
@@ -489,7 +502,7 @@ def flotation_wheel(radius):
     profile(alloy,[(.688,.31),(.688,.93),(.936,.948),(.979,.86),(.966,.831),
                    (.743,.773),(.728,.726),(.728,.31)])
     profile(nickel,[(.944,.876),(.987,.873),(.994,.851),(.99,.819),(.974,.816),(.962,.844)])
-    profile(paint,[(.91,.89),(.913,1.056),(.959,1.089),(.98,1.066),(.988,.912),(.981,.868)])
+    profile(black,[(.91,.89),(.913,1.056),(.959,1.089),(.98,1.066),(.988,.912),(.981,.868)])
     tube(black,(.477*tw,0,0),(.769*tw,0,0),radius*.467,36)
     tube(dark,(.768*tw,0,0),(.795*tw,0,0),radius*.336,32)
     tube(alloy,(.795*tw,0,0),(.806*tw,0,0),radius*.251,24)
@@ -536,6 +549,8 @@ def wheel():
     # exact rolling radius, even on the metre-wide flotation tyre.
     if monster:
         flotation_tread(count,depth)
+    elif key not in ('cobra','strata','g63','landcruiser'):
+        sidewall_grips(contour,count)
     for s in [-1,1]:
         if ultra4:
             ultra4_tread(s,depth)
@@ -570,13 +585,15 @@ def wheel():
         # Low-profile H/T tyres have a narrow strip between the raised
         # rim flange and the innermost mould line.
         if monster:
-            sidewall_script(s,contour,.514,.153,'DUSTLINE',0,white)
-            sidewall_script(s,contour,.514,.153,'M/T  66',pi,white)
+            sidewall_script(s,contour,.514,.105,'DUSTLINE')
+            sidewall_script(s,contour,.514,.105,'M/T  66',pi)
             sidewall_script(s,contour,.433,.037,'DUSTLINE  M/T',pi/2)
         elif ultra4:
             sidewall_script(s,contour,.655*r,.098*r,'DUSTLINE  M/T')
         elif production:
             sidewall_script(s,contour,rim+.514*sidewall,.148*sidewall,stamp)
+            sidewall_script(s,contour,rim+.514*sidewall,.122*sidewall,
+                            'ALL TERRAIN' if depth>.016 else 'RADIAL  H/T',pi)
         elif key in ('aero','strata'):
             sidewall_script(s,contour,(rim*1.06+r*.736)*.5,.044*r,stamp)
         else:
@@ -640,6 +657,8 @@ def wheel():
             tube(black,(.976*x,y,z),(1.003*x,y,z),.008,6)
 
 def frame():
+    if monster:
+        cage = material("Titan chassis","5da634",.41,.29)
     for s in [-1,1]:
         x = s*.405
         box(black,(x,.055-lift*.42,(tail-nose)/2),(.129,.18,tail+nose-.35),.022)
@@ -663,16 +682,16 @@ def frame():
         if monster:
             # Brace the exposed front and rear hoops between the shock towers.
             for end in (-1,1):
-                tube(paint,(s*.685,tower,end*1.667),(s*.593,-.056,end*.869),.039)
-                tube(paint,(s*.684,tower,end*1.889),(s*.488,-.238,end*2.019),.039)
+                tube(cage,(s*.685,tower,end*1.667),(s*.593,-.056,end*.869),.039)
+                tube(cage,(s*.684,tower,end*1.889),(s*.488,-.238,end*2.019),.039)
                 tube(alloy,(s*.694,tower,end*1.661),(s*.692,.016,end*1.945),.032)
-                rail(paint,[(s*.69,-.406,end*1.851),(s*.382,-.127,end*1.987),
+                rail(cage,[(s*.69,-.406,end*1.851),(s*.382,-.127,end*1.987),
                             (s*.192,.071,end*2.053)],.042)
                 tube(alloy,(s*.382,-.127,end*1.987),(s*.702,-.079,end*1.048),.029)
             for y in [-.44,-.075]:
                 rail(black,[(x,y,-1.85),(s*.7,y,-.97),(s*.7,y,1.1),(x,y,1.9)],.068)
             for i in range(6):
-                tube(paint,(s*.68,-.42+i%2*.43,-1.18+i*.40),
+                tube(cage,(s*.68,-.42+i%2*.43,-1.18+i*.40),
                      (s*.68,.01-i%2*.43,-.78+i*.40),.044)
             for z in [-1.85,-.97,0,1.1,1.9]:
                 if s>0:
@@ -691,11 +710,11 @@ def frame():
             rail(black,[(s*.684,-.368,.892),(s*.509,-.305,1.073),
                         (s*.38,-.169,1.286),(s*.38,.02,1.575),(s*.38,.02,tail-.326)],.055,10)
             for end in (-1,1):
-                tube(paint,(s*.405,-.111,end*2.012),(s*.21,-.413,end*1.882),.029)
+                tube(cage,(s*.405,-.111,end*2.012),(s*.21,-.413,end*1.882),.029)
                 tube(alloy,(s*.542,-.406,end*1.882),(s*.542,-.366,end*2.049),.038)
     if monster:
         for end in (-1,1):
-            tube(paint,(-.394,-.118,end*1.998),(.394,-.118,end*1.998),.033,10)
+            tube(cage,(-.394,-.118,end*1.998),(.394,-.118,end*1.998),.033,10)
             tube(black,(-.583,-.366,end*2.049),(.583,-.366,end*2.049),.047,10)
     box(black,(0,.11-lift*.42,0),(.89,.21,base*1.59),.045)
 
@@ -792,14 +811,7 @@ def shell(w,h):
             box(white,(p,.472,-.274),(.013,.449,.493),.005)
             for dx,y,width,height in [(-.107,0,.063,.347),(.062,.144,.189,.059),(.125,.002,.06,.306)]:
                 box(black,(p+s*.011,.472+y,-.274-s*dx),(.012,height,width),.004, -.205*s if height==.306 else 0)
-        if monster:
-            # Narrow tapered race flashes match the colour of the front intake.
-            for y,mat in [(.123,black),(.196,gold),(.276,white)]:
-                slab(mat,[(x+s*.009,y,low+.055),(x+s*.009,y+.106,low+.055),
-                          (x+s*.009,y+.15,.056),(x+s*.009,y+.233,-.075),
-                          (x+s*.009,y+.292,high-.023),(x+s*.009,y+.139,.174),
-                          (x+s*.009,y+.081,.278)],(s*.009,0,0))
-        elif truck:
+        if truck:
             # A pair of sweeps over the flank, with a thin keyline.
             for y,thick,mat in [(.187,.165,black),(.372,.041,white),(.437,.027,gold)]:
                 slab(mat,[(x+s*.006,y,low+.026),(x+s*.006,y+thick,low+.026),
@@ -831,24 +843,22 @@ def shell(w,h):
         box(nickel,(x,y+.013,z),(.029,.012,.064),.003)
         for d in [-1,1]:
             tube(alloy,(x,y+.008,z+d*.042),(x,y+.014,z+d*.042),.007,6)
-        if not classic:
+        if not classic and not monster:
             x = s*w*.535
             box(black,(x,h+.017,-base+.065),(.2,.023,.48),.009,-.021)
             for i in range(6):
                 box(alloy,(x,h+.035,-base-.1+.067*i),(.178,.014,.025),.005,-.18)
-    if truck or monster:
+    if truck:
         belt(black,[(h-.01,.395,-base-.52,-base+.37),(h+.089,.339,-base-.435,-base+.25)],.014)
         box(dark,(0,h+.048,-base-.454),(.47,.061,.029),.009)
-        if monster:
-            box(alloy,(0,h+.114,-base-.123),(.52,.147,.482),.027)
-            box(silver,(0,h+.246,-base-.144),(.707,.162,.448),.055)
-            for i in [-1,0,1]:
-                x = i*.202
-                tube(alloy,(x,h+.248,-base-.266),(x,h+.248,-base-.409),.091,20)
-                tube(dark,(x,h+.248,-base-.405),(x,h+.248,-base-.416),.073,20)
-                box(gold,(x,h+.248,-base-.417),(.137,.014,.009))
-            for s in [-1,1]:
-                box(black,(s*.509,h+.028,-base-.016),(.133,.039,.814),.012)
+
+    if monster:
+        # Raised centre rib on the one-piece tilt hood.
+        rings(paint,[[(u*width,y-.068*u*u,z) for u in steps(-1,1,16)]
+                     +[(width,y-.108,z),(-width,y-.108,z)]
+                     for z,width,y in [(-2.698,.239,.783),(-2.554,.311,.898),
+                        (-2.328,.342,.936),(-1.714,.307,.931),(-1.108,.223,.889)]])
+
 
 def cabin(w,h,roof,top,back,roof_back):
     # The window perimeter is cut into the pillared greenhouse. Both ends of
@@ -882,7 +892,7 @@ def cabin(w,h,roof,top,back,roof_back):
     elif truck:
         windows = [(.487,.37)]
     elif monster:
-        windows = [(.54,.45)]
+        windows = [(.29,.248)]
     else:
         windows = [(.586,.556)]
     for s in [-1,1]:
@@ -902,6 +912,14 @@ def cabin(w,h,roof,top,back,roof_back):
         for start,end in zip([A]+windows,windows+[B]):
             gap = .046 if start!=A else .136
             last = end == B
+            if monster and last:
+                # Enclosed panel-truck rear body, rolled shoulder below the gutter.
+                rings(paint,[[sidepoint(at(edge,v)+d,v,dx)
+                       for edge,d,dx in [(start,.034,-.051),(start,.034,.003),
+                           (start,.103,.014),(end,-.109,.014),(end,-.053,.004),(end,-.053,-.049)]]
+                       for v in [0,.086,.385,.73,.945,1]])
+                rail(black,[sidepoint(at(A,.996),.996,.03),sidepoint(at(B,.996),.996,.03)],.012)
+                continue
             zs = (start[0]+gap,start[1]+gap)
             ze = (end[0]-(.145 if last else .044),end[1]-(.145 if last else .044))
             outline = window_polygon(zs,ze,0,.005)
@@ -927,6 +945,8 @@ def cabin(w,h,roof,top,back,roof_back):
             if classic:
                 for y in [.253,.51]:
                     box(black,(x,y,z-1.145),(.04,.055,.103),.007)
+        if monster:
+            continue
         mx = s*(w+.13)
         mz = front+(.357 if not classic else .226)
         tube(black,(s*a,h+.03,mz-.03),(mx,h+.115,mz),.028)
@@ -935,6 +955,13 @@ def cabin(w,h,roof,top,back,roof_back):
         oval(nickel,(mx,h+.164,mz+.071),(.105,.057,.027),16)
         rail(amber,[(mx+s*.123*sin(t),h+.16,mz-.096*cos(t)) for t in steps(-.48,1.23,9)],.004,5)
     for d,edge in [(-1,A),(1,B)]:
+        if monster and d>0:
+            rings(paint,[[(u*(at((a,b),v)-.109),h+v*(roof-h),at(B,v)+.06*(1-u*u)+dz)
+                    for dz,k in [(0,1),(-.051,-1)] for u in steps(-k,k,16)]
+                    for v in (0,.21,.76,1)])
+            for s in (-1,1):
+                tube(black,(0,roof-.029,roof_back-.076),(s*.712,.866,back-.031),.028)
+            continue
         for mat,edge_inset,v0,v1,offset in [(window,.128,.039,.979,.01)]:
             # Convex glazing gives a continuous, moving studio reflection.
             profiles = []
@@ -1010,20 +1037,23 @@ def round_optic(x,y,z,rad):
 def face(w,h):
     f = -nose
     # Sculpted valance, tapered at each side for approach clearance.
-    belt(black,[(.073,w-.289,f-.035,f+.28),(.175,w-.045,f-.11,f+.213),
-               (.33,w+.008,f-.085,f+.163)],.029)
-    box(alloy if sport else silver,(0,.122,f-.058),(1.015,.18,.072),.015,-.416)
-    for i in range(-3,4):
-        box(dark,(i*.112,.146,f-.116),(.056,.047,.018),.006)
-    for s in [-1,1]:
-        box(amber if truck else red,(s*.546,.192,f-.107),(.101,.071,.083),.018)
-    if monster:
-        box(paint,(0,.53,f+.044),(w*1.945,.42,.172),.04)
-        box(black,(0,.541,f-.062),(1.183,.303,.113),.052)
+    if not monster:
+        belt(black,[(.073,w-.289,f-.035,f+.28),(.175,w-.045,f-.11,f+.213),
+                   (.33,w+.008,f-.085,f+.163)],.029)
+        box(alloy if sport else silver,(0,.122,f-.058),(1.015,.18,.072),.015,-.416)
         for i in range(-3,4):
-            box(alloy,(0,.535+i*.036,f-.124),(1.077-.011*i*i,.014,.019),.004)
-        for i in range(-10,11):
-            tube(black,(i*.047,.405,f-.122),(i*.047,.665,f-.122),.007,6)
+            box(dark,(i*.112,.146,f-.116),(.056,.047,.018),.006)
+        for s in [-1,1]:
+            box(amber if truck else red,(s*.546,.192,f-.107),(.101,.071,.083),.018)
+    if monster:
+        # Scalloped nose with two recessed round light pods. Leave a
+        # clear sight line through the centre to the upper frame rails.
+        rings(paint,[[(u*w*.96,.738-.047*u*u+.038*(1-u**4),z) for u in steps(-1,1,32)]
+                   +[(u*w*.96,.315+.315*(1-ease((abs(u)-.509)/.167)),z) for u in steps(1,-1,32)]
+                   for z in [f-.058,f+.182]])
+        box(black,(0,.736,f-.069),(.21,.192,.04),.019)
+        for i in [-1,0,1]:
+            box(silver,(i*.053,.736,f-.094),(.023,.148,.012),.004)
         for s in [-1,1]:
             x = s*.807
             tube(paint,(x,.513,f-.031),(x,.513,f-.101),.204,32)
@@ -1040,8 +1070,7 @@ def face(w,h):
             for angle in steps(0,2*pi,8)[:-1]:
                 u,v=x+.158*cos(angle),.513+.158*sin(angle)
                 tube(black,(u,v,f-.142),(u,v,f-.15),.006,6)
-        rail(black,[(-.955,.291,f-.049),(-.527,.241,f-.119),
-                    (.527,.241,f-.119),(.955,.291,f-.049)],.044)
+            tube(alloy,(s*.818,.31,f+.054),(s*.588,-.156,-2.091),.029)
     elif truck:
         # One composite nose with a recessed bank of four spot and two fog lamps.
         from blender_coachwork import strip
@@ -1159,6 +1188,9 @@ def face(w,h):
 
 
 def truck_rear(w,h,roof,back):
+    # The panel truck keeps its wheel tubs inside the closed rear shell.
+    if monster:
+        back=.795
     # Open bed, inner wheel tubs, tailgate and bed cage.
     if truck or monster:
         box(black,(0,.429,(tail+back-.14)/2),(1.684,.085,tail-back-.14))
@@ -1391,7 +1423,7 @@ bodies = {
     'ibex':   (.927,.817,1.453,-.823,-.574,1.975,1.921),
     'atlas':  (.927,.786,1.495,-.938,-.569,2.394,2.298),
     'bison':  (1.033,.893,1.391,-1.147,-.485,.961,.782),
-    'titan':  (1.052,.84,1.433,-1.06,-.609,.795,.675),
+    'titan':  (1.052,.84,1.391,-1.118,-.691,2.549,2.316),
     'strata': (.999,.78,1.289,-1.256,-.545,2.271,1.772)
 }
 
@@ -1679,23 +1711,29 @@ def touring_body():
             right -= .129*(1-v)**2
         middle = (post-(.104 if retro else .043)*v-a)/(b-a)
         assert left+.011 < middle-.017 and middle+.017 < right-.011, (key,v)
+        if key=='aero':
+            # The fixed X6 quarter light sits behind a separate swept run.
+            # Kick up the sill under the return without moving the hatch.
+            right -= .255*(1-ease((v-.115)/.28))/(b-a)
+            run = min((1.199-.67*v-a)/(b-a),right-.054)
+            return [0,left,left+.011,middle-.017,middle+.017,run-.01,run+.01,right-.011,right,1]
         return [0,left,left+.011,middle-.017,middle+.017,right-.011,right,1]
 
     def screen_points(v):
         trim = .922-.015*abs(2*v-1)**8
         return [-1,-trim,-trim+.025,trim-.025,trim,1]
     across = [3,1,32,1,3]
-    along = [3,1,19,2,15,1,5]
+    along = [3,1,19,2,11,1,6,1,5] if key=='aero' else [3,1,19,2,15,1,5]
     for face in [-1,0,1]:
         for s in ([-1,1] if not face else [1]):
             def row(v,part):
                 qs,counts = (screen_points(v),across) if face else (glazing(v),along)
                 return [skin(v,q,s,face) for q in steps(qs[part],qs[part+1],counts[part])]
-            for i in range(5 if face else 7):
-                border = i in (0,4 if face else 6)
+            for i in range(5 if face else len(along)):
+                border = i in (0,4 if face else len(along)-1)
                 for lo,hi,n in [(0,.124,4),(.124,.15,1),(.15,.885,10),(.885,.915,1),(.915,1,3)]:
                     panel = border or lo==0 or hi==1
-                    clear = (i==2 or (not face and i==4)) and lo==.15
+                    clear = lo==.15 and (i==2 or (not face and (i==4 or i==6 and key=='aero')))
                     mat = (black if key=='aero' and lo>.9 else paint) if panel else window if clear else black
                     patch(mat,[row(v,i) for v in steps(lo,hi,n)])
     # Share the exact screen and side stations across the roof seams.
@@ -2024,6 +2062,7 @@ def road_body():
     tesla,su,g6,van = [key==k for k in ('model3','su7','g6','mega')]
     p7,avatr = key=='p7',key=='avatr12'
     stock_su7 = su and not editions
+    ultra = su and editions
     w,top = spec['bodyWidth']/2,spec['height']-r
     # Each station describes the outer roof rail (longitudinal position,
     # elevation, slope). The windshield, roof and rear screen share tangents.
@@ -2034,10 +2073,16 @@ def road_body():
               (.337,1.016,0),(.781,.994,-.099),(1.145,.935,-.222),
               (1.456,.854,-.301),(1.72,.769,-.327),(2.012,.672,-.335),
               (2.24,.596,-.344),(2.36,.55,-.405)],
-        'model3':[(-1.19,.487,.57),(-.554,.864,.506),(-.202,1.002,.222),(.29,1.049,0),
-                  (.706,1.018,-.147),(1.345,.838,-.397),(1.878,.604,-.428)],
-        'su7':[(-1.13,.488,.555),(-.394,.893,.459),(.036,1.018,.101),(.32,1.03,0),
-               (.808,.988,-.168),(1.49,.79,-.387),(2.026,.567,-.379)],
+        'model3':[(-1.19,.487,.42),(-.815,.648,.608),(-.488,.842,.534),
+                  (-.19,.956,.304),(.145,1.031,.115),(.479,1.049,0),
+                  (.905,1.026,-.119),(1.297,.958,-.246),(1.591,.868,-.415),
+                  (2.067,.647,-.442)],
+        # Ultra side photo. Carry the roof arc past the rear axle, then
+        # ease the last section of glass into the lip under the fixed wing.
+        'su7':[(-1.13,.488,.555),(-.394,.9174,.459),(.036,1.043,.101),
+               (.32,1.055,0),(.745,1.041,-.085),(1.08,.991,-.207),
+               (1.46,.893,-.304),(1.84,.761,-.392),(2.118,.644,-.436),
+               (2.248,.594,-.287),(2.314,.579,-.169)],
         'g6':[(-1.346,.586,.685),(-.669,1.032,.51),(-.202,1.205,.136),(.293,1.225,0),
               (.876,1.182,-.159),(1.566,.982,-.412),(2.101,.695,-.587)],
         'p7':[(-.965,.531,.558),(-.486,.827,.531),(-.102,.985,.181),(.318,1.017,0),
@@ -2055,14 +2100,14 @@ def road_body():
                  (-.148,.995,.196),(.317,1.029,0),(.748,1.012,-.105),
                  (1.043,.971,-.19),(1.32,.906,-.286),(1.68,.784,-.359),
                  (1.935,.699,-.303),(2.125,.646,-.264),(2.265,.597,-.395)]
-    if su and editions:
-        rails = [(z,h+.025*ease((z+1.13)/.81)*ease((2.026-z)/.972),m) for z,h,m in rails]
     A,D = rails[0][0],rails[-1][0]
+    # The Highland backlight continues over the existing boot stamping.
+    deck_start = 1.878 if tesla else D
     # B and C bound the central panoramic panel along the same axis.
     belt,leading,rear,B,C,post,taper = {
         'a6l':(.602,.412,.684,-.271,1.118,.222,.145),
         'a7':(.588,.327,.586,-.24,1.158,.267,.165),
-        'model3':(.519,.356,.579,-.34,.759,.131,.182),
+        'model3':(.519,.356,.579,-.34,.759,.276,.182),
         'su7':(.505,.329,.538,-.233,.844,.194,.189),
         'g6':(.636,.481,.711,-.386,1.005,.174,.192),
         'p7':(.551,.304,.514,-.205,.991,.248,.159),
@@ -2092,6 +2137,9 @@ def road_body():
         'g6':(.048,.039,.043), 'mega':(.015,.012,.028),
         'p7':(.011,.027,.032), 'avatr12':(.014,.066,.052),
     }[key]
+    if ultra:
+        # Leave only a shallow kick at the edge of the boot.
+        kick = .01
     def shoulder(z):
         if fastback:
             # Low nose, level front wing, then a single arch above the rear tyre.
@@ -2115,7 +2163,9 @@ def road_body():
             return (mix(beltline(z),rear+kick,ease((z-1.55)/.92))
                     + .018*exp(-((z-1.49)/.47)**2))
         f = ease((-z+A+.06)/(nose+A+.06))
-        b = ease((z-D+.225)/(tail-D+.225))
+        b = ease((z-deck_start+.225)/(tail-deck_start+.225))
+        if ultra:
+            b = ease((z-1.63)/.67)
         if van and z < A:
             # Continue the one-box windscreen angle down to the nose.
             return mix(beltline(A),leading,((-z+A)/(nose+A))**.89)
@@ -2312,7 +2362,9 @@ def road_body():
     else:
         first = len(bm.faces)
         patch(paint,[[deck(z,u) for u in us] for z in zs])
-        cabin_trim(first,A+.141,D-.135,w-.195)
+        # The narrow Ultra backlight leaves the painted outer shoulders
+        # exposed well ahead of the glass foot.
+        cabin_trim(first,A+.141,1.89 if ultra else deck_start-.135,w-.195)
     ys = [0,.023,.056,.102,.166,.233,.316,.44,.566,.665,.75,.802,.844,.883,.916,.949,.977,1]
     # Continuous shoulder and lower sill highlights on both saloons and
     # crossovers. Clip the rows at the arches instead of stretching the grid.
@@ -2479,20 +2531,22 @@ def road_body():
             # Tuck the foot of each pillar inside the rolled boot corner.
             return (w-.102-.172*(.69*t+.31*t*t)-.058*ease((z-.96)/.92)
                     -.113*ease((z-1.83)/.44))
-        return w-(.062 if van else .068)-taper*(.51*t+.49*t*t)-(.051 if su else .03)*ease((z-.968)/.944)
+        width = w-(.062 if van else .068)-taper*(.51*t+.49*t*t)-(.051 if su else .03)*ease((z-.968)/.944)
+        # Narrow the sail where the deck rounds off in plan.
+        return width-.264*ease((z-1.67)/.65) if ultra else width
     def roof(z,u,dy=0):
         # Bow the screens in plan. Roll the edges into the painted cant rails.
         y = rail_height(z)
         f = ease((B-z)/(B-A))
         b = ease((z-C)/(D-C))
-        dz = ((.125 if van else .093 if fastback else .191)*b-(.207 if van else .275)*f)
+        dz = ((.125 if van else .093 if fastback else .061 if tesla else .191)*b-(.207 if van else .275)*f)
         # Compound glazing with a broad centre and a tight roll at the rails.
         bow = max(0,1-u*u)
         extra = (.054+.011*f+.014*b)*(.78*sqrt(bow)+.22*(1-u**6))
         if fastback:
             # Keep the centre of the backlight on the longitudinal spline.
             extra += .032*ease((z-1.59)/.46)*sqrt(bow)
-        if stock_su7:
+        if su:
             # The glass and the C pillars descend together. A deep bow
             # here makes the centre of the backlight bulge above the rails.
             blend = ease((z-.69)/.88)
@@ -2596,26 +2650,62 @@ def road_body():
 
     # Separate outer outlines for the daylight openings. The third window
     # on MEGA is rectangular, while the other cars finish with a pointed sail.
-    left,right = {'a6l':(-.886,1.654),'a7':(-.814,1.648),'model3':(-.997,1.54),'su7':(-.948,1.601),
-                  'g6':(-1.129,1.689),'mega':(-1.843,2.006),
-                  'p7':(-.796,1.526),'avatr12':(-.932,1.673)}[key]
+    left,right = {'a6l':(-.886,1.654),'a7':(-.814,1.596),'model3':(-.832,1.586),'su7':(-.948,1.601),
+                  'g6':(-.985,1.473),'mega':(-1.843,2.092),
+                  'p7':(-.796,1.506),'avatr12':(-.865,1.548)}[key]
     if stock_su7:
         left,right = -.805,1.446
         tip_length = .095
+    if ultra:
+        right,tip_length = 1.515,.124
     def edge(z):
-        if p7 or avatr:
-            lower = beltline(z)+.058+(.047 if avatr else .027)*ease((z-.81)/.78)
-            upper = rail_height(z)-(.021 if avatr else .032)
-            # Keep a long straight sill and round only the tip of the quarter light.
-            t = max(0,1-(right-z)/(.254 if avatr else .112))
-            mid = (lower+upper)*.5
-            gap = max(.003,(upper-lower)*.5)*sqrt(max(.004,1-t*t))
-            return mid-gap,mid+gap
+        if tesla:
+            # Highland side photograph, registered on the wheel centres.
+            # The sill turns up into the tip while the header keeps its
+            # shallow arc above the fixed quarter light.
+            low = spline([(-.832,.596,-.14),(-.727,.589,.02),(-.18,.61,.049),
+                          (.276,.635,.057),(.88,.679,.081),(1.215,.709,.122),
+                          (1.415,.747,.26),(1.538,.793,.57),(1.571,.815,.88),(1.586,.828,1.65)],z)
+            high = spline([(-.832,.602,.58),(-.486,.802,.524),(-.19,.919,.31),
+                           (.14,.987,.105),(.493,1.006,0),(.895,.98,-.131),
+                           (1.218,.923,-.224),(1.479,.857,-.264),(1.568,.835,-.24),(1.586,.833,-.19)],z)
+            return low,high
+        if g6 or p7 or avatr:
+            # Measured from the two hub centres in each side photograph.
+            # The G6 has a rising waist, the P7 has a short rounded end
+            # and the Avatr has a flat sill turning into a long upsweep.
+            if g6:
+                lower = spline([(-.985,.727,-.15),(-.81,.724,.044),(.2,.797,.071),
+                                (1.17,.868,.095),(1.37,.895,.207),(1.473,.927,.422)],z)
+                upper = rail_height(z)-.044-.013*ease((z-.8)/.73)
+            elif avatr:
+                lower = spline([(-.865,.642,-.085),(.23,.667,.014),(1.08,.688,.061),
+                                (1.368,.727,.217),(1.548,.778,.367)],z)
+                upper = rail_height(z)-.042
+            else:
+                lower = beltline(z)+.059+.062*ease((z-.72)/.82)
+                upper = rail_height(z)-.04
+            # A tiny radius at each end joins the two seals. Never let the
+            # sill cross the header near the foot of the A pillar.
+            if (g6 or avatr) and z > right-.12:
+                # Ease the top and bottom into a short, near-vertical return.
+                # Hold the centreline while retaining height for both seals.
+                join = right-.12
+                if g6:
+                    return (spline([(join,.892,.19),(1.442,.914,.36),(right,.948,3.1)],z),
+                            spline([(join,1.006,-.35),(1.442,.974,-.42),(right,.956,-2.1)],z))
+                return (spline([(join,.741,.26),(1.521,.771,.42),(right,.793,2.3)],z),
+                        spline([(join,.835,-.27),(1.521,.811,-.28),(right,.801,-.97)],z))
+            lower = min(lower,upper-.01)
+            # Keep enough height for the seal before rounding both ends.
+            t = max(0,1-(right-z)/.094,1-(z-left)/.102)
+            inset = .48*(upper-lower)*(1-sqrt(max(0,1-t*t)))
+            return lower+inset,upper-inset
         if fastback:
             # Near-straight lower seal turning into a small rounded quarter light.
             lower = beltline(z)+.06+.063*ease((z-1.05)/.62)
             upper = rail_height(z)-.033-.012*ease((z-.91)/.74)
-            end = max(0,1-(right-z)/.067)
+            end = max(0,1-(right-z)/.085)
             half = max(.002,(upper-lower)*.5)*sqrt(max(.013,1-end**2))
             mid = (upper+lower)*.5
             return mid-half,mid+half
@@ -2629,21 +2719,26 @@ def road_body():
             # painted pillar widen behind it as the roof carries on down.
             lower = beltline(z)+.067+.028*ease((z-.83)/.61)
             upper = rail_height(z)-.034-.035*ease((z-.84)/.61)
-            t = max(0,1-(right-z)/tip_length)
-            inset = .495*(upper-lower)*(1-sqrt(max(0,1-t*t)))
-            return lower+inset,upper-inset
+            return quarter_tip(z,lower,upper)
         lower = beltline(z)+(.049 if van else .065)
         lower += (.054 if su else .012 if van else .043)*ease((z-.627)/.91)
         upper = rail_height(z)-(.057 if van else .046)
         # Round both ends of the opening in profile.
         u = ease((z-left)/.156)*ease((right-z)/(.308 if g6 else .416 if not van else .17))
         upper -= (.005 if van else .036)*ease((z-1.03)/.63)
+        if ultra and z>left+.156:
+            return quarter_tip(z,lower,upper)
         if van:
-            # Swept D-pillar. Only the lower edge rises into the roof rail.
-            lower += .245*ease((z-right+.205)/.205)
+            # The MEGA rear glass rises steeply into the D pillar.
+            lower += .438*max(0,1-(right-z)/.225)**1.65
+            lower = min(lower,upper-.012)
         centre = .5*(lower+upper)
         half = max(.006,(upper-lower)*.5)*(.09+.91*u**.34)
         return centre-half,centre+half
+    def quarter_tip(z,lower,upper):
+        t = max(0,1-(right-z)/tip_length)
+        inset = .495*(upper-lower)*(1-sqrt(max(0,1-t*t)))
+        return lower+inset,upper-inset
     for s in [-1,1]:
         for start,end,mat in [(A,A+.067,black),(A+.067,B-.06,window),(B-.06,B,black),
                               (B,C,glass),(C,C+.045,black),(C+.045,D-.073,paint if avatr else window),
@@ -2670,21 +2765,41 @@ def road_body():
         def stations(z0,z1,n):
             points = steps(z0,z1,n)
             if fastback and z1==right:
-                return [z for z in points if z<right-.067]+[right-.067*(1-sin(a)) for a in steps(0,pi/2,8)]
-            if stock_su7 and z1==right:
+                return [z for z in points if z<right-.085]+[right-.085*(1-sin(a)) for a in steps(0,pi/2,8)]
+            if (tesla or g6 or p7 or avatr or van) and z1==right:
+                return [z for z in points if z<right-.16]+[right-.16*(1-sin(a)) for a in steps(0,pi/2,10)]
+            if su and z1==right:
                 # Give the pane and both seals the same rounded end.
                 return [z for z in points if z<right-tip_length]+[right-tip_length*(1-sin(a)) for a in steps(0,pi/2,10)]
             return points
+        # Bottom edges, sweep to the roof, and width of each run channel.
+        # Use real boundaries between panes so that an opened door leaves
+        # the fixed glass behind, with no second transparent layer.
+        channels = {
+            'g6': [(post-.042,post+.119,.074),(1.105,1.168,.012)],
+            'p7': [(post-.043,post+.087,.054),(1.106,1.127,-.062)],
+            'avatr12': [(post-.08,post+.112,.058),(1.151,1.18,-.149)],
+            'mega': [(-1.128,-1.055,.252),(-.204,.016,.064),(.881,1.079,-.026)],
+        }.get(key)
         def sheet(mat,z0,z1,low,high,n,post_rake=0):
             def point(z,v):
-                z += post_rake*v*ease(1-abs(z-post)/.42)
+                if channels and post_rake:
+                    z += v*sum(r*ease((z-lo+.35)/.35)*ease((hi+.35-z)/.35)
+                               for lo,hi,r in channels)
+                elif tesla and post_rake:
+                    # The black B pillar is broader at its foot than at
+                    # the top. Both panes share these exact boundaries.
+                    rake = mix(post_rake,.08,ease((z-post+.069)/.169))
+                    z += rake*v*ease((z-left)/.65)*ease((1.16-z)/.54)
+                else:
+                    z += post_rake*v*ease(1-abs(z-post)/.42)
                 return sideglass(s,z,mix(low(z),high(z),v))
             patch(mat,[[point(z,v) for v in steps(0,1,7)] for z in stations(z0,z1,n)])
         base_line = lambda z: beltline(z)-.059-(.102*ease((z-1.76)/.5) if fastback else 0)
         upper = lambda z: edge(z)[1]
         lower = lambda z: edge(z)[0]
         # Rake the divider at its top without leaving a doubled transparent pane.
-        post_rake = {'a6l':.067,'a7':.092,'model3':.068,'su7':.088,'g6':.048,'mega':.019,
+        post_rake = {'a6l':.067,'a7':.092,'model3':.135,'su7':.088,'g6':.048,'mega':.019,
                      'p7':.059,'avatr12':.042}[key]
         sheet(paint,A,left,base_line,rail_height,11)
         # Painted rear sail on the MEGA separates its sliding-door glass
@@ -2693,32 +2808,44 @@ def road_body():
         sheet(paint,left,right,base_line,lower,76)
         sheet(black if van or avatr else paint,left,right,upper,rail_height,76)
         pillars = [(post-.064,post+.062)] if stock_su7 or limo else [(post-.042,post+.05)]
+        if tesla: pillars = [(post-.069,post+.1),(1.165,1.191)]
         if fastback: pillars = [(post-.092,post+.081)]
-        if van: pillars.append((1.093,1.181))
+        if channels: pillars = [(lo,hi) for lo,hi,_ in channels]
         start = left
         for lo,hi in pillars:
             sheet(window,start,lo,lower,upper,30,post_rake)
             sheet(black,lo,hi,lower,upper,4,post_rake)
             start=hi
         sheet(window,start,right,lower,upper,38,post_rake)
+        if tesla or channels:
+            for z in ((left,) if tesla or g6 or avatr else (left,right)):
+                rail(black,[sideglass(s,z,y,.002) for y in (lower(z),upper(z))],.0105,7)
         if stock_su7:
             # A satin crescent closes the trailing end of the quarter glass.
             outline = stations(right-.152,right,5)
             rim_path = [(z,upper(z)) for z in outline]+[(z,lower(z)) for z in reversed(outline[:-1])]
             patch(nickel,[[sideglass(s,z+dx,y,.005) for dx in (.003,.005+.029*ease((z-right+.152)/.152))]
                           for z,y in rim_path])
-        for side in [lower,upper]:
-            rail(black,[sideglass(s,z,side(z),.002) for z in stations(left,right,72)],.0105,7)
-            if su or van or limo:
-                rail(chrome if limo else nickel,[sideglass(s,z,side(z)+(-.011 if side==lower else .011),.006 if limo else .004)
+        if tesla or g6 or avatr or fastback:
+            # Sweep one continuous gasket round the return so the upper
+            # rail cannot leave an exposed end behind the quarter light.
+            path = stations(left,right,72)
+            rim = [sideglass(s,z,lower(z),.002) for z in path]
+            rim += [sideglass(s,z,upper(z),.002) for z in reversed(path)]
+            rail(black,rim,.012 if tesla else .0105,7)
+        else:
+            for side in [lower,upper]:
+                rail(black,[sideglass(s,z,side(z),.002) for z in stations(left,right,72)],.0105,7)
+                if su or van or limo:
+                    rail(chrome if limo else nickel,[sideglass(s,z,side(z)+(-.011 if side==lower else .011),.006 if limo else .004)
                              for z in stations(left,right,72)],.009 if limo else .0035,6)
-        if not van:
+        if not channels and not tesla:
             # Fixed rear quarter light and rear door run channel.
-            q = 1.164 if stock_su7 else 1.235 if limo else 1.209 if fastback else 1.187 if not tesla else 1.101
+            q = 1.164 if stock_su7 else 1.235 if limo else 1.209 if fastback else 1.187
             channel_rake = .055 if stock_su7 else .202 if fastback else .162 if limo else .152
             rail(black,[sideglass(s,q-channel_rake*t,mix(lower(q-channel_rake*t),upper(q-channel_rake*t),t),.003)
                         for t in steps(0,1,11)],.027 if limo or fastback else .011,6)
-        else:
+        elif van:
             # Recessed runner for the MEGA sliding door with a thin sill return.
             patch(black,[[flank(s,z,.452+dy,.007) for dy in (-.018,.018)]
                          for z in steps(1.077,2.396,36)])
@@ -2756,7 +2883,10 @@ def road_body():
                 # The side camera is set into the trailing fender vent.
                 patch(skirt,[[flank(s,z0+u,.319+u*.145+dy,.007)
                         for dy in (-h,h)] for u,h in [(-.184,.049),(-.105,.044),(.075,.012),(.102,.002)]])
-        for start in [] if stock_su7 or audi else [left+.013,post,1.172 if not van else 1.077]:
+        # The triangular light ahead of the sliding-door MPV's mirror
+        # belongs to the cowl, not the front door.
+        hinge = -1.09 if van else left+.013
+        for start in [] if stock_su7 or audi else [hinge,post,1.172 if not van else 1.077]:
             target = max(-limit+.056,min(limit-.06,start))
             path = []
             for t in steps(0,1,32):
@@ -2777,8 +2907,10 @@ def road_body():
                         yy = shoulder(zz)-.092 + t*rad*sqrt(max(.001,1-q**8))
                         return flank(s,zz,yy,depth+.002*(1-t*t))
                     patch(mat,[[pull(q,t) for t in [-1,0,1]] for q in steps(-1,1,14)])
-        z = left+(.308 if limo else .294 if fastback else .242 if tesla or su else .201)
-        y = beltline(z)+(.082 if limo else .107 if su or fastback else .137)
+        z = left+(.308 if limo else .294 if fastback else .196 if tesla else .242 if su else .201)
+        if van:
+            z = -.891
+        y = beltline(z)+(.082 if limo else .107 if su or fastback else .175 if tesla else .137)
         if fastback:
             y -= .018
             oval(black,(s*(w-.047),y-.097,z+.049),(.056,.056,.066),16)
@@ -2943,6 +3075,9 @@ def road_body():
             # A single lens crosses the seam. After u=1 continue along the
             # quarter panel in metres, with the offset turning outboard.
             def optic(s,u,v,depth):
+                if ultra and v>.58:
+                    # Keep the light bar high on the shallower tail panel.
+                    v += .044
                 if stock_su7 and v>.58:
                     # Lift and narrow the outer halo as it turns onto the wing.
                     v += .075*ease((u-.723)/.232)+.54*(.79-v)*ease((u-.718)/.096)
@@ -3423,12 +3558,11 @@ def road_body():
                 strip(nickel,-.045,.045,.611,.67,.01)
         else:
             rear_details()
-            if stock_su7 or p7 or avatr:
+            if su or p7 or avatr:
                 # Retracted active spoiler follows the boot in side elevation.
                 rail(skirt,[deck(tail-.094,u,.002) for u in steps(-.841,.841,42)],.0025,5)
-            elif g6 or su:
-                # A flush active deck on the saloon, fixed black lip on the SUV.
-                patch(black if g6 else paint,[[face(u,v,extra*(1-u*u*.52)) for v,extra in
+            elif g6:
+                patch(black,[[face(u,v,extra*(1-u*u*.52)) for v,extra in
                       [(.958,.001),(.996,.075),(1.017,.075),(1.016,-.028),(.975,-.079)]]
                       for u in steps(-.927,.927,40)])
             label = dict(p7='X P E N G',avatr12='A V A T R',model3='T  E  S  L  A',su7='X I A O M I',g6='X P E N G',mega='Li  AUTO')[key]
@@ -3553,17 +3687,18 @@ def suspension():
                 tube(black,(s*.404,.325,d*.54),(s*.158,.059,z),.036)
             elif four_link:
                 lower,upper = (.151,.852) if key=='cobra' else (.852,.151)
-                tube(black,(s*.51,.088,.17),(s*lower,-.048,z),.036)
-                tube(black,(s*.52,.274,.32),(s*upper,.063,z),.036)
+                arm = silver if key=='cobra' else black
+                tube(arm,(s*.51,.088,.17),(s*lower,-.048,z),.036)
+                tube(arm,(s*.52,.274,.32),(s*upper,.063,z),.036)
             elif gecko_rear:
                 tube(silver,(s*.437,.098,.155),(s*.807,-.034,z),.036)
             else:
                 for v in [-1,1]:
                     a = (s*.562,.453+v*.145,z-d*1.345) if monster else (s*.321,-.043,z+v*.28)
                     b = (s*.807,v*.083,z) if monster else (s*track,-.043,z)
-                    tube(silver if key=='gecko' else alloy,a,b,.057 if monster else .036)
+                    tube(silver if key in ('gecko','cobra') else alloy,a,b,.057 if monster else .036)
                     if key=='gecko' or ultra4:
-                        tube(silver if key=='gecko' else black,(s*.29,.199,z+v*.18),(s*track,.128,z),.036)
+                        tube(silver if key in ('gecko','cobra') else black,(s*.29,.199,z+v*.18),(s*track,.128,z),.036)
             a,b = Vector((s*mount,spec['tower'],z)),Vector((s*(track-tw-.032),0,z))
             if monster:
                 for dz in (-.109,.109):
@@ -3628,6 +3763,12 @@ subset = None
 if not road:
     if '--six-suvs' in sys.argv:
         subset = [*blender_wagons.models, *blender_hardtops.models]
+    elif '--offroad' in sys.argv and '--only' in sys.argv:
+        subset = [sys.argv[i+1] for i,arg in enumerate(sys.argv) if arg=='--only']
+        if not all(k in specs for k in subset):
+            raise ValueError('Unknown off-road vehicle')
+    elif '--crawlers' in sys.argv and '--only' in sys.argv:
+        subset = crawlers
     elif '--broncor' in sys.argv:
         subset = ['broncor']
     elif '--wrangler318' in sys.argv:
@@ -3637,10 +3778,10 @@ if not road:
     elif '--wagons' in sys.argv:
         subset = blender_wagons.models
 if subset:
-    if '--only' in sys.argv:
+    if '--only' in sys.argv and '--offroad' not in sys.argv:
         selected = sys.argv[sys.argv.index('--only')+1]
         if selected not in subset or '--six-suvs' in sys.argv:
-            raise ValueError('Choose one model from --wagons or --hardtops for --only')
+            raise ValueError('Choose one model from --crawlers, --wagons or --hardtops for --only')
         subset = [selected]
     specs = {key: specs[key] for key in subset}
 fleet = {}
@@ -3651,6 +3792,29 @@ for key,spec in specs.items():
             fleet[key] = None
         continue
     if draft and not road and not subset and key not in touring and '--models-only' not in sys.argv:
+        continue
+    # Reuse the fitted GLBs from the M4, Sarthe GT3 and CC road builds
+    # for studio views. Do not overwrite them during a procedural fleet export.
+    if key in ('m4','m4clubsport','m4gt3','m4gaha','gtr','aventador','jesko','p1','veyron',
+               'amggtcc','model3','a7','f458') or (editions and key in (
+            'ae86','senna','huracan','r35zero','bugattivgt','valkyrie',
+            'a3sport','slsgt3','missionx','temerario','grgt3','fvision','fvision75',
+            'mclarenvgt','tomahawkx','tomahawkr','corvettecx','corvettecxr',
+            'f488gt3','supragt500','nsxgt3','kz1r','bentleygt3','rs01','g55gt3',
+            'mustanggt3','amggt3','gt3r','f296','m720gt3','z06gt3','rcfgt3','vantagegt3')):
+        if '--models-only' in sys.argv:
+            continue
+        collection = add_collection(key.upper())
+        bpy.ops.import_scene.gltf(filepath=str(root/'public'/folder/(key+'.glb')))
+        rig = bpy.data.objects.new(key+' studio',None)
+        for obj in list(bpy.context.selected_objects):
+            if obj.parent is None:
+                obj.parent = rig
+            for owner in list(obj.users_collection):
+                owner.objects.unlink(obj)
+            collection.objects.link(obj)
+        collection.objects.link(rig)
+        fleet[key] = rig
         continue
     crawler = key in crawlers
     axles = [-1,1,spec.get("middleAxleZ",0)/spec["halfBase"]] if spec.get("axles")==3 else [-1,1]
@@ -3713,7 +3877,7 @@ for key,spec in specs.items():
         blender_editions.wheel(key,rear)
         rear_mesh = finish(key+' rear wheel')
     bm, palette = bmesh.new(), []
-    if not road and key!='broncor':
+    if not road and key not in ('broncor','cobra'):
         frame()
     if editions:
         blender_editions.body(key, lineup[key]['family'])
@@ -3810,23 +3974,11 @@ for key,spec in specs.items():
     if export_ids is None or key in export_ids:
         if key=='m4clubsport':
             window.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .23
-        bpy.ops.export_scene.gltf(filepath=str(asset_folder(key)/(key+'.glb')),export_format='GLB',
+        bpy.ops.export_scene.gltf(filepath=str(out/(key+'.glb')),export_format='GLB',
             use_selection=True,export_yup=True,export_texcoords=editions,export_extras='credits' in shell_object,export_vertex_color='ACTIVE',export_animations=False,export_cameras=False)
-        pack_shading(asset_folder(key)/(key+'.glb'), spec)
-        if library=='exotics-touring' and key in ('dbs','wrxsti','m570s','fordgt'):
-            from finish_touring_sides import finish
-            finish(asset_folder(key),asset_folder(key),key)
-        if key=='m4gaha':
-            import m4_pixel
-            path = asset_folder(key)/(key+'.glb')
-            m4_pixel.build(path,path)
-    if key in ('m4','m4clubsport'):
-        # Match the runtime privacy tint in studio views. The GLB retains
-        # the shared glass name used for per-vertex shading in RoadCar.
-        smoked = window.copy()
-        smoked.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .83 if key=='m4' else .23
-        window.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .57
-        coachwork.materials[coachwork.materials.find(window.name)] = smoked
+        pack_shading(out/(key+'.glb'), spec)
+        import finish_touring_sides
+        finish_touring_sides.finish_shell(out,out,key,library=='exotics-touring')
     if not road:
         bm,palette = bmesh.new(),[]
         suspension()
@@ -4031,7 +4183,7 @@ if road:
                     pixels[b:b+4*width] = data[a:a+4*width]
                 if not draft and view=='front' and j<len(fleet):
                     tile.scale(528,254)
-                    dest = root/'public/editions' if key in ('svj','s13drift','countach','r35nismo','wrxsti') else asset_folder(key)
+                    dest = root/'public/editions' if key in ('svj','s13drift','countach','r35nismo') else out
                     tile.filepath_raw = str(dest/(key+'.png'))
                     tile.save()
                 bpy.data.images.remove(tile)

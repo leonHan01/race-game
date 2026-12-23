@@ -9,10 +9,11 @@ import { RaceTimeline } from '../src/presentation.ts';
 import { stageElevation } from '../src/ui/stage-elevation.ts';
 
 const STEP = 1 / 60;
+const jumpCar = VEHICLES.find(v => v.mode === 'car')!;
 const jumpStages = STAGES.filter(stage => stage.jumps?.length);
 const throttle = { ...idleControls(), throttle: true };
 
-function jumpRace(stage = getStage('meadow'), vehicle = VEHICLES[1]) {
+function jumpRace(stage = getStage('meadow'), vehicle = jumpCar) {
   const track = new Track(stage); const race = new Race(track, vehicle);
   race.phase = 'racing'; race.placeOnTrack(stage.jumps![0].distance - stage.jumps![0].approach - 8); race.speed = 45;
   return race;
@@ -153,7 +154,7 @@ test('airborne pause, rescue and restart keep the shared simulation and interpol
 });
 
 test('all five rivals jump and finish each new stage with cars and motorcycles', () => {
-  for (const stage of jumpStages) for (const vehicle of [VEHICLES[1], VEHICLES.find(v => v.mode === 'motorcycle')!]) {
+  for (const stage of jumpStages) for (const vehicle of [jumpCar, VEHICLES.find(v => v.mode === 'motorcycle')!]) {
     const race = new Race(new Track(stage), vehicle); race.phase = 'racing'; race.placeOnTrack(-1000, 50);
     const timeLimit = Math.max(180, race.targetTime * 1.5);
     for (let i = 0; i < timeLimit / STEP && race.opponents.cars.some(car => car.finishTime === null); i++) race.update(STEP, idleControls());

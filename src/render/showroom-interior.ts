@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
+import { locallyApproved } from '../ui/showroom-flags';
+import { pathPlane, type CutPath } from './showroom-cut';
 import { fitting, mergeVehicleGeometry, tintGeometry, tube, vehicleSurface } from './vehicle-geometry';
 
 type Point = [number,number,number];
@@ -19,7 +21,7 @@ const { clamp } = THREE.MathUtils;
 // Each moving door and the stationary cabin reuse the existing lining and
 // jamb draw calls. Only the small fittings need bevels.
 export function trimBatch(base?: THREE.BufferGeometry) {
-  const parts = base ? [tintGeometry(base,'#232830')] : [];
+  const parts = base ? [base.hasAttribute('color') ? base : tintGeometry(base,'#232830')] : [];
   function add(geometry: THREE.BufferGeometry, color: string) {
     parts.push(tintGeometry(geometry,color));
   }
@@ -32,7 +34,7 @@ export function trimBatch(base?: THREE.BufferGeometry) {
 
 // The wheel bone turns with the driver's hands. Keep the instrument hood
 // in the driver's local frame so it stays still through the steering demo.
-export function showroomInstruments(driver: THREE.Object3D, body: THREE.Object3D) {
+export function showroomInstruments(driver: THREE.Object3D, body: THREE.Object3D, vehicle: VehicleDefinition) {
   const wheel = driver.getObjectByName('steering-wheel');
   if (!wheel) return;
   const material = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.46,metalness:.19});
@@ -85,7 +87,11 @@ export function showroomInstruments(driver: THREE.Object3D, body: THREE.Object3D
     const hit = ray.intersectObjects(targets,false)[0];
     return hit ? driver.worldToLocal(hit.point).y : glass ? 0 : -.24;
   }
-  const z = wheel.position.z-.084;
+  // At full lock the upper glove sweeps behind the top of the tilted rim.
+  // Reserve the glove depth before measuring headroom at the new station.
+  const axis = new THREE.Vector3(0,0,1).applyQuaternion(wheel.quaternion);
+  const reach = locallyApproved(vehicle.id) ? .084 : Math.max(.084,.072 + .158*axis.y);
+  const z = wheel.position.z-reach;
   const base = clamp(Math.max(heightAt(0,0,z,false),heightAt(0,0,z+.07,false)),-.222,-.035);
   function screen(size: number) {
     const depth = z-.036*size;
@@ -116,13 +122,28 @@ function skinDepth(skin: THREE.BufferGeometry, sign: number, y: number, z: numbe
   return face;
 }
 
-export function doorTrim(base: THREE.BufferGeometry, skin: THREE.BufferGeometry, opening: Opening, accent: string) {
-  const { sign, front, back, sill } = opening;
+export function doorTrim(base: THREE.BufferGeometry, skin: THREE.BufferGeometry, opening: Opening, accent: string,
+  outline?: CutPath[]) {
+  const { sign } = opening;
+  const sill = outline ? -outline[2].outer[3] : opening.sill;
   const belt = Math.min(opening.belt,skin.boundingBox!.max.y-.026);
   const batch = trimBatch(base);
   const height = belt-sill;
-  // The rear arch cut recedes by .68 m per metre above the sill.
-  const length = Math.min(skin.boundingBox!.max.z,back + (opening.rear ? height*.12 : 0))-front;
+  let {front,back} = opening;
+  if (outline) {
+    // Fit the rectangular pad inside the curved skin over its full height.
+    // This keeps the speaker and lower corners off the arch return.
+    front = skin.boundingBox!.min.z;
+    back = skin.boundingBox!.max.z;
+    for (let i=0;i<=10;i++) {
+      const y = sill+height*(.18+.067*i);
+      const [,a,,b] = pathPlane(outline[0],y,0);
+      const [,c,,d] = pathPlane(outline[1],y,0);
+      front = Math.max(front,-a*y-b);
+      back = Math.min(back,c*y+d);
+    }
+  }
+  const length = back-front;
   opening.width = Math.min(opening.width,skinDepth(skin,sign,sill+.012,(front+back)/2));
   if (height < .24 || length < .32) return batch.finish();
   const z = (u: number) => front + u*length;

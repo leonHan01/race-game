@@ -1,5 +1,5 @@
-// Arcade tuning. Frequencies are the two endpoints of the synthesised
-// fundamental in Hz. The second oscillator supplies the engine's harmonics.
+// Frequencies in Hz for passing traffic, motorcycles and electric drives.
+// The player's combustion cars use crank speed and firing events in engine-voices.ts.
 function voice(wave: OscillatorType, harmonic: number, cutoff: number, gain = .1) {
   return { wave, harmonic, cutoff, gain };
 }
@@ -30,6 +30,13 @@ function motor(topSpeed: number, torque: number, name: keyof typeof voices, idle
 }
 export type EngineSound = ReturnType<typeof motor>['engineSound'];
 
+// Electric drive tones are game mixes, not measured motor or inverter orders.
+function electric(topSpeed: number, torque: number, idleHz: number, peakHz: number,
+  harmonic: number, cutoff: number, gain: number) {
+  const tune = motor(topSpeed, torque, '电机', idleHz, peakHz);
+  return { ...tune, engineSound: { ...tune.engineSound, harmonic, cutoff, gain } };
+}
+
 // Velocity's catalogue speeds and peak torque. The oscillator ranges are Dustline tunes.
 export const velocityMotors = {
   f12022: motor(342, 659, 'V6', 91, 368),
@@ -40,7 +47,6 @@ export const velocityMotors = {
   svj: motor(352, 720, 'V12', 67, 269),
   rs992: motor(296, 465, '水平对置六缸', 61, 259),
   s13drift: motor(255, 470, '直四', 52, 188),
-  wrxsti: motor(250, 407, '水平对置四缸', 41, 151),
   f150raptor: motor(172, 691, 'V6', 32, 121),
 };
 
@@ -56,8 +62,6 @@ export const motors = {
   summit: motor(200, 610, '柴油直六', 34, 98),
   neon: motor(235, 350, '直四', 51, 182),
   coast: motor(240, 520, '直六', 39, 156),
-  dune: motor(215, 590, 'V8', 40, 147),
-  solar: motor(225, 270, '直四', 54, 190),
   relay: motor(195, 490, '直五', 37, 120),
   pulse: motor(333, 690, '高转 V8', 61, 246),
 
@@ -67,12 +71,11 @@ export const motors = {
   iron: motor(221, 142, 'V2', 33, 125),
   north: motor(242, 128, '直四', 59, 235),
 
-  model3: motor(201, 420, '电机', 88, 505),
-  su7: motor(265, 838, '电机', 110, 660),
-  g6: motor(202, 660, '电机', 92, 470),
-  mega: motor(180, 542, '电机', 70, 384),
-  p7: motor(230, 695, '电机', 103, 590),
-  avatr12: motor(228, 650, '电机', 79, 535),
+  model3: electric(201, 420, 88, 505, 2.02, 1250, .017),
+  su7: electric(265, 838, 110, 660, 1.51, 1450, .021),
+  g6: electric(202, 660, 92, 470, 1.98, 1120, .016),
+  mega: electric(180, 542, 70, 384, 1.5, 870, .013),
+  p7: electric(230, 695, 103, 590, 1.99, 1360, .018),
   a6l: motor(249, 500, 'V6', 37, 138),
   a7: motor(257, 510, 'V6', 42, 163),
   m4: motor(290, 650, '直六', 46, 191),
@@ -101,22 +104,16 @@ export const motors = {
   rx7fc: motor(239, 265, '双转子', 58, 281),
 
   centenario: motor(351, 690, 'V12', 61, 266),
-  zonda: motor(361, 730, 'V12', 64, 277),
 
-  gemera: motor(400, 2100, '直三', 45, 201),
   amgone: motor(353, 900, 'V6', 79, 357),
-  miura: motor(277, 355, 'V12', 59, 251),
   one1: motor(422, 1371, 'V8', 49, 235),
-  rimac: motor(356, 1600, '电机', 126, 829),
   cayman: motor(314, 420, '水平对置六缸', 62, 268),
   turbo930: motor(248, 343, '水平对置六缸', 48, 199),
   vulcan: motor(330, 800, 'V12', 65, 289),
   veneno: motor(354, 690, 'V12', 68, 284),
   r8: motor(329, 560, 'V10', 58, 267),
-  fordgt: motor(347, 746, 'V6', 53, 245),
   m570s: motor(328, 600, 'V8', 52, 238),
   dbs: motor(316, 570, 'V12', 54, 221),
-  mx5: motor(219, 205, '直四', 37, 182),
 
   kite: motor(342, 515, 'V6', 85, 344),
   chisel: motor(288, 635, '高转 V8', 55, 210),
@@ -154,7 +151,7 @@ export const motors = {
   atlas: motor(120, 675, '柴油直六', 33, 89),
   strata: motor(182, 760, 'V8', 41, 167),
 
-  su7ultra: motor(360, 1770, '电机', 126, 805),
+  su7ultra: electric(360, 1770, 126, 805, 1.49, 1710, .024),
   amggt3: motor(296, 660, 'V8', 46, 185),
   gt3rs: motor(298, 465, '水平对置六缸', 63, 261),
   gt3r: motor(293, 505, '水平对置六缸', 68, 273),
@@ -172,37 +169,24 @@ export const motors = {
   m4gaha: motor(300, 700, '直六', 54, 231),
   hevo2: motor(302, 570, 'V10', 71, 275),
   nismogt3: motor(299, 720, 'V6', 50, 208),
-  bugattivgt: motor(430, 1580, 'W16', 38, 165),
-  tomahawkx: motor(450, 2350, 'V10', 80, 355),
-  valkyrie: motor(385, 924, 'V12', 78, 324),
   fvision75: motor(375, 980, 'V6', 68, 267),
-  jaguarsv: motor(410, 2300, '电机', 148, 845),
-  tomahawkr: motor(420, 1340, 'V10', 73, 302),
-  corvettecx: motor(402, 1920, '电机', 136, 765),
-  missionx: motor(390, 1680, '电机', 118, 720),
-  mclarenvgt: motor(380, 1275, '高转 V8', 69, 289),
+  jaguarsv: electric(410, 2300, 148, 845, 1.33, 1850, .026),
+  missionx: electric(390, 1680, 118, 720, 1.48, 1620, .023),
   fvision: motor(395, 1100, 'V6', 72, 288),
-  corvettecxr: motor(415, 1820, '高转 V8', 65, 268),
   z06gt3: motor(303, 645, '高转 V8', 59, 232),
   rcfgt3: motor(281, 575, 'V8', 42, 181),
   m720gt3: motor(297, 685, '高转 V8', 56, 219),
   bentleygt3: motor(286, 730, 'V8', 39, 171),
   vantagegt3: motor(294, 705, 'V8', 48, 190),
-  brz: motor(251, 365, '水平对置四缸', 48, 182),
   grsupra: motor(306, 680, '直六', 48, 202),
-  supragt500: motor(317, 625, '直四', 67, 252),
-  temerario: motor(305, 630, '高转 V8', 66, 258),
   grgt3: motor(291, 710, 'V8', 44, 191),
-  nsxgt3: motor(287, 640, 'V6', 56, 213),
   kz1r: motor(275, 550, 'V8', 47, 178),
   exigegt3: motor(261, 405, '直四', 58, 213),
   xkrgt3: motor(280, 655, 'V8', 43, 172),
   c7gt3r: motor(289, 695, 'V8', 41, 176),
   scg003c: motor(310, 675, 'V6', 58, 218),
   venturigt3: motor(269, 590, 'V6', 45, 181),
-  g55gt3: motor(274, 560, 'V8', 49, 184),
   tlxgt: motor(284, 660, 'V6', 51, 201),
-  atsvr: motor(285, 705, 'V6', 48, 194),
   b6gt3: motor(282, 680, 'V8', 40, 168),
   mcgt3: motor(283, 555, '高转 V8', 53, 215),
   slsgt3: motor(279, 650, 'V8', 44, 175),

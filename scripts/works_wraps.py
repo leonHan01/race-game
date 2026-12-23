@@ -17,7 +17,7 @@ entries = {
     'f296shell': ('#e31312','21','FERRARI',black,black,'Ferrari','PIRELLI'),
     'hpertamina': (lime,'63','SQUADRA CORSE',black,black,'PERTAMINA','PIRELLI'),
     **{k: (white,'1','BMW M MOTORSPORT',black,black,'M  Motorsport','MICHELIN')
-       for k in ('m4works','m4clubsport')},
+       for k in ('m4works','m4clubsport','m4lmgt3')},
     'm4pixel': (graphite,'1','BMW M MOTORSPORT',black,graphite,'M  Motorsport','MICHELIN'),
     'm720evo03': (orange,'03','McLaren',black,black,'McLaren GT','MOTUL'),
     'bentleygt3': (british,'07','BENTLEY',black,black,'BENTLEY','PIRELLI'),
@@ -25,15 +25,15 @@ entries = {
     'nismosilver': ('#a5a7ad','23','NISSAN   NISMO',black,black,'nismo','MOTUL'),
 }
 accents = dict(gt3rworks=red, amgpetronas=teal, r8sport15=red, f296shell=yellow,
-               hpertamina=lime, m4works=blue, m4pixel=cobalt, m720evo03=orange, bentleygt3='#b3e843',
+               hpertamina=lime, m4works=blue, m4lmgt3=cobalt, m4pixel=cobalt, m720evo03=orange, bentleygt3='#b3e843',
                vantageheritage='#d5ec17', nismosilver=red)
 ends = dict(gt3rworks='BOSS',amgpetronas='AMG',r8sport15='',f296shell='',hpertamina='P ZERO',m4pixel='',
-            m4works='',m4clubsport='',m720evo03='McLaren',bentleygt3='BENTLEY',vantageheritage='HACKETT',nismosilver='nismo')
-mirrors = dict(gt3rworks=red,amgpetronas=carbon,m4works=carbon,m4pixel=white,nismosilver=red)
+            m4works='',m4lmgt3='',m4clubsport='',m720evo03='McLaren',bentleygt3='BENTLEY',vantageheritage='HACKETT',nismosilver='nismo')
+mirrors = dict(gt3rworks=red,amgpetronas=carbon,m4works=carbon,m4lmgt3=carbon,m4pixel=white,nismosilver=red)
 
 
 def endplate(d,key):
-    if key in ('m4works','m4clubsport'):
+    if key in ('m4works','m4clubsport','m4lmgt3'):
         for i,c in enumerate(('#1483ce','#193a78',red)):
             x = 1262+i*31
             d.polygon([(x,1600),(x+34,1549),(x+66,1549),(x+32,1600)],c)
@@ -286,7 +286,7 @@ def bmw(a,club=False):
 
 def bmw_pixel(a):
     # Trace the 841 x 351 elevation in its own coordinate system. The two
-    # side islands use the same axle registration as m4_pixel.py.
+    # side islands use the same axle registration as build-m4-lmgt3.mjs.
     def u(x):
         return (x-47)*1000/744
     def v(y):
@@ -486,7 +486,7 @@ def nissan(a):
 
 
 painters = dict(gt3rworks=porsche,amgpetronas=mercedes,r8sport15=audi,f296shell=ferrari,
-                hpertamina=lamborghini,m4works=bmw,m4pixel=bmw_pixel,m720evo03=mclaren,bentleygt3=bentley,
+                hpertamina=lamborghini,m4works=bmw,m4lmgt3=bmw,m4pixel=bmw_pixel,m720evo03=mclaren,bentleygt3=bentley,
                 vantageheritage=aston,nismosilver=nissan)
 
 
@@ -498,7 +498,7 @@ def side(a,key):
 def deck(a,key):
     if key=='m4pixel':
         return bmw_pixel_deck(a)
-    if key in ('m4works','m4clubsport'):
+    if key in ('m4works','m4clubsport','m4lmgt3'):
         return bmw_deck(a)
     base,num,_,_,_,brand,_ = entries[key]
     accent = accents[key]

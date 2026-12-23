@@ -16,7 +16,7 @@ const galleries: Record<string, PhotoSet> = photos;
 // A Velocity edition identifies its donor chassis, not the displayed body.
 export function showroomPhotos(vehicle: VehicleDefinition): PhotoSet | undefined {
   const key = vehicle.velocity ? vehicle.id : vehicle.edition ?? vehicle.id;
-  return galleries[key];
+  return galleries[key === 'amggtcc' ? 'amggt' : key];
 }
 
 export function photoPanel(set: PhotoSet | undefined) {

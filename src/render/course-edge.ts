@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { fadeMountainFog } from './terrain-fog';
 
 // Continue each perimeter segment outwards at its own elevation. The four
 // corners stay level, matching a height query clamped to the terrain rectangle.
-export function courseEdge(scene: THREE.Object3D, terrain: THREE.BufferGeometry, columns: number, rows: number) {
+export function courseEdge(scene: THREE.Object3D, terrain: THREE.BufferGeometry, columns: number, rows: number, passRange = 1) {
   const source = terrain.getAttribute('position'), tint = terrain.getAttribute('color');
   const positions: number[] = [], colors: number[] = [], indices: number[] = [];
   const outer: { vertex: number; source: number; dx: number; dz: number }[] = [];
@@ -40,6 +41,8 @@ export function courseEdge(scene: THREE.Object3D, terrain: THREE.BufferGeometry,
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   const apron = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  apron.material.customProgramCacheKey = () => `course-edge-${passRange}`;
+  apron.material.onBeforeCompile = shader => fadeMountainFog(shader, passRange);
   apron.name = 'free-course-surroundings';
   apron.frustumCulled = false;
   // Keep the moving perimeter out of the static chunk index.

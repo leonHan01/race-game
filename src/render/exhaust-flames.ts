@@ -85,7 +85,7 @@ const vertexShader = `
   }`;
 
 const fragmentShader = `
-  uniform float time, strength, opacity, release;
+  uniform float time, strength, opacity, release, afterfire;
   uniform vec3 base, tip, coreBase, coreTip;
   varying float kind, facing, across, incidence;
   varying vec2 coords;
@@ -97,8 +97,10 @@ const fragmentShader = `
     if (kind > 1.5) {
       vec2 r = coords * 2.0 - 1.0;
       float q = max(0.0, 1.0 - length(r));
-      color = mix(base, coreBase, smoothstep(0.45, 0.98, q));
+      // Keep the hot mouth visible when looking straight down the pipe.
+      color = mix(mix(base, tip, afterfire), coreBase, smoothstep(0.45, 0.98, q));
       light = q * q * (0.83 + 0.36 * q) * max(0.0, facing);
+      light *= 1.0 + afterfire * strength;
     } else {
       float t = coords.y;
       float edge = 1.0 - smoothstep(0.04, 0.97, abs(across));
@@ -144,7 +146,7 @@ export class ExhaustFlames {
       defines: jetScale ? { AFTERBURNER: 1 } : {},
       uniforms: {
         time: { value: 0 }, strength: { value: 0 }, motion: { value: 1 }, bend: { value: 0 },
-        phase: { value: 0 }, release: { value: 0 },
+        phase: { value: 0 }, release: { value: 0 }, afterfire: { value: 0 },
         opacity: { value: color === undefined ? 1 : .58 },
         base: { value: tint(jetScale ? '#416aff' : '#247aff', 0) },
         tip: { value: tint(jetScale ? '#ab56ff' : '#ff5b0b', .2) },
@@ -168,26 +170,30 @@ export class ExhaustFlames {
   update(boosting: boolean, speed: number, dt: number, reduced = false, driftAngle = 0, afterfire = 0) {
     if (!this.material) return;
     const step = THREE.MathUtils.clamp(dt, 0, .1);
-    if (!boosting && afterfire > 0 && !this.jetScale) this.intensity = Math.max(this.intensity, afterfire * .62);
-    if ((!boosting && !this.intensity) || !step) return;
+    const pulse = boosting || this.jetScale ? 0 : afterfire;
+    if ((!boosting && !this.intensity && !pulse) || !step) return;
     if (!reduced) this.time += step;
-    const decay = this.jetScale ? 11 : 19;
+    const u = this.material.uniforms;
+    if (boosting) u.afterfire.value = 0;
+    else if (pulse) u.afterfire.value = 1;
+    const decay = this.jetScale ? 11 : u.afterfire.value ? 30 : 19;
     this.intensity = THREE.MathUtils.damp(this.intensity, boosting ? 1 : 0, boosting ? 22 : decay, step);
+    // Apply the impulse after damping so slow frames still see the initial flash.
+    this.intensity = Math.max(this.intensity, pulse * .74);
     if (this.intensity < .003) { this.reset(); return; }
     this.group.visible = true;
     this.group.scale.setScalar(1);
-    const u = this.material.uniforms;
     u.time.value = this.time;
     u.motion.value = reduced ? 0 : 1;
     u.strength.value = Math.sqrt(this.intensity);
-    u.release.value = boosting ? 0 : afterfire > 0 ? 1 : 1 - this.intensity;
+    u.release.value = boosting ? 0 : u.afterfire.value ? 1 : 1 - this.intensity;
     u.bend.value = reduced || this.jetScale ? 0 : -.32 * THREE.MathUtils.clamp(driftAngle, -.6, .6) * this.intensity;
     const load = THREE.MathUtils.clamp(speed / (this.jetScale ? 250 : 85), 0, 1);
     for (let i = 0; i < this.group.children.length; i++) {
       const jet = this.group.children[i];
       const flicker = reduced ? 0 : Math.sin(this.time * 26 + i * 2.3) * .09 + Math.sin(this.time * 43 + i) * .06;
       const length = this.jetScale ? (2.3 + load * 1.8) * (1 + flicker * .22) : (.86 + load * .51) * (1 + flicker);
-      const width = this.jetScale || (.65 + this.intensity * .35);
+      const width = this.jetScale || (.65 + this.intensity * (.35 + .25 * u.afterfire.value));
       jet.scale.set(width, width, this.intensity * length * this.lengthScale);
     }
   }
@@ -197,6 +203,6 @@ export class ExhaustFlames {
     this.time = 0; this.intensity = 0; this.group.visible = false;
     this.group.scale.setScalar(0);
     const u = this.material.uniforms;
-    u.time.value = u.strength.value = u.bend.value = u.release.value = 0;
+    u.time.value = u.strength.value = u.bend.value = u.release.value = u.afterfire.value = 0;
   }
 }

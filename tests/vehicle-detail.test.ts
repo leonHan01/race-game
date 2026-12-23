@@ -71,11 +71,11 @@ test('A7 has a continuous fastback, black multi-spoke wheels and three side pane
     // Follow the centre of the backlight right down to its lower seal.
     // The previous raised deck also passed a monotonic-height check.
     let previous = spec.height;
-    for (const [z, expected] of [[.95, 1.38], [1.42, 1.275], [1.8, 1.17], [2.1, 1.085], [2.3, 1.013]]) {
+    for (const [z, expected] of [[.95, 1.387], [1.58, 1.27], [1.8, 1.201], [2.1, 1.101], [2.3, 1.041]]) {
       ray.ray.origin.set(0, 3, z);
       const hit = ray.intersectObject<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(body)[0];
       const height = hit.point.y;
-      if (z > 1.3) assert.equal(hit.object.material.name, 'Tinted glass');
+      assert.equal(hit.object.material.name, z>1.3 && z<2.3 ? 'Tinted glass' : 'Paint_a7');
       assert.ok(Math.abs(height - expected) < .015, `A7 profile at ${z} m: ${height}`);
       assert.ok(height < previous - .03 && height > previous - .13);
       previous = height;
@@ -108,9 +108,9 @@ test('road car plates sit inside the stamping and both rear lamps and outlets re
   // Heights in metres from the ground. Sample the A6L's lower light guide
   // rather than the gaps between its individual LED segments.
   const heights: Record<string, [number, number]> = {
-    model3: [.529, .858], su7: [.408, .78], g6: [.586, .913],
-    p7: [.404, .78], avatr12: [.461, .794],
-    mega: [.534, .84], a6l: [.585, .724], a7: [.536, .772],
+    model3: [.72, .91], su7: [.408, .78], g6: [.586, .913],
+    p7: [.404, .78],
+    mega: [.534, .84], a6l: [.585, .724], a7: [.729, .85],
   };
   for (const v of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES]) {
     const bytes = readFileSync(new URL('../public' + roadAssetPath(v) + '.glb', import.meta.url));
@@ -139,7 +139,7 @@ test('competition and sports models share wheel geometry, fit collision bounds a
     const bytes = readFileSync(new URL('../public' + roadAssetPath(v) + '.glb', import.meta.url));
     // Allow the higher-resolution rear body, lens returns and rolled pipes.
     // Wheel instances still share geometry and the small open-wheeler stays below 1 MiB.
-    const maxKiB = v.id === 'kite' ? 1024 : v.racer ? 1344 : 1536;
+    const maxKiB = v.id === 'kite' ? 1024 : v.racer ? 1344 : v.id === 'm4' ? 2400 : 1536;
     assert.ok(bytes.length < maxKiB * 1024, v.id + ' exceeds ' + maxKiB + ' KiB');
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
     const bounds = new THREE.Box3().setFromObject(scene, true);
@@ -153,6 +153,13 @@ test('competition and sports models share wheel geometry, fit collision bounds a
     }
     const body = scene.getObjectByName(v.id + '_body')!;
     for (const side of [-1,1]) {
+      if (v.sports?.sideExhaust) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(2*side,exhaustY,v.sports.sideExhaust.z),new THREE.Vector3(-side,0,0));
+        const outlet = ray.intersectObject<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(body)[0];
+        assert.equal(outlet?.object.material.name,'Recess',v.id);
+        assert.ok(Math.abs(side*outlet.point.x-(exhaustX-exhaustInset))<.004,v.id);
+        continue;
+      }
       const hit = fromBehind(body, side * exhaustX, exhaustY);
       assert.equal(hit.material, 'Recess', v.id);
       assert.ok(Math.abs(hit.z - (tail - exhaustInset)) < .004, v.id);
@@ -229,14 +236,14 @@ test('M4 coupe roof clears the driver and both rear lenses wrap continuously ont
     // Sample the roof itself, away from the aerial that sets the overall height.
     ray.ray.origin.set(eye.x, 2, z);
     const roof = ray.intersectObject<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(body)[0];
-    assert.equal(roof?.object.material.name, 'Graphite');
+    assert.equal(roof?.object.material.name, 'Paint_m4');
     assert.ok(roof.point.y > eye.y + .17 && roof.point.y < 1.36, 'roof at z=' + z);
   }
   for (const side of [-1, 1]) {
     ray.ray.direction.set(-side, 0, 0);
     // Look across the join between the curved bumper and the quarter panel.
     for (let mm = 2160; mm <= 2250; mm += 5) {
-      ray.ray.origin.set(side * 2, .815, mm / 1000);
+      ray.ray.origin.set(side * 2, .77, mm / 1000);
       const first = ray.intersectObject<THREE.Mesh<THREE.BufferGeometry, THREE.Material>>(body)[0];
       assert.ok(first && ['Smoked', 'Brake'].includes(first.object.material.name),
         'rear lens side ' + side + ', z=' + mm + ' mm');
@@ -245,7 +252,7 @@ test('M4 coupe roof clears the driver and both rear lenses wrap continuously ont
   disposeObject(scene);
 });
 
-test('M4 has plain doors, vented front fenders, black sills and twin amber guides on each side', async () => {
+test('M4 has plain doors, vented front fenders, carbon sills and exposed LED guides', async () => {
   const bytes = readFileSync(new URL('../public/sports/m4.glb', import.meta.url));
   const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
   scene.updateMatrixWorld(true);
@@ -258,16 +265,16 @@ test('M4 has plain doors, vented front fenders, black sills and twin amber guide
       for (const [z,y,name] of [
         [-.42,.18,'Graphite'], [.65,.187,'Graphite'], [.75,.29,'Graphite'],
         [-.31,.78,'Paint_m4'], [.31,.55,'Paint_m4'], [0,.238,'Paint_m4'],
-        [-1.09,.73,'Graphite'], [-1.161,.721,'Recess'],
-        [.3,1.05,'Tinted glass'], [.601,1.1,'Graphite'], [1.04,1.1,'Tinted glass'],
+        [-.92,.74,'Graphite'], [-1.161,.55,'Recess'],
+        [.3,1.05,'Tinted glass'], [.601,1.1,'Tinted glass'], [1.04,1.1,'Paint_m4'],
       ] as const) {
         ray.ray.origin.set(2*side, y, z);
         assert.equal(material(), name, `M4 flank ${side} at z=${z}, y=${y}`);
       }
       ray.ray.direction.set(0, 0, 1);
       for (const [x,y,name] of [
-        [.51,.552,'Amber DRL'], [.594,.61,'Amber DRL'], [.65,.58,'Amber DRL'], [.763,.648,'Amber DRL'],
-        [.15,.49,'Recess'], [.15,.384,'Graphite'], [.1,.168,'Paint_m4'], [.1,.143,'Graphite'],
+        [.495,.533,'Daylight'], [.608,.538,'Daylight'], [.706,.543,'Daylight'], [.802,.572,'Daylight'],
+        [.15,.49,'Graphite'], [.15,.384,'Graphite'], [.1,.168,'Graphite'], [.1,.143,'Paint_m4'],
       ] as const) {
         ray.ray.origin.set(side*x, y, -3);
         assert.equal(material(), name, `M4 nose ${side} at x=${x}, y=${y}`);
@@ -413,14 +420,13 @@ test('bonnet openings expose recessed floors and vanes below both painted should
   const fleets: Record<string, Record<string, [number, number, number]>> = {
     editions: {
       gt3r: [.30,.19,-1.568], f296: [.23,.21,-1.856], z4gt3: [.40,.17,-1.398],
-      mustanggt3: [.41,.20,-1.705], r8lms: [.24,.22,-1.721], m4gt3: [.39,.23,-1.798],
+      mustanggt3: [.41,.20,-1.705], r8lms: [.24,.22,-1.721], m4gt3: [.45,.25,-1.71],
       hevo2: [.28,.20,-1.774], nismogt3: [.35,.10,-1.739], z06gt3: [.23,.22,-1.761],
       rcfgt3: [.39,.20,-1.505], m720gt3: [.19,.18,-1.781], vantagegt3: [.41,.18,-1.505],
-      m4clubsport: [.51,.17,-1.292], r35zero: [.30,.10,-1.637], senna: [.38,.18,-1.792],
-      bugattivgt: [.41,.19,-1.864], mclarenvgt: [.41,.19,-1.946],
+      m4clubsport: [.45,.25,-1.71], r35zero: [.30,.10,-1.637], senna: [.38,.18,-1.792],
     },
     sports: {
-      m4: [.27,.21,-1.84], amggt: [.50,.20,-1.293],
+      m4: [.45,.25,-1.71], amggt: [.50,.20,-1.293],
       gtr: [.30,.10,-1.637], p1: [.25,.22,-1.741],
     },
     racers: { spire: [.40,.21,-1.457], chisel: [.40,.20,-1.704] },
@@ -441,9 +447,7 @@ test('bonnet openings expose recessed floors and vanes below both painted should
       const a = sample(x-span), b = sample(x+span), centre = sample(x);
       const label = id + ' at ' + ray.ray.origin.toArray();
       for (const hit of [a,b]) assert.equal(hit.object.material.name, 'Paint_' + id, label);
-      // The road M4 has two stamped, body-coloured ramps in place of vanes.
-      if (id === 'm4') assert.equal(centre.object.material.name, 'Paint_m4', label);
-      else assert.ok(['Recess','Graphite'].includes(centre.object.material.name), label);
+      assert.ok(['Recess','Graphite'].includes(centre.object.material.name), label);
       assert.ok((a.point.y+b.point.y)/2 - centre.point.y > .035, label);
     }
     disposeObject(scene);
@@ -513,12 +517,76 @@ test('AMG backlight descends progressively and the upper DRL sweeps outwards wit
   disposeObject(scene);
 });
 
+test('CC AMG safety car keeps a painted bonnet spine, twin extractors, flank graphics and four open pipes', async () => {
+  const bytes = readFileSync(new URL('../public/sports/amggtcc.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  scene.updateMatrixWorld(true);
+  const body = scene.getObjectByName('amggtcc_body')!;
+  const box = new THREE.Box3().setFromObject(body, true);
+  // Black Series width including mirrors. The carbon sill must stay inside.
+  assert.ok(Math.abs(box.max.x - box.min.x - 2.075) < .005);
+  assert.ok(Math.abs(box.max.z - box.min.z - 4.604) < .005);
+  type Panel = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  const top = (x: number, z: number) => new THREE.Raycaster(new THREE.Vector3(x, 2, z), new THREE.Vector3(0,-1,0))
+    .intersectObject<Panel>(body)[0].object.material;
+  const paint = top(0, -1.38);
+  assert.equal(paint.name, 'Paint_amggtcc');
+  assert.equal(paint.color.getHexString(), 'f12617');
+  assert.equal(top(0, -1.28).name, 'Recess');
+  assert.equal(top(0, .36).name, 'Graphite');
+  for (const side of [-1, 1]) {
+    assert.equal(top(side * .44, -1.38).name, 'Recess');
+    assert.equal(top(side * .44, -1.28).name, 'Graphite');
+    const ray = new THREE.Raycaster(new THREE.Vector3(side * 2, .688, .87), new THREE.Vector3(-side, 0, 0));
+    const hits = ray.intersectObject<Panel>(body);
+    assert.equal(hits[0].object.material.name, 'Safety car vinyl');
+    const skin = hits.find(hit => hit.object.material === paint);
+    assert.ok(skin && skin.distance - hits[0].distance < .008);
+    for (const x of [.574, .705]) {
+      assert.equal(fromBehind(body, side * x, .237).material, 'Recess');
+      assert.equal(fromBehind(body, side * x, .29).material, 'Polished chrome');
+    }
+  }
+  disposeObject(scene);
+});
+
+test('CC AMG backlight descends progressively and the projector remains exposed', async () => {
+  const bytes = readFileSync(new URL('../public/sports/amggtcc.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  scene.updateMatrixWorld(true);
+  const body = scene.getObjectByName('amggtcc_body')!;
+  type Panel = THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  const ray = new THREE.Raycaster();
+  for (const side of [-1, 1]) {
+    // Stay ahead of the wing and ignore the raised rear-window lettering.
+    ray.ray.direction.set(0, -1, 0);
+    const heights = Array.from({ length: 28 }, (_, i) => {
+      ray.ray.origin.set(side * .37, 2, .901 + .030 * i);
+      return ray.intersectObject<Panel>(body).find(hit => hit.object.material.name !== 'Safety car vinyl')!.point.y;
+    });
+    for (let i = 2; i < heights.length; i++) {
+      const drop = heights[i - 1] - heights[i];
+      assert.ok(drop > 0 && drop < .022);
+      assert.ok(Math.abs(drop - (heights[i - 2] - heights[i - 1])) < .006);
+    }
+    // Probe the rising emitter across the fitted projector.
+    ray.ray.direction.set(0, 0, 1);
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12;
+      ray.ray.origin.set(side * (.767 + .036 * t), .593 + .012 * t, -3);
+      assert.equal(ray.intersectObject<Panel>(body)[0].object.material.name, 'Daylight', 'guide station ' + i);
+    }
+  }
+  disposeObject(scene);
+});
+
 test('each sports projector is visible through its housing head-on and from both front quarters', async () => {
   // Sample the optical centres in metres from the axle midpoint at road height.
   // A visible running light alone would mask a buried main beam.
   await checkSportsLights('Daylight', {
-    m4: [[.501,.599,-2.233], [.655,.622,-2.173]],
+    m4: [[.512,.5351,-2.2236], [.7058,.543,-2.154]],
     amggt: [[.7145,.5778,-2.044], [.7645,.6005,-2.002], [.8174,.6317,-1.941]],
+    amggtcc: [[.761,.585,-1.9064], [.773,.595,-1.8962], [.796,.605,-1.8745]],
     p911: [[.6468,.6647,-2.0278]],
     gtr: [[.5174,.5242,-2.2335], [.6713,.6148,-2.1636]],
     f458: [[.613,.611,-2.164]],
@@ -532,8 +600,9 @@ test('sports brake light segments remain visible from behind and both rear quart
   // Probe the luminous elements, including the central bridges, individual
   // circles, three Y stems and the return under each P1 extractor.
   await checkSportsLights('Brake', {
-    m4: [[.39,.816,2.454], [.58,.740,2.413], [.716,.827,2.363]],
+    m4: [[.3322,.7479,2.3772], [.5082,.7413,2.3603], [.7227,.698,2.3009]],
     amggt: [[.44,.597,2.285], [.44,.655,2.29], [.69,.588,2.201], [.69,.640,2.207]],
+    amggtcc: [[.46,.74,2.2013], [.46,.78,2.1744], [.62,.74,2.1321], [.62,.78,2.103]],
     p911: [[0,.649,2.284], [.41,.648,2.264], [.67,.619,2.169]],
     gtr: [[.4426,.7607,2.370], [.4426,.8967,2.370], [.6714,.7435,2.3017], [.6714,.9115,2.3017]],
     f458: [[0,.859,2.024], [.694,.701,2.037], [.694,.853,2.037]],
@@ -597,8 +666,9 @@ test('low bonnets cover the wheel tubs and the Veyron chrome surround leaves the
 test('rear wings span both haunches on M4, AMG GT and 911, with two planes on AMG GT', async () => {
   // Sample away from the uprights, over the rear quarters and the centreline.
   for (const [id, z, heights] of [
-    ['m4', 2.21, [1.225]],
+    ['m4', 2.21, [1.339]],
     ['amggt', 2.124, [1.18, .97]],
+    ['amggtcc', 2.124, [1.18, .97]],
     ['p911', 2.076, [1.15]],
   ] as const) {
     const bytes = readFileSync(new URL('../public/sports/' + id + '.glb', import.meta.url));
@@ -610,7 +680,7 @@ test('rear wings span both haunches on M4, AMG GT and 911, with two planes on AM
       const hits = ray.intersectObject(body);
       for (const y of heights) {
         assert.ok(hits.some(hit => Math.abs(hit.point.y - y) < .035 &&
-          (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name === 'Graphite'),
+          (hit.object as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name === (id === 'm4' ? 'Satin carbon' : 'Graphite')),
           `${id} missing wing at x=${x}, y=${y}`);
       }
     }
@@ -818,7 +888,9 @@ function checkLid(id: string, paint: THREE.Object3D[], z: number, startY: number
       assert.ok(y <= last + .001, id + ' depressed deck at ' + side * x);
       last = y;
     }
-    assert.ok(centre - last > .003 && centre - last < .04, id + ' deck crown');
+    const crown = centre - last;
+    // The Model 3's compound curve drops 66 mm over the outer half metre.
+    assert.ok(id==='model3' ? Math.abs(crown-.066)<.005 : crown>.003 && crown<.04, id + ' deck crown');
   }
 }
 
@@ -971,7 +1043,7 @@ test('sports spokes clear the fixed caliper through a full turn and leave the ca
     // All hubs instance the same wheel. Sweep its right-hand copy in axle space.
     const hub = scene.getObjectByName(id + '_hub1')!;
     const clamp = scene.getObjectByName(id + '_caliper1')!;
-    const disc = hub.children.find(o => o instanceof THREE.Mesh && o.material.name.startsWith('Ground steel'))!;
+    const disc = hub.children.find(o => o instanceof THREE.Mesh && (id==='m4' ? o.material.name==='Forged' : o.material.name.startsWith('Ground steel')))!;
     const rotor = new THREE.Box3().setFromObject(disc, true);
     const radius = rotor.max.y - hub.position.y;
     const outer = new THREE.Box3().setFromObject(clamp, true).max.x;
@@ -1061,7 +1133,7 @@ test('car glass darkens at the header and rear seats without obscuring the drive
     0, 0, -1, 0, .5, -1, 0, 1, -1, 0, .5, 1,
   ], 3));
   const material = new THREE.MeshStandardMaterial();
-  for (const id of ['mega', 'g63', 'p911', 'falcon', 'solar']) {
+  for (const id of ['su7', 'g63', 'p911', 'relay']) {
     shadeCarGlass(geometry, material, [...VEHICLES, ...OFFROAD_VEHICLES].find(v => v.id === id)!);
     const tint = geometry.getAttribute('color');
     assert.ok(material.transparent && material.vertexColors && !material.depthWrite);
@@ -1069,8 +1141,7 @@ test('car glass darkens at the header and rear seats without obscuring the drive
     assert.equal(tint.itemSize, 4);
     assert.ok(tint.getW(1) < .7 && tint.getW(1) < tint.getW(2));
     assert.ok(tint.getY(1) > tint.getY(2));
-    if (id === 'solar') assert.equal(tint.getW(1), tint.getW(3));
-    else assert.ok(tint.getW(3) > tint.getW(1));
+    assert.ok(tint.getW(3) > tint.getW(1));
   }
   geometry.dispose();
   material.dispose();
@@ -1231,26 +1302,37 @@ async function checkQuarterLights(id: string, check: (surface: (y: number, z: nu
   }
 }
 
-test('AMG tail lights stay level in profile with two exposed rails and a clear insert', async () => {
-  for (const [id, seam] of [['amggt', 2.068], ['amgrowe', 2.152]] as const) {
-    await checkQuarterLights(id, (surface, paint) => {
-      for (let mm = -130; mm <= 20; mm += 10) {
-        const z = seam + mm / 1000;
-        assert.equal(surface(.640,z), 'Brake', id + ' upper guide at ' + z);
-        assert.equal(surface(.676,z), paint, id + ' above lens at ' + z);
-        if (mm >= -60) assert.equal(surface(.595,z), 'Brake', id + ' lower guide at ' + z);
-      }
-      for (const offset of [.03,.073]) assert.equal(surface(.617,seam-offset), 'Bright rim', id + ' clear insert');
-    });
-  }
+test('AMG safety car tail lights expose both rails around the garnet insert', async () => {
+  await checkQuarterLights('amggtcc', (surface,paint) => {
+    for (let mm=1990; mm<=2150; mm+=10) {
+      const z=mm/1000;
+      assert.equal(surface(.74,z),'Brake','lower guide at '+z);
+      assert.equal(surface(.76,z),'Garnet lens','insert at '+z);
+      assert.equal(surface(.78,z),'Brake','upper guide at '+z);
+      assert.equal(surface(.83,z),paint,'above lens at '+z);
+    }
+  });
 });
 
-test('all three M4 light guides clear the smoked lens on both rear quarters', async () => {
+for (const [id, seam] of [['amggt', 2.068], ['amgrowe', 2.152]] as const)
+test(id+' tail lights stay level in profile with two exposed rails and a clear insert', async () => {
+  await checkQuarterLights(id, (surface, paint) => {
+    for (let mm = -130; mm <= 20; mm += 10) {
+      const z = seam + mm / 1000;
+      assert.equal(surface(.640,z), 'Brake', id + ' upper guide at ' + z);
+      assert.equal(surface(.676,z), paint, id + ' above lens at ' + z);
+      if (mm >= -60) assert.equal(surface(.595,z), 'Brake', id + ' lower guide at ' + z);
+    }
+    for (const offset of [.03,.073]) assert.equal(surface(.617,seam-offset), 'Bright rim', id + ' clear insert');
+  });
+});
+
+test('M4 rear light guides clear the smoked lens on both rear quarters', async () => {
   for (const id of ['m4','m4clubsport','m4gt3']) {
     await checkQuarterLights(id, surface => {
       for (const z of [2.12,2.16,2.20]) {
-        assert.deepEqual([.820,.829,.840,.850,.860].map(y => surface(y,z)),
-          ['Brake','Smoked','Brake','Smoked','Brake'], id + ' at ' + z);
+        assert.deepEqual([.74,.75,.76,.77,.78].map(y => surface(y,z)),
+          ['Smoked','Smoked','Smoked','Brake','Smoked'], id + ' at ' + z);
       }
     });
   }

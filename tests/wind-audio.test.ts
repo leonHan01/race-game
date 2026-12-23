@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RallyAudio } from '../src/audio.ts';
+import { testAudio } from './audio-context.ts';
 import { EVENT_IDS, type EventId } from '../src/content/events.ts';
 import { eventSelection, type RaceMode } from '../src/content/modes.ts';
 import { Race } from '../src/simulation/race.ts';
@@ -8,26 +8,7 @@ import { Track } from '../src/simulation/track.ts';
 import { settings } from '../src/settings.ts';
 
 test('one stereo wind loop follows speed across disciplines, events and direction changes', () => {
-  // Observe the Web Audio graph without opening an audio device.
-  const audio = new RallyAudio();
-  const param = () => ({ value: 0, setTargetAtTime(value: number) { this.value = value; } });
-  const gain = param(), frequency = param(), pan = param();
-  const connect = (node: unknown) => node;
-  let starts = 0;
-  const context = {
-    currentTime: 0, sampleRate: 24000,
-    createBuffer(channels: number, length: number) {
-      assert.equal(channels, 2);
-      return { getChannelData: () => new Float32Array(length) };
-    },
-    createBufferSource() { return { connect, start() { starts++; } }; },
-    createGain() { return { gain, connect }; },
-    createStereoPanner() { return { pan, connect }; },
-    createBiquadFilter() { return { frequency, Q: param(), connect }; },
-  };
-  Object.assign(audio, { context, master: { gain: param() }, engine: { frequency: param() },
-    overtone: { frequency: param() }, engineGain: { gain: param() }, noiseFilter: { frequency: param() },
-    noiseGain: { gain: param() }, lastCountdown: 0 });
+  const { audio, sources } = testAudio();
   const { sound, voice } = settings;
   const check = (event: EventId, mode: RaceMode, vehicle: string, stage = 'pine') => {
     const choice = eventSelection(event, mode, stage, vehicle);
@@ -37,9 +18,10 @@ test('one stereo wind loop follows speed across disciplines, events and directio
     const sample = (speed: number) => {
       race.speed = speed;
       audio.update(race);
-      return gain.value;
+      return audio['wind']!.gain.gain.value;
     };
     assert.equal(sample(0), 0);
+    const { filter: { frequency }, pan: { pan } } = audio['wind']!;
     let previous = 0;
     for (const speed of race.isFlying ? [15, 60, 120, 220, 310] : [3, 12, 25, 48, 72, 95]) {
       const cutoff = frequency.value;
@@ -85,6 +67,6 @@ test('one stereo wind loop follows speed across disciplines, events and directio
     check('mixed', 'classic', 'longboard');
     check('race', 'flight', 'skyboard');
     check('free', 'flight', 'cloud');
-    assert.equal(starts, 1);
+    assert.deepEqual(sources, [1, 2], 'one road loop and one stereo wind loop');
   } finally { settings.sound = sound; settings.voice = voice; }
 });

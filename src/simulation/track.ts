@@ -52,6 +52,7 @@ export class Track {
   private readonly segmentStarts: Uint32Array;
   private readonly bucketsPerMetre: number;
   private projectionIndex?: SegmentIndex;
+  private readonly crossingBranches: { distance: number; first: number; index: SegmentIndex }[] = [];
   private readonly projectedSegment: SegmentHit = { index: 0, fraction: 0, distanceSquared: Infinity };
   private readonly surfaceProjection = emptyProjection();
   private readonly headingPoint: TrackPoint = { x: 0, y: 0, z: 0 };
@@ -106,6 +107,13 @@ export class Track {
       while (segment + 1 < segments && this.distances[segment + 1] <= i / this.bucketsPerMetre) segment++;
       this.segmentStarts[i] = segment;
     }
+    // Near a crossing, the previous station identifies which road the wheels
+    // are on even when both centrelines occupy exactly the same X/Z position.
+    const bridge = definition.overpass;
+    if (bridge) for (const distance of [bridge.distance, bridge.under]) {
+      const first = this.segmentAt(distance - 100), last = this.segmentAt(distance + 100);
+      this.crossingBranches.push({ distance, first, index: new SegmentIndex(this.points.slice(first, last + 2)) });
+    }
     const venue = definition.venue;
     if (venue) {
       const footprint = this.closed ? this.points : [...this.points, this.position(-32), this.position(this.length + 40)];
@@ -149,6 +157,11 @@ export class Track {
     // Rendered ribbons, tyres, AI and collision height read the same crest profile.
     const y = this.points[i].y;
     let elevation = y + (this.points[i + 1].y - y) * f;
+    const bridge = this.definition.overpass;
+    if (bridge) {
+      const run = Math.max(0, Math.abs(d - bridge.distance) - bridge.halfSpan);
+      if (run < bridge.ramp) elevation += bridge.height * (1 + Math.cos(Math.PI * run / bridge.ramp)) / 2;
+    }
     if (!this.definition.jumps) return elevation;
     for (const crest of this.definition.jumps) {
       const offset = (this.closed ? d : distance) - crest.distance;
@@ -235,8 +248,18 @@ export class Track {
 
   private projectInto(frame: TrackProjection, x: number, z: number, referenceDistance?: number) {
     // Build lazily: catalogue previews only sample the track and need no index.
-    const hit = (this.projectionIndex ??= new SegmentIndex(this.points)).nearest(x, z, this.projectedSegment);
-    let nearest = hit.distanceSquared; let segment = hit.index; let fraction = hit.fraction;
+    let index = this.projectionIndex ??= new SegmentIndex(this.points);
+    let start = 0;
+    if (this.definition.overpass && referenceDistance !== undefined) {
+      const ref = this.localDistance(referenceDistance);
+      for (const branch of this.crossingBranches) if (Math.abs(ref - branch.distance) < 52) {
+        index = branch.index;
+        start = branch.first;
+        break;
+      }
+    }
+    const hit = index.nearest(x, z, this.projectedSegment);
+    let nearest = hit.distanceSquared; let segment = start + hit.index; let fraction = hit.fraction;
     if (!this.closed) {
       // An infinite endpoint ray can cut across a winding course. Prefer its real
       // road corridor, while still supporting runouts and explicit off-stage poses.
@@ -272,14 +295,16 @@ export class Track {
   // the banks around downhill roads. The driving surface stays on top.
   courseGround?: (x: number, z: number) => number;
 
-  surfaceHeight(x: number, z: number, projection?: TrackProjection): number {
+  surfaceHeight(x: number, z: number, projection?: TrackProjection | number): number {
     if (this.definition.city) return cityHeight(this.definition.city, x);
     if (this.definition.offroad === 'mud') return marshSurface(x, z);
     if (this.definition.freeRoam && !this.definition.freeCourse) return terrainSurface(x, z, Boolean(this.definition.flight), this.definition.offroad === 'granite');
     if (this.definition.flight) return this.definition.flight.floor;
-    if (this.venueBounds) return this.venueBounds.floor;
+    if (this.venueBounds && !this.hasJumps && !this.definition.overpass) return this.venueBounds.floor;
+    if (typeof projection === 'number') projection = this.projectInto(this.surfaceProjection, x, z, projection);
     // Height-only queries never expose this scratch frame to callers.
     projection ??= this.projectInto(this.surfaceProjection, x, z);
+    if (this.venueBounds) return Math.abs(projection.lane) <= this.shoulderEdge ? projection.y : this.venueBounds.floor;
     // Blend down to the heightfield instead of dropping 1.1 m at the shoulder edge.
     if (this.definition.freeCourse) {
       const beyond = this.beyondRunout(projection.distance);

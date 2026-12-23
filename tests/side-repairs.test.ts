@@ -8,7 +8,7 @@ import { disposeObject } from '../src/render/dispose.ts';
 import { fitVelocityBody } from '../src/render/velocity-body.ts';
 import { shapeSideProfile } from '../src/render/side-profile.ts';
 
-for (const id of ['dbs','wrxsti','m570s','f40','f150raptor','laferrari']) {
+for (const id of ['dbs','m570s','f40','f150raptor','laferrari']) {
   test(id+' retains both side reveals on the assembled shell',async t => {
     const vehicle = getVehicle(id);
     const file = new URL('../public'+roadAssetPath(vehicle)+'.glb',import.meta.url);
@@ -39,7 +39,7 @@ for (const id of ['dbs','wrxsti','m570s','f40','f150raptor','laferrari']) {
       } else {
         for (let i=0; i<=17; i++) {
           const z = -.44+.02*i;
-          const sill = id==='dbs' ? .848+.022*z : id==='wrxsti' ? .919+.018*z : .783+.092*(z+.44);
+          const sill = id==='dbs' ? .848+.022*z : .783+.092*(z+.44);
           assert.equal(hit(sill+(id==='m570s' ? .014 : .005),z).material.name,'Tinted glass');
           assert.notEqual(hit(sill-(id==='m570s' ? .014 : .005),z).material.name,'Tinted glass');
         }

@@ -5,11 +5,12 @@ import { applySpray, sprayTexture, gt3Prints, sprayHalfHeight } from './vehicle-
 import * as THREE from 'three';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { teamWraps, type TeamWrap } from '../content/team-wraps';
+import { cobraGraphics } from './spray-markings';
 
 const white = '#fafaff', ink = '#111622', red = '#d81a2b', gold = '#ffcf29';
 const printRegions = Object.values(gt3Prints);
 const doorInsets: Record<string,number> = {
-  valkyrie:.27, scg003c:.12, missionx:.12, fvision75:.27, morgangt3:.19,
+  scg003c:.12, missionx:.12, fvision75:.27, morgangt3:.19,
 };
 
 // Like the club editions, lay out the car nose to tail in 1000 units.
@@ -47,6 +48,15 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
     ctx.fillText(value,0,0,width);
   }
 
+  if (vehicle.id === 'cobra' && !shared) {
+    for (const side of [-1,1]) {
+      ctx.save();
+      ctx.scale(1,side);
+      cobraGraphics(ctx,side,rear,base,trim);
+      ctx.restore();
+    }
+    return;
+  }
   if (vehicle.id === 'broncor' && !shared) {
     // The horse, numbers and camouflage are part of the shell. Only the
     // red panels receive the team print, with pinstripes above the arches.
@@ -198,7 +208,7 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
       mark(x,y-4,team,main,layout === 'stars' ? 40 : 47,italia ? 154 : vehicle.id === 'ibex' ? 160 : 191,raceRed && light ? ink : undefined);
       mark(x,y+28,layout === 'raid' ? 'ALL TERRAIN' : 'RACING   TEAM',raceRed ? ink : main,12,137);
     }
-    if (!moto && !vehicle.suspension?.crawler && vehicle.id !== 'amggt' && vehicle.id !== 'm4') {
+    if (!moto && !vehicle.suspension?.crawler && vehicle.id !== 'amggt' && vehicle.id !== 'amggtcc' && vehicle.id !== 'm4') {
       const sponsorX = italia ? 947 : 916;
       mark(sponsorX,300,'MOTUL',white,13,italia ? 43 : 55,ink);
       mark(sponsorX,317,'BBS',white,12,30,ink);
@@ -207,7 +217,7 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
     ctx.restore();
   }
 
-  if (moto || vehicle.id === 'amggt' || vehicle.id === 'm4' || vehicle.id === 'kite') return;
+  if (moto || vehicle.id === 'amggt' || vehicle.id === 'amggtcc' || vehicle.id === 'm4' || vehicle.id === 'kite') return;
   // Bonnet reads from the front, deck from the chase camera.
   function deck(x: number, front: boolean, draw: () => void) {
     ctx.save(); ctx.translate(x,0);
@@ -286,6 +296,12 @@ export function projectWrap(geometry: THREE.BufferGeometry, vehicle: VehicleDefi
     } else if (vehicle.mode === 'motorcycle') {
       u = (z+1.45)/2.9;
       v = .5 + Math.sign(x)*THREE.MathUtils.smoothstep(Math.abs(x),0,.115)*(.34-(y-1.11)*.57);
+    } else if (vehicle.id === 'cobra') {
+      // The sail above the door is printable all the way to the roof.
+      // Keep the seat piping and reservoir caps off the sponsor artwork.
+      const panel = Math.abs(x) > .61 && z > -.9 && z < .9;
+      u = panel ? (z+nose)/length : .05;
+      v = .5 + Math.sign(x)*(panel ? 411-270*y : 240)/832;
     } else if (singleSeater) {
       // The exposed flanks are narrow sidepods, dropping from 0.69 m
       // to the undercut at 0.24 m. Keep the nose on the centre stripe.
@@ -351,7 +367,7 @@ export function applyTeamWrap(root: THREE.Group, vehicle: VehicleDefinition, fin
         part.geometry.attributes.position === paint.geometry.attributes.position) part.geometry.setAttribute('sprayUv', uv);
     });
   }
-  if (vehicle.id === 'amggt' || vehicle.id === 'kite' || vehicle.id === 'gt3rpinky') {
+  if (vehicle.id === 'amggt' || vehicle.id === 'amggtcc' || vehicle.id === 'kite' || vehicle.id === 'gt3rpinky') {
     body?.traverse(part => {
       if (part instanceof THREE.Mesh && ['Safety car vinyl','Stock 09','Pinky teeth'].includes(part.material.name)) {
         part.visible = spray === 'none';

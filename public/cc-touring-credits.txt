@@ -1,0 +1,20 @@
+Dustline — adapted road car bodies and previews
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Changes include mesh simplification, removal of donor wheels and textures,
+fitting to existing chassis and wheel positions, remapping paint and glass,
+and adapting lights, trim, mirrors, grilles and exhausts. The AMG GT also
+uses the game's existing safety car graphics and wing. No endorsement implied.
+
+Tesla M3 model — electric/model3.glb and electric/model3.png
+wintrez (https://sketchfab.com/wintrez)
+https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705
+
+Audi A7 Sportback 2018 55 TFSI — audi/a7.glb and audi/a7.png
+daelus (https://sketchfab.com/chrisaelus)
+https://sketchfab.com/3d-models/audi-a7-sportback-2018-55-tfsi-8a045bc6d5744992828026d7ff78c735
+
+Mercedes Benz AMG GT — sports/amggtcc.glb and sports/amggtcc.png
+Yan Carvalho (https://sketchfab.com/carvalhoyan)
+https://sketchfab.com/3d-models/mercedes-benz-amg-gt-661dcab94455463784651a3ebc63cfb9

@@ -80,7 +80,27 @@ def cab(style, spec, draft):
                 'suv': [(.073,.042,low,.079),(.058,.058,low+.023,.079),(.05,.206,low+.072,.079)],
                 'van': [(.067,.048,low-.018,.116)],
             }[style][bay]
-            window(skin,margins,side>0)
+            cargo = suv and bay == 2
+            def aperture(u,v,inset=0):
+                # Raise the back corner of the van door and the wagon's
+                # luggage light without changing their shared roof edges.
+                if cargo or van:
+                    r = u/(1-margins[1])
+                    lift = .29*r**3 if cargo else .04*max(0,(r-.77)/.23)**2
+                    fall = max(0, (1-margins[3]-v)/(1-margins[3]-margins[2]))
+                    v += .81*lift*min(1,(1-u)/margins[1])*min(1,v/margins[2])*fall
+                return skin(u,v,inset)
+            window(aperture,margins,side>0,rounded=cargo)
+            if van or style=='truck':
+                # Narrow front quarter next to the van mirror, short
+                # fixed rear light on the pickup's shorter cab.
+                def divider(u,v):
+                    t = lerp(margins[2]+.012,1-margins[3]-.012,v)
+                    z = lerp(-.72,-.63,v) if van else lerp(.103,.083,v)
+                    z += (u-.5)*(.031 if van else .087)
+                    a,b = lerp(*start,t),lerp(*end,t)
+                    return skin((z-a)/(b-a),t,-.004)
+                patch('trim',divider,[0,1],[0,.25,.5,.75,1],side>0)
             if suv and bay == 0:
                 # The exposed pillar stops at the glass rails.
                 def post(u,v):

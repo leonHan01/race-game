@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Dispose each shared resource once when replacing a stage or vehicle. */
-export function disposeObject(root: THREE.Object3D) {
+export function disposeObject(root: THREE.Object3D, sharedEnvironment?: THREE.Texture | null) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
@@ -17,5 +17,6 @@ export function disposeObject(root: THREE.Object3D) {
     for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
     material.dispose();
   }
+  if (sharedEnvironment) textures.delete(sharedEnvironment);
   geometries.forEach(geometry => geometry.dispose()); textures.forEach(texture => texture.dispose());
 }

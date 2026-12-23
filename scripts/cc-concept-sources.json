@@ -1,0 +1,18 @@
+{
+  "bugattivgt": {
+    "author": "weeadamp (https://sketchfab.com/weeadamp)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/bugatti-vision-gt-caafea640b7d4b4fb26a16a2ce072181",
+    "title": "Bugatti Vision GT",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-117/caafea640b7d4b4fb26a16a2ce072181.glb",
+    "sha256": "8e8e3f62c33b43c8c27e3c101caa382d60dd71a88bced63d817d2bb854bd9513"
+  },
+  "valkyrie": {
+    "author": "Jojoking0611 (https://sketchfab.com/Jojoking0611)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/aston-martin-valkyrie-62925942d1b94097bd778c320cb0439a",
+    "title": "Aston Martin Valkyrie",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-036/62925942d1b94097bd778c320cb0439a.glb",
+    "sha256": "caee099dfb543c87a6fcf02e6b5849b9452f0c2d6a0d60fbc035f7d3f874a31c"
+  }
+}

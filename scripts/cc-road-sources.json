@@ -1,0 +1,34 @@
+{
+  "ae86": {
+    "author": "Martin Trafas (https://sketchfab.com/Bexxie)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/toyota-ae86-sprinter-trueno-zenki-a5737bf3cc9b4179a6e5ebe173ff70d9",
+    "title": "Toyota AE86 Sprinter Trueno Zenki",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-136/a5737bf3cc9b4179a6e5ebe173ff70d9.glb",
+    "sha256": "35cdd3bf6f094f14ef34a60b37f454931bc50e2a60e5984542c2e0bf862a4e6a"
+  },
+  "huracan": {
+    "author": "TorresVisuals (https://sketchfab.com/TorresVisuals)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/lamborghini-huracan-rigged-f3ed79fbfe9b422cb2fbb1d3653d512f",
+    "title": "Lamborghini Huracan (Rigged)",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-096/f3ed79fbfe9b422cb2fbb1d3653d512f.glb",
+    "sha256": "bb38169864353ac6d9a11bd13012b9068c101f2077c106f5e733ca487e5613d6"
+  },
+  "senna": {
+    "author": "LiteBeet (https://sketchfab.com/litebeet)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/mclaren-senna-42a67f79f3d64ba58c7746b6d48d0ab7",
+    "title": "McLaren Senna",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-115/42a67f79f3d64ba58c7746b6d48d0ab7.glb",
+    "sha256": "f932fb34e2534736c4545b20288a4c8fd031cb191d09fe36a293af507ca8601e"
+  },
+  "gtr": {
+    "author": "Tanvir.Ahmed (https://sketchfab.com/Tanvir.Ahmed)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/nissan-gtr-2018-e595ef868dd94f77b83c332f9d5c6f5d",
+    "title": "Nissan GTR 2018",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-111/e595ef868dd94f77b83c332f9d5c6f5d.glb",
+    "sha256": "f9f2c08aef442454757d213d304695a733e2a453b23488b1ffe64e2b4012527c"
+  }
+}

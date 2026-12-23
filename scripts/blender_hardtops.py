@@ -81,6 +81,24 @@ def fenders(w, h, shape, flare_material):
             box(skirt,(s*w,.102,0),(width,.088,2*sill-.014),.021)
             for z in steps(-sill+.1,sill-.1,13):
                 box(alloy,(s*(w+width*.24),.146,z),(width*.414,.007,.014))
+        # Full-width sill returns on the wagons. The short US steps attach
+        # to the tubular rails and leave room for the front wheels to turn.
+        if b.key in ('wrangler','bronco'):
+            end = .219 if jeep else .367
+            start = -.623 if jeep else -.475
+            for lo,hi in [(start,end)]+([(.319,.812)] if jeep else []):
+                rings(skirt,[[(s*(w+x),y,z) for x,y in
+                              [(.036,.115),(reach,.099),(reach,.074),(.036,.078)]]
+                       for z,reach in [(lo,.073),(lo+.085,.161),(hi-.085,.161),(hi,.073)]])
+                for z in steps(lo+.097,hi-.097,6):
+                    tube(alloy,(s*(w+.081),.112,z),(s*(w+.15),.102,z),.006,6)
+        elif b.key!='g63':
+            x = w+width*.5
+            cap = silver if b.key=='landcruiser' else alloy
+            rail(cap,[(s*(x-.04),.088,-sill),(s*x,.091,-sill+.05),
+                      (s*x,.091,sill-.05),(s*(x-.04),.088,sill)],.011)
+            for z in (-sill*.76,0,sill*.76):
+                box(black,(s*(w-.064),.05,z),(.226,.051,.069),.009)
         for end in sides:
             center = end*b.base
             flares, liner = [], []
@@ -110,6 +128,17 @@ def fenders(w, h, shape, flare_material):
                 liner.append([p(.44,-.007),p(edge-.022,-.007),p(edge-.022,.007),p(.44,.007)])
             rings(flare_material,flares)
             rings(dark,liner)
+            # Follow the exact flare profile around the corners. The
+            # sealing lip ends at the Wrangler's horizontal indicator.
+            lip = nickel if b.key=='g63' else black if b.key=='landcruiser' else skirt
+            rail(lip,[row[2] for row in flares],.006 if b.key=='g63' else .009)
+            if b.key in ('bronco','jimny'):
+                for row in flares[1:-1]:
+                    x,y,z = row[2]
+                    tube(alloy,(x-s*.007,y+.012,z),(x+s*.005,y+.012,z),.008,6)
+            if b.key in ('defender','landcruiser'):
+                # Narrow transition from the painted arch into the rubber liner.
+                rail(black if b.key=='defender' else alloy,[row[1] for row in flares],.008)
             if b.key in ('jimny','bronco'):
                 depth=center+end*(cut+.002)
                 box(dark,(s*(w-.182),.347,depth),(.377,.393,.01),.003)
@@ -269,6 +298,12 @@ def greenhouse(w,h,roof,front,top,posts,*,cap,rake,taper,ribs=True):
             for edge,d in [(left,1),(right,-1)]:
                 corners = [(.073,.116,.018),(.099,.069,.05),(.161,.046,.161),
                            (.81,.046,.81),(.883,.067,.944),(.925,.114,.98)]
+                if b.key=='landcruiser' and edge==edges[-1]:
+                    # LC300 cargo light. Independent of the much steeper
+                    # outer D-pillar, with a rising sill and a short return.
+                    corners = [(.294,.436,.018),(.317,.402,.08),(.356,.384,.226),
+                               (.418,.378,.39),(.7,.371,.68),(.794,.376,.824),
+                               (.842,.393,.895),(.873,.425,.943),(.899,.499,.98)]
                 for t,pad,outer in (corners if d>0 else reversed(corners)):
                     outline.append(side(mix(*edge,outer),outer,-.002))
                     if b.key=='jimny' and left==edges[-2]:
@@ -278,9 +313,7 @@ def greenhouse(w,h,roof,front,top,posts,*,cap,rake,taper,ribs=True):
                     elif b.key=='bronco' and left==edges[-2]:
                         t = .019+.964*t
                     if b.key=='landcruiser' and edge==edges[-1]:
-                        # The D-pillar sweeps forward into the roof spoiler.
-                        t += .224*(1-t)**4
-                        pad += .088*t*t
+                        pad -= rake*t
                     pane.append(side(mix(*edge,t)+d*pad,t,.002))
             b.patch(black,[[outer,inner] for outer,inner in
                           zip(outline+[outline[0]],pane+[pane[0]])])

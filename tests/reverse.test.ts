@@ -23,6 +23,43 @@ function advance(race: Race, seconds: number, controls: Controls) {
 }
 const close = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`);
 
+test('car and motorcycle service brakes shorten the stop from 100 km/h by about 13%', () => {
+  for (const vehicle of [getVehicle('falcon'), getVehicle('apex')]) {
+    const race = running(vehicle);
+    race.speed = 100 / 3.6;
+    const start = race.distance;
+    const baseline = race.speed ** 2 / (2 * vehicle.braking * Math.sqrt(track.definition.grip));
+    for (let i = 0; i < 120 && race.speed > 0; i++) race.update(STEP, reverse);
+    assert.equal(race.speed, 0);
+    // Allow one simulation step of travel for discrete speed integration.
+    assert.ok(Math.abs(race.distance - start - baseline / 1.15) < 100 / 3.6 * STEP, vehicle.id);
+  }
+});
+
+test('one second of handbraking sheds 15% more speed on cars and motorcycles', () => {
+  for (const [id, previousDrop] of [['falcon', 7.2], ['apex', 6]] as const) {
+    const race = running(getVehicle(id));
+    race.speed = 30;
+    advance(race, 1, { ...forward, drift: true });
+    close(30 - race.speed, previousDrop * 1.15);
+  }
+});
+
+test('drift braking stays 15% stronger than straight handbraking after steering is released', () => {
+  for (const id of ['falcon', 'apex'] as const) {
+    const race = running(getVehicle(id));
+    const handbrake = { ...forward, drift: true };
+    race.speed = 36;
+    advance(race, .5, handbrake);
+    const straightDrop = 36 - race.speed;
+    const entrySpeed = race.speed;
+    race.update(STEP, { ...handbrake, steering: 1 });
+    advance(race, .5 - STEP, handbrake);
+    assert.ok(race.drifting);
+    close(entrySpeed - race.speed, straightDrop * 1.15);
+  }
+});
+
 test('every car and motorcycle brakes to zero before reversing, including with automatic throttle', () => {
   for (const vehicle of VEHICLES) for (const autoThrottle of [false, true]) {
     const race = running(vehicle); race.autoThrottle = autoThrottle; race.speed = 10;

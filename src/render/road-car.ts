@@ -1,4 +1,7 @@
+import { fitLampAssemblies } from './lamp-fit';
+import { addLampCovers } from './lamp-covers';
 import { finishCoachwork } from './finish-panels';
+import { finishDoors } from './door-finish';
 import { shapeSideProfile } from './side-profile';
 import { separateCoachNumbers } from './coach-numbers';
 import { fitVelocityBody } from './velocity-body';
@@ -119,7 +122,7 @@ export class RoadCar {
   needsPaint = false;
   loadError = false;
 
-  constructor(readonly vehicle: VehicleDefinition, ghost?: THREE.MeshBasicMaterial, sharedDriver?: Driver) {
+  constructor(readonly vehicle: VehicleDefinition, ghost?: THREE.MeshBasicMaterial, sharedDriver?: Driver, detailed = true) {
     const spec = roadSpec(vehicle);
     if (!spec) throw new Error('Missing road car dimensions for ' + vehicle.id);
     this.spec = spec;
@@ -155,10 +158,10 @@ export class RoadCar {
       }
       if (vehicle.velocity) fitVelocityBody(scene, vehicle);
       const replaced = new Set<THREE.Material>();
-      finishCoachwork(scene.getObjectByName(id + '_body')!, id);
+      finishCoachwork(scene.getObjectByName(id + '_body')!, id, vehicle.bodyAsset);
       scene.traverse(node => {
         if (!(node instanceof THREE.Mesh)) return;
-        if (!ghost && node.material.name === 'Graphite' && node.parent?.name === id+'_body') pressUndertray(node.geometry,vehicle);
+        if (!ghost && !node.parent?.userData.sartheGT3 && !node.parent?.userData.ccRoad && node.material.name === 'Graphite' && node.parent?.name === id+'_body') pressUndertray(node.geometry,vehicle);
         if (!ghost) finishLamp(node.material, node.geometry);
         if (node.material.name === 'Pinky teeth') node.visible = vehicle.id === 'gt3rpinky' && !ghost;
         if (ghost) {
@@ -181,7 +184,11 @@ export class RoadCar {
         } else if (node.material.name === 'Brake') this.brake = node.material;
         else if (node.material.name === 'Tinted glass') shadeCarGlass(node.geometry, node.material, vehicle);
       });
-      shapeSideProfile(scene.getObjectByName(id + '_body')!, vehicle);
+      const body = scene.getObjectByName(id + '_body')!;
+      if (!ghost && !body.userData.sartheGT3 && !body.userData.ccRoad) fitLampAssemblies(body,vehicle);
+      shapeSideProfile(body,vehicle);
+      if (!ghost && detailed && !body.userData.sartheGT3 && !body.userData.ccRoad) addLampCovers(body,vehicle);
+      if (!ghost) finishDoors(body, vehicle);
       if (!ghost) separateCoachNumbers(scene.getObjectByName(id + '_body')!, vehicle);
       replaced.forEach(material => material.dispose());
       if (vehicle.edition && !vehicle.velocity && this.paint) {

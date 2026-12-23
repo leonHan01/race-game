@@ -2,6 +2,7 @@ import { groundCoverFor } from './ground-cover';
 import { planSight } from './stage-sights';
 import { rockGeometry } from './ecology';
 import { usuiValley } from './usui-scenery';
+import { buildFujiLake, fujiCherry, fujiClearing } from './fuji-lake';
 import { buildVergeLeaves } from './gunma-verge';
 import { buildPassStops } from './gunma-stops';
 import { buildGunmaScenery, buildLookout } from './gunma-scenery';
@@ -33,6 +34,7 @@ import { bindRoadSurface, surfaceTile, wheelWear } from './road-surface';
 import { buildTrailFeatures } from './trail-features';
 import { roadProfile } from '../simulation/road-profile';
 import { ribbon, ribbonGeometry, ROAD_SURFACE_OFFSET } from './road';
+import { buildDesktop } from './desktop';
 import { buildIndoorVenue } from './venue';
 import { buildGrandstands } from './grandstands';
 import { buildCircuitFurniture } from './circuit-furniture';
@@ -51,6 +53,7 @@ import type { PassSources } from '../ambience';
 type Grandstands = NonNullable<ReturnType<typeof buildGrandstands>>;
 
 export interface WorldScenery {
+  desktopSpan?: THREE.Group;
   lifeGround?: (x: number, z: number) => number;
   sight?: ReturnType<typeof planSight>;
   atmosphereSources?: THREE.Vector3[];
@@ -113,6 +116,9 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
       sight: planSight(track, stage) };
   }
   if (track.definition.flight) return { ...buildFlightWorld(scene, track), sight: planSight(track, stage) };
+  if (stage.venue?.kind === 'desk') {
+    return { treeCount: 0, desktopSpan: buildDesktop(scene, track) };
+  }
   if (stage.venue) {
     const hall = buildIndoorVenue(scene, track);
     if (!stage.freeCourse) buildCourseFurniture(scene, track);
@@ -128,6 +134,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   const theme = stage.theme;
   const sites = downhill ? passSites(track) : undefined;
   const usui = stage.id === 'usui' && !landscape ? usuiValley(track) : undefined;
+  const fujiLake = stage.id === 'fuji-lake' && !landscape;
   const circuitLighting = stage.grandstands ? new CircuitLighting(scene, track) : undefined;
   const stands = buildGrandstands(scene, track, circuitLighting);
   const occupied = stands && circuitLighting ? (x: number, z: number) =>
@@ -232,6 +239,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   }
   softenTerrain(positions, slopeMask, columns, rows, !!downhill);
   if (stage.velocity) levelClearing(stage, positions);
+  if (fujiLake) buildFujiLake(scene, positions, roadDistance);
   if (sites) {
     for (let i = 0; i < positions.length; i += 3) {
       const x = positions[i], z = positions[i + 2];
@@ -262,7 +270,8 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   const sampleTerrain = banks?.height ?? ((x: number, z: number, slope?: THREE.Vector2) =>
     baseHeight(x, z, undefined, undefined, slope));
   usui?.build(scene, sampleTerrain);
-  const landmark = !landscape && stage.id === 'akagi' ? buildLookout(scene, track, sampleTerrain) : usui?.reserved;
+  const landmark = fujiLake ? fujiClearing :
+    !landscape && stage.id === 'akagi' ? buildLookout(scene, track, sampleTerrain) : usui?.reserved;
   const atmosphereSources = routeBanks(track, stage, sampleTerrain);
   const obstacles = stage.velocity || stands ? buildVelocityMap(scene, track, sampleTerrain, occupied, circuitLighting, atmosphereSources) : occupied;
   // Bake contact shading into the terrain once, including treeless stages.
@@ -339,7 +348,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
     passSources: sites && { tunnel: sites.tunnel, entrance: track.position(sites.tunnel), falls: track.position(sites.bridge, 20 * sites.uphill) },
     confetti: stands?.confetti, finale: stands?.finale, gridLights, circuitLighting,
     verges, details, detailCount: details?.count, grass,
-    extend: stage.freeCourse ? courseEdge(scene, terrain, columns, rows) : undefined };
+    extend: stage.freeCourse ? courseEdge(scene, terrain, columns, rows, passRange) : undefined };
   // Sample the final undergrowth and rock shadows, including on treeless stages.
   function finishGround() {
     if (banks) banks.blendEdges();
@@ -413,7 +422,9 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
       lane = (i % 2 ? 1 : -1) * (edge + 8.5 + 1.7 * Math.cos(i));
     }
     const young = wooded && pockets?.length && i % 4 === 1 ? pockets.pop() : undefined;
-    if (!young) track.positionInto(placement, d, lane);
+    const cherry = fujiLake ? fujiCherry(i) : undefined;
+    if (cherry) track.positionInto(placement, cherry.d, cherry.lane);
+    else if (!young) track.positionInto(placement, d, lane);
     const p = young ?? placement;
     const ground = groundAt(p.x, p.z);
     const floorHeight = sampleTerrain(p.x, p.z);
@@ -431,6 +442,10 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
       transform.scale.z *= 1.28;
     }
     if (dry) transform.scale.y *= 0.68;
+    if (cherry && size) {
+      size = cherry.size;
+      transform.scale.set(1.36 * size, .88 * size, 1.21 * size);
+    }
     transform.rotation.set((random() - 0.5) * 0.05, random() * 6.28, (random() - 0.5) * 0.06);
     if (woods && !young && size) {
       transform.scale.multiplyScalar(woods.spread);
@@ -468,6 +483,7 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
       color.setRGB(1.11 + .31 * sun, 1.19 + .13 * sun, 1.23 - .19 * sun).multiplyScalar(.98 + 6 * hue);
     }
     if (leafy) color.lerp(leafTint,.32).multiplyScalar(1.42 + .29*noise(p.x,p.z));
+    if (cherry) color.set(i % 5 ? '#ffa3bb' : '#ffdae0').offsetHSL(hue * .47, 0, .043 * Math.sin(i)).multiplyScalar(1.65);
     if (woods) {
       woods.tint(color, p.x, transform.position.y + 7 * transform.scale.y, p.z, hue / (autumn ? .073 : .031));
     }

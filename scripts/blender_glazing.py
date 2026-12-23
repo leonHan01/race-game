@@ -21,12 +21,15 @@ def glazing(draft):
 
     # Model actual openings. Four shaped corners roll into a rubber rebate,
     # leaving the whole aperture clear of the painted panel behind it.
-    def window(surface, margins, flip=False, cross=None):
+    def window(surface, margins, flip=False, cross=None, *, rounded=False):
         left,right,low,high = margins
         us = [0,.5,1] if draft else [0,.11,.5,.89,1]
         if cross:
             us = cross
         vs = [0,.5,1] if draft else [0,.12,.5,.88,1]
+        if rounded and not draft:
+            us = [0,.11,.36,.56,.71,.82,.92,.975,1]
+            vs = [0,.06,.17,.31,.5,.69,.83,.94,1]
         perimeter = ([(u,0) for u in us[:-1]] + [(1,v) for v in vs[:-1]]
                    + [(u,1) for u in reversed(us[1:])] + [(0,v) for v in reversed(vs[1:])])
 

@@ -1,7 +1,10 @@
 import type { RimStyle } from '../content/rims';
 import { rimSpokes } from './rim-spokes';
+import { finishDoors } from './door-finish';
 import { shapeSideProfile } from './side-profile';
 import { finishPaintNormals } from './finish-panels';
+import { pressingPatches } from './bumper-patches';
+import { blendReturns } from './bumper-surface';
 import { AXLES, WHEEL_RADIUS, WHEEL_WIDTH_SCALE, halfTrack, archFlare } from '../content/wheel-layout';
 export { WHEEL_RADIUS, halfTrack } from '../content/wheel-layout';
 import { bindCalipers, markCaliper } from './caliper-color';
@@ -12,6 +15,7 @@ import { addUtilityLighting } from './utility-lighting';
 import { addRoadFascia } from './road-fascia';
 import { shadeCarGlass } from './vehicle-glass';
 import { pressUndertray } from './undertray';
+import { lampSeat } from './lamp-geometry';
 import { mapLampProfiles } from './lamp-profile';
 import { applyDiffuser } from './vehicle-lamps';
 import { coatPart, wheelSurface } from './wheel-material';
@@ -275,6 +279,11 @@ function section(z: number, vehicle: VehicleDefinition): Point[] {
     half[i][1] = THREE.MathUtils.lerp(half[i][1], lid - .042 * t ** 2 - .016 * t ** 8, blend);
   }
   if (hatchId) {
+    // Bring the wing out to the lip, fading into the door and nose.
+    const flare = .011 * THREE.MathUtils.smoothstep(-z, .79, 1.20)
+      * (1 - THREE.MathUtils.smoothstep(-z, 1.71, 1.98));
+    for (let i = 0; i <= 3; i++) half[i][0] -= flare;
+    half[4][0] -= .7 * flare;
     // Pull the hood between the front fenders, leaving a broad top shelf
     // on the rally arches. Roll the door skin back in under the shoulder.
     const rally = hatchId === 'falcon';
@@ -363,7 +372,7 @@ export function buildDoorDecalGeometry(vehicle: VehicleDefinition, side: number)
   return surface(4, 8, (u, v) => sidePoint(0.735 + u * 0.27, -0.05 - side * (v - 0.5) * 0.54, side, vehicle), true);
 }
 
-function cap(points: Point[], shell: THREE.BufferGeometry, front: boolean, detailed: boolean) {
+function cap(points: Point[], shell: THREE.BufferGeometry, front: boolean, detailed: boolean, returns: BumperReturns | undefined) {
   // Follow the exact perimeter, sharing the final crown instead of collapsing a row to a point.
   const columns = detailed ? 16 : 6;
   const stations = points.slice(0,5);
@@ -440,7 +449,7 @@ function cap(points: Point[], shell: THREE.BufferGeometry, front: boolean, detai
     const ny = k >= crown[0] ? 0.64 : 0;
     normals.setXYZ(k, nx, ny, (front ? -1 : 1) * Math.sqrt(1 - nx * nx - ny * ny));
   }
-  roundEnds(geometry);
+  roundEnds(geometry, returns);
   // The pressing and the shell share a single rolled perimeter. Project
   // extra plate-pocket rows onto the finished edge, not the flat blank:
   // interpolating before the nonlinear bend opens a slit at each T-joint.
@@ -511,16 +520,37 @@ function face(points: [number, number][], z: number, front = false) {
   return merge(parts);
 }
 
+// Listed shells get the progressive nose roll. The two values add lateral
+// allowance on each wing in the unscaled body frame (metres).
+type BumperReturns = readonly [front: number, rear: number];
+const bumperReturns: Partial<Record<string, BumperReturns>> = {
+  swift: [.017, 0], falcon: [.003, 0], thunder: [.017, 0],
+  neon: [.011, .008], vortex: [0, .008], pulse: [0, .011],
+  nomad: [0, 0], coast: [0, 0],
+};
+
 /** Wrap the nose and tail around the corners, including lights and bumper fittings. */
-function roundEnds(geometry: THREE.BufferGeometry) {
+function roundEnds(geometry: THREE.BufferGeometry, returns: BumperReturns | undefined) {
   const positions = geometry.getAttribute('position'); const normals = geometry.getAttribute('normal');
   const normal = new THREE.Vector3();
   const span = 0.34;
+  const entry = .5, exit = .06, rate = 1 / (1 - (entry+exit)/2);
   for (let i = 0; i < positions.count; i++) {
     const x = positions.getX(i); const z = positions.getZ(i);
     const t = THREE.MathUtils.clamp((Math.abs(z) - (2.16 - span)) / span, 0, 1);
     if (t === 0) continue;
-    const ease = t * t * (3 - 2 * t);
+    // Integrate a smooth ramp, a constant turn and a short runout. A
+    // symmetric ease compresses the middle rows hardest and then releases
+    // them under the lens, putting a reverse curve in the bumper flank.
+    let ease = t*t*(3-2*t), derivative = 6*t*(1-t);
+    if (z < 0 && returns) {
+      const u = Math.min(1, t/entry, (1-t)/exit);
+      const ramp = u*u*u*(1-.5*u);
+      if (t < entry) ease = rate*entry*ramp;
+      else if (t > 1-exit) ease = 1-rate*exit*ramp;
+      else ease = rate*(t-entry/2);
+      derivative = rate*u*u*(3-2*u);
+    }
     const y = positions.getY(i);
     // Use a planar radiator seat and a tangent return beyond the grille.
     // The hood and chin turn independently, leaving the light shelf level.
@@ -530,18 +560,31 @@ function roundEnds(geometry: THREE.BufferGeometry) {
     const across = z < 0 ? 1.14 * corner ** 2 : rearBend(x) + corner ** 2 * .38;
     const slope = z < 0 ? 2.28 * Math.sign(x) * corner : .712 * x ** 3 / 1.1 ** 4 + 1.52 * x * corner;
     const offset = across + rake * hood ** 2;
-    // Ease into a bounded offset past the lamp corners. Its maximum is below
-    // span / 1.5, keeping the derivative positive and the arch tangencies intact.
+    // The bounded offset times the peak rate stays below span, so each
+    // row remains ahead of the next one even at the outermost corner.
     const roll = z < 0 ? .106 : .045;
     const falloff = Math.exp(-Math.max(0, offset - 0.11) / roll);
     const bend = Math.min(0.11, offset) + roll * (1 - falloff);
-    positions.setZ(i, z - Math.sign(z) * ease * bend);
+    const rolled = z - Math.sign(z) * ease * bend;
+    positions.setZ(i, rolled);
     // Inverse-transpose of the bend preserves the original smooth vertex normals.
     const dx = -Math.sign(z) * ease * falloff * slope;
     const dy = -Math.sign(z) * ease * falloff * 2 * rake * hood;
-    const dz = 1 - bend * 6 * t * (1 - t) / span;
+    const dz = 1 - bend * derivative / span;
     normal.fromBufferAttribute(normals, i);
     normal.set(normal.x - dx / dz * normal.z, normal.y - dy / dz * normal.z, normal.z / dz).normalize();
+    // Ease the lower shoulder out into the wing. Work in finished space
+    // so the same return is shared by the shell and bumper fittings.
+    const height = returns?.[z<0 ? 0 : 1];
+    const a = (Math.abs(rolled)-1.952)/.13;
+    const b = THREE.MathUtils.clamp((Math.abs(x)-.79)/.12, 0, 1);
+    if (height && Math.abs(a)<1 && b>0) {
+      const k = 1-a*a, w = b*b*(3-2*b);
+      positions.setX(i,x+Math.sign(x)*height*w*k*k*k);
+      const sx = 1 + height*6*b*(1-b)*k*k*k/.12;
+      const sz = -Math.sign(x*z)*height*w*6*a*k*k/.13;
+      normal.set(normal.x/sx, normal.y, normal.z-sz*normal.x/sx).normalize();
+    }
     normals.setXYZ(i, normal.x, normal.y, normal.z);
   }
   return geometry;
@@ -569,7 +612,7 @@ const upperCab: Partial<Record<VehicleDefinition['id'], [number, number]>> = {
   swift: [.065, .055], falcon: [.085, .062], comet: [.062, .037],
   nomad: [.043, .035], thunder: [.064, .042], vortex: [.088, -.046],
   summit: [.052, .042], neon: [.058, .051], coast: [.072, .062],
-  dune: [.066, .025], solar: [.044, .047], relay: [.034, .052], pulse: [.054, -.062],
+  relay: [.034, .052], pulse: [.054, -.062],
 };
 
 function shapeCabin(geometry: THREE.BufferGeometry, id: VehicleDefinition['id'], belt: number, top: number) {
@@ -579,7 +622,7 @@ function shapeCabin(geometry: THREE.BufferGeometry, id: VehicleDefinition['id'],
   const p = geometry.getAttribute('position'), n = geometry.getAttribute('normal');
   const normal = new THREE.Vector3();
   const low = belt + .067;
-  const end = id === 'solar' ? 0 : ['neon', 'coast', 'dune', 'nomad'].includes(id) ? .61 : 1.84;
+  const end = ['neon', 'coast', 'nomad'].includes(id) ? .61 : 1.84;
   // Keep the hatch wing, the long cargo roof and the tailgate square.
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -705,12 +748,17 @@ function sweptTailLamp(vehicle: VehicleDefinition, side: number, detailed: boole
     limits: (i: number) => [number,number], depth: number, tint?: string) => {
     const across = detailed && key === 'brake' ? 3 : 1;
     const layer = surface((end-start)*cuts,across,(u,v) => {
-      const d = depth + .014*v*(1-v);
+      // Sink both lips into the ruby backing. Keep the two high rails
+      // apart so a highlight can travel around the shoulder of the wing.
+      const shoulder = v > 0 && v < 1;
+      const d = across === 1 ? depth : shoulder ? depth+.0032 : .0205;
+      const t = shoulder ? (v < .5 ? .185 : .815) : v;
       return sample(start+u*(end-start), i => {
         const [a,b] = limits(i);
-        return point(i,THREE.MathUtils.lerp(a,b,v),d);
+        return point(i,THREE.MathUtils.lerp(a,b,t),d);
       });
     }, side < 0);
+    if (key==='trim' && !open) lampSeat(layer);
     add(key, tint ? tintGeometry(layer,tint) : layer);
   };
   band('trim',0,count,() => [0,1],.017);
@@ -791,10 +839,12 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
     materials.rubber.onBeforeCompile = shadeTread;
   }
   const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const returns = bumperReturns[vehicle.id];
+  const patches = pressingPatches[vehicle.id];
   const add = (key: keyof VehicleMaterials, geometry: THREE.BufferGeometry, rigid = false) => {
     const material = materials[!detailed && key === 'accent' ? 'paint' : !detailed && key === 'alloy' ? 'trim' : key];
     const batch = parts.get(material) ?? [];
-    batch.push(rigid ? geometry : roundEnds(geometry));
+    batch.push(rigid ? geometry : roundEnds(geometry, returns));
     parts.set(material, batch);
   };
   const truck = vehicle.body === 'truck', suv = vehicle.body === 'suv', muscle = vehicle.body === 'muscle';
@@ -804,7 +854,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   const utility = truck || suv || raid;
   const cabBody = vehicle.body === 'truck' || vehicle.body === 'suv' || vehicle.body === 'van' || vehicle.body === 'raid' ? vehicle.body : null;
   const hatch = hatchModel(vehicle);
-  const fascia = roadster ? 'solar' : hatch;
+  const fascia = roadster ? 'roadster' : hatch;
   const classic = classicBody(vehicle) ? vehicle.body : null;
   const frameSpec = cabin(vehicle);
   const cab = 'seatZ' in frameSpec ? frameSpec : null;
@@ -832,8 +882,8 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       add('trim',nose.trim,true);
       add('light',nose.light,true);
     }
-  } else add('paint', cap(rows[0], shell, true, detailed), true);
-  add('paint', cap(rows[rows.length-1], shell, false, detailed), true);
+  } else add('paint', cap(rows[0], shell, true, detailed, returns), true);
+  add('paint', cap(rows[rows.length-1], shell, false, detailed, returns), true);
   add('trim', coupe || (cab && !detailed) ? new THREE.BoxGeometry(1.46,.08,3.56).translate(0,.313,0)
     : fitting([1.5, 0.1, 3.65], [0, 0.43, 0], 0.035));
   const flareWidth = (z: number) => classicBody(vehicle) ? classicWidth(z,vehicle)
@@ -849,7 +899,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
     const steps = detailed ? 20 : 8;
     const roll = truck && detailed ? [[-.014,.012],[.002,.049],[.076,.057],[.111,-.006]]
       : truck ? [[-.014,.012],[.055,.057],[.111,-.006]]
-      : [[-.014,.012],[.005,.026],[suv ? .092 : raid ? .077 : .056,-.003]];
+      : [[-.014,.012],[.005,hatch && axle < 0 ? .015 : .026],[suv ? .092 : raid ? .077 : .056,-.003]];
     add(utility && !suv ? 'trim' : 'paint', surface(steps, roll.length-1, (u, v) => {
       const [dr, dx] = roll[Math.round(v * (roll.length-1))];
       return lip(u, dr, dx);
@@ -1021,13 +1071,31 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       if (!roadster) {
         const backTop: Point = [side * roofWidth, roofEdge, roofRear];
         const backBottom: Point = [side * bottomWidth, belt, rearBase];
-        const sideGlass = (u: number, v: number, offset = 0): Point => {
+        // Rear edge in local metres at each height. Keep the roof and the
+        // hatch fixed while the paint fills the sail behind the opening.
+        const returnZ = vehicle.id === 'comet'
+          ? (v: number) => .609 + .94*(1-v) - .883*(1-v)**4 - .041*v**8
+          : vehicle.id === 'vortex'
+          ? (v: number) => .229 + .624*(1-v) - .373*(1-v)**5 - .038*v**8
+          : vehicle.id === 'pulse'
+          ? (v: number) => .305 - .095*v - .081*v**7 - .061*(1-v)**8
+          : undefined;
+        const fraction = (v: number) => {
+          if (!returnZ) return 1;
+          const from = THREE.MathUtils.lerp(frontBase,roofFront,v);
+          return (returnZ(v)-from)/(THREE.MathUtils.lerp(rearBase,roofRear,v)-from);
+        };
+        const flank = (u: number, v: number, offset = 0): Point => {
           const lowerZ = THREE.MathUtils.lerp(frontBase, rearBase, u);
           const upperZ = THREE.MathUtils.lerp(roofFront, roofRear, u);
           return [side * (THREE.MathUtils.lerp(bottomWidth, roofWidth, v) + offset + Math.sin(v * Math.PI) * (.012 + .022 * Math.sin(u*Math.PI))),
             THREE.MathUtils.lerp(belt, roofEdgeAt(upperZ), v) + screenRise*(1-u)*Math.sin(Math.PI*v), THREE.MathUtils.lerp(lowerZ, upperZ, v)];
         };
-        add('glass', surface(detailed ? 12 : 4, 4, sideGlass, side > 0));
+        const sideGlass = (u: number,v: number,offset = 0) => flank(u*fraction(v),v,offset);
+        // Spend more of the existing mesh budget on the curved return.
+        const paneRows = returnZ ? (detailed ? 7 : 5) : 4;
+        const paneCols = detailed ? (returnZ ? 8 : 12) : 4;
+        add('glass', surface(paneCols, paneRows, sideGlass, side > 0));
         if (detailed) {
           // Ceramic frit along both rails and a taper into the mirror sail.
           for (const top of [false, true]) add('trim', surface(12, 1, (u,v) => {
@@ -1039,26 +1107,40 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
             coupe || utility ? '#454d53' : '#a0afb7'));
         }
         add('paint', tube([backTop, backBottom], prototype ? .033 : coupe ? .049 : .065, 1));
-        // A tapered rear pillar joins the roof to the quarter panel, framing the glass.
-        add('paint', surface(detailed ? 8 : 3, 1, (u, v) => [
-          side * (THREE.MathUtils.lerp(roofWidth, bottomWidth, u) + Math.sin(u * Math.PI) * 0.012 + 0.008),
-          THREE.MathUtils.lerp(roofEdge, belt, u),
-          THREE.MathUtils.lerp(roofRear, rearBase, u) - v * (coupe ? 0.11 + u * 0.17 : 0.09 + u * 0.14),
-        ], side < 0));
+        if (returnZ) {
+          add('paint',surface(2,paneRows,(u,v) => flank(THREE.MathUtils.lerp(fraction(v),1,u),v),side > 0));
+          add('trim',surface(1,paneRows,(u,v) => flank(fraction(v)-.012*(1-u),v,.004),side > 0));
+        } else {
+          // A tapered rear pillar joins the roof to the quarter panel, framing the glass.
+          add('paint', surface(detailed ? 8 : 3, 1, (u, v) => [
+            side * (THREE.MathUtils.lerp(roofWidth, bottomWidth, u) + Math.sin(u * Math.PI) * 0.012 + 0.008),
+            THREE.MathUtils.lerp(roofEdge, belt, u),
+            THREE.MathUtils.lerp(roofRear, rearBase, u) - v * (coupe ? 0.11 + u * 0.17 : 0.09 + u * 0.14),
+          ], side < 0));
+        }
         add('paint', tube(Array.from({ length: 5 }, (_, i): Point => {
           const z = THREE.MathUtils.lerp(roofFront, roofRear, i / 4);
           return [side * roofWidth, roofEdgeAt(z), z];
         }), 0.028, detailed ? 10 : 4));
         add('trim', tube([frontBottom, backBottom], 0.021, 1));
-        const pillarZ = prototype ? .206 : supercar ? .215 : coupe || retro ? 0.48 : 0.3;
-        if (detailed) {
+        const pillarZ = vehicle.id==='comet' ? .68 : vehicle.id==='vortex' ? .291
+          : prototype ? .206 : supercar ? .215 : coupe || retro ? 0.48 : 0.3;
+        if (vehicle.id==='pulse') {
+          // A single small endurance side pane with a sliding hatch.
+          if (detailed) {
+            for (const u of [.455,.778]) add('trim',surface(1,6,(i,v) =>
+              sideGlass(u+.01*i,.235+.446*v,.007),side>0));
+            for (const v of [.235,.671]) add('trim',surface(6,1,(u,i) =>
+              sideGlass(.455+.333*u,v+.012*i,.007),side>0));
+          }
+        } else if (detailed) {
           // Locate a wide, flush B pillar on the bowed side glass at every height.
           add('trim', surface(2, 4, (u,v) => {
             const from = THREE.MathUtils.lerp(frontBase, roofFront, v);
             const to = THREE.MathUtils.lerp(rearBase, roofRear, v);
             const centre = THREE.MathUtils.clamp(pillarZ - v*.062, from+.089, to-.089);
             const z = centre + (u-.5)*(coupe ? .065 : .112);
-            return sideGlass((z-from)/(to-from), v, .009);
+            return flank((z-from)/(to-from), v, .009);
           }, side > 0));
         } else add('trim', tube([[side * (bottomWidth + 0.007), belt, pillarZ], [side * (roofWidth + 0.008), roofEdgeAt(pillarZ), pillarZ]], 0.035, 1));
       }
@@ -1140,14 +1222,6 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
           for (let i=-5; i<=5; i++) add('trim',surface(2,1,(u,v) =>
             [side*(1.009+.105*u),.407+.005*Math.sin(Math.PI*u),i*span/13+.016*v],side>0));
         }
-      } else if (van && detailed) {
-        // The sliding door follows the back arch above the rocker.
-        const cut = [[.173,.489],[.603,.489],[.674,.551],[.78,.839],[.956,1.018],
-          [1.189,1.092],[1.48,1.094],[1.592,1.136],[1.592,1.212]];
-        add('trim',surface(cut.length-1,1,(u,v) => {
-          const [z,y] = cut[Math.round(u*(cut.length-1))];
-          return sidePoint(y+.009*v,z-.008*v,side,vehicle,.009);
-        },side>0));
       }
     } else if (detailed && !utility) {
       const length = (1.30 - ARCH * archStretch(vehicle)) / 0.71;
@@ -1188,23 +1262,8 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
         }
       };
       handle(hatch ? hatches[hatch].post[0]-.128 : raid ? .337 : supercar ? 0.19 : coupe || muscle || retro || roadster ? 0.43 : van ? 0.047 : 0.16, 0.165);
-      // Panel gaps follow the curved sheet metal, including the bonnet shut line.
-      const rearDoors = hatch === 'swift' || suv || wagon;
-      const rearSeam = hatch === 'falcon' ? hatches.falcon.post[0] : wagon ? 1.063 : suv ? 1.096
-        : raid ? .483 : truck ? .388 : van ? 0.163 : supercar ? 0.30 : rearDoors ? 0.961 : 0.60;
-      const seam: Point[] = [], heel = hatch === 'falcon' ? .475 : raid ? .416 : truck ? .352 : van ? .14 : supercar ? .239 : .57;
-      const doorTop = hatch ? belt-.066 : classic ? belt-.143 : cab ? belt-.103 : 1.062;
-      const sill = hatch === 'swift' ? .452 : hatch ? .483 : .52;
-      const back = hatch === 'swift' ? 1.238 : vehicle.body === 'coupe' ? .704 : rearSeam;
-      const front = hatch || suv ? -.768 : van ? -1.058 : -.636;
-      const outline = [[cab ? doorTop : 1.066,front],[sill+.048,-.61],[sill,-.55],
-        [sill,heel-.085],[sill+.07,heel]];
-      if (suv) outline.push([.811,.72],[1.018,.918]);
-      if (hatch === 'swift') outline.push([.827,.771],[1.041,1.037]);
       if (vehicle.body === 'coupe') {
-        // The door cut follows the arch and the pressed scallop runs up
-        // towards the handle, leaving a short unpainted return at its tip.
-        outline.push([.723,.681],[.887,.749],[.975,.748]);
+        // The pressed scallop runs up towards the handle.
         add('paint',surface(12,3,(u,v) => {
           const y = .552+.427*u**2.24+.061*v;
           return sidePoint(y,-.224+.884*u-.028*v,side,vehicle,
@@ -1215,32 +1274,13 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
           return sidePoint(.552+.427*t**2.24+.014*v,-.224+.884*t,side,vehicle,.005);
         },side>0));
       }
-      outline.push([doorTop,back]);
-      for (let j=1; j<outline.length; j++) {
-        const [y0,z0] = outline[j-1], [y1,z1] = outline[j];
-        const count = Math.ceil(Math.hypot(y1 - y0, z1 - z0) / 0.08);
-        for (let i = 0; i < count; i++) seam.push(sidePoint(THREE.MathUtils.lerp(y0, y1, i / count),
-          THREE.MathUtils.lerp(z0, z1, i / count), side, vehicle, 0.007));
-      }
-      seam.push(sidePoint(doorTop, back, side, vehicle, 0.007));
-      // Follow the panel in a thin ribbon, keeping the highlight off the gap.
-      add('trim', surface(seam.length-1, 1, (u,v) => {
-        const i = Math.round(u * (seam.length-1));
-        const a = seam[Math.max(0,i-1)], b = seam[Math.min(i+1,seam.length-1)];
-        const dy = b[1]-a[1], dz = b[2]-a[2];
-        const span = (v-.5)*(cabBody ? .01 : .007) / Math.hypot(dy,dz);
-        return sidePoint(seam[i][1]-dz*span,seam[i][2]+dy*span,side,vehicle,cabBody ? .009 : .005);
-      }, side < 0));
       add('trim', tube(Array.from({ length: 17 }, (_, i): Point => {
         const z = THREE.MathUtils.lerp(coupe ? NOSE_JOINT : -1.91, hatch || classic || raid ? frontBase-.125 : van ? -1.694 : supercar ? -1.32 : -1.02, i / 16), x = side * THREE.MathUtils.lerp(0.74, 0.69, i / 16);
         return [x, bonnetY(x, z, vehicle) + 0.009, z];
       }), 0.004, 16));
-      if (rearDoors) {
-        // Swift's rear grip is integrated into the baked C-pillar.
-        if (hatch !== 'swift') handle(wagon ? .887 : .748, 0.138);
-        add('trim', tube(Array.from({ length: 10 }, (_, i) =>
-          sidePoint(doorTop - (hatch ? (doorTop-sill)/9 : .072)*i, (hatch ? hatches[hatch].post[0] : .30) - i * 0.009, side, vehicle)), 0.0035, 9));
-      }
+      // Swift's rear grip is integrated into the baked C-pillar.
+      if (suv || wagon) handle(wagon ? .887 : .748, .138);
+      if (van) handle(.314,.148);
     }
   }
   // Body-specific lights, grilles and aero share the same material batches.
@@ -1445,7 +1485,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
             [side * THREE.MathUtils.lerp(x, xx, u), THREE.MathUtils.lerp(y, yy, u), FRONT - 0.018 + v * 0.032], side > 0));
         }
       }
-      add('trim', face(lamp.map(([x, y]) => [x * side, y]), FRONT - 0.018, true));
+      add('trim', lampSeat(face(lamp.map(([x, y]) => [x * side, y]), FRONT - 0.018, true)));
       if (muscle) {
         for (const x of [0.532, 0.75]) {
           add('light', new THREE.TorusGeometry(.078,.009,4,detailed ? 20 : 10).translate(side*x,.93,FRONT-.03));
@@ -1468,7 +1508,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
           .rotateY(Math.PI).translate(x,.567,FRONT-.024),'#84909a'));
       }
       if (detailed) add('alloy', tintGeometry(blenderPart('lamp-reveal', side < 0).translate(0, 0, REAR), '#57616b'));
-      add('trim', face([[side * 0.32, 1.035], [side * 0.885, 1.025], [side * 0.885, 0.87], [side * 0.32, 0.88]], REAR + 0.026));
+      add('trim', lampSeat(face([[side * 0.32, 1.035], [side * 0.885, 1.025], [side * 0.885, 0.87], [side * 0.32, 0.88]], REAR + 0.026)));
       if (retro) {
         // Recess the round elements in a rectangular smoked panel and
         // reserve a separate amber chamber at each outer end.
@@ -1607,10 +1647,12 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       }
     }
     const kick = supercar ? .125 : roadster ? .084 : muscle ? .104 : .095;
+    // Seat the blades and the ramp together behind the painted bumper.
+    const rampEnd = Math.min(2.21, REAR + bumperDepth - .016);
     add('trim', surface(coupe ? 8 : 14, 16, (u,v) => {
       const t = 2*v-1;
       const crown = .022*t**4 + (utility || van ? 0 : .024*Math.sin(2*Math.PI*t)**2);
-      return [.62*t, valance+u*u*(kick+crown), THREE.MathUtils.lerp(1.82,2.21,u)-.045*u*t**4];
+      return [.62*t, valance+u*u*(kick+crown), THREE.MathUtils.lerp(1.82,rampEnd,u)-.045*u*t**4];
     }));
     // A central metal skid plate instead of track diffuser strakes on
     // high-clearance trucks. Keep the exhaust outlets outside its edges.
@@ -1629,7 +1671,11 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       }),'#47535e'));
     } else if (!roadster && !prototype && !muscle && !retro) for (const x of wagon ? [-.29,0,.29]
       : vehicle.body === 'coupe' ? [-.434,.434] : supercar ? [-.41,-.171,.171,.41] : [-.55,-.27,0,.27,.55]) {
-      add(coupe && Math.abs(x) > 0.5 ? 'accent' : 'trim', blenderPart('vane').translate(x, valance - 0.405, 0));
+      // The source vane spans z=1.80..2.255. Keep its forward mounting point.
+      const tip = rampEnd-.045*(x/.62)**4;
+      const vane = blenderPart('vane').translate(0,-.405,-1.80)
+        .scale(1,.82,(tip-1.80)/.455).translate(x,valance,1.80);
+      add(coupe && Math.abs(x) > 0.5 ? 'accent' : 'trim', vane);
     }
     add('trim', fitting([.517, .153, .018], [0, REAR_PLATE[1], REAR_PLATE[2] - .012], .006));
     const jamb = hatch === 'falcon' ? .501 : wagon ? .615 : coupe ? .484 : .562;
@@ -1649,7 +1695,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   }
 
   if (roadster) {
-    addRoadster(add, detailed, animatedDriver, vehicle.id === 'solar');
+    addRoadster(add, detailed, animatedDriver);
   } else if (van) {
     addVan(add, detailed);
   } else if (prototype) {
@@ -1865,12 +1911,36 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
   for (const [material, geometries] of parts) {
     const geometry = merge(geometries);
     if (detailed && material === materials.trim) {
+      // Keep the seat indices before the undertray replaces part of the
+      // index buffer. The backing vertices follow all later panel fits.
+      const seats: number[][] = [];
+      let start = 0;
+      for (const g of geometries) {
+        const end = start + (g.index?.count ?? g.attributes.position.count);
+        if (g.userData.lampSeat) seats.push(Array.from(geometry.index!.array.subarray(start,end)));
+        start = end;
+      }
+      if (seats.length) geometry.userData.lampSeats = seats;
       material.vertexColors = true;
       geometry.setAttribute('color',new THREE.Uint8BufferAttribute(new Uint8Array(geometry.attributes.position.count*3).fill(255),3,true));
       pressUndertray(geometry,vehicle);
     }
     shapeCabin(geometry, vehicle.id, belt, roofHeight);
-    if (material === materials.paint) finishPaintNormals(geometry);
+    if (material === materials.paint) {
+      // Blend across the cap seam and into the wheel arch, leaving the
+      // shared perimeter and all mounting points exactly on the shell.
+      const p = geometry.attributes.position;
+      const blend = detailed ? new Float32Array(p.count) : undefined;
+      if (blend) for (let i=0; i<p.count; i++) {
+        const x = THREE.MathUtils.smoothstep(Math.abs(p.getX(i)),.42,.9);
+        const z = THREE.MathUtils.smoothstep(Math.abs(p.getZ(i)),1.48,1.95);
+        blend[i] = .5*x*z;
+      }
+      if (patches) blendReturns(geometry,group.position.y,patches,blend,vehicle.scale);
+      finishPaintNormals(geometry,blend);
+    } else if (patches && (material === materials.trim || material === materials.accent)) {
+      blendReturns(geometry,group.position.y,patches,undefined,vehicle.scale);
+    }
     if (detailed && material === materials.paint) shadePaint(geometry, .32, 1.14);
     if (detailed && material === materials.glass) shadeCarGlass(geometry, materials.glass, vehicle);
     else if (material instanceof THREE.MeshStandardMaterial && material.vertexColors && !geometry.hasAttribute('color')) tintGeometry(geometry, '#ffffff');
@@ -1889,6 +1959,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
     mesh.name = `vehicle-${Object.entries(materials).find(([, value]) => value === material)![0]}`; group.add(mesh);
   }
   shapeSideProfile(group, vehicle, true);
+  finishDoors(group,vehicle,belt);
   return group;
 }
 

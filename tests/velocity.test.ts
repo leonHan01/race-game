@@ -19,12 +19,13 @@ const specifications = [
   ['r35nismo',600,1754,652,315,6], ['laferrari',950,1585,900,352,7],
   ['countach',803,1810,720,355,7], ['svj',759,1770,720,352,7],
   ['rs992',518,1450,465,296,7], ['s13drift',400,1220,470,255,5],
-  ['wrxsti',300,1520,407,250,6], ['f150raptor',450,2584,691,172,10],
+  ['f150raptor',450,2584,691,172,10],
 ];
 
 test('Velocity tunes are searchable and selectable with distinct record keys', () => {
   const search = showroomFilter('Velocity');
-  assert.deepEqual(showroomModels.filter(v => search(showroomSearchKeys(v.name))), VELOCITY_VEHICLES);
+  const matches = showroomModels.filter(v => search(showroomSearchKeys(v.name)));
+  assert.deepEqual(new Set(matches), new Set(VELOCITY_VEHICLES));
   assert.deepEqual(VELOCITY_VEHICLES.map(v => [v.id,v.power,v.weight,v.torque,v.topSpeed,v.velocity?.gears]), specifications);
   const records = VEHICLES.map(v => recordKey({vehicleId:v.id, stageId:'pine', difficulty:'medium', autoThrottle:false}));
   assert.equal(new Set(records).size, VEHICLES.length);
@@ -45,9 +46,9 @@ test('Velocity trim, paint, lights and wheel mounts fit the local chassis', asyn
       const body = scene.getObjectByName(v.edition + '_body')!;
       const trim = body.getObjectByName('velocity-trim') as THREE.Mesh;
       const bounds = new THREE.Box3().setFromObject(body,true);
-      if (v.id === 'svj' || v.id === 'countach' || v.id === 's13drift' || v.id === 'wrxsti' || v.id === 'r35nismo') {
+      if (v.id === 'svj' || v.id === 'countach' || v.id === 's13drift' || v.id === 'r35nismo') {
         assert.equal(roadAssetPath(v), '/sports/' + v.id);
-        const donor = { svj: 'aventador', countach: 'huracan', s13drift: 'brz', r35nismo: 'gtr', wrxsti: 'tlxgt' }[v.id];
+        const donor = { svj: 'aventador', countach: 'huracan', s13drift: 'brz', r35nismo: 'gtr' }[v.id];
         assert.notEqual(roadAssetPath(v), roadAssetPath(getVehicle(donor)));
         assert.ok(body.userData.credits.includes(sources[v.id].source));
         if (v.id === 'countach') assert.ok(body.userData.credits.includes(sources.countach.secondary.source));

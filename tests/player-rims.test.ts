@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { headlightColors, readHeadlightColors } from '../src/content/headlight-colors.ts';
 import { caliperColors, readCaliperColors, readRims, readRimColors, rims, rimColors, type RimStyle } from '../src/content/rims.ts';
 import { bikeGeometry, MOUNTAIN_BIKES, OFFROAD_VEHICLES, PROCEDURAL_VEHICLES, roadAssetPath, roadSpec, VEHICLES } from '../src/content/vehicles.ts';
 import { disposeObject } from '../src/render/dispose.ts';
@@ -10,6 +11,7 @@ import { applyCaliperColor } from '../src/render/caliper-color.ts';
 import { bikePart, blenderPart } from '../src/render/blender-parts.ts';
 import { Motorcycle, motorcycleRim } from '../src/render/motorcycle.ts';
 import { applyPlayerRims } from '../src/render/player-rims.ts';
+import { rimSpokes } from '../src/render/rim-spokes.ts';
 import { buildVehicleBody, createVehicleMaterials, buildWheelGeometry, customCarRim } from '../src/render/vehicle-model.ts';
 import { finishBicycleWheel, prepareCarWheels, tyreBead } from '../src/render/wheel-finish.ts';
 import { settings } from '../src/settings.ts';
@@ -37,23 +39,47 @@ test('the picker stores a separate choice for every showroom ID and can restore 
   assert.deepEqual(readCaliperColors(brakes), brakes);
   assert.deepEqual(readCaliperColors({ falcon: 'star', swift: 'constructor', missing: 'blue' }), {});
   assert.deepEqual(readCaliperColors(undefined), {});
-  const controls = [...rimPicker().matchAll(/data-(rim|rim-color|caliper-color)="([^"]+)"/g)].map(([, field, id]) =>
+  assert.deepEqual(readHeadlightColors({ m4: 'mint', apex: 'blue', mtb: 'gold', missing: 'blue', p911: 'constructor' }),
+    { m4: 'mint', apex: 'blue' });
+  assert.deepEqual(readHeadlightColors(undefined), {});
+  const controls = [...rimPicker().matchAll(/data-(rim|rim-color|caliper-color|headlight-color)="([^"]+)"/g)].map(([, field, id]) =>
     Object.assign(new EventTarget(), { dataset: { [field.replace('-c', 'C')]: id }, pressed: false,
       setAttribute(name: string, value: string) { if (name === 'aria-pressed') this.pressed = value === 'true'; } }));
   const buttons = controls.filter(b => b.dataset.rim);
   const swatches = controls.filter(b => b.dataset.rimColor);
   const calipers = controls.filter(b => b.dataset.caliperColor);
+  const lights = controls.filter(b => b.dataset.headlightColor);
+  const lightLabel = { textContent: '' }, lightRow = { hidden: false };
   const label = { textContent: '' }, output = { textContent: '' }, brakeLabel = { textContent: '' };
   const picker = { querySelectorAll: (selector: string) => selector === '[data-rim]' ? buttons :
+    selector === '[data-headlight-color]' ? lights :
     selector === '[data-caliper-color]' ? calipers : swatches,
     querySelector: (selector: string) => selector === 'span' ? label :
+      selector === '[data-headlight-name]' ? lightLabel : selector === '[data-palette="headlight"]' ? lightRow :
       selector === '[data-caliper-name]' ? brakeLabel : output, style: { setProperty() {} } };
   const update = bindRimPicker({ querySelector: () => picker } as unknown as HTMLElement, () => {});
   const old = settings.rims, oldColors = settings.rimColors, oldBrakes = settings.caliperColors;
+  const oldLights = settings.headlightColors;
   try {
     settings.rims = {};
     settings.rimColors = {};
     settings.caliperColors = {};
+    settings.headlightColors = {};
+    update('m4');
+    for (const [color, { name }] of Object.entries(headlightColors)) {
+      lights.find(b => b.dataset.headlightColor === color)!.dispatchEvent(new Event('click'));
+      assert.equal(settings.headlightColors.m4, color);
+      assert.equal(lightLabel.textContent, name);
+      assert.equal(lights.filter(b => b.pressed).length, 1);
+    }
+    update('mtb');
+    assert.ok(lightRow.hidden);
+    update('apex');
+    assert.ok(!lightRow.hidden && lights[0].pressed);
+    update('m4');
+    assert.ok(lights.at(-1)!.pressed);
+    lights[0].dispatchEvent(new Event('click'));
+    assert.deepEqual(settings.headlightColors, {});
     update('falcon');
     for (const [color, { name }] of Object.entries(caliperColors)) {
       calipers.find(b => b.dataset.caliperColor === color)!.dispatchEvent(new Event('click'));
@@ -87,11 +113,18 @@ test('the picker stores a separate choice for every showroom ID and can restore 
     assert.ok(swatches.at(-1)!.pressed);
     swatches[0].dispatchEvent(new Event('click'));
     assert.deepEqual(settings.rimColors, {});
-  } finally { settings.rims = old; settings.rimColors = oldColors; settings.caliperColors = oldBrakes; }
+  } finally {
+    settings.rims = old; settings.rimColors = oldColors; settings.caliperColors = oldBrakes;
+    settings.headlightColors = oldLights;
+  }
 });
 
-test('the four castings have distinct open silhouettes outside the brake disc', () => {
-  const expected = { star: 5, fork: 10, turbine: 7, radial: 12 };
+test('all castings have distinct silhouettes outside the brake disc, including the continuous lock ring', () => {
+  const expected = { star: 5, fork: 10, turbine: 7, radial: 12, vortex: 3, bolt: 4,
+    honeycomb: 6, scythe: 8, trident: 15, lace: 18, aero: 18,
+    dial: 5, petal: 5, mesh: 24, forged: 6, spider: 10, beadlock: 0,
+    speciale: 5, stradale: 10, revuelto: 10, countach: 5, veyron: 16, purSport: 5 };
+  const silhouettes = new Set<string>();
   for (const style of styles) {
     const mesh = new THREE.Mesh(customCarRim('coupe', style), new THREE.MeshBasicMaterial());
     const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(-1,0,0));
@@ -99,8 +132,91 @@ test('the four castings have distinct open silhouettes outside the brake disc', 
       ray.ray.origin.set(1, .28 * Math.cos(i*Math.PI/90), .28 * Math.sin(i*Math.PI/90));
       return ray.intersectObject(mesh).length > 0;
     });
-    assert.equal(hits.filter((hit, i) => hit && !hits.at(i-1)).length, expected[style]);
+    assert.equal(hits.filter((hit, i) => hit && !hits.at(i-1)).length, expected[style], style);
+    if (style === 'beadlock') assert.ok(hits.every(Boolean));
+    silhouettes.add(hits.map(Number).join(''));
     disposeObject(mesh);
+  }
+  assert.equal(silhouettes.size, styles.length);
+});
+
+test('the preview windows pass through both faces of the cast spokes', () => {
+  const picker = rimPicker();
+  for (const style of styles) {
+    const design = rims[style];
+    if (!('windows' in design)) continue;
+    const icon = picker.split(`data-rim="${style}"`)[1].split('</svg>')[0];
+    assert.equal(icon.match(/ZM/g)?.length, design.count * design.windows.length);
+    const wheel = new THREE.Group();
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    for (const part of rimSpokes(style, 1, .05)) {
+      const { position } = part.attributes;
+      for (let i = 0; i < position.count; i++) {
+        assert.ok(Math.hypot(position.getY(i), position.getZ(i)) < 1, style);
+      }
+      wheel.add(new THREE.Mesh(part, material));
+    }
+    const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(-1, 0, 0));
+    for (const hole of design.windows) {
+      const y = hole.reduce((sum, p) => sum + p[1], 0) / (100 * hole.length);
+      const z = -hole.reduce((sum, p) => sum + p[0], 0) / (100 * hole.length);
+      ray.ray.origin.set(1, y, z);
+      assert.equal(ray.intersectObject(wheel).length, 0, style);
+    }
+    ray.ray.origin.set(1, .24, 0);
+    assert.ok(ray.intersectObject(wheel).length >= 2, style);
+    disposeObject(wheel);
+  }
+});
+
+test('real-world designs identify their inspiration and fit the available wheel depth', () => {
+  const picker = rimPicker();
+  const references = new Set<string>();
+  for (const style of styles) {
+    const design = rims[style];
+    if (!('inspiration' in design)) continue;
+    references.add(design.inspiration);
+    assert.ok(picker.split(`data-rim="${style}"`)[1].split('</button>')[0].includes(design.inspiration));
+    const parts = rimSpokes(style, .325, .016, .154);
+    if (style === 'mesh') assert.equal(parts.length, design.count * 2);
+    if (style === 'beadlock') assert.equal(parts.filter(p => p instanceof THREE.CylinderGeometry).length, 16);
+    for (const part of parts) {
+      const { position, normal } = part.attributes;
+      for (let i = 0; i < position.count; i++) {
+        assert.ok(position.getX(i) > .077 && position.getX(i) < .18, style);
+        assert.ok(Math.hypot(position.getY(i), position.getZ(i)) < .325, style);
+        assert.ok(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) > .99, style);
+      }
+      part.dispose();
+    }
+  }
+  assert.ok(references.size >= 12);
+  for (const brand of ['Ferrari', 'Lamborghini', 'Bugatti']) {
+    assert.ok([...references].filter(name => name.startsWith(brand + ' ')).length >= 2, brand);
+  }
+});
+
+test('supercar aero inserts sit between the spoke faces and reach the barrel', () => {
+  for (const style of ['stradale', 'purSport'] as const) {
+    const { count, vane } = rims[style];
+    const icon = rimPicker().split(`data-rim="${style}"`)[1].split('</svg>')[0];
+    assert.equal(icon.split(vane.color).length - 1, count);
+    for (const [radius, depth, center] of [[.325, .016, .154], [.265, .033, 0], [.135, .009, 0]]) {
+      const parts = rimSpokes(style, radius, depth, center);
+      assert.equal(parts.length, 2 * count);
+      for (const blade of parts.slice(count)) {
+        const p = blade.attributes.position;
+        let outer = 0;
+        for (let i = 0; i < p.count; i++) {
+          const r = Math.hypot(p.getY(i), p.getZ(i)) / radius;
+          const dish = center ? .032 * (1 - r) : 0;
+          assert.ok(Math.abs(p.getX(i) - center + dish) < depth, style);
+          outer = Math.max(outer, r);
+        }
+        assert.ok(outer > .95 && outer < 1, style);
+      }
+      parts.forEach(p => p.dispose());
+    }
   }
 });
 
@@ -196,7 +312,9 @@ test('only the castings change in batched alloy parts, with lossless reset', () 
 test('imported wheels fit each tyre bead, including staggered and six-wheel vehicles', async () => {
   const cars = [...VEHICLES.filter(v => roadSpec(v)), ...OFFROAD_VEHICLES];
   const paths = new Map(cars.map(v => [v.suspension ? '/offroad/' + v.id : roadAssetPath(v), v]));
+  let index = 0;
   for (const [path, vehicle] of paths) {
+    const style = styles[index++ % styles.length];
     const group = await asset(path);
     const hubs = Array.from({ length: (vehicle.suspension?.axles ?? 2) * 2 }, (_, i) =>
       group.getObjectByName((vehicle.edition ?? vehicle.id) + '_hub' + i)!);
@@ -228,7 +346,7 @@ test('imported wheels fit each tyre bead, including staggered and six-wheel vehi
       assert.equal(part.material, material);
       assert.equal(material.color.getHex(), stock, path);
     }
-    applyPlayerRims(player, 'fork'); // Choice made while loading.
+    applyPlayerRims(player, style); // Choice made while loading.
     wheels.forEach((wheel, i) => wheel.add(hubs[i]));
     group.add(...wheels);
     const saved = original.map(([mesh]) => ({ mesh, material: mesh.material, color: mesh.geometry.attributes.color.array.slice() }));
@@ -242,7 +360,7 @@ test('imported wheels fit each tyre bead, including staggered and six-wheel vehi
         assert.deepEqual(mesh.geometry.attributes.color.array, color, path);
       }
     }
-    applyPlayerRims(player, 'fork', 'red');
+    applyPlayerRims(player, style, 'red');
     for (const { mesh, material, color } of saved) {
       assert.equal(mesh.material, material);
       assert.deepEqual(mesh.geometry.attributes.color.array, color, path);
@@ -265,7 +383,7 @@ test('imported wheels fit each tyre bead, including staggered and six-wheel vehi
 });
 
 test('bicycle spokes swap without losing the original one-piece wheel or its axle', async () => {
-  for (const vehicle of MOUNTAIN_BIKES) {
+  for (const [index, vehicle] of MOUNTAIN_BIKES.entries()) {
     const group = await asset('/vehicles/' + vehicle.id);
     const wheels = ['FrontWheel', 'RearWheel'].map(name => group.getObjectByName(name) as THREE.Mesh);
     const indices = wheels.map(w => w.geometry.index);
@@ -288,7 +406,7 @@ test('bicycle spokes swap without losing the original one-piece wheel or its axl
         if (wheelSurface.getY(k) === 0) assert.equal(color.array[k*4], stock[i][k*4], vehicle.id);
       }
     }
-    applyPlayerRims({ vehicle, group }, 'turbine', 'gold');
+    applyPlayerRims({ vehicle, group }, styles[index % styles.length], 'gold');
     for (const [i, w] of wheels.entries()) {
       assert.ok(w.visible && w.geometry.index!.count < indices[i]!.count, vehicle.id);
       const rim = w.getObjectByName('Custom rim') as THREE.Mesh;

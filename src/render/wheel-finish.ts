@@ -98,7 +98,7 @@ export function finishCarWheels(wheels: THREE.Object3D[], vehicle: VehicleDefini
   const inset = edition ? .016 : vehicle.audi || vehicle.electric ? .009 : .012;
   // The aero cover and broad blades have separate trim following the original surface.
   const dish = competition && !['grsupra', 'jaguarsv', 'fvision', 'fvision75', 'su7ultra',
-    'corvettecx', 'corvettecxr', 'missionx'].includes(edition);
+    'missionx'].includes(edition);
   let rotor: THREE.MeshStandardMaterial | undefined;
   for (const wheel of wheels) {
     const parts = wheel.children.filter((part): part is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> =>

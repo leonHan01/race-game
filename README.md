@@ -4,7 +4,7 @@
 
 A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly fighter jets through low-altitude gates.
 
-**43 routes · 2 race types · 67 base race cars · 26 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
+**45 routes · 2 race types · 87 race car models · 26 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
 
 Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver speech are in Chinese. Races run locally against AI; preferences, records and replays are stored in your browser.
 
@@ -46,7 +46,8 @@ Start with the current setup or open **选择玩法** to choose a race or free e
 
 | Driving mode | Content | Driving style |
 | --- | --- | --- |
-| Classic racing / 经典竞速 | 26 routes, 67 base cars and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Classic racing / 经典竞速 | 27 routes, 87 car models and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Mini / Mini 模式 | Desktop GP, 2.23 km · all cars, motorcycles and off-roaders | Race five other toy vehicles through two book tunnels, over three ruler jumps and across both levels of a book-stack overpass. From chase view, press C once for overhead and twice for an angled view from above. Mini saves your camera, vehicle and times separately. |
 | Mountain biking / 山地自行车 | 6 trails, 22 bicycles | Six-rider downhill race with pedalling, tucking, braking and jumps |
 | Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, nitro, tucking, foot braking and slides |
 | Flight races / 低空飞行竞速 | 3 air courses, 16 fighter jets, a skyboard, a flying carpet, a somersault cloud and a flying sword | Manual steering and altitude control; missed gates add 5 seconds automatically |
@@ -124,8 +125,8 @@ Choose any preset under **选择玩法 → 自由探索**, then open **选择载
 - [Four mid-engine supercars](docs/sports.md) follow the GT-R. The Ferrari 458 Italia suits controlled slides, the Lamborghini Aventador holds the line on corner exits, the McLaren P1 brakes hard and the Bugatti Veyron excels on straights.
 - [Seven more sports cars and supercars](docs/exotics.md) follow the Veyron. Try the Jesko Absolut on long straights, the Jesko or 918 Spyder on winding roads, and the RX-7 FD for drifting.
 - [Seven imported sports cars](docs/exotics-imports.md) include the Gallardo, Sesto Elemento, Agera RS, original NSX, 300 SL, Z Proto and RX-7 FC.
-- [Fourteen more sports cars](docs/sports-touring.md) join the garage, with dedicated NISMO and WRX bodies and four updated trim sets.
-- [Centenario and Zonda Revolución](docs/sports-collection.md) join the garage alongside seven updated cars.
+- The [sports car collection](docs/sports-touring.md) includes a dedicated GT-R NISMO body.
+- [The Centenario](docs/sports-collection.md) joins the garage alongside seven updated cars.
 - [Four original race cars](docs/racers.md) include a single-seater, a wide-body GT, a short-wheelbase rally hatch and a drift pickup.
 - [The second set of race cars](docs/legends.md) adds a vintage roadster, a longtail endurance car, a hillclimb special and a cab-over racing truck.
 - **Mountain off-road (山地越野)** offers [26 off-road vehicles, including the Mercedes-AMG G 63, Land Rover Defender 110, Toyota Land Cruiser 300, Jeep Wrangler and Wrangler 318, Ford Bronco and Bronco R #2069, Suzuki Jimny and six crawlers](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
@@ -187,7 +188,7 @@ Videos stay on your device. Recordings use **MP4** when supported and fall back 
 
 ### Cars and motorcycles
 
-The first ten car slots feature the [Velocity series](docs/velocity.md). Search for `Velocity` in the 360° showroom to see all ten. Each has its own tune, records and ghosts.
+Search for `Velocity` in the 360° showroom to see all nine cars in the [Velocity series](docs/velocity.md). Each has its own tune, records and ghosts.
 
 | Vehicle | Type | Ground top speed | Power (HP) | Torque (N·m) |
 | --- | --- | --- | --- | --- |
@@ -200,8 +201,6 @@ The first ten car slots feature the [Velocity series](docs/velocity.md). Search 
 | SUMMIT X4 | AWD expedition SUV | 200 km/h | 320 | 610 |
 | NEON RX | RWD retro coupe with pop-up lights | 235 km/h | 275 | 350 |
 | COAST W6 | AWD performance wagon | 240 km/h | 395 | 520 |
-| DUNE XR | AWD desert racer | 215 km/h | 430 | 590 |
-| SOLAR S2 | RWD two-seat roadster | 225 km/h | 235 | 270 |
 | RELAY V5 | FWD high-roof racing van | 195 km/h | 310 | 490 |
 | PULSE P1 | RWD endurance prototype | 333 km/h | 620 | 690 |
 | Tesla Model 3 | RWD electric sedan | 201 km/h | 283 | 420 |
@@ -235,12 +234,8 @@ The first ten car slots feature the [Velocity series](docs/velocity.md). Search 
 | Nissan Z Proto | Twin-turbo RWD coupe | 254 km/h | 405 | 475 |
 | Mazda RX-7 FC | Classic twin-rotor coupe | 239 km/h | 205 | 265 |
 | Lamborghini Centenario LP 770-4 | AWD V12 supercar | 351 km/h | 770 | 690 |
-| Pagani Zonda Revolución | RWD V12 track car | 361 km/h | 800 | 730 |
-| Koenigsegg Gemera | AWD supercar | 400 km/h | 1700 | 2100 |
 | Mercedes-AMG Project ONE | AWD supercar | 353 km/h | 1063 | 900 |
-| Lamborghini Miura 1966 | RWD supercar | 277 km/h | 350 | 355 |
 | Koenigsegg One:1 | RWD supercar | 422 km/h | 1360 | 1371 |
-| Rimac Concept One | AWD electric supercar | 356 km/h | 1224 | 1600 |
 | Porsche 718 Cayman GT4 | RWD sports car | 314 km/h | 420 | 420 |
 | Porsche 911 Turbo (930) | RWD sports car | 248 km/h | 260 | 343 |
 | Aston Martin Vulcan | RWD supercar | 330 km/h | 820 | 800 |
@@ -249,7 +244,6 @@ The first ten car slots feature the [Velocity series](docs/velocity.md). Search 
 | Ford GT | RWD supercar | 347 km/h | 656 | 746 |
 | McLaren 570S | RWD supercar | 328 km/h | 570 | 600 |
 | Aston Martin DBS | RWD sports car | 316 km/h | 517 | 570 |
-| Mazda MX-5 Miata Widebody | RWD sports car | 219 km/h | 184 | 205 |
 | KITE F9 | RWD single-seater | 342 km/h | 718 | 515 |
 | CHISEL GT3 | RWD mid-engine GT | 288 km/h | 585 | 635 |
 | QUARTZ 4R | AWD short-wheelbase rally hatch | 218 km/h | 325 | 465 |
@@ -342,10 +336,11 @@ All six undamaged boards top out at **297 km/h** normally and **367 km/h** with 
 
 Select **Velocity** in Classic Racing to see eight circuits. Search for `Velocity` in Free Roam to find those courses plus Hikari City and Gotham City. See the [map guide and route diagrams](docs/velocity-maps.md).
 
-The **43 routes** comprise 26 car/motorcycle routes, 6 mountain bike trails, 8 longboard descents and 3 air courses. Route lengths below are approximate, measured along the route.
+The **44 routes** comprise 27 car/motorcycle routes, 6 mountain bike trails, 8 longboard descents and 3 air courses. Route lengths below are approximate, measured along the route.
 
-The 26 ground routes include **24 outdoor routes and 2 indoor venues**. Overlapping catalog tags cover **15 circuits** and **3 jump courses**. The in-game catalog shows route previews, surface, difficulty, length, medal targets and elevation where applicable.
+The 27 ground routes include **25 outdoor routes and 2 indoor venues**. Overlapping catalog tags cover **16 circuits** and **3 jump courses**. The in-game catalog shows route previews, surface, difficulty, length, medal targets and elevation where applicable.
 
+- **SS 27 Fuji Lakeside (富士山湖畔环线)** — Select 闭环赛道 in Classic Racing or 公路 in Free Roam. This original 5.65 km circuit faces Mount Fuji on the lakeside straight and again out of the final bend. Choose 跟随赛道 or 原版风景 for the snowcap and five-story pagoda.
 - **SS 26 Usui Pass (碓冰峠下坡)** — Select 技术挑战 in Classic Racing or 公路 in Free Roam. Follow the descending curve numbers on this 6.60 km interpretation of old Route 18. The 370 m descent passes the four brick arches of Megane Bridge and finishes beside Lake Usui. [See the photo references for all four Gunma passes](docs/gunma-passes.md).
 - **SS 25 Mt. Myogi (妙义山下坡)** — Select 技术挑战 in Classic Racing or 公路 in Free Roam. This original 5.20 km descent drops 280 m through the forest below the cliffs of Route 196. Brake for a right hairpin halfway down and a left just past the tunnel.
 - **SS 24 Mt. Akagi (赤城山下坡)** — Select 技术挑战 in Classic Racing or 公路 in Free Roam. This original early summer descent takes inspiration from [Route 4 and the birch pastures of Mount Akagi](https://www.maebashi-cvb.com/feature/akagi). The course drops 420 m over 6.20 km. Take a right hairpin and then a left before the bridge. Fast S bends lead to the tunnel, with a tight left beyond the exit.
@@ -413,7 +408,7 @@ Saves stay in the current browser and site origin. There is no account or cloud 
 - **Ambient sound** includes occasional birdsong at low speeds on wooded routes in dry daylight. Waterfall sound follows the camera near mountain bridges. In mountain tunnels, rain recedes and engine and tyre sounds echo. The game sound switch controls these effects.
 - **选择地图 → 赛道背景** defaults to following the route. Try Quarry Run for rusting oil derricks, Green Valley for prairie wind turbines, Pine Ridge for snowy peaks, Meadow Hills for farms, and Crescent Dunes for sandstone pillars. Choose any of the five landscapes or the original scenery for outdoor racing, longboarding and free driving. In free exploration, select the Open Range and reopen **选择地图** to change its scenery. The preference is saved. Velocity maps, indoor venues, flight courses, the Sky Islands and both off-road maps keep their own scenery. Velocity maps retain their landmarks, vegetation, terrain and horizons in both racing and free exploration.
 - Under **游戏设置 → 驾驶偏好**, toggle **夜晚模式** (night) and **下雨模式** (rain) independently or together. Both preferences are saved. Indoor venues stay dry with their original lighting. On outdoor roads, rain reduces grip for cars and motorcycles. Allow more room to brake and slow down earlier for corners. Wet and dry runs share record categories. Lightweight quality draws fewer raindrops.
-- [Driving feedback](docs/driving-feedback.md) includes front and rear grip estimates, directional kerb bumps and audio, side-impact rollovers and downshift afterfire. Press `N` to cycle low beams. Brake and reverse lights operate independently. In Hikari City and Gotham City, hold `1` for gentle cruising and steer manually.
+- [Driving feedback](docs/driving-feedback.md) includes front and rear grip estimates, directional kerb bumps and audio, side-impact rollovers and exhaust afterfire on gear changes and high-rev throttle lifts. Press `N` to cycle low beams. Brake and reverse lights operate independently. In Hikari City and Gotham City, hold `1` for gentle cruising and steer manually.
 - **Graphics** default to high quality at a target of 60 fps. Ground courses feature real-time soft shadows near the camera. Paint and glass reflect the current lighting, and raindrops ripple across puddles on outdoor roads without snow. Lightweight mode disables real-time shadows, reduces pixel density and vegetation, and targets 30 fps. Actual frame rates depend on the device.
 - **Driving:** three difficulty levels, optional automatic throttle/pushing, six new finishes for every vehicle (matte black, matte gray, white, silver, dark green and dark red), [model-specific team liveries](docs/previews/team-wraps.png) and four camera views each for road vehicles and longboards. Driving mode selections are remembered separately.
 - **Audio** includes engine and road sounds, plus stereo wind that builds with speed and recedes as you slow down in every driving and flight mode. Chinese pace-note speech is optional on supported browsers.

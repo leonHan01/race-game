@@ -1,3 +1,6 @@
+import { DEFAULT_CAR } from '../content/vehicles';
+import { changeDriverHelmet } from '../ui/driver-helmet-picker';
+import { resolveDriverHelmet } from '../content/driver-helmet-choice';
 import { bindRimPicker } from '../ui/rim-picker';
 import { settings } from '../settings';
 import { applyCaliperColor } from './caliper-color';
@@ -7,7 +10,7 @@ import { bindSprayPicker } from '../ui/spray-picker';
 import { motorSpecs } from '../ui/motor-specs';
 import { applyTeamWrap } from './team-wrap';
 import * as THREE from 'three';
-import { showroomFinish, showroomModels, showroomPaths, type ShowroomFinish } from '../ui/showroom-catalog';
+import { adjacentShowroomFinish, showroomFinish, showroomModelCount, showroomModels, showroomPaths, showroomSpray, type ShowroomFinish } from '../ui/showroom-catalog';
 import { bindShowroomPicker } from '../ui/showroom-picker';
 import { photoPanel, showroomPhotos } from '../ui/showroom-photos';
 import { createPlayerVehicle } from './car';
@@ -24,6 +27,9 @@ import { prepareShowroomGlass, polishShowroomPaint } from './showroom-surfaces';
 const clamp = THREE.MathUtils.clamp;
 const initialAngle = -.76;
 const initialPitch = .24;
+function useLongLens(vehicle: typeof showroomModels[number]) {
+  return vehicle.mode === 'car' && vehicle.body !== 'raid' && (vehicle.edition ?? vehicle.id) !== 'kite';
+}
 
 class Hinge {
   open = false;
@@ -185,29 +191,35 @@ export class VehicleShowroom {
       if (this.model?.group.visible) this.applyFinish();
       this.dirty = true;
     }, this.abort.signal);
-    this.updateRims = bindRimPicker(root, () => {
-      if (this.model?.group.visible) this.applyWheels();
+    this.updateRims = bindRimPicker(root, part => {
+      if (part === 'wheels' && this.model?.group.visible) this.applyWheels();
       this.dirty = true;
     }, this.abort.signal);
     this.bindControls();
     const index = showroomModels.findIndex(v => v.id === id);
-    this.select(showroomFinish(index >= 0 ? index : showroomModels.findIndex(v => v.id === 'falcon'), this.defaultPaint));
+    this.select(showroomFinish(index >= 0 ? index : showroomModels.findIndex(v => v.id === DEFAULT_CAR), this.defaultPaint));
+  }
+
+  get selection() {
+    return { finish: this.finish, spray: this.spray, sprayPhoto: this.sprayPhoto };
   }
 
   private select(finish: ShowroomFinish) {
     const { index } = finish;
     const vehicle = showroomModels[index];
-    // The numbered Ford is a complete finish. A previously previewed donor
-    // would otherwise cover it, including the side-window and wing prints.
-    if (vehicle.id === 'mustanggt3' && finish.paint === 0 && this.spray !== 'none') {
-      this.chooseSpray?.('none');
+    const spray = showroomSpray(finish, this.spray);
+    if (spray !== this.spray) {
+      this.spray = spray;
+      this.chooseSpray?.(spray);
     }
     const sameModel = this.finish && showroomPaths[this.finish.index].model === showroomPaths[index].model;
     this.finish = finish;
     this.picker.update(finish);
     this.updateRims(vehicle.id);
+    this.root.querySelector<HTMLElement>('.driver-helmet-picker')!.hidden = vehicle.mode !== 'car';
     if (!sameModel) this.root.querySelector('.showroom-photos')!.innerHTML = photoPanel(showroomPhotos(vehicle));
-    this.root.querySelector('[data-index]')!.textContent = `${String(index + 1).padStart(2, '0')} / ${showroomModels.length}`;
+    const number = showroomPaths[index].modelIndex + 1;
+    this.root.querySelector('[data-index]')!.textContent = `${String(number).padStart(2, '0')} / ${showroomModelCount}`;
     this.root.querySelector('.showroom-specs')!.textContent =
       vehicle.mode === 'bicycle' ? `${vehicle.type} · ${vehicle.weight} KG · 重力驱动`
         : `${vehicle.type} · ${vehicle.drive} · ${vehicle.engineSound!.name} · ${motorSpecs(vehicle)}`;
@@ -236,7 +248,7 @@ export class VehicleShowroom {
     this.flash = false;
     if (this.model) {
       this.model.group.removeFromParent();
-      disposeObject(this.model.group);
+      disposeObject(this.model.group, this.scene.environment);
     }
     this.demoTime = 0;
     if (this.closeUp) this.pitch = vehicle.body === 'roadster' ? .5 : .15;
@@ -266,10 +278,19 @@ export class VehicleShowroom {
     toggle('trunk',this.hinges.trunk.open,layout.trunk,layout.rear ? '前备箱' : layout.gate && !layout.swing ? '货斗尾门' : '后备箱');
   }
 
+  private applyHelmet() {
+    const car = this.model;
+    if (car && 'driver' in car) {
+      car.driver?.setHelmet(resolveDriverHelmet(settings.driverHelmet, car.vehicle.id, this.finish.paint));
+      this.dirty = true;
+    }
+  }
+
   private applyFinish() {
     const car = this.model!;
     const paint = this.finish.paint;
     car.setLivery(paint === 'team' ? 0 : paint);
+    this.applyHelmet();
     this.status.textContent = '';
     applyTeamWrap(car.group, car.vehicle, paint === 'team' ? 'team' : 'stock', this.spray, this.sprayPhoto, failed => {
       if (car !== this.model) return;
@@ -290,7 +311,7 @@ export class VehicleShowroom {
     car.group.visible = true;
     this.applyWheels();
     this.applyFinish();
-    this.setGlassView = prepareShowroomGlass(car.group);
+    this.setGlassView = prepareShowroomGlass(car.group, car.vehicle, this.scene.environment);
     this.setGlassView(this.closeUp);
     car.update(0, 0, 0, false, false, 0);
     if (car instanceof Offroader) {
@@ -309,7 +330,7 @@ export class VehicleShowroom {
     if (driver && car.vehicle.mode === 'car') {
       const body = car.group.getObjectByName('vehicle-paint')?.parent
         ?? car.group.getObjectByName((car.vehicle.edition ?? car.vehicle.id)+'_body');
-      if (body) showroomInstruments(driver,body);
+      if (body) showroomInstruments(driver,body,car.vehicle);
     }
     const focus = driver ? driver.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, -.12, -.14))
       : this.bounds.getCenter(new THREE.Vector3()).add(new THREE.Vector3(0, size.y * .24, -.25));
@@ -335,10 +356,8 @@ export class VehicleShowroom {
   }
 
   private action(action: string) {
-    const count = showroomModels.length;
     if (action === 'next' || action === 'previous') {
-      const next = (this.finish.index + (action === 'next' ? 1 : -1) + count) % count;
-      this.select(showroomFinish(next, this.defaultPaint));
+      this.select(adjacentShowroomFinish(this.finish.index, action === 'next' ? 1 : -1, this.defaultPaint));
     } else if (action === 'lights' || action === 'hazards' || action === 'doors' || action === 'hood' || action === 'trunk') {
       if (!this.model?.group.visible) return;
       if (action === 'lights') this.lightsOn = !this.lightsOn;
@@ -382,7 +401,7 @@ export class VehicleShowroom {
       this.root.querySelector('[data-view=driver]')!.setAttribute('aria-pressed', String(this.closeUp));
       this.angle = this.closeUp ? -1.55 : action === 'rear' ? 0 : action === 'front' ? Math.PI : action === 'side' ? -Math.PI / 2 : initialAngle;
       this.pitch = action === 'reset' || (action === 'driver' && !this.closeUp) ? initialPitch : .07;
-      if (action === 'side' && this.model?.vehicle.id === 'mustanggt3') this.pitch = 0;
+      if (action === 'side' && this.model && useLongLens(this.model.vehicle)) this.pitch = 0;
       if (this.closeUp) this.pitch = this.model?.vehicle.body === 'roadster' ? .5 : .15;
       this.zoomReturn = undefined; this.zoom = 1;
     }
@@ -391,9 +410,15 @@ export class VehicleShowroom {
 
   private bindControls() {
     const options = { signal: this.abort.signal };
+    const helmet = this.root.querySelector<HTMLSelectElement>('.driver-helmet-picker select')!;
+    helmet.addEventListener('change', () => {
+      changeDriverHelmet(helmet.value);
+      this.applyHelmet();
+    }, options);
     this.root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(button =>
       button.addEventListener('click', () => this.action(button.dataset.view!), options));
     this.root.addEventListener('keydown', e => {
+      if (e.target === helmet) return;
       if ('showPopover' in this.root && this.root.querySelector('.photo-zoom:popover-open')) {
         e.stopPropagation();
         return;
@@ -494,7 +519,7 @@ export class VehicleShowroom {
         this.flash = !this.flash;
         this.nextFlash = now + 400;
       }
-      this.lights?.(this.lightsOn, this.flash, this.demo && this.demoTime >= 5);
+      this.lights?.(this.lightsOn, this.flash, this.demo && this.demoTime >= 5, settings.headlightColors[car.vehicle.id]);
       if (moving) {
         this.doors ??= showroomDoors(car.group,car.vehicle,this.bounds);
         const reduced = !!this.reduced?.matches;
@@ -513,7 +538,7 @@ export class VehicleShowroom {
       const rect = this.stage.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       frameShowroom(this.camera, frame, this.angle, this.pitch, this.zoom, window.innerWidth, window.innerHeight, rect,
-        frame === this.bounds && car.vehicle.id === 'mustanggt3');
+        frame === this.bounds && useLongLens(car.vehicle));
     }
     renderer.render(this.scene, this.camera);
     this.lastPaint = now;
@@ -524,7 +549,7 @@ export class VehicleShowroom {
     this.abort.abort();
     if (this.scene.background instanceof THREE.Texture) this.scene.background.dispose();
     this.scene.environment?.dispose();
-    disposeObject(this.scene);
+    disposeObject(this.scene, this.scene.environment);
     this.scene.clear();
   }
 }

@@ -185,11 +185,23 @@ test('Hoonitruck window rails stay level and the Veyron keeps its gentle window 
       const original = p.clone();
       shapeSideProfile(body, v);
       for (const sign of [-1, 1]) {
+        if (id==='veyron') {
+          // The CC body has a shallow descending curve. Measure the lower
+          // edge of the side glass in strips instead of expecting a line.
+          for (const [z,y] of [[-.58,.849],[-.4,.848],[-.27,.839],[-.2,.836],[.2,.809],[.26,.805]]) {
+            let low=Infinity;
+            for (let i=0;i<p.count;i++) {
+              if (sign*p.getX(i)>.62 && Math.abs(p.getZ(i)-z)<.051) low=Math.min(low,p.getY(i)+body.position.y);
+            }
+            assert.ok(Math.abs(low-y)<.008,id+' window rail at '+z);
+          }
+          continue;
+        }
         const rail: number[] = [];
         for (let i=0; i<p.count; i++) {
           const z = original.getZ(i);
           if (sign*original.getX(i) < .7 || z < -.515 || z > (id === 'anvil' ? .42 : .34)) continue;
-          const target = id === 'anvil' ? 1.016 : .848 + .016*z;
+          const target = 1.016;
           if (Math.abs(original.getY(i) + body.position.y - target) > .001) continue;
           rail.push(z);
           assert.ok(Math.abs(p.getY(i) + body.position.y - target) < .001, id + ' lower window at ' + z);

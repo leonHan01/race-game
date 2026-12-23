@@ -5,7 +5,7 @@ import { trimBatch } from './showroom-interior';
 import { tube } from './vehicle-geometry';
 
 const { clamp } = THREE.MathUtils;
-const frontGT = new Set(['z4gt3','supragt500','c7gt3r','g55gt3','vulcan']);
+const frontGT = new Set(['z4gt3','c7gt3r','vulcan']);
 const rearDriveUnit = new Set(['p911','gt3rs','gt3r','nsx90','r8lms','oryx','r8','cayman','turbo930']);
 
 export function bayLayout(v: VehicleDefinition) {
@@ -18,9 +18,9 @@ export function bayLayout(v: VehicleDefinition) {
   const trunk = hood && id !== 'broncor' && v.body !== 'raid';
   const swing = id === 'wrangler318';
   const gate = v.body === 'truck' || swing;
-  const hatch = !rear && !gate && ['hatch','wagon','suv','van'].includes(v.body);
+  const hatch = !rear && !gate && (id === 'ae86' || ['hatch','wagon','suv','van'].includes(v.body));
   const fin = v.body === 'prototype';
-  const wing = !rear && !gate && !hatch && (!!v.edition || ['comet','m4','amggt','gtr'].includes(id));
+  const wing = !rear && !gate && !hatch && (!!v.edition || ['comet','m4','amggt','amggtcc','gtr'].includes(id));
   return { hood, trunk, rear, electric, gate, swing, hatch, wing, fin };
 }
 
@@ -66,12 +66,11 @@ export function showroomBays(vehicle: VehicleDefinition, meshes: THREE.Mesh[], g
   const width = road ? road.bodyWidth/2 : trail ? Math.min(1,trail.halfTrack+.055) : 1;
   const skin = meshes.filter(m => m === glass || m.name === 'vehicle-paint' ||
     !Array.isArray(m.material) && (m.material.name.startsWith('Paint_') || m.material.name === 'Smoked' || m.material.name === 'Recess' ||
-    (m.material.name === 'Graphite' && (layout.hatch || layout.rear))));
+    (m.material.name === 'Graphite' && (layout.hatch || layout.rear || vehicle.id === 'cobra'))));
   let windshield = 0;
   const p = glass?.geometry.attributes.position;
   if (p) for (let i=0; i<p.count; i++) {
-    // Some imports batch headlamp covers with the glasshouse.
-    if (Math.abs(p.getX(i)) < .45 && (vehicle.id !== 'mx5' || p.getY(i) > .45)) windshield = Math.max(windshield,-p.getZ(i));
+    if (Math.abs(p.getX(i)) < .45) windshield = Math.max(windshield,-p.getZ(i));
   }
 
   function makeBay(key: BayKey) {
@@ -81,20 +80,27 @@ export function showroomBays(vehicle: VehicleDefinition, meshes: THREE.Mesh[], g
     const utility = trail && vehicle.body === 'suv';
     const swing = gate && layout.swing;
     const exposed = vehicle.body === 'raid';
-    const half = width * (exposed ? .39 : gate || hatch ? .64 : engine ? .56 : .53);
+    const trueno = vehicle.id === 'ae86';
+    const cobra = vehicle.id === 'cobra';
+    const half = cobra ? .426 : trueno ? (hatch ? .714 : .725) : width * (exposed ? .39 : gate || hatch ? .64 : engine ? .56 : .53);
     // Stop short of bumper lights and the bases of fixed aerofoils.
     let inner: number, outer: number;
-    if (!back) {
+    if (cobra) {
+      // Lift the centre of the graphite bonnet behind the fixed grille.
+      inner = .881;
+      outer = 1.655;
+    } else if (trueno) {
+      // The bonnet ends behind the raised headlamp buckets. The entire
+      // sloping backlight pivots at the roof, above the fixed tail lamps.
+      inner = hatch ? .936 : .674;
+      outer = hatch ? tail : 1.683;
+    } else if (!back) {
       // MPVs have very little painted deck ahead of the windscreen.
       outer = nose*(vehicle.id === 'broncor' ? .78 : vehicle.body === 'van' ? .946 : road ? .878 : .914);
       inner = clamp(windshield+.018,nose*.4,outer-.24);
     } else if (gate || hatch) {
       inner = gate ? tail-(road ? .29 : .18) : tail*(utility ? .85 : .69);
       outer = tail;
-    } else if (vehicle.id === 'wrxsti') {
-      // The rear seat bulkhead is welded to the skin under the rear glass.
-      inner = tail*.623;
-      outer = tail*.85;
     } else {
       inner = tail*(engine ? .394 : layout.wing ? .49 : .596);
       outer = tail*(engine || layout.wing ? .79 : .91);
@@ -103,10 +109,13 @@ export function showroomBays(vehicle: VehicleDefinition, meshes: THREE.Mesh[], g
     const fallback = road ? road.height*.59-road.radius : trail ? .86 : 1.1;
     const top = skinHeight(skin,z,half*.52) ?? skinHeight(skin,z,.16) ?? fallback;
     const hinge = skinHeight(skin,sign*(inner+.012),half*.42) ?? top;
-    const sill = gate ? (trail ? .48 : road ? top-.32 : .84) :
-      hatch ? (trail ? .34 : road ? .32 : .86) : top-(engine ? .29 : vehicle.id === 'wrxsti' ? .15 : .36);
+    const sill = cobra ? .677 : trueno && hatch ? .477 : gate ? (trail ? .48 : road ? top-.32 : .84) :
+      hatch ? (trail ? .34 : road ? .32 : .86) : top-(engine ? .29 : .36);
+    // Follow the Trueno's taper so the fixed quarter panes stay in place.
+    const taper = trueno && hatch ? .303 : 0;
+    const edge = taper ? .95 : half;
     const planes: Plane[] = [
-      [0,0,sign,-inner], [1,0,0,half], [-1,0,0,half], [0,1,0,-sill],
+      [0,0,sign,-inner], [1,-taper,0,edge], [-1,-taper,0,edge], [0,1,0,-sill],
     ];
     if (!gate && !hatch) planes.push([0,0,-sign,outer]);
     if (swing) planes.push([0,-1,0,1.24]);

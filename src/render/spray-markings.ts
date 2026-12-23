@@ -228,6 +228,50 @@ function hexCamouflage(ctx: Brush) {
   ctx.restore();
 }
 
+// COBRA's door runs from row 220 to 362, with a separate tapered sail
+// at 90–213. Leave the two physical number boards clear of the print.
+export function cobraGraphics(ctx: Brush, side: number, band: string, title: string, accent: string) {
+  function bar(color: string, x: number, y: number, w: number, h: number) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x,y,w,h);
+  }
+  function mark(x: number, y: number, word: string, size: number, width: number, color = white) {
+    ctx.save();
+    ctx.translate(x,y);
+    ctx.scale(-side,1);
+    ctx.font = `italic 900 ${size}px "Arial Black", Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    ctx.fillText(word,0,0,width);
+    ctx.restore();
+  }
+  bar('#171d29',0,0,1000,416);
+  bar(band,0,218,1000,45);
+  bar(white,280,224,443,2);
+  bar(accent,280,263,443,3);
+  bar(band,300,352,330,12);
+  mark(436,244,'NITTO',44,219);
+  mark(595,244,'KMC',33,84);
+  mark(662,244,'RC',23,37);
+  mark(433,299,'MBRP',76,202,title);
+  mark(433,340,'PERFORMANCE  EXHAUST',13,201);
+  mark(589,282,'COBRA',19,74);
+  bar(band,553,295,70,21);
+  mark(588,306,'KING',20,58);
+  mark(581,333,'RACING',12,52);
+  // The staggered stacks follow the rearward widening at the belt line.
+  bar(accent,580,103,61,17);
+  mark(610,112,'WARN',14,53);
+  mark(611,135,'KMC',19,62);
+  mark(583,157,'NITTO',11,40);
+  mark(637,157,'FOX',19,42);
+  bar(white,613,173,53,22);
+  mark(639,185,'ARB',19,44,red);
+  mark(578,186,'KING',13,39);
+  bar(band,549,202,177,4);
+}
+
 // Layout stays nose to tail on both sides, but type and numbers must read
 // from outside. The hood plate is oriented toward the approaching viewer.
 export function sideMarkings(ctx: Brush, id: Exclude<SprayPattern,'none'>, side: number, car: boolean, fixedNumbers: boolean, shell: string) {
@@ -695,12 +739,7 @@ export function sideMarkings(ctx: Brush, id: Exclude<SprayPattern,'none'>, side:
     }
     case 'outback':
       if (shell === 'cobra') {
-        ctx.fillStyle=red;
-        ctx.fillRect(365,234,213,28);
-        label(430,248,'NITTO',white,22,100);
-        label(532,248,'KMC',white,19,65);
-        label(449,299,'MBRP','#ff4f40',49,142,-.09);
-        label(449,339,'PERFORMANCE EXHAUST',white,11,145);
+        cobraGraphics(ctx,side,red,'#ff4f40',red);
         break;
       }
       label(453,234,'NITTO',white,36,154,-.04);

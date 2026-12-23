@@ -50,7 +50,8 @@ export function addSportsRear(style: 'coupe' | 'supercar' | 'prototype', rear: n
       for (const x of [.294,.562]) {
         tint(surface(4,3,(u,v) => {
           const [dx,dz]=[[-.012,-.068],[-.009,0],[.009,0],[.012,-.068]][Math.round(v*3)];
-          return [side*(x+dx),.233+.355*u,rear+.159-.069*u*u+dz];
+          // Tuck the foot into the ramp and meet the duct just below its lip.
+          return [side*(x+dx),.26+.328*u,rear+.051+.029*u*(2-u)+dz];
         },side>0),'#56606b');
       }
     } else if (detailed) {

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
-import { bikePart } from './blender-parts';
+import { locallyApproved } from '../ui/showroom-flags';
+import type { DriverHelmetId } from '../content/driver-helmet-choice';
+import { driverHelmet, applyDriverHelmet } from './driver-helmet';
+import { coatPart, wheelMaterial } from './wheel-material';
 import { cabin, seatBackZ } from './vehicle-model';
 import { mergeVehicleGeometry, tintGeometry, tube } from './vehicle-geometry';
 
@@ -15,27 +18,59 @@ const suit = '#23394b', stripe = '#f7ab38', ivory = '#f5f2df', rubber = '#121c27
 // need clearance for the upper glove at full lock.
 type Shell = NonNullable<VehicleDefinition['edition']> | VehicleDefinition['id'];
 const seatOffsets: Partial<Record<Shell, [number, number, number]>> = {
-  pulse: [0, -.060, 0], thunder: [0, -.035, 0],
   gtr: [0, -.026, 0], r35zero: [0, -.026, 0], mustanggt3: [0, -.025, 0],
-  brz: [0, -.045, 0], grsupra: [0, -.045, 0],
-  laurel: [0, -.024, .045], morgangt3: [0, -.030, 0],
-  valkyrie: [.040, -.010, 0], scg003c: [.030, -.010, 0],
-  zonda: [.015, 0, 0], senna: [.015, 0, 0], huayra: [.084, 0, 0],
-  jaguarsv: [.035, 0, 0], corvettecx: [.040, 0, 0], corvettecxr: [.040, 0, 0],
-  wrxsti: [0, 0, -.104],
+  grsupra: [0, -.045, 0],
+  senna: [.015, 0, 0], huayra: [.084, 0, 0],
 };
 
-const steeringColumns: Partial<Record<Shell, { y: number; z: number; tilt: number }>> = {
-  laurel: { y: -.262, z: -.334, tilt: -.12 },
-  morgangt3: { y: -.237, z: -.317, tilt: -.22 },
-  mustanggt3: { y: -.222, z: -.366, tilt: -.39 },
+// Keep the chin bar clear of the raked screen through braking and full lock.
+const helmetScale: Partial<Record<Shell, number>> = {
+  amggt3: .97, jesko: .91,
 };
+
+// Measured at the hub, relative to the helmet. Move the whole column with
+// both grips where the upper rim would otherwise meet the windscreen.
+const steeringColumns: Partial<Record<Shell, { y: number; z: number; tilt: number }>> = {
+  amggt3: { y: -.237, z: -.372, tilt: -.29 },
+  amggtcc: { y: -.268, z: -.355, tilt: -.25 },
+  ae86: { y: -.242, z: -.397, tilt: -.39 },
+  grgt3: { y: -.246, z: -.395, tilt: -.29 },
+  p911: { y: -.217, z: -.374, tilt: -.39 },
+  gt3rs: { y: -.207, z: -.34, tilt: -.39 },
+  z4gt3: { y: -.212, z: -.37, tilt: -.29 },
+  p7: { y: -.212, z: -.36, tilt: -.39 },
+  anvil: { y: -.212, z: -.39, tilt: -.39 },
+  relay: { y: -.217, z: -.37, tilt: -.39 },
+  rx7fd: { y: -.222, z: -.315, tilt: -.19 },
+  huracan: { y: -.212, z: -.37, tilt: -.29 },
+  a3sport: { y: -.212, z: -.365, tilt: -.29 },
+  jesko: { y: -.212, z: -.355, tilt: -.29 },
+  // Extra knuckle clearance through both steering locks.
+  p918: { y: -.222, z: -.407, tilt: -.39 },
+  turbo930: { y: -.222, z: -.417, tilt: -.39 },
+  gt3r: { y: -.237, z: -.417, tilt: -.39 },
+  slsgt3: { y: -.227, z: -.417, tilt: -.39 },
+  gtr: { y: -.207, z: -.427, tilt: -.49 },
+  r35zero: { y: -.207, z: -.427, tilt: -.49 },
+  nismogt3: { y: -.217, z: -.417, tilt: -.39 },
+  r8lms: { y: -.222, z: -.422, tilt: -.39 },
+  p1: { y: -.222, z: -.417, tilt: -.29 },
+  su7: { y: -.222, z: -.402, tilt: -.39 },
+  model3: { y: -.222, z: -.412, tilt: -.39 },
+};
+
+export function steeringColumn(vehicle: VehicleDefinition) {
+  const shell = vehicle.edition ?? vehicle.id;
+  const fit = steeringColumns[vehicle.velocity && shell !== 'gt3rs' ? vehicle.id : shell];
+  if (fit && !locallyApproved(vehicle.id)) return fit;
+  return { y: -.222, z: shell === 'mustanggt3' ? -.366 : -.427, tilt: -.39 };
+}
 
 // These wheel tubs intrude into the left footrest, independently of
 // the pedal travel on the right. Use the body ID for all paint variants.
 const shortFootrests = new Set<Shell>([
-  'p911', 'f40', 'quartz', 'spire', 'gt3rs', 'gt3r', 'ae86', 'grsupra', 'exigegt3',
-  'bronco', 'jimny', 'oryx', 'ibex', 'lynx',
+  'p911', 'f40', 'gt3rs', 'gt3r', 'ae86', 'grsupra',
+  'bronco', 'jimny', 'ibex', 'lynx',
 ]);
 
 export function driverSeat(vehicle: VehicleDefinition) {
@@ -53,9 +88,8 @@ function authoredSeat(vehicle: VehicleDefinition) {
     const driver = vehicle.racer?.driver ?? vehicle.sports?.driver ?? vehicle.electric?.driver;
     if (driver) return new V(driver.x, driver.y, driver.z);
     if ((vehicle.edition ?? vehicle.id) === 'kite') return new V(0, .938, .052);
-    const van = vehicle.id === 'mega';
     const roof = vehicle.racer?.roofHeight ?? vehicle.sports?.roofHeight ?? vehicle.electric?.roofHeight ?? road.height;
-    return new V(-.372, roof - (van ? .322 : .244), van ? -.36 : -.065);
+    return new V(-.372, roof - .244, -.065);
   }
   if (vehicle.suspension) {
     const bucket: [number, number, number] = [-.326, 1.083, .092];
@@ -68,7 +102,7 @@ function authoredSeat(vehicle: VehicleDefinition) {
       ibex: [-.382, 1.17, .07], bison: [-.382, 1.19, .07], titan: [-.382, 1.18, .07],
       atlas: [-.382, 1.15, .01], strata: [-.382, 1.064, .01],
       lynx: bucket, fennec: bucket, mantis: bucket, viper: bucket,
-      scorpion: bucket, raptor: bucket, gecko: [0, .968, .092], behemoth: bucket, cobra: bucket, wildcat: bucket,
+      scorpion: bucket, raptor: bucket, gecko: [0, .968, .092], behemoth: bucket, cobra: [-.326, 1.007, .092], wildcat: bucket,
     };
     const pos = new V(...seats[vehicle.id]);
     pos.y += vehicle.suspension.lift;
@@ -109,10 +143,12 @@ class Limb {
 const poseBounds = new THREE.Sphere(new V(0, -.42, -.38), .91);
 
 function driverMaterial() {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 });
+  const material = wheelMaterial({ roughness: .5 });
+  const applyFinish = material.onBeforeCompile;
   // Each vertex is rigidly bound to exactly one bone. Keep Three's bind-space
   // transforms and avoid fetching three extra matrices with zero weight.
-  material.onBeforeCompile = shader => {
+  material.onBeforeCompile = (shader, renderer) => {
+    applyFinish.call(material, shader, renderer);
     const source = shader.vertexShader;
     if (!source.includes('#include <skinbase_vertex>') || !source.includes('#include <skinnormal_vertex>') ||
         !source.includes('#include <skinning_vertex>')) return;
@@ -162,6 +198,7 @@ export class Driver {
   readonly wheel = new THREE.Bone();
   readonly torso = new THREE.Bone();
   readonly limbs;
+  private helmet: DriverHelmetId = 'heritage';
   private readonly ankleY: number;
   private readonly footrestZ: number;
   private readonly pedalZ: number;
@@ -175,9 +212,10 @@ export class Driver {
     this.wheel.name = 'steering-wheel';
     this.torso.name = 'driver-torso';
     const shell = vehicle.edition ?? vehicle.id;
-    const column = steeringColumns[shell];
-    this.wheelTilt.setFromAxisAngle(new V(1, 0, 0), column?.tilt ?? -.39);
-    this.wheel.position.set(0, column?.y ?? -.222, column?.z ?? -.427);
+    this.head.scale.setScalar(helmetScale[shell] ?? 1);
+    const column = steeringColumn(vehicle);
+    this.wheelTilt.setFromAxisAngle(new V(1, 0, 0), column.tilt);
+    this.wheel.position.set(0, column.y, column.z);
     this.column.position.copy(this.wheel.position);
     this.column.quaternion.copy(this.wheelTilt);
     const seat = driverSeat(vehicle);
@@ -185,9 +223,9 @@ export class Driver {
     // Road shells use ground level. Allow 24 cm for the floor and 8 cm
     // for the rotating heel. Bend the knees outward around the wheel.
     const restingY = -.798;
-    const raisedFloor = shell === 'relay' || shell === 'oryx' || shell === 'lynx';
+    const raisedFloor = shell === 'relay' || shell === 'lynx';
     this.ankleY = roadSpec(vehicle) ? Math.max(restingY, (.32 - seat.y) / scale) : raisedFloor ? -.688 : restingY;
-    const shortBay = shell === 'wrxsti' || shell === 'broncor' || shell === 'fordgt';
+    const shortBay = shell === 'broncor';
     this.pedalZ = shortBay ? -.622 : -.702;
     this.footrestZ = shortFootrests.has(shell) ? -.596 : this.pedalZ;
     const kneeSpread = .11 + 4 * (this.ankleY - restingY);
@@ -210,9 +248,16 @@ export class Driver {
     this.pose(0, 0);
   }
 
+  // Only player and showroom drivers have a private, customisable mesh.
+  setHelmet(style: DriverHelmetId) {
+    if (this.helmet === style) return;
+    applyDriverHelmet(this.mesh.geometry, style);
+    this.helmet = style;
+  }
+
   private buildGeometry(bones: THREE.Bone[]) {
     const parts: THREE.BufferGeometry[] = [];
-    const add = (bone: THREE.Bone, geometry: THREE.BufferGeometry, color: string) => {
+    const add = (bone: THREE.Bone, geometry: THREE.BufferGeometry, color?: string) => {
       const index = bones.indexOf(bone);
       const n = geometry.getAttribute('position').count;
       // All vertices have exactly one influence. Both the index and 0/1
@@ -224,21 +269,9 @@ export class Driver {
       }
       geometry.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
       geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4, true));
-      parts.push(tintGeometry(geometry, color));
+      parts.push(color ? coatPart(tintGeometry(geometry, color), .5, 0) : geometry);
     };
-    add(this.head, bikePart('helmet').scale(.72, .74, .69), ivory);
-    add(this.head, bikePart('helmet-accent').scale(.726, .746, .696), stripe);
-    add(this.head, bikePart('chin-vent').scale(.728, .748, .698), rubber);
-    add(this.head, new THREE.SphereGeometry(1, 16, 5, Math.PI * 1.045, Math.PI * .91, 1.11, .73)
-      .scale(.15, .169, .173), '#112535');
-    add(this.head, new THREE.SphereGeometry(1, 16, 2, Math.PI * 1.09, Math.PI * .76, 1.18, .086)
-      .scale(.152, .17, .175), '#80c3d0');
-    for (const side of [-1, 1]) {
-      add(this.head, new THREE.CylinderGeometry(.031, .031, .016, 12).rotateZ(Math.PI / 2).translate(side * .143, .024, -.026), rubber);
-      add(this.head, new THREE.CylinderGeometry(.016, .016, .018, 10).rotateZ(Math.PI / 2).translate(side * .144, .024, -.026), '#93a6ac');
-      add(this.head, tube([[side * .116,-.075,-.066], [side * .13,-.043,.008],
-        [side * .096,-.022,.109], [0,-.019,.152]], .009, 9), stripe);
-    }
+    add(this.head, driverHelmet());
     add(this.torso, oval(.199, .258, .129).translate(0, .193, 0), suit);
     add(this.torso, oval(.084, .124, .087).translate(0, .433, 0), rubber);
     add(this.torso, oval(.218, .092, .123).translate(0, .345, 0), ivory);
@@ -291,6 +324,8 @@ export class Driver {
     this.torso.position.set(0, -.55, -.064);
     this.torso.rotation.set(.159 - .075 * load, gaze * .13, -.043 * turn);
     this.head.position.set(0, .55, -.031).applyQuaternion(this.torso.quaternion).add(this.torso.position);
+    // Anchor smaller helmets at the lower rim so the collar stays covered.
+    this.head.position.y -= .134 * (1 - this.head.scale.y);
     this.head.rotation.set(-.077 * load, gaze, -.052 * turn, 'YXZ');
     for (const { side, foot, hip, leg, shoulder, grip, arm } of this.limbs) {
       shoulder.set(side * .172, .337, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);

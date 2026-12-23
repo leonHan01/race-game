@@ -104,6 +104,20 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
   scene.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return;
     const m = node.material;
+    // Lift the LaFerrari sill into the black rear post on all adjacent
+    // surfaces together. Leave the shared 458 asset and roof arc intact.
+    if (id==='laferrari' && ['Paint_f458','Graphite','Tinted glass'].includes(m.name)) {
+      const p = node.geometry.attributes.position;
+      for (let i=0; i<p.count; i++) {
+        const y = p.getY(i)+body.position.y, z = p.getZ(i);
+        if (z<=.28 || z>=.86 || y<=.81 || y>=1.085) continue;
+        const rise = THREE.MathUtils.smoothstep(z,.33,.663)*(1-THREE.MathUtils.smoothstep(z,.705,.86))
+          * THREE.MathUtils.smoothstep(Math.abs(p.getX(i)),.582,.709)
+          * THREE.MathUtils.smoothstep(y,.81,.949)*(1-THREE.MathUtils.smoothstep(y,.949,1.085));
+        p.setY(i,p.getY(i)+.027*rise);
+        p.setZ(i,z-.071*rise);
+      }
+    }
     if (m.name === 'Stock 09') node.visible = false;
     if (m.name === 'Paint_' + vehicle.edition) {
       m.color.set('#' + spec.color);
@@ -137,7 +151,7 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
         break;
       case 'f150raptor':
         panel(dark,s*1.074,.385,0,.154,.086,2.17);
-        part(vehicleSurface(1,4,(u,v) => [s*(.918-.103*v),1.348+.466*v-body.position.y,
+        part(vehicleSurface(1,4,(u,v) => [s*(.915-.096*v),1.373+.42*v-body.position.y,
           .323+.133*u-.01*v],s>0),dark);
         panel(dark,s*.966,.976,.453,.01,.738,.015);
         break;

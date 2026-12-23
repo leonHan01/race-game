@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { getStage } from '../src/content/stages.ts';
+import { getFreeMap } from '../src/content/free-maps.ts';
 import { landscapeStage, parseLandscape, type Landscape } from '../src/content/landscapes.ts';
 import { Track } from '../src/simulation/track.ts';
 import { passSites } from '../src/render/mountain-pass.ts';
@@ -11,6 +12,18 @@ import { ScenicSky } from '../src/render/scenic-sky.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
 const examples = { quarry: 'wasteland', valley: 'prairie', pine: 'mountains', meadow: 'fields', 'crescent-dunes': 'desert' } as const;
+
+function surfaceShader(sky: ScenicSky, object: THREE.Object3D) {
+  const mesh = object.getObjectByProperty('isMesh', true) as THREE.Mesh;
+  const material = mesh.material as THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+  if (material.name) sky.bindSurface(material);
+  const base = material instanceof THREE.MeshLambertMaterial ? THREE.ShaderLib.lambert : THREE.ShaderLib.standard;
+  const shader = { ...base, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+  return shader;
+}
+
+const fadesIntoSky = /rise > 0\.[\s\S]*if \(vFogDepth >= fogFar\) discard;/;
 
 test('automatic landscapes and saved overrides preserve the route, weather and road surface', () => {
   for (const [id, landscape] of Object.entries(examples)) {
@@ -53,6 +66,7 @@ test('each theme has distinct ridges and instanced landmarks clear of both arms 
       const root = new THREE.Group();
       try {
         const scenery = buildWorld(root, track, stage);
+        assert.match(surfaceShader(sky, root.getObjectByName('rally-terrain')!).fragmentShader, fadesIntoSky, kind);
         const detailCount = scenery.detailCount!;
         assert.ok(detailCount > 0 && detailCount <= 820);
         for (const type of ['landmarks', 'details']) {
@@ -90,7 +104,7 @@ test('each theme has distinct ridges and instanced landmarks clear of both arms 
 });
 
 test('free-roam landmarks share a bounded pool and restore their placements after origin shifts', () => {
-  for (const kind of ['prairie', 'wasteland'] as Landscape[]) {
+  for (const kind of ['prairie', 'wasteland', 'desert', 'mountains'] as Landscape[]) {
     const root = new THREE.Group();
     const sky = new ScenicSky();
     try {
@@ -109,6 +123,7 @@ test('free-roam landmarks share a bounded pool and restore their placements afte
       const shader = { ...THREE.ShaderLib.lambert, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
       sites.material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
       assert.match(shader.fragmentShader, /clearance <= fract/);
+      assert.equal(fadesIntoSky.test(shader.fragmentShader), kind === 'mountains' || kind === 'desert');
       if (kind === 'prairie') {
         assert.ok(sites.geometry.hasAttribute('rotor'));
         assert.equal(shader.uniforms.clockTime, sky.material.uniforms.clockTime);
@@ -166,6 +181,54 @@ test('Blender verges stay on both sides under reduced detail and clear every swi
   } finally { globalThis.document = original; }
 });
 
+test('streamed terrain and flight hills fade into the sky without cutting the river', () => {
+  const sky = new ScenicSky();
+  try {
+    for (const id of ['open-range', 'granite-pass', 'open-sky', 'mud-flats', 'cloud-gates', 'canyon-wings', 'sunset-skyway']) {
+      const stage = getFreeMap(id), root = new THREE.Group();
+      try {
+        buildWorld(root, new Track(stage));
+        const hills = root.getObjectByName(stage.freeCourse ? 'flight-hills' : 'free-terrain')!;
+        assert.match(surfaceShader(sky, hills).fragmentShader, fadesIntoSky, id);
+        if (stage.freeCourse) assert.doesNotMatch(surfaceShader(sky, root.getObjectByName('flight-water')!).fragmentShader, fadesIntoSky);
+      } finally { disposeObject(root); }
+    }
+  } finally { disposeObject(sky); }
+});
+
+test('Pine Ridge fades both the distant hillside and the free course edge into the skyline', () => {
+  const original = globalThis.document;
+  const context = new Proxy({}, { get: () => () => {} });
+  globalThis.document = { createElement: () => ({ getContext: () => context }) } as unknown as Document;
+  const root = new THREE.Group(), sky = new ScenicSky();
+  try {
+    const track = new Track(getFreeMap('pine'));
+    const world = buildWorld(root, track);
+    const p = track.position(490), camera = new THREE.PerspectiveCamera(62, 1.8, .12, 6500);
+    camera.position.set(p.x, p.y + 3, p.z);
+    const forward = new THREE.Vector3(.174, 0, -.985).normalize();
+    camera.lookAt(camera.position.clone().add(forward));
+    camera.updateMatrixWorld();
+    world.chunks!.update(camera, 800);
+    const terrain = root.getObjectByName('rally-terrain')!, edge = root.getObjectByName('free-course-surroundings')!;
+    // At the 500 m marker, looking 10 degrees east of north, the raised
+    // terrain and level perimeter both extend past the opaque fog plane.
+    for (const [right, up, perimeter] of [[.36, .065, false], [.32, .085, true]] as const) {
+      const direction = forward.clone().addScaledVector(new THREE.Vector3(.985, 0, .174), right);
+      direction.y = up;
+      const hit = new THREE.Raycaster(camera.position, direction.normalize())
+        .intersectObjects([terrain, edge]).find(h => h.object.visible)!;
+      assert.ok(hit && hit.point.y > camera.position.y);
+      assert.equal(hit.object === edge, perimeter);
+      assert.ok(hit.point.clone().sub(camera.position).dot(forward) > 800);
+      const shader = surfaceShader(sky, hit.object);
+      assert.match(shader.fragmentShader, fadesIntoSky,
+        'fully fogged slopes must leave depth clear for the sky');
+      assert.match(shader.fragmentShader, /mix\(gl_FragColor.rgb, slopeColor,/);
+    }
+  } finally { disposeObject(root); disposeObject(sky); globalThis.document = original; }
+});
+
 test('the terrace bridge approach retains both meadow slopes beyond the close scenery range', () => {
   const original = globalThis.document;
   const context = new Proxy({}, { get: () => () => {} });
@@ -173,7 +236,7 @@ test('the terrace bridge approach retains both meadow slopes beyond the close sc
   const root = new THREE.Group(), sky = new ScenicSky();
   let releases = 0;
   try {
-    const track = new Track(getStage('terrace-descent'));
+    const track = new Track(getFreeMap('terrace-descent'));
     const stage = landscapeStage(track.definition, 'prairie');
     const world = buildWorld(root, track, stage);
     sky.configure(stage, new THREE.DirectionalLight(), new THREE.HemisphereLight());
@@ -225,6 +288,9 @@ test('the terrace bridge approach retains both meadow slopes beyond the close sc
     assert.ok(sky.material.uniforms.valleyMist.value < .35);
     const crowns = world.crowns!.material as THREE.MeshStandardMaterial;
     const ground = (terrain.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+    const edge = surfaceShader(sky, root.getObjectByName('free-course-surroundings')!);
+    assert.match(edge.fragmentShader, fadesIntoSky);
+    assert.ok(edge.vertexShader.includes(`vFogDepth /= ${ground.userData.passRange.toFixed(2)};`));
     const contacts = ground.userData.contacts.map as THREE.DataTexture;
     assert.equal(contacts.format, THREE.RGFormat);
     assert.ok(contacts.image.data.byteLength <= 1024 * 1024);
@@ -240,6 +306,7 @@ test('the terrace bridge approach retains both meadow slopes beyond the close sc
       const shader = { ...base, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
       material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
       assert.equal(shader.vertexShader.includes('vFogDepth /='), material !== crowns);
+      if (material !== crowns) assert.match(shader.fragmentShader, fadesIntoSky);
       if (material === ground) {
         assert.ok(shader.uniforms.ridgeStone.value instanceof THREE.Color);
         assert.equal(shader.uniforms.slopeMap.value, contacts);

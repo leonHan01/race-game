@@ -284,7 +284,7 @@ test('the chassis bounces along the road normal without sliding sideways or clip
   }
 });
 
-test('only a high-rev fuel downshift sends a short, rate-limited pop and visible exhaust pulse', () => {
+test('a high-rev fuel downshift sends a short, rate-limited pop and visible exhaust pulse', () => {
   const f = new DrivingFeedback();
   f.downshift(4, 3, 32, .9, true);
   f.downshift(4, 3, 32, .3, false);
@@ -304,6 +304,101 @@ test('only a high-rev fuel downshift sends a short, rate-limited pop and visible
   assert.ok(!jets.group.visible && f.flame === 0);
   f.downshift(3, 2, 25, .9, false);
   assert.equal(f.pops, 2);
+});
+
+test('a loaded upshift flashes the exhaust without filling the engine cut or changing nitro flames', () => {
+  const race = new Race(new Track(getStage('pine')), car);
+  race.phase = 'racing';
+  race.speed = race.gearSpeed / 3.6 - .001;
+  race.update(1 / 60, { ...idleControls(), throttle: true });
+  const f = race.feedback;
+  assert.equal(race.gear, 2);
+  assert.equal(f.shiftCut, 1);
+  assert.equal(f.pops, 1);
+  assert.ok(f.flame > .5 && f.flame < .7);
+  const jets = new ExhaustFlames([[.5, .3, 2]]);
+  const jet = jets.group.children[0];
+  const material = (jet.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material;
+  jets.update(false, race.speed, 1 / 60, true, 0, f.flame);
+  const length = jet.scale.z;
+  assert.equal(material.uniforms.afterfire.value, 1);
+  jets.reset();
+  jets.update(false, race.speed, 1 / 20, true, 0, f.flame);
+  assert.equal(jet.scale.z, length);
+  jets.update(true, race.speed, 1 / 20, true, 0, f.flame);
+  assert.equal(material.uniforms.afterfire.value, 0);
+  assert.ok(jet.scale.z > length);
+});
+
+test('a near-redline lift gives one softer follow-up and audio uses the peak even on a late frame', () => {
+  const race = new Race(new Track(getStage('pine')), car);
+  race.phase = 'racing';
+  const dt = 1 / 60, idle = idleControls();
+  race.speed = 2.78 * race.gearSpeed / 3.6;
+  for (let i = 0; i < 10; i++) race.update(dt, { ...idle, throttle: true });
+  assert.equal(race.feedback.pops, 0);
+  race.update(dt, idle);
+  assert.equal(race.feedback.pops, 1);
+  const peak = race.feedback.flame;
+  const audio = new RallyAudio(), bursts: number[] = [];
+  audio['burst'] = (_, strength, pop) => { if (pop) bursts.push(strength); };
+  for (let i = 1; i <= 30; i++) {
+    race.update(dt, idle);
+    if (i % 3 === 0) audio['drivingSounds'](race, true, i * dt);
+  }
+  assert.deepEqual(bursts, [peak, .44]);
+  assert.ok(peak > bursts[1]);
+  assert.equal(race.feedback.pops, 2);
+  assert.equal(race.feedback.flame, 0);
+});
+
+test('lift requires sustained power at high revs and cancels pending crackle on interruptions', () => {
+  const track = new Track(getStage('pine'));
+  const race = new Race(track, car);
+  const f = race.feedback;
+  const step = (powered: boolean, dt = .02) => {
+    f.tick(dt);
+    f.updateExhaust(race, dt, race.gear, powered);
+  };
+  race.speed = 2.3 * race.gearSpeed / 3.6;
+  step(true, .2); step(false);
+  race.speed = 2.94 * race.gearSpeed / 3.6;
+  step(true); step(false);
+  assert.equal(f.pops, 0);
+  for (const interrupt of ['power', 'boost', 'air', 'reset', 'roll']) {
+    f.reset();
+    const before = f.pops;
+    step(true, .2); step(false);
+    assert.equal(f.pops, before + 1);
+    if (interrupt === 'reset') f.reset();
+    if (interrupt === 'roll') f.startRoll(1, 30);
+    race.boosting = interrupt === 'boost';
+    race.vertical.airborne = interrupt === 'air';
+    step(interrupt === 'power');
+    race.boosting = race.vertical.airborne = false;
+    step(false, .2);
+    assert.equal(f.pops, before + 1, interrupt);
+  }
+  const ev = new Race(track, getVehicle('model3'));
+  ev.speed = .94 * ev.gearSpeed / 3.6;
+  ev.feedback.updateExhaust(ev, .2, 1, true);
+  ev.feedback.updateExhaust(ev, .02, 1, false);
+  assert.equal(ev.feedback.pops, 0);
+});
+
+test('a soft motorcycle crackle survives a 100 ms frame and then fades', () => {
+  const race = new Race(new Track(getStage('pine')), getVehicle('apex'));
+  const f = race.feedback;
+  race.speed = 2.94 * race.gearSpeed / 3.6;
+  f.updateExhaust(race, .2, 3, true);
+  f.updateExhaust(race, .01, 3, false);
+  f.tick(.15);
+  f.updateExhaust(race, .15, 3, false);
+  assert.equal(f.pops, 2);
+  f.tick(.1);
+  assert.ok(f.flame > 0 && f.flame < f.popStrength);
+  f.tick(.05);
+  assert.equal(f.flame, 0);
 });
 
 test('low beams, brakes and reverse lights are independent, including on a late-loaded body', () => {

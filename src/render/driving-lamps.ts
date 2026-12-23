@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { headlightColors, type HeadlightColor } from '../content/headlight-colors';
 import { auxiliaryLens } from './lamp-profile';
 import { applyDiffuser, emitters } from './vehicle-lamps';
 
@@ -7,7 +8,9 @@ import { applyDiffuser, emitters } from './vehicle-lamps';
 export class DrivingLamps {
   readonly beamOrigin = new THREE.Vector3(0,1.15,-2.3);
   readonly beamColor = new THREE.Color('#ffedc4');
-  private readonly beams = new Set<THREE.MeshStandardMaterial>();
+  private readonly stockBeam = this.beamColor.clone();
+  private readonly beams = new Map<THREE.MeshStandardMaterial, THREE.Color>();
+  private choice?: HeadlightColor;
   private readonly reverse = new THREE.Group();
   private children = -1;
 
@@ -19,6 +22,11 @@ export class DrivingLamps {
 
   private bind() {
     const root = this.root;
+    // A late-loaded body can trigger another pass while a custom tint is active.
+    for (const [mat, original] of this.beams) mat.emissive.copy(original);
+    this.beams.clear();
+    this.choice = undefined;
+    this.beamColor.set('#ffedc4');
     root.updateWorldMatrix(true, true);
     const inverse = root.matrixWorld.clone().invert(), transform = new THREE.Matrix4();
     const p = new THREE.Vector3(), anchors = [new THREE.Vector3(), new THREE.Vector3()];
@@ -33,7 +41,7 @@ export class DrivingLamps {
       if (!(node instanceof THREE.Mesh) || !(node.material instanceof THREE.MeshStandardMaterial)) return;
       const mat = node.material;
       if (emitters.has(mat.name) || node.name === 'vehicle-light' || node.name === 'motorcycle-light') {
-        this.beams.add(mat);
+        if (!this.beams.has(mat)) this.beams.set(mat, mat.emissive.clone());
         // Aim the shared spotlight from between the main projectors.
         // Demote roof pods and low bumper auxiliaries when a primary pair exists.
         const rank = mat.name === 'Beam' || mat.name === 'Endurance lamps' ? 3 :
@@ -92,7 +100,7 @@ export class DrivingLamps {
         light.rotation.y = -side * .2;
         root.add(light);
       }
-      this.beams.add(material);
+      this.beams.set(material, material.emissive.clone());
       this.beamOrigin.set(0,.164,-2.51);
       this.beamColor.copy(material.emissive);
     }
@@ -116,15 +124,22 @@ export class DrivingLamps {
         this.reverse.add(lamp);
       }
     }
+    this.stockBeam.copy(this.beamColor);
     this.children = root.children.length;
   }
 
-  update(beam: boolean, reverse: boolean) {
+  update(beam: boolean, reverse: boolean, choice?: HeadlightColor) {
     // GLB vehicles attach the completed body to the root asynchronously.
     if (this.children !== this.root.children.length) this.bind();
-    for (const mat of this.beams) {
-      // The projector has a narrow, brighter core. Running lights keep
-      // a lower output and retain their authored colour in daylight.
+    if (choice !== this.choice) {
+      const tint = choice && new THREE.Color(headlightColors[choice].hex);
+      for (const [mat, original] of this.beams) mat.emissive.copy(tint ?? original);
+      if (tint) this.beamColor.set(0xffffff).lerp(tint, .72);
+      else this.beamColor.copy(this.stockBeam);
+      this.choice = choice;
+    }
+    for (const mat of this.beams.keys()) {
+      // Running lights keep a lower output than the main projector.
       const drl = mat.name === 'Daylight' || mat.name === 'Amber DRL';
       mat.emissiveIntensity = drl ? (beam ? 1.75 : .38) : beam ? 2.4 : .12;
     }

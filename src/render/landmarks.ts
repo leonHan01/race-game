@@ -170,9 +170,10 @@ export const landmarks = {
 } satisfies Record<Landscape, Record<'large' | 'small', () => THREE.BufferGeometry>>;
 
 export function landmarkMaterial(landscape: Landscape, large: boolean) {
+  const rock = landscape === 'mountains' || (large && landscape === 'desert');
   return new THREE.MeshLambertMaterial({
-    name: landscape === 'prairie' && large ? 'turbine' : 'landmark',
+    name: rock ? 'bedrock' : landscape === 'prairie' && large ? 'turbine' : 'landmark',
     side: landscape === 'prairie' && !large ? THREE.DoubleSide : THREE.FrontSide,
-    vertexColors: true, flatShading: landscape !== 'mountains' && !(large && landscape === 'desert'),
+    vertexColors: true, flatShading: !rock,
   });
 }

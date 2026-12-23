@@ -9,8 +9,8 @@ import type { VehicleDefinition } from '../content/vehicles';
 // Reserve two strips for the GT3 decals. Body projection would squash the
 // lettering on the vertical panels and stretch it across the glass.
 export function sprayHalfHeight(vehicle: VehicleDefinition) {
-  return vehicle.type === 'GT3' || vehicle.edition === 'mustanggt3' || vehicle.edition === 'tlxgt' ||
-    vehicle.edition === 'm4clubsport' || vehicle.edition === 'supragt500' ? 464 : 416;
+  return vehicle.type === 'GT3' || vehicle.edition === 'mustanggt3' ||
+    vehicle.edition === 'm4clubsport' ? 464 : 416;
 }
 
 // Source rectangles in blender_gt3.py's 1536 x 1664 atlas, followed by the

@@ -12,8 +12,8 @@ import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayo
 
 const paint: Partial<Record<VehicleId, string>> = {
   swift: '#f45521', falcon: '#3062be', comet: '#f9c543', nomad: '#cc4638', thunder: '#903461',
-  vortex: '#e63135', summit: '#7d984e', neon: '#12b5b9', coast: '#70a6ce', dune: '#ec981d',
-  solar: '#50b794', relay: '#e8e4db', pulse: '#734ed1',
+  vortex: '#e63135', summit: '#7d984e', neon: '#12b5b9', coast: '#70a6ce',
+  relay: '#e8e4db', pulse: '#734ed1',
   apex: '#ed3526', trail: '#ff981f', ember: '#2975c9', iron: '#9c2a39', north: '#43a392',
 };
 

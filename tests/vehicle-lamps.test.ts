@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { headlightColors } from '../src/content/headlight-colors.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { DrivingLamps } from '../src/render/driving-lamps.ts';
@@ -78,15 +79,27 @@ test('braking brightens only the rear pool and stacked headlamps retain their ow
   const front = root.getObjectByName('showroom-headlights') as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>;
   const rear = root.getObjectByName('showroom-tail') as typeof front;
   const {shape,tint} = front.geometry.attributes;
+  const stockTint = tint.array.slice();
+  const lenses = root.children.slice(0,3).map(node => (node as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>).material);
+  const original = lenses.map(material => material.emissive.clone());
   const blue: number[] = [];
   for (let i=0; i<shape.count; i+=4) if (shape.getY(i)<0) blue.push(tint.getZ(i));
   assert.ok(Math.max(...blue)>.9 && Math.min(...blue)<.08);
   update(true,false,false);
   const idle = rear.material.uniforms.uPower.value;
-  update(true,true,true);
+  update(true,true,true,'mint');
+  const mint = new THREE.Color(headlightColors.mint.hex);
+  assert.ok(lenses[0].emissive.equals(mint) && lenses[1].emissive.equals(mint));
+  assert.ok(lenses[2].emissive.equals(original[2]));
+  for (let i = 0; i < tint.count; i++) {
+    assert.equal(new THREE.Color().fromBufferAttribute(tint,i).getHex(), mint.getHex());
+    assert.equal(tint.getW(i), stockTint[4*i+3]);
+  }
   assert.ok(rear.material.uniforms.uPower.value>2*idle);
   assert.equal(front.material.uniforms.uPower.value,1);
   update(false,false,true);
+  assert.deepEqual(tint.array, stockTint);
+  assert.deepEqual(lenses.map(material => material.emissive), original);
   assert.ok(!front.visible && rear.visible);
   update(false,false,false);
   assert.ok(!rear.visible);
@@ -106,6 +119,20 @@ test('the road beam follows the mounted projector before coloured running lights
   assert.ok(lamps.beamOrigin.distanceTo(new THREE.Vector3(0,.74,-2.06))<1e-6);
   assert.ok(lamps.beamColor.b>lamps.beamColor.r);
   assert.ok(beam.emissiveIntensity>running.emissiveIntensity);
+  const stock = lamps.beamColor.clone();
+  lamps.update(true,false,'violet');
+  const violet = new THREE.Color(headlightColors.violet.hex);
+  assert.ok(beam.emissive.equals(violet) && running.emissive.equals(violet));
+  assert.ok(lamps.beamColor.g > violet.g && lamps.beamColor.b > lamps.beamColor.r);
+  const auxiliary = new THREE.MeshStandardMaterial({name:'Endurance lamps',emissive:'#ffcc00'});
+  root.add(new THREE.Mesh(new THREE.BoxGeometry(.1,.1,.02).translate(.71,.45,-2),auxiliary));
+  lamps.update(true,false,'violet');
+  assert.ok(auxiliary.emissive.equals(violet));
+  lamps.update(false,false);
+  assert.ok(lamps.beamColor.equals(stock));
+  assert.equal(auxiliary.emissive.getHex(),0xffcc00);
+  assert.equal(beam.emissive.getHex(),0xdcf2ff);
+  assert.equal(running.emissive.getHex(),0xff9500);
   disposeObject(root);
 });
 

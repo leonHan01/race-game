@@ -10,7 +10,7 @@ import { ribbon } from './road';
 /** Build enclosed venues without outdoor terrain or extra light sources. */
 export function buildIndoorVenue(scene: THREE.Object3D, track: Track) {
   const venue = track.definition.venue; const bounds = track.venueBounds;
-  if (!venue || !bounds) throw new Error('An indoor stage is required');
+  if (!venue || !bounds || venue.kind === 'desk') throw new Error('An indoor stage is required');
   const root = new THREE.Group(); root.name = `venue-${venue.kind}`; scene.add(root);
   const details: THREE.InstancedMesh[] = [];
   const standClock = { value: 0 };

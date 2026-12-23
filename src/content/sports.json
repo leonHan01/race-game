@@ -1,5 +1,5 @@
 {
-  "m4":    { "halfTrack": 0.808, "halfBase": 1.428, "radius": 0.348, "width": 0.269, "nose": 2.318, "tail": 2.472, "bodyWidth": 1.896, "height": 1.391, "color": "706d69", "exhaustX": 0.338, "exhaustY": 0.236, "exhaustInset": 0.037 },
+  "m4":    {"halfTrack":0.854,"halfBase":1.4585,"radius":0.348,"width":0.286,"nose":2.397,"tail":2.596,"bodyWidth":2.118,"height":1.485,"color":"706d69","exhaustX":1.02,"exhaustY":0.156,"exhaustInset":0.008,"sideExhaust":{"z":-0.802},"roofHeight":1.31},
   "amggt": { "halfTrack": 0.847, "halfBase": 1.317, "radius": 0.35,  "width": 0.285, "nose": 2.288, "tail": 2.316, "bodyWidth": 2.023, "height": 1.280, "color": "f12617", "exhaustX": 0.574, "exhaustY": 0.237, "exhaustInset": 0.037, "driver": { "x": -0.372, "y": 1.042, "z": 0.197 } },
   "p911":  { "halfTrack": 0.796, "halfBase": 1.225, "radius": 0.344, "width": 0.265, "nose": 2.225, "tail": 2.294, "bodyWidth": 1.852, "height": 1.303, "color": "ec292b", "exhaustX": 0.515, "exhaustY": 0.238, "exhaustInset": 0.037 },
   "gtr":   { "halfTrack": 0.795, "halfBase": 1.39,  "radius": 0.356, "width": 0.255, "rimInches": 20, "rearAxle": {"halfTrack": 0.8, "radius": 0.35375, "width": 0.285}, "nose": 2.33, "tail": 2.38, "bodyWidth": 1.895,  "height": 1.37,  "color": "62672e", "exhaustX": 0.533, "exhaustY": 0.255, "exhaustInset": 0.037 },

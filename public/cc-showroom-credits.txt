@@ -1,0 +1,83 @@
+Dustline car bodies and comparison previews
+
+The models below are credited as CC BY 4.0 in their archived glTF metadata.
+https://creativecommons.org/licenses/by/4.0/
+Changes include removing textures, interior components and donor wheels,
+reducing geometry, fitting axles and wheel arches, remapping paint and
+rebuilding glass, lighting, trim and racing equipment.
+
+Lamborghini Temerario GT3  [temerario]
+BMW'S Lost Proxy (https://sketchfab.com/Bmws_Lost_Proxy)
+https://sketchfab.com/3d-models/lamborghini-temerario-gt3-f2ef014ab11f4f33b27042a2abcde5f8
+
+Porsche Mission X  [missionx]
+MattDoesBlender (https://sketchfab.com/MattDoesBlender)
+https://sketchfab.com/3d-models/porsche-mission-x-7acd13a01d0e45178a983bc7cc0697ad
+
+Mercedes-Benz SLS AMG  [slsgt3]
+GT Cars (https://sketchfab.com/Car2022)
+https://sketchfab.com/3d-models/mercedes-benz-sls-amg-b5d41f9474c94127a7bf99ebef5da574
+
+Low Poly Ferrari 458 Italia 2010  [f458]
+giosassets (https://sketchfab.com/giosassets)
+https://sketchfab.com/3d-models/low-poly-ferrari-458-italia-2010-6cdac367a3a746eeaa824aab99046338
+
+Ferrari Vision GT [ Thanks For 100 Followers ]  [fvision, fvision75]
+kevin (ケビン) (https://sketchfab.com/sohyalebret)
+https://sketchfab.com/3d-models/ferrari-vision-gt-thanks-for-100-followers-e3afa0620b054b8ba7da6cfe1523d24a
+
+Audi A3 Sportback  [a3sport]
+Nieve5677 (https://sketchfab.com/iori308408)
+https://sketchfab.com/3d-models/audi-a3-sportback-3b897714838b45fb9e8d6d67c4d4b2db
+
+Toyota GR GT3  [grgt3]
+toddeppe (https://sketchfab.com/toddeppe)
+https://sketchfab.com/3d-models/toyota-gr-gt3-e0dd16fe1f524bab82e237b645c53faa
+
+Mclaren Ultimate Vision GT | updated + texture  [mclarenvgt]
+kevin (ケビン) (https://sketchfab.com/sohyalebret)
+https://sketchfab.com/3d-models/mclaren-ultimate-vision-gt-updated-texture-9356ec0503bd45debd2b4cec317ad4c6
+
+Dodge SRT Tomahawk X Vision Gran Turismo  [tomahawkx]
+kevin (ケビン) (https://sketchfab.com/sohyalebret)
+https://sketchfab.com/3d-models/dodge-srt-tomahawk-x-vision-gran-turismo-26a422f2525a4eb1994e1075631c94bd
+
+Dodge SRT Tomahawk  [tomahawkr]
+kevin (ケビン) (https://sketchfab.com/sohyalebret)
+https://sketchfab.com/3d-models/dodge-srt-tomahawk-8d3947bd24cb4f4d867437d00c1d0cf3
+
+Corvette cx  [corvettecx]
+Honz Design (https://sketchfab.com/bensdidou5)
+https://sketchfab.com/3d-models/corvette-cx-11dd0a2641a84c369bdb32b7845b2100
+
+Corvette CX.R  [corvettecxr]
+Taif (https://sketchfab.com/taif221699)
+https://sketchfab.com/3d-models/corvette-cxr-3f2e2e4493764def8e0394aea1f42475
+
+Ferrari 488 GT3  [f488gt3]
+MattDoesBlender (https://sketchfab.com/MattDoesBlender)
+https://sketchfab.com/3d-models/ferrari-488-gt3-c584909663464851b99bd9ae64506c38
+
+Toyota-gr-supra-super-gt  [supragt500]
+Spongefamicom (https://sketchfab.com/ruizruizharry)
+https://sketchfab.com/3d-models/toyota-gr-supra-super-gt-a4c8879f36fb45d69d05ad0bb746ddd7
+
+Acura_NSX_GT3_Evo_Acura  [nsxgt3]
+MattDoesBlender (https://sketchfab.com/MattDoesBlender)
+https://sketchfab.com/3d-models/acura-nsx-gt3-evo-acura-13eec81c758249bbba5760688cc9f020
+
+Ginetta G55  [g55gt3]
+JUST GAME (https://sketchfab.com/JUSTGAME)
+https://sketchfab.com/3d-models/ginetta-g55-8d5fe726174344db9ec5894e8e54589f
+
+Renault R.S. 01  [rs01]
+JUSTGAME (https://sketchfab.com/JUSTGAME)
+https://sketchfab.com/3d-models/renault-rs-01-e81bf5321c734158a2e2913435064ef1
+
+2009 Ascari KZ1R Full Carbon Wrap  [kz1r]
+supercarmodels (https://sketchfab.com/supercarmodels)
+https://sketchfab.com/3d-models/2009-ascari-kz1r-full-carbon-wrap-217f23f7c0dd42db98430e8d39eb76af
+
+2022 Bentley Continental Gt  [bentleygt3]
+Es-star kings (https://sketchfab.com/KINGSLEY_king)
+https://sketchfab.com/3d-models/2022-bentley-continental-gt-2d396559836c443d98c716bac62188de

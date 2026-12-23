@@ -4,6 +4,7 @@ Author in metres in the axle frame, with heights measured from the road.
 from math import pi, sin, cos, exp, sqrt
 import bmesh
 import blender_bonnet
+from blender_side_windows import OPENINGS
 import __main__ as b
 from __main__ import (box, tube, rings, slab, patch, rail, steps, mix, ease, lettering,
                       black, dark, chrome, white, red, led, window, alloy, ruby, nickel, glass, amber)
@@ -422,6 +423,7 @@ class Coach:
 
     def greenhouse(self):
         race = b.spec.get('gt3')
+        opening = OPENINGS.get(b.paint.name.removeprefix('Paint_'))
         roof_finish = black if self.key in ('m4','amggt') else b.paint
         a,c = self.a,self.c
         l = self.roof[2][0]-.071
@@ -446,6 +448,10 @@ class Coach:
             # The daylight opening is trimmed into the curved sail panel.
             if self.side_window:
                 start,end,post = self.side_window
+                if opening and opening.contour:
+                    end = opening.contour[-1][0]
+                elif opening and opening.tip:
+                    end = opening.tip[0]
             elif self.pickup:
                 start,end,post = a+.274,.505,.409
             elif self.rally:
@@ -460,9 +466,15 @@ class Coach:
                 start,end,post = -.824,.879,.356
             def side(z,y,dx=0):
                 return (s*(self.glass_width(z,y)+dx),y,z)
+            contour = opening.contour if opening else ()
+            sill = [(z,y,m) for z,y,m,_,_ in contour]
+            header = [(z,y,m) for z,_,_,y,m in contour]
             def band(z):
+                if contour and z >= contour[0][0]:
+                    return hermite(sill,z),hermite(header,z)
                 if self.side_window:
-                    return self.window_band(z)
+                    edges = self.window_band(z)
+                    return opening.edges(z,*edges) if opening else edges
                 if self.pickup or self.rally:
                     base = self.line(z)+(.054 if self.pickup else .048)
                     peak = hermite(self.roof,z)-(.044 if self.pickup else .057)
@@ -485,12 +497,16 @@ class Coach:
                     base += .033*ease((z-end+.472)/.472)
                 radius = .458*(peak-base)*(1-sqrt(max(0,1-lead*lead-trail*trail)))
                 return base+radius,peak-radius
-            bays = [(a,start,b.paint,7),(start,post,window,21),
-                    (post,post+.053,black,2),(post+.053,end,window,12),(end,c,b.paint,10)]
+            post_width = .053
             rake = getattr(self,'post_rake',0) if self.side_window and not self.single_pane else 0
+            if opening and opening.post:
+                post,rake,post_width = opening.post
+                assert start < post < post+post_width < end
+            bays = [(a,start,b.paint,7),(start,post,window,21),
+                    (post,post+post_width,black,2),(post+post_width,end,window,12),(end,c,b.paint,10)]
             if self.pickup:
                 bays = [(a,start,b.paint,7),(start,end,window,23),(end,c,b.paint,10)]
-            elif self.lm or (self.side_window and self.single_pane):
+            elif self.lm or (self.side_window and self.single_pane and not (opening and opening.post)):
                 bays = [(a,start,b.paint,7),(start,end,window,30),(end,c,b.paint,11)]
             for lo,hi,mat,n in bays:
                 rows = [[],[],[]]
@@ -499,6 +515,8 @@ class Coach:
                 stations = steps(lo,hi,n)
                 if mat==window:
                     stations = [mix(lo,hi,.5-.5*cos(t)) for t in steps(0,pi,n)]
+                if contour and mat==window and hi==end:
+                    stations = sorted(set(stations + [z for z,*_ in contour if lo<z<hi]))
                 for z in stations:
                     low,high = band(z)
                     h = self.roof_edge(z)
@@ -515,7 +533,7 @@ class Coach:
                     if rake and mat!=b.paint:
                         # Shear the two panes with the pillar. Evaluate both
                         # ends of each column on the actual seals and roof.
-                        top = z+rake*ease((z-start)/(post-start))*ease((end-z)/(end-post-.053))
+                        top = z+rake*ease((z-start)/(post-start))*ease((end-z)/(end-post-post_width))
                         upper = band(top)[1]
                         rows[0].append([side(z,y) for y in steps(cuts[0],low,2)])
                         rows[1].append([side(mix(z,top,t),mix(low,upper,t)) for t in steps(0,1,5)])
@@ -526,9 +544,17 @@ class Coach:
                 for m,row in zip([b.paint,mat,b.paint],rows):
                     if row:
                         patch(m,row)
-            for i in [0,1]:
-                stations = [mix(start,end,.5-.5*cos(t)) for t in steps(0,pi,40 if race else 26)]
-                rail(black,[side(z,band(z)[i],.002) for z in stations],.009,7 if race else 5)
+            if opening:
+                opening.fittings(side,band)
+            stations = [mix(start,end,.5-.5*cos(t)) for t in steps(0,pi,52 if opening else 40 if race else 26)]
+            if contour:
+                # A continuous U section also covers the short vertical return.
+                stations = sorted(set(stations + [z for z,*_ in contour]))
+                rim = [side(z,band(z)[i],.002) for i in (0,1) for z in stations[::1-2*i]]
+                rail(black,rim,.009,7)
+            else:
+                for i in [0,1]:
+                    rail(black,[side(z,band(z)[i],.002) for z in stations],.009,7 if race else 5)
             # A dark return on the front side glass carries the mirror foot.
             patch(black,[[side(z,mix(*band(z),v),.004) for v in [0,.28*(1-t)**2+.025]]
                          for t in steps(0,1,6) for z in [start+.24*t]])
@@ -536,7 +562,8 @@ class Coach:
             z = start+.208
             # The split Lamborghini windows have a complete door-mounted
             # mirror. A second brace here would end in the clear pane.
-            if self.low and not getattr(self,'concept',False) and self.key!='aventador' and b.key!='f458':
+            if (self.low and not getattr(self,'concept',False) and self.key!='aventador'
+                    and b.key!='f458' and getattr(self,'model',None)!='morgangt3'):
                 tube(black,(s*(self.w-.301),self.line(z)+.026,z-.043),
                      (s*(self.w-.124),self.line(z)+.087,z),.015,7)
             if self.side_window:
@@ -1036,16 +1063,17 @@ class Coach:
                 for j in range(3):
                     rail(alloy,[lens(u,.409+.055*j,.019) for u in steps(.478,.868,10)],.006,4)
         if self.hill:
-            # Three tall dividers extend under the hatch instead of a row of
-            # small fins. Their sloping top edges meet the lower bumper.
-            patch(black,[[(u,.232+.048*t,1.86+.495*t) for t in (0,.3,.94,1)]
-                         for u in steps(-.844,.844,10)])
+            # The wing sets b.tail. End the diffuser at the hatch instead,
+            # following the bumper's return on both outer channels.
+            def channel(x,t):
+                return self.z-.287+t*(.249-.075*(abs(x)/.844)**2)
+            patch(black,[[(u,.185+.042*t,channel(u,t)) for t in (0,.3,.94,1)]
+                         for u in steps(-.844,.844,16)])
             for x in (-.815,0,.815):
-                slab(black,[(x-.012,y,z) for y,z in [(.102,1.89),(.239,1.884),
-                          (.284,2.35),(.135,2.388),(.082,2.337)]],(.024,0,0),.004)
+                slab(black,[(x-.012,y,channel(x,t)) for y,t in [(.102,0),(.189,0),
+                          (.23,1),(.131,1.03),(.098,.89)]],(.024,0,0),.004)
             for s in sides:
-                rail(alloy,[(s*.83,.246,1.978),(s*.831,.269,2.209),
-                            (s*.823,.291,2.348)],.009,6)
+                rail(alloy,[(s*.83,.19+.042*t,channel(.83,t)) for t in (0,.6,1)],.006,6)
             return
         for i in range(-3,4):
             x = i*(.185 if self.rally else .204)

@@ -11,7 +11,6 @@ from blender_import_cars import clear_arch, simplify_details
 # (bumper, front hubs, rear hubs, tail). Preserve each axle while fitting overhangs.
 stations = {
     'centenario': (0,2.06,-.00247,1.1765, (-2.461,-1.197,1.4945,2.5194)),
-    'zonda': (-.2637,1.37,-.8883,-.062097, (-1.0883,-.3139,1.5795,2.2523)),
     'countach-hd': (-2.135,4.32,-1.21,1.066, (-5.1465,-2.737,2.925,4.6814)),
     'countach-2021': (0,1.76,-.714,.262, (-2.191,-1.238,1.326,2.087)),
     'huayra': (0,167,-.74,96.484, (-164.08,-77.96,160.08,222.26)),
@@ -25,9 +24,7 @@ def fit(name, point):
     if name == 'huayra-interior':
         return (z-545.45)*.022, .16+(y-4)*.0215, (x-1028)*.022
     cx,width,floor,roof,(start,front,rear,end) = stations[name]
-    if name == 'zonda':
-        x,z = z,x
-    elif name in ('chiron-sport','countach-hd'):
+    if name in ('chiron-sport','countach-hd'):
         z = -z
     else:
         x,cx = -x,-cx
@@ -49,7 +46,6 @@ def finishes():
         'centenario': {17:gold,19:window,20:glass,21:black,22:paint,23:dark,24:nickel,
             25:b.material('Giallo trim','ffc21c',.43,.24),26:red,27:led,28:black,
             29:chrome,30:nickel,31:black,32:gold,33:dark,34:chrome,35:dark,36:black},
-        'zonda': {0:paint,1:black,3:window,4:black,5:dark,6:black,7:paint,8:led,9:dark,10:dark},
         'countach-hd': {0:black,2:led,3:red,5:nickel,7:alloy,8:dark,11:black,12:black,
             13:black,15:dark,16:dark,17:window,18:dark,19:glass,20:ruby,
             26:paint,27:paint,28:paint,29:paint,30:paint,31:paint,38:nickel},
@@ -105,7 +101,7 @@ def import_panels(directory, source, slots):
         if i not in slots[name]:
             continue
         ratio = {'huayra':{0:.26,1:.25,3:.58,5:.61,7:.19,9:.60},
-                 'zonda':{9:.28,10:.28},'huayra-interior':dict.fromkeys(range(9),.46)}.get(name,{}).get(i)
+                 'huayra-interior':dict.fromkeys(range(9),.46)}.get(name,{}).get(i)
         if ratio:
             simplify_details(obj, ratio)
         world = obj.matrix_world
@@ -115,7 +111,7 @@ def import_panels(directory, source, slots):
             mat = slots[name][i]
             # Back plates and half shafts may share a primitive with the floor.
             # Remove their displaced fragments inside the replacement wheel wells.
-            if name in ('chiron-sport','countach-hd','zonda') and any(coords[j][1] < .072 and abs(abs(coords[j][2])-b.base)<.39 for j in p.vertices):
+            if name in ('chiron-sport','countach-hd') and any(coords[j][1] < .072 and abs(abs(coords[j][2])-b.base)<.39 for j in p.vertices):
                 continue
             if name == 'countach-hd' and i in (15,16):
                 # The tyre sidewalls share the rear valance's material.
@@ -162,16 +158,6 @@ def build(directory):
             box(black,(s*.483,1.03,1.87),(.036,.34,.103),.01,-.19)
             box(black,(s*.838,1.203,1.922),(.017,.109,.259),.009)
     for s in (-1,1):
-        if b.key == 'zonda':
-            # Close the sight line through the perforated tail with a radiator
-            # behind the honeycomb. A single binnacle carries all three lenses.
-            box(dark,(s*.395,.503,2.049),(.687,.312,.05),.018)
-            for i in range(8):
-                box(black,(s*.411,.409+i*.029,2.083),(.621,.009,.016),.003)
-            pod(black,(s*.749,.653,2.155),(.14,.112,.087),24)
-            for x,y,z in ((.695,.694,2.245),(.801,.698,2.232),(.747,.596,2.245)):
-                tube(black,(s*x,y,z-.092),(s*x,y,z),.056,28)
-                tube(red,(s*x,y,z),(s*x,y,z+.008),.046,28)
         if b.key == 's13drift':
             # Three recessed projector barrels in each smoked rectangular housing.
             for x,z,r in ((.374,-2.033,.036),(.485,-2.014,.041),(.603,-1.979,.043)):
@@ -196,16 +182,15 @@ def build(directory):
                     (.798,.577,-2.012),(.873,.582,-1.964))]
             rail(black,path,.027,12,normal=(0,1,0))
             rail(led,[(x,y+.013,z-.022) for x,y,z in path],.012,8,normal=(0,1,0))
-        if b.key in ('huayra','zonda'):
+        if b.key == 'huayra':
             # Black bezels follow the rising fender. The light face tilts up and forward.
-            lenses = ((.665,.553,-2.033,.058),(.746,.6,-1.93,.044),(.798,.645,-1.84,.033)) if b.key=='huayra' else (
-                (.623,.543,-2.104,.046),(.723,.534,-2.082,.044),(.682,.6,-1.984,.045))
+            lenses = ((.665,.553,-2.033,.058),(.746,.6,-1.93,.044),(.798,.645,-1.84,.033))
             for x,y,z,r in lenses:
                 pod(black,(s*x,y-.018,z+.043),(r*1.39,r*1.29,r*2.25),24)
                 for mat,radius,depth in ((nickel,1,.054),(dark,.89,.057),(led,.68,.06)):
                     tube(mat,(s*x,y,z),(s*x,y+depth*.61,z-depth*.79),r*radius,24)
     x,y,z = b.spec['exhaustX'], b.spec['exhaustY'], b.tail-b.spec['exhaustInset']
-    if b.key in ('huayra','zonda'):
+    if b.key == 'huayra':
         outlets = [(s*x,y+d*.052,.048) for s in (-1,1) for d in (-1,1)]
     elif b.key == 'centenario':
         outlets = [(s*x,y,.05) for s in (-1,0,1)]
