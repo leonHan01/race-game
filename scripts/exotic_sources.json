@@ -78,14 +78,6 @@
       "sha256": "428ffb63eea532ba89af61e7ae5ff6d87b87aec4cf158e3a65fbf829717cbcbf"
     }
   },
-  "s13drift": {
-    "file": "silvia-s13.glb",
-    "author": "IVA",
-    "original": "W1ZZERZ (https://sketchfab.com/W1ZZERZ)",
-    "source": "https://sketchfab.com/3d-models/nissan-silvia-s13-7776c73c55f246849e291e3fd47f0305",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-088/7776c73c55f246849e291e3fd47f0305.glb",
-    "sha256": "6a6a10ba9cf07e5b9a6830aa2dbdcc41c323276b5eb680ef7a6578c6cadf9849"
-  },
   "huayra": {
     "file": "huayra.glb",
     "author": "unleasharun",
@@ -188,15 +180,6 @@
     "source": "https://sketchfab.com/3d-models/mclaren-570s-6b49b629d1b64b3ca85f15b89679d383",
     "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-095/6b49b629d1b64b3ca85f15b89679d383.glb",
     "sha256": "baec12c011b2c237f1a369c7a6f4eafa42abcdc319fa0c4e291638e9bbc2e3c0",
-    "touring": true
-  },
-  "dbs": {
-    "file": "dbs.glb",
-    "author": "PhotoCanon",
-    "original": "Alexander Chen (https://sketchfab.com/AlexanderChen394)",
-    "source": "https://sketchfab.com/3d-models/aston-martin-dbs-0e75a0df3a284feb9fbc143febc0aec4",
-    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-089/0e75a0df3a284feb9fbc143febc0aec4.glb",
-    "sha256": "d3f92c92dae8d5defca828a6ee79b7886aaea96ee83f7b43d598578f049d2233",
     "touring": true
   },
   "r35nismo": {

@@ -24,28 +24,28 @@ export function railBounds(vehicle: VehicleDefinition) {
 
 /** Project the body onto the rail normal and locate the touching end along
  * the rail. Yaw is the visible body angle relative to the road, even in reverse. */
-export function railFootprint(vehicle: VehicleDefinition, yaw = 0, lane = 1) {
+export function railFootprint(vehicle: VehicleDefinition, yaw = 0, lane = 1, scale = 1) {
   const { halfWidth, nose, tail, radius } = railBounds(vehicle);
-  if (vehicle.mode !== 'car') return { extent: radius, along: 0 };
+  if (vehicle.mode !== 'car') return { extent: radius * scale, along: 0 };
   const outward = -Math.sin(yaw) * (lane < 0 ? -1 : 1), forward = Math.cos(yaw);
   const length = outward > 0 ? nose : tail;
   const extent = Math.abs(forward) * halfWidth + Math.abs(outward) * length;
   // A flush door or bumper touches along a face, not just at one corner.
   const along = Math.abs(outward) < .001 || Math.abs(forward) < .001 ? 0
     : Math.sign(outward) * length * forward - Math.sign(forward) * halfWidth * outward;
-  return { extent, along };
+  return { extent: extent * scale, along: along * scale };
 }
 
 export function railLimit(track: Track, body: RailBody, road: { heading: number; lane: number }) {
   const yaw = body.heading + body.driftAngle - road.heading;
-  return Math.max(0, track.boundaryEdge - railFootprint(body.vehicle, yaw, road.lane).extent);
+  return Math.max(0, track.boundaryEdge - railFootprint(body.vehicle, yaw, road.lane, track.vehicleScale).extent);
 }
 
 /** Re-evaluate the car's projected width at each swept step on a bend.
  * Aircraft and explicit circular sweeps can still pass a fixed radius. */
 export function moveWithinTrack(track: Track, position: TrackPoint, vx: number, vz: number, dt: number,
   body: RailBody | number, referenceDistance: number, previousHeading?: number) {
-  const radius = typeof body === 'number' ? body : railBounds(body.vehicle).radius;
+  const radius = typeof body === 'number' ? body : railBounds(body.vehicle).radius * track.vehicleScale;
   const safe = Math.max(0, track.boundaryEdge - radius);
   const frame = track.sample(referenceDistance);
   // A point inside this known road cross-section is already safe; avoid another
@@ -74,7 +74,7 @@ export function moveWithinTrack(track: Track, position: TrackPoint, vx: number, 
   // into the rail this tick is a real contact and can coincide with a gate.
   const startRoad = road;
   const correctedStart = constrain() && (typeof body === 'number' || previousHeading === undefined ||
-    Math.abs(startRoad.lane) + railFootprint(body.vehicle, previousHeading - startRoad.heading, startRoad.lane).extent
+    Math.abs(startRoad.lane) + railFootprint(body.vehicle, previousHeading - startRoad.heading, startRoad.lane, track.vehicleScale).extent
       > track.boundaryEdge + 1e-8);
   const startX = position.x; const startZ = position.z;
   // A long update must not tunnel through the outside of a bend and land on a

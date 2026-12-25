@@ -35,14 +35,14 @@ function markBend(track: Track, at: number, sections: RouteSections) {
 // pass between two samples. Only predict a short part of an AI lane change.
 function trafficInPath(race: Race, lane: number, ahead: number, time: number, dt: number, speed: number) {
   if (race.airborne) return false;
-  const body = vehicleBody(race.vehicle);
+  const body = vehicleBody(race.vehicle, race.track.vehicleScale);
   for (const car of race.opponents.cars) {
     if (!car.active || car.finishTime !== null || car.fall || car.airborne || isMixedAircraft(car.vehicle)) continue;
     let gap = car.distance - race.distance;
     if (race.track.closed) gap -= Math.round(gap / race.track.length) * race.track.length;
     if (gap < 0) continue;
     const closing = speed - car.speed;
-    const other = vehicleBody(car.vehicle);
+    const other = vehicleBody(car.vehicle, race.track.vehicleScale);
     const length = body.halfLength + other.halfLength;
     const separation = gap + car.speed * time - ahead;
     if (separation > length || separation + Math.max(0, closing) * dt < -length) continue;
@@ -66,7 +66,7 @@ export function routeSignal(race: Race, reach: number, sections?: RouteSections)
   let lane = race.lane, heading = race.heading, travel = race.travelHeading;
   const alignment = Math.cos(travel - track.headingAt(distance));
   if (alignment <= 0) return 0;
-  const limit = track.boundaryEdge - vehicleClearance(vehicle);
+  const limit = track.boundaryEdge - vehicleClearance(vehicle) * track.vehicleScale;
   const wet = rainGrip(track.definition, race.motorized && race.rain, speed);
   const braking = vehicle.braking * Math.sqrt(track.definition.grip) * wet;
   // Reaction time plus the stopping distance expressed in seconds at current speed.

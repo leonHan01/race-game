@@ -1,0 +1,50 @@
+RC vehicle mesh credits
+Modifications by the race-game project in Blender. Product photographs are visual references only.
+
+kyoshowrc — Subaru Impreza GD WRC 2001 Obj
+bastien (https://sketchfab.com/bastien)
+https://sketchfab.com/3d-models/subaru-impreza-gd-wrc-2001-obj-aaa746305b8c415ea1a336d63c143f5f
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+2001 GD shell and interior fitted to the 2002 RC wheelbase, new wheels, lamps and rally graphics.
+
+infraction — Lowpoly Ford F100 - No Textures
+Barbo (https://sketchfab.com/barbo-autos)
+https://sketchfab.com/3d-models/lowpoly-ford-f100-no-textures-8168ee85cf044d7ab0f7b5164da98460
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+F100 cabin and glass reshaped for the custom wide street truck body.
+
+traxxasudr — '95 Ford F-150 prerunner baja truck
+moto man 135 (https://sketchfab.com/csharp122705)
+https://sketchfab.com/3d-models/95-ford-f-150-prerunner-baja-truck-973a0057707345d78a818f4c8fde82d4
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Simplified prerunner seats and spare wheel centres fitted to a custom desert racer.
+
+fmsfj45 — Toyota FJ45 '85 pickup 1/10 scale
+Lucifer scale RC
+https://pinshape.com/items/106616/
+Creative Commons Attribution (CC BY) — see Pinshape listing
+Decimated cab, fenders, bed, roof and fittings. Shortened overhang, rebuilt doors, lights and running gear.
+
+miniz787 — Le Mans Prototype
+mudkipz321 (https://sketchfab.com/mudkipz321)
+https://sketchfab.com/3d-models/le-mans-prototype-8f711f4dc62648fb8b9d5b3c6c1ec931
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Headlamp inserts from a Le Mans prototype, rescaled for a new 787B shell, canopy and wing built using Kyosho measurements and photographs.
+
+tt02delta — FREE Lancia Delta HF Integrale evo 2
+TARANTULA (https://sketchfab.com/begemot.988888)
+https://sketchfab.com/3d-models/free-lancia-delta-hf-integrale-evo-2-85614131e0dc4613a948472aaa935fc7
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Simplified Delta Evo 2 body, adjusted wheel openings, new wheels, interior and rally graphics.
+
+wpld14 — Kei Truck
+grs (https://sketchfab.com/sgrosjean)
+https://sketchfab.com/3d-models/kei-truck-13dc5e2aad2e4d00af57e8d99d7095e9
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Kei truck cab, seats and bed fitted to D14 proportions with new doors, lighting and running gear.
+
+mf01bug — Volkswagen beetle
+Angelos Gkanias (https://sketchfab.com/gkaniasag)
+https://sketchfab.com/3d-models/volkswagen-beetle-83276f21bd9c41e196c474350b43efb0
+CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Simplified Beetle shell with new rally lighting, tyres, trim and number 217 graphics.

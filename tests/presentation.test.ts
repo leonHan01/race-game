@@ -1550,7 +1550,8 @@ test('jump cameras keep the horizon fixed and soften landing at all paint rates'
 
 test('the renderer disconnects tyre marks during flight and reconnects only on contact', () => {
   const race = new Race(new Track(getStage('meadow'))); race.phase = 'racing';
-  const view = cameraHarness(race.track); const intensities: number[] = [];
+  const view = cameraHarness(race.track, race); const intensities: number[] = [];
+  Object.assign(view.car, { vehicle: race.vehicle });
   Object.assign(view, { skidMarks: { update(_left: unknown, _right: unknown, intensity: number) { intensities.push(intensity); } } });
   race.speed = 30; race.handbrake = true; race.driftAngle = 0.7;
   const timeline = new RaceTimeline(race);

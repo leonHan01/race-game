@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { roadAssetPath, roadSpec } from '../src/content/vehicles.ts';
-import { showroomModels } from '../src/ui/showroom-catalog.ts';
-import { locallyApproved } from '../src/ui/showroom-flags.ts';
+import { showroomModels, showroomPaths } from '../src/ui/showroom-catalog.ts';
+import { keepOriginalCockpit, satisfactionStore } from '../src/ui/showroom-flags.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { Driver, driverSeat } from '../src/render/driver.ts';
 import { bayLayout } from '../src/render/showroom-bays.ts';
@@ -45,10 +45,12 @@ test('the steering rim and gloves clear the dashboard through both locks', async
       return (v: THREE.Vector3, out: THREE.Vector3) =>
         out.set((v.x*c+v.y*s-.158)/.049,(v.y*c-v.x*s)/.062,v.z/.051);
     }));
-  for (const v of showroomModels.filter(v => v.mode === 'car')) {
+  for (const [i,v] of showroomModels.entries()) {
+    if (v.mode !== 'car') continue;
     const key = v.velocity ? v.id : v.edition ?? v.id;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const cockpit = showroomPaths[i].model.id + '/' + key;
+    if (seen.has(cockpit)) continue;
+    seen.add(cockpit);
     const {vehicle,root} = await model(v.id);
     const driver = new Driver(vehicle);
     root.position.y = -(vehicle.suspension?.radius ?? 0);
@@ -100,11 +102,13 @@ test('local approval protects all paint variants of the same cockpit', async t =
     else Reflect.deleteProperty(globalThis,'localStorage');
   });
   Object.defineProperty(globalThis,'window',{configurable:true,value:{}});
+  const records = new Map([['dustline-showroom-satisfied','["mustanggt3","amgbull"]']]);
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
-    getItem: (key:string) => key === 'dustline-showroom-satisfied' ? '["mustanggt3","amgbull"]' : null,
+    getItem: (key:string) => records.get(key) ?? null,
+    setItem: (key:string,value:string) => records.set(key,value),
   }});
-  for (const id of ['mustanggt3','mustang63','mustang64','amgblk']) assert.ok(locallyApproved(id),id);
-  assert.ok(!locallyApproved('jetv8'));
+  for (const id of ['mustanggt3','mustang63','mustang64','amgblk']) assert.ok(keepOriginalCockpit(id),id);
+  assert.ok(!keepOriginalCockpit('jetv8'));
   const {vehicle,root} = await model('mustang64');
   const driver = new Driver(vehicle);
   const body = root.getObjectByName('mustanggt3_body')!;
@@ -115,6 +119,10 @@ test('local approval protects all paint variants of the same cockpit', async t =
   const trim = body.children.find(m => m instanceof THREE.Mesh && m.material.name === 'Graphite') as THREE.Mesh;
   const stock = new THREE.Raycaster(new THREE.Vector3(-.372,1,-.36),new THREE.Vector3(0,-1,0));
   assert.ok(stock.intersectObject(trim,false).some(hit => hit.point.y>.75 && hit.point.y<.79));
+  assert.equal(records.size,1);
+  const saved = await satisfactionStore().save('p911',true);
+  assert.ok(saved.has('p911') && !keepOriginalCockpit('p911'));
+  assert.ok(keepOriginalCockpit('mustang63'));
   disposeObject(driver.mesh);
   disposeObject(root);
 });

@@ -6,6 +6,7 @@ from __main__ import (tube, box, rail, rings, slab, steps, lettering, round_opti
                       white, ruby, red, rubber, lamp)
 from math import pi, sin, cos
 from blender_utv import seat
+from blender_trail_trim import desert_net
 import bmesh
 
 sides = (-1, 1)
@@ -16,21 +17,22 @@ def body():
     if b.key=='cobra':
         import blender_cobra
         return blender_cobra.body()
+    if b.key=='scorpion':
+        import blender_scorpion
+        return blender_scorpion.body()
     key,paint = b.key,b.paint
     single,truck,trail,v8 = [key == k for k in ('gecko','behemoth','wildcat','raptor')]
     # Width, roof crown, fore and aft header positions, nose width and number.
     w,h,f,a,n,num = {
-        'scorpion':(.747,1.371,-.325,.512,.457,'06'),
-        'raptor':(.694,1.259,-.059,.412,.415,'88'),
-        'gecko':(.447,1.243,-.235,.472,.355,'11'),
-        'behemoth':(.754,1.539,-.189,.612,.689,'63'),
-        'wildcat':(.745,1.387,-.248,.569,.611,'52')
+        'raptor':(.694,1.28,-.272,.588,.415,'88'),
+        'gecko':(.447,1.243,-.316,.492,.355,'11'),
+        'behemoth':(.754,1.539,-.112,.631,.689,'63'),
+        'wildcat':(.745,1.347,-.207,.592,.611,'52')
     }[key]
     # A tight upper hoop over the single bucket, a broad flat brow on
     # the three-axle frame and sloping shoulders on the two-seat racers.
-    roof = w*{'scorpion':.803,'raptor':.772,'gecko':.79,
+    roof = w*{'raptor':.826,'gecko':.864,
               'behemoth':.895,'wildcat':.827}[key]
-    ultra4 = key=='scorpion'
     tips = b.tail-.096
     b.belt(black,[(.01,.73*w,-.79,.752),(.139,w,-.641,.651),(.221,w*.96,-.592,.613)],.026)
     box(black,(0,.57 if single else .643,-.566),(1.75*w,.21,.188),.044)
@@ -47,14 +49,14 @@ def body():
             return [(s*x,y,z) for x,y,z in points]
         rail(paint,path((w,.114,-.462),(w,.274,-.584),(.937*w,.672,-.635),
                         (roof,h-.094,f-.063),(roof,h,f),(.98*roof,h,a-.037),
-                        (roof,h-.045,a+.046),(w,.772,.605),(w,.15,.518)),.044,12)
+                        (roof,h-.045,a+.046),(w,.772,.605),(w,.15,.518)),.036 if not truck else .042,12)
         tube(black,(s*roof,h-.056,a),(-s*.88*w,.441,.594),.036,10)
         rail(black,path((.376,.096,-b.base),(w,.079,-.529),
                         (w+.051,.091,.459),(.385,.277,b.base)),.058,10)
-        mid, aft = (-.018,-.012) if single or ultra4 else (.027,.018)
+        mid, aft = (-.018,-.012) if single else (.027,.018)
         rail(paint,path((.936*w,.656,-.635),(w+mid,.487,-.086),(w+aft,.598,.349),(w,.759,.614)),.032,10)
         tube(paint,(s*w,.163,-.441),(s*w,.715,.596),.033)
-        if key in ('scorpion','raptor'):
+        if v8:
             # Short triangular gusset tying the side rail into the main
             # hoop. Keep the upper aperture open around the driver.
             slab(alloy,path((w,.631,.406),(w,.754,.609),(w,.533,.582)),
@@ -66,17 +68,27 @@ def body():
             rail(paint,path((w,.137,-.428),(w+.074,.165,-.289),(w+.086,.17,.318),(w,.2,.564)),.027)
             # Folded aluminium door skins mount outboard of the diagonals.
             x = w+.037
-            sill = {'gecko':.636,'raptor':.592,'scorpion':.747}[key]
+            sill = {'gecko':.636,'raptor':.592}[key]
             if not v8:
                 slab(paint,path((x,.674,-.652),(x,sill,-.194),(x,sill+.048,.527),
                                 (x,.215,.503),(x,.168,-.449)),(-s*.022,0,0),.01)
                 rail(black,path((x,.674,-.652),(x,sill,-.194),(x,sill+.048,.527)),.016,7)
             if v8:
+                # Short armour below the exposed X and a second rail that
+                # climbs past the seats into the rear shock bridge.
+                slab(black,path((w+.009,.497,-.57),(w+.009,.198,-.024),
+                         (w+.009,.153,-.017),(w+.009,.157,-.457)),(-s*.024,0,0),.005)
+                rail(paint,path((w,.164,-.441),(w+.042,.145,-.136),
+                          (w+.033,.305,.474),(.581,.833,.913),(.49,1.02,1.448)),.028)
+                tube(paint,(s*roof,h-.025,a),(s*.571,.835,.918),.03)
+                rail(paint,path((roof,h-.01,f),(.644,1.157,-.496),
+                               (.692,.818,-.694),(.552,.648,-1.196)),.028)
                 # Open V8 frame. Weld the diagonals to the hoop and rear tower.
                 tube(paint,(s*w,.155,.515),(s*.49,b.tower+.056,b.base-.102),.038)
                 tube(paint,(s*w,.718,.605),(s*.49,b.tower+.056,b.base-.102),.032)
                 tube(paint,(s*w,.155,.515),(s*.604,1.153,.556),.036)
             elif single:
+                desert_net(s,.66,h-.014,(-.601,f),(.483,.394),.422,.046)
                 # A shallow fin links the roof to the fan deck. Leave the
                 # service bay open between the triangulated rails below it.
                 slab(paint,path((roof+.023,h+.017,a-.103),(.409,1.292,.692),
@@ -91,20 +103,6 @@ def body():
                 slab(black,path((.438,1.246,.866),(.438,1.221,1.239),
                                 (.438,1.054,1.179),(.438,1.041,.904)),(-s*.018,0,0),.008)
                 lettering(num,.165,white,lambda u,v:(s*.442,1.136+v,1.043-s*u))
-            else:
-                # The rear sail follows the roof taper, leaving the bucket open.
-                end = 1.243
-                # Wrap the rear of the door up behind the hoop. Fold the
-                # lower edge inboard ahead of the rear tyre at full lock.
-                slab(paint,path((roof+.023,h+.017,a-.103),(roof+.023,h-.135,end),
-                                (.604,.768,.855),(w,.701,.638),(x,sill+.024,.403)),
-                     (-s*.024,0,0),.008)
-                slab(paint,path((x,.17,.473),(x,sill+.048,.469),(.604,.768,.855),
-                                (.581,.592,.963),(.641,.331,.718)),(-s*.019,0,0),.006)
-                rail(black,path((roof+.023,h-.135,end),(.604,.768,.855),(.641,.331,.718)),.018)
-                for j in range(3):
-                    y=.448+.070*j
-                    rail(alloy,path((x+.001,y,.466),(.699,y+.083,.667)),.008,6)
             for j in range(4):
                 z = -.387+j*.209
                 tube(nickel,(s*x,.267,z),(s*(x+.009),.267,z),.009,6)
@@ -113,10 +111,24 @@ def body():
                             (w,.154,.481),(w,.164,-.458)),(-s*.048,0,0),.014)
             slab(paint,path((w+.019,.571,-.509),(w+.019,.418,-.086),(w+.019,.639,.479),
                             (w+.019,.283,.408),(w+.019,.194,-.438)),(-s*.023,0,0),.008)
+        if trail:
+            # High swept rear edge and a split sill on the sport side-by-side.
+            def blade(mat,x,contour):
+                slab(mat,[(s*x,y,z) for z,y in contour],(-s*.032,0,0),.007)
+            blade(black,.782,[(-.627,.706),(-.061,.567),(.658,.832),
+                              (.542,.214),(.326,.134),(-.452,.141)])
+            blade(paint,.791,[(-.596,.678),(-.019,.531),(.562,.751),
+                              (.291,.262),(-.398,.189)])
+            blade(black,.798,[(-.55,.608),(-.075,.486),(.058,.292),(-.319,.503)])
+            for j in range(3):
+                z = -.503+j*.095
+                blade(paint,.805,[(z,.573-j*.024),(z+.043,.56-j*.024),(z+.173,.423-j*.042)])
+            rail(black,path((.781,.71,-.624),(.786,.571,-.058),(.782,.83,.653),
+                       (.684,.942,1.331)),.018)
         # Folded toe box and rocker armour.
         slab(black,path((w*.87,.121,-.947),(w*.87,.478,-.843),(w*.87,.65,-.594),
                         (w*.87,.436,-.324),(w*.87,.123,-.336)),(-s*.079,0,0),.012)
-        x = w+(.048 if trail or truck else .062)
+        x = w+(.071 if trail else .048 if truck else .062)
         slab(black,path((x,.491,.052),(x,.665,.468),(x,.311,.426),(x,.234,.047)),(-s*.042,0,0),.01)
         lettering(num,.217,white,lambda u,v:(s*(x+.002),.413+v,.245-s*u))
         for z,y in ((.094,.455),(.415,.593),(.375,.33),(.086,.288)):
@@ -134,11 +146,7 @@ def body():
             rail(paint,path((.882*w,.68,d*.612),(.488,b.tower+.056,z-d*.102),
                             (.49,b.tower+.047,z+d*.093),(.348,.229,z+.37*d)),.041,10)
             tube(black,(s*.446,.144,d*.674),(s*.49,b.tower,z),.035)
-            if ultra4:
-                # Extend the common tower over the second damper eye.
-                tube(black,(s*.49,b.tower,z),(s*.49,b.tower,z-d*.224),.047)
-                tube(nickel,(s*.425,b.tower,z-d*.202),(s*.555,b.tower,z-d*.202),.018,8)
-            x=.676 if ultra4 else .591
+            x=.591
             for m,lo,hi,r in [(alloy,-.204,.082,.049),(gold,-.219,-.177,.053),(nickel,.059,.091,.049)]:
                 tube(m,(s*x,b.tower+lo,z-.126*d),(s*x,b.tower+hi,z-.126*d),r,12)
             rail(black,path((x,b.tower+.088,z-.126*d),(.56,b.tower+.132,z-.121*d),(.49,b.tower+.053,z)),.014,7)
@@ -164,41 +172,23 @@ def body():
         roof_loops.append([(roof*k*u,h+.064-.047*u**4+dy-.049*(z-.08)**2,z)
                            for dy,t in [(0,1),(-.039,-1)] for u in steps(-t,t,14)])
     rings(paint if single or truck else black,roof_loops)
-    if trail or truck:
-        for z in (f+.051,a-.031):
-            tube(black,(-roof,h+.123,z),(roof,h+.123,z),.026)
+    if truck:
+        # Low rain lip with inset marker lights on the work cab.
+        box(black,(0,h+.024,f-.083),(1.324,.07,.057),.013)
+        for i in range(-2,3):
+            box(amber,(i*.261,h+.024,f-.115),(.071,.026,.011),.005)
+    elif v8:
         for s in sides:
-            rail(black,[(s*.539,h,f),(s*.539,h+.139,f+.037),
-                        (s*.539,h+.139,a-.021),(s*.539,h,a)],.028)
-        if trail:
-            for i in (-2,-1,0,1,2):
-                projector(i*.219,h+.186,f-.055,.093,True)
-        else:
-            for i in range(-3,4):
-                box(amber,(i*.146,h+.091,f-.045),(.087,.054,.084),.011)
-    elif single or v8:
-        count,radius = (3,.104) if single else (6,.082)
-        centre = h+radius+.046
-        tube(black,(-roof,h+.061,f),(roof,h+.061,f),.022)
-        if single:
-            rail(black,[(x,h+dy,f-.074) for x,dy in [
-                (-roof,.029),(-.36,.211),(-.35,.241),(-.321,.269),(.321,.269),
-                (.35,.241),(.36,.211),(roof,.029)]],.013)
-            for s in sides:
-                tube(black,(s*.35,h+.034,f+.135),(s*.359,h+.226,f-.073),.013)
-        for i in range(count):
-            x = (i-(count-1)/2)*radius*2.24
-            tube(black,(x,h+.027,f),(x,centre,f),.021)
-            projector(x,centre,f-.068,radius,single)
-            if single:
-                tube(amber,(x,centre,f-.085),(x,centre,f-.089),.075,20)
-    elif ultra4:
-        tube(black,(-roof,h-.027,f-.043),(roof,h-.027,f-.043),.032)
+            rail(paint,[(s*(roof+.018),h-.094,f-.067),(s*(roof+.044),h+.024,f),
+                        (s*(roof+.044),h+.028,a-.069),(s*roof,h-.039,a+.046)],.026)
+        tube(paint,(-roof,h,f-.072),(roof,h,f-.072),.024)
     else:
-        box(black,(0,h-.046,f-.054),(roof*1.782,.092,.098),.016)
+        # A recessed visor leaves the roof line clear on the single seater.
+        span = roof*.91
+        box(black,(0,h-.046,f-.054),(2*span,.071,.093),.013)
         for i in range(-8,9):
-            box(amber if abs(i)>6 else led,(i*roof*.098,h-.045,f-.108),
-                (.041,.028,.011),.004)
+            box(amber if abs(i)>6 else led,(i*span/9,h-.045,f-.104),
+                (span*.084,.024,.011),.003)
     front(n)
     rear(tips)
 
@@ -280,23 +270,9 @@ def front(w):
     z = -b.nose+.113
     low = key=='gecko'
     heavy = key in ('wildcat','behemoth')
-    y = {'scorpion':.786,'raptor':.694}.get(key,.455 if low else .723 if heavy else .535)
+    y = {'raptor':.694}.get(key,.455 if low else .723 if heavy else .535)
     stations = [(z,.84*w,y),(z+.063,w,y+.057),(-b.base,w*1.06,y+.102),
                 (-.887,w*1.098,.704),(-.682,w*.937,.717)]
-    if key=='scorpion':
-        stations = [(z,.84*w,y),(z+.063,w,y+.057),(-b.base,.376,y+.102),
-                    (-b.base+.285,.379,y+.063),(-.887,.446,.704),(-.682,.461,.717)]
-        # Anchor both front wishbones to a boxed, braced centre frame.
-        for s in sides:
-            rail(black,[(s*.344,.116,-.76),(s*.321,-.043,-b.base+.28),
-                        (s*.321,-.043,-b.base-.28),(s*.238,.224,z)],.041)
-            for d in (-1,1):
-                tube(alloy,(s*.321,-.043,-b.base+d*.28),(s*.29,.199,-b.base+d*.18),.047)
-                tube(nickel,(s*.321,-.043,-b.base+d*.28-.052),
-                     (s*.321,-.043,-b.base+d*.28+.052),.054,10)
-        slab(black,[(x,h,z+depth) for x,h,depth in
-                    [(-.279,.202,-.085),(.279,.202,-.085),(.201,-.191,.185),(-.201,-.191,.185)]],
-             (0,-.025,0),.008)
     if heavy:
         # Let the dampers pass outside the bonnet instead of piercing the paint.
         stations = [(z,.84*w,y),(z+.055,w,y+.041),(-b.base-.218,.421,y+.072),
@@ -344,14 +320,6 @@ def front(w):
             rail(alloy,[(i*.054,.33,z-.043),(i*.074,.573,z-.043)],.005,6)
         slab(black,[(x,h,z-.029) for x,h in
                     [(-.273,.706),(.273,.706),(.182,.647),(0,.62),(-.182,.647)]],(0,0,.051),.005)
-    elif key=='scorpion':
-        for x in (-.101,.101):
-            box(black,(x,.584,z-.037),(.199,.201,.031),.009)
-        for x in (-.147,-.054,.054,.147):
-            for level in (.536,.631):
-                tube(alloy,(x,level,z-.046),(x,level,z-.066),.046,12)
-                tube(amber if level>.6 else led,(x,level,z-.066),(x,level,z-.074),.034,12)
-        tube(black,(-.382,.703,z-.055),(.382,.703,z-.055),.023)
     elif key=='behemoth':
         for i in range(6):
             box(alloy,(0,.326+i*.061,z-.039),(.597+i*.026,.014,.023),.003)
@@ -384,14 +352,6 @@ def front(w):
                          for d,h,inner,width in [(z+.012,.69,.409,.701),
                             (z+.184,.863,.432,.919),(-b.base,.922,.427,.962),
                             (-b.base+.30,.884,.439,.93),(-.768,.708,.526,.704)]])
-        elif key=='scorpion':
-            slab(paint,[(s*x,v,z-.017) for x,v in
-                       [(.282,.691),(.322,.794),(.537,.812),(.642,.705)]],(0,0,.297),.014)
-            # Side markers on the outboard returns of the hood, separate
-            # from the two compact four-lamp arrays above the winch.
-            tube(black,(s*.336,.71,z-.025),(s*.564,.716,z-.025),.021)
-            tube(led,(s*.354,.712,z-.044),(s*.537,.717,z-.044),.009,8)
-            tube(alloy,(s*.544,.704,z+.016),(s*.213,.241,z-.037),.027)
         elif key=='gecko':
             projector(s*(half+.124),y-.038,z-.047,.079)
             rail(black,[(s*.441,.684,-1.149),(s*.232,.577,-1.284),
@@ -405,21 +365,9 @@ def front(w):
                         (s*.579,.832,z+.16),(s*.552,.918,-b.base)],.04)
     rail(black,[(-.469,.211,z+.231),(-.358,.193,z-.075),(.358,.193,z-.075),(.469,.211,z+.231)],.046,10)
     slab(silver,[(-.331,.148,z-.074),(.331,.148,z-.074),(.273,-.013,z+.279),(-.273,-.013,z+.279)],(0,-.022,0),.008)
-    # Recovery reel, roller fairlead and a hanging shackle.
-    box(black,(0,.262,z-.087),(.392,.114,.079),.018)
-    for i in range(-9,10):
-        tube(alloy,(i*.013,.279,z-.105),(i*.013+.009,.279,z-.105),.048,10)
-    for dy in (-.025,.025):
-        tube(nickel,(-.114,.244+dy,z-.158),(.114,.244+dy,z-.158),.009)
-    rail(enamel,[(.049*cos(t),.181+.065*sin(t),z-.173) for t in steps(2.21,2*pi+.93,16)],.014)
+    recovery(z)
     if key=='raptor':
         engine()
-    elif key=='scorpion':
-        # Keep each scoop above the crown of the raised race bonnet.
-        for s in sides:
-            box(black,(s*.163,y+.064,-1.114),(.227,.117,.532),.027,.259)
-            box(alloy,(s*.163,y+.134,-1.379),(.203,.081,.037),.008)
-            box(dark,(s*.163,y+.134,-1.402),(.174,.054,.013),.006)
     if heavy:
         for d in b.axles:
             for s in sides:
@@ -430,6 +378,16 @@ def front(w):
                         (.41,-.09),(.859*k,.017),(.941*k,0),(.939*k,-.047),(.398,-.135)]])
                 rings(black,rows)
                 rail(paint,[row[2] for row in rows],.013)
+
+
+def recovery(z):
+    # Recovery reel, roller fairlead and a hanging shackle.
+    box(black,(0,.262,z-.087),(.392,.114,.079),.018)
+    for i in range(-9,10):
+        tube(alloy,(i*.013,.279,z-.105),(i*.013+.009,.279,z-.105),.048,10)
+    for dy in (-.025,.025):
+        tube(nickel,(-.114,.244+dy,z-.158),(.114,.244+dy,z-.158),.009)
+    rail(enamel,[(.049*cos(t),.181+.065*sin(t),z-.173) for t in steps(2.21,2*pi+.93,16)],.014)
 
 
 def engine():
@@ -453,7 +411,7 @@ def engine():
 def spare_rack(z):
     # The spare uses the actual rolling tread, but is fixed to the chassis.
     # Tilt about the lateral axis after turning the outside rim skywards.
-    pitch,level = {'scorpion':(.284,1.116),'raptor':(.121,.976)}[b.key]
+    pitch,level = .208,.976
     depth = z-b.r+.019
     spare = b.link(b.wheel_mesh,b.key+'_cargo',(0,b.r+level,depth))
     spare.rotation_mode = 'YXZ'
@@ -473,8 +431,6 @@ def spare_rack(z):
                 rack(0,b.tw+.013,.083)],.024,6)
     tube(nickel,rack(0,b.tw,0),rack(0,b.tw+.033,0),.071,12)
     tube(alloy,(-.526,.668,z+.007),(.526,.668,z+.007),.031)
-    if b.key=='scorpion':
-        box(red,(0,.704,z+.029),(.485,.039,.031),.006)
 
 
 def twin_fans(z):
@@ -620,17 +576,6 @@ def rear(z):
                 tube(alloy,(s*.438+dx,y-.091+dy,z+.075),(s*.438+dx,y-.091+dy,z+.08),.007,8)
     if b.key=='gecko':
         gecko_cooler(z)
-    elif b.key=='scorpion':
-        # Folded tank guard and diagonal stays under the spare wheel.
-        slab(silver,[(x,h,z+.024) for x,h in
-                   [(-.319,.565),(.319,.565),(.382,.228),(.247,.149),(-.247,.149),(-.382,.228)]],
-             (0,0,-.091),.013)
-        for s in sides:
-            rail(black,[(s*.421,.652,z+.005),(s*.299,.566,z+.054),
-                        (s*.09,.281,z+.061),(s*.09,.137,z+.047)],.019)
-            for x,h in ((.297,.554),(.091,.301),(.321,.247)):
-                tube(nickel,(s*x,h,z+.019),(s*x,h,z+.076),.013,8)
-            tube(black,(s*.187,.394,z+.023),(s*.187,.394,z+.046),.043,16)
     elif truck:
         utility_tail(z)
     else:
@@ -648,34 +593,34 @@ def rear(z):
         lettering(b.key.upper(),.076,white,lambda x,h:(x,.212+h,z+.071))
     tube(black,(-.423,.122,z+.05),(.423,.122,z+.05),.032)
     if truck:
-        # Long utility bed with tie-downs, folded edges and service cases.
-        box(b.paint,(0,.849,1.53),(1.476,.196,1.694),.041)
+        # Ribbed composite dump bed with a rolled lip and recessed latches.
+        box(black,(0,.849,1.53),(1.476,.196,1.694),.041)
         for s in sides:
             for j in range(6):
                 x=s*(.067+j*.109)
                 box(black,(x,.944,1.545),(.059,.028,1.586),.008)
             tube(alloy,(s*.667,1.508,.612),(s*.686,.944,.757),.032)
             # Return the upper bed sides to the tie-down rail.
-            slab(b.paint,[(s*.714,y,z) for y,z in [
+            slab(black,[(s*.714,y,z) for y,z in [
                 (.791,.752),(1.123,.786),(1.112,2.365),(.78,2.352)]],(s*.032,0,0),.009)
-            tube(black,(s*.73,1.122,.783),(s*.73,1.114,2.37),.017,8)
+            box(black,(s*.728,1.129,1.576),(.113,.065,1.644),.016)
+            tube(alloy,(s*.768,.798,.767),(s*.768,.798,2.346),.016)
             for depth in (.928,1.648,2.218):
                 rail(black,[(s*.727,h,depth+d) for h,d in [
-                    (1.121,-.064),(1.165,-.055),(1.165,.055),(1.121,.064)]],.009,6)
-            rail(black,[(s*.752,h,d) for h,d in [
-                (.795,.774),(.826,1.053),(.829,2.075),(.793,2.344)]],.018)
+                    (1.151,-.064),(1.193,-.055),(1.193,.055),(1.151,.064)]],.009,6)
             for j in range(3):
-                d = .83+j*.501
-                slab(black,[(s*.748,h,d+dz) for dz,h in [
-                     (.071,.87),(0,1.061),(.469,1.061),(.398,.87)]],(-s*.011,0,0),.009)
-                for k in range(4):
-                    depth=d+.079*k+.051
-                    slab(b.paint,[(s*.762,h,depth+dz) for dz,h in [
-                         (.052,.867),(0,1.066),(.059,1.066),(.111,.867)]],(-s*.018,0,0),.006)
+                start = .789+.522*j
+                def rib(t,y,x=.772):
+                    return (s*x,y,start+t+(.981-y)*(.48 if j%2 else -.48))
+                slab(dark,[rib(t,y,.754) for t,y in [
+                    (.057,.858),(.057,1.089),(.448,1.089),(.448,.858)]],(-s*.022,0,0),.008)
+                for t in (.033,.475):
+                    tube(black,rib(t,1.105),rib(t,.839),.027)
+                for y in (.862,.895):
+                    tube(alloy,rib(.071,y,.755),rib(.435,y,.755),.006)
+            box(alloy,(s*.777,1.038,2.31),(.037,.123,.088),.009)
+            box(black,(s*.801,1.039,2.31),(.019,.091,.04),.005)
             box(ruby,(s*.766,.816,2.211),(.016,.041,.174),.007)
-            box(alloy,(s*.292,1.053,1.196),(.497,.259,.724),.035)
-            for i in (-1,1):
-                box(black,(s*.292+i*.141,1.074,1.198),(.046,.236,.749),.014)
     elif trail:
         # Upright spare between twin recovery rails.
         y=1.075

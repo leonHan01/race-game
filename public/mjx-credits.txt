@@ -1,0 +1,21 @@
+MJX Hyper Go — Blender adaptations
+Selected meshes from the following Sketchfab works, retrieved via the Objaverse archive.
+All four source meshes are licensed under CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Changes include mesh reduction, alignment, new materials and adaptation to the simulated RC chassis.
+The following are independent adaptations. No factory CAD or endorsement is implied.
+
+14303 — Citroën C3 by klaxoneer https://sketchfab.com/klaxoneer
+https://sketchfab.com/3d-models/citroen-c3-45058edec718498b8cf2b041e254ea3b
+Cabin, wipers, mirrors and windshield profile from an earlier C3. New WRC body and graphics.
+
+14304 — Polo Volkswagen WRC Edition by NDesigns https://sketchfab.com/nussaimnoushathu
+https://sketchfab.com/3d-models/polo-volkswagen-wrc-edition-36e056ed543b425c9e3c08a7376dfce3
+Adapted shell, glass and lamps. Revised aero, wheels and rally graphics.
+
+10306 — Ford Mustang GT 2019 by broawz.n.nove https://sketchfab.com/broawz.n.nove
+https://sketchfab.com/3d-models/ford-mustang-gt-2019-5b737fd21a5f432080ee32b12cf26a37
+Adapted S550 shell, glass, trim and lamps. New front intakes, extractor, wing and stripes.
+
+H12Y+ — Modified off-road Jeep by vijoyanto https://sketchfab.com/vijoyanto
+https://sketchfab.com/3d-models/modified-off-road-jeep-c5a580e890a44ff2bd76b3caa36bb6a5
+Converted spare wheel and interior fittings. New silver body, cage, frame, lights and beadlocks.

@@ -14,7 +14,6 @@
 | [![小米 SU7 Ultra · 02 赤焰 EVAR](../public/editions/su7evar.png)](../public/editions/su7evar.png)<br>小米 SU7 Ultra · 02 赤焰 EVAR | [![小米 SU7 Ultra · 02 赤焰 EVAR 车尾](previews/wraps/su7evar.png)](previews/wraps/su7evar.png) |
 | [![斯巴鲁 BRZ · 12 蓝白星簇](../public/editions/brzstars.png)](../public/editions/brzstars.png)<br>斯巴鲁 BRZ · 12 蓝白星簇 | [![斯巴鲁 BRZ · 12 蓝白星簇 车尾](previews/wraps/brzstars.png)](previews/wraps/brzstars.png) |
 | [![斯巴鲁 BRZ · 冰银街道版](../public/editions/brzsilver.png)](../public/editions/brzsilver.png)<br>斯巴鲁 BRZ · 冰银街道版 | [![斯巴鲁 BRZ · 冰银街道版 车尾](previews/wraps/brzsilver.png)](previews/wraps/brzsilver.png) |
-| [![丰田 GR Supra · 月白 SANYO](../public/editions/suprasanyo.png)](../public/editions/suprasanyo.png)<br>丰田 GR Supra · 月白 SANYO | [![丰田 GR Supra · 月白 SANYO 车尾](previews/wraps/suprasanyo.png)](previews/wraps/suprasanyo.png) |
 | [![丰田 GR Supra GT500 · 39 红白蓝 DENSO](../public/editions/supradenso.png)](../public/editions/supradenso.png)<br>丰田 GR Supra GT500 · 39 红白蓝 DENSO | [![丰田 GR Supra GT500 · 39 红白蓝 DENSO 车尾](previews/wraps/supradenso.png)](previews/wraps/supradenso.png) |
 
 ## GT3 特别涂装

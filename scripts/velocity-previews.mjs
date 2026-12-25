@@ -10,7 +10,7 @@ import { fitVelocityBody } from '../src/render/velocity-body.ts';
 
 const { createCanvas } = createRequire(import.meta.url)('@napi-rs/canvas');
 const rear = process.argv.includes('--rear');
-const sheet = createCanvas(792, 955), contact = sheet.getContext('2d');
+const sheet = createCanvas(792, Math.ceil(VELOCITY_VEHICLES.length / 2) * 191), contact = sheet.getContext('2d');
 const eye = new T.Vector3(-1, .275, rear ? .58 : -.58).normalize();
 const right = new T.Vector3().crossVectors(new T.Vector3(0,1,0),eye).normalize();
 const up = new T.Vector3().crossVectors(eye,right);
@@ -88,8 +88,8 @@ for (const [i,car] of VELOCITY_VEHICLES.entries()) {
   ctx.putImageData(img,0,0);
   const png=createCanvas(528,254), out=png.getContext('2d');
   out.imageSmoothingQuality='high';out.drawImage(canvas,0,0,528,254);
-  // SVJ has a dedicated Blender thumbnail. Keep it when refreshing the sheet.
-  if (!rear && !['svj', 'countach', 's13drift', 'r35nismo'].includes(car.id) && (!process.env.ONLY || process.env.ONLY === car.id)) writeFileSync('public/editions/'+car.id+'.png', png.toBuffer('image/png'));
+  // Keep dedicated Blender thumbnails when refreshing the sheet.
+  if (!rear && !['svj', 'countach', 'r35nismo'].includes(car.id) && (!process.env.ONLY || process.env.ONLY === car.id)) writeFileSync('public/editions/'+car.id+'.png', png.toBuffer('image/png'));
   contact.drawImage(png,(i%2)*396,Math.floor(i/2)*191,396,190);
 }
 if (process.env.SHEET) writeFileSync(process.env.SHEET,sheet.toBuffer('image/png'));

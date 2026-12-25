@@ -23,7 +23,6 @@ const sections: Record<string, [number, number, string][]> = {
   huracan: [[.168,.995,'Forged'],[.356,.993,glass],[.55,.993,'Graphite']],
   jesko: [[.218,.98,glass],[.30,.98,glass],[.535,.978,'Paint_jesko']],
   jeskoabsolut: [[.205,.98,'Graphite'],[.355,.98,glass],[.561,.975,'Graphite']],
-  dbs: [[.51,1,'Graphite'],[.722,.996,glass]],
   // Check clear panes and the edges of the fitted rear quarters on both sides.
   bentleygt3: [[.138,.982,glass],[.138,1.075,glass],[.838,1.062,glass],[1.11,.99,'Graphite']],
   mustanggt3: [[-.119,1.03,'Graphite'],[.77,1.035,'Graphite']],
@@ -39,7 +38,7 @@ const sections: Record<string, [number, number, string][]> = {
   nismogt3: [[.053,1.025,'Graphite'],[.053,1.116,glass],[1.047,1.023,glass]],
   mcgt3: [[1.031,1.103,glass]],
   b6gt3: [[1.185,1.041,glass]],
-  grsupra: [[.891,.97,glass]],
+  xkrgt3: [[.64,1.02,'Graphite'],[1.12,.99,glass],[1.19,1.05,'Paint_xkrgt3']],
   huayra: [[.331,.953,glass],[.524,.944,'Graphite']],
   sesto: [[.49,.889,'Graphite']],
   m570s: [[.259,.951,'Graphite'],[.59,.945,'Graphite']],
@@ -58,7 +57,6 @@ const sections: Record<string, [number, number, string][]> = {
     [1.48,1.035,'Paint_model3'],[1.48,1.19,glass],[1.61,1.151,'Satin trim']],
   morgangt3: [[.54,.94,glass],[.72,.965,glass],[.855,.856,'Graphite'],[.855,1.019,glass],
     [.93,1.006,'Graphite'],[1.077,.942,glass],[1.12,.844,'Paint_morgangt3']],
-  s13drift: [[.81,1.166,'Graphite'],[.63,1.075,'Graphite'],[.84,1.035,glass]],
   amggt: [[.71,.93,'Graphite'],[.71,1.11,glass],[.91,1,glass]],
   amggtcc: [[.71,1.035,glass],[.86,1.035,'Recess'],[.96,1.035,glass],[1.25,1.035,'Recess']],
   p1: [[.14,.96,glass],[.375,.93,'Graphite']],
@@ -75,7 +73,7 @@ const sections: Record<string, [number, number, string][]> = {
 const fixedPane: Record<string,[number,number]> = {
   r35nismo: [.863,1.09], gallardo: [.433,.97], f40: [.615,.931], aventador: [.36,.96],
   huracan: [.356,.993], jeskoabsolut: [.355,.98],
-  dbs: [.722,.996], nismogt3: [.851,1.081],
+  nismogt3: [.851,1.081],
   m570s: [.383,.963], huayra: [.33,.949],
   m4: [.829,1.021], m4clubsport: [.829,1.021], z4gt3: [1.075,.952],
   g6: [1.299,1.331], p7: [1.37,1.105], mega: [1.589,1.373],
@@ -84,15 +82,16 @@ const fixedPane: Record<string,[number,number]> = {
   model3: [1.36,1.126], morgangt3: [1.077,.942],
   a3sport: [1.24,1.14], tlxgt: [1.12,1.11], rcfgt3: [.758,1.07],
   hevo2: [.54,.973],
+  xkrgt3: [1.12,.99],
 };
 
 for (const id of [
-  'r35nismo','gallardo','f40','aventador','huracan','hevo2','jesko','jeskoabsolut','dbs','mustanggt3',
+  'r35nismo','gallardo','f40','aventador','huracan','hevo2','jesko','jeskoabsolut','mustanggt3',
   'm4','m4clubsport','z4gt3','huayra','sesto',
   'g6','p7','gtr','r35zero','grgt3',
   'missionx',
-  'm570s','s13drift','amggt','amggtcc','p1','veyron','senna','a3sport','nismogt3',
-  'z06gt3','m720gt3','rcfgt3','bentleygt3','vantagegt3','grsupra',
+  'm570s','amggt','amggtcc','p1','veyron','senna','a3sport','nismogt3',
+  'z06gt3','m720gt3','rcfgt3','bentleygt3','vantagegt3',
   'kz1r','xkrgt3',
   'slsgt3','rs01','f488gt3','model3',
 ]) {
@@ -110,11 +109,6 @@ for (const id of [
     const ray = new THREE.Raycaster(new THREE.Vector3(eye.x,eye.y,-3), new THREE.Vector3(0,0,1));
     const first = () => ray.intersectObject<Part>(body)[0]?.object.material.name;
     assert.equal(first(),glass,'windscreen');
-    if (id === 's13drift') {
-      ray.ray.origin.set(.25,1,3);
-      ray.ray.direction.set(0,0,-1);
-      assert.equal(first(),glass,'rear screen');
-    }
     for (const side of [-1,1]) {
       ray.ray.direction.set(-side,0,0);
       ray.ray.origin.set(side*2,eye.y,eye.z);

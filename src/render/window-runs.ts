@@ -34,10 +34,10 @@ const windowRuns: Record<string, { post: Run; quarter?: Run; leading?: Run }> = 
   z06gt3: { post: [-.2,.515] }, bentleygt3: { post: [.28,.526] },
   vantagegt3: { post: [.2,.517] },
   xkrgt3: { post: [.19,.507] }, c7gt3r: { post: [-.16,.714] },
-  b6gt3: { post: [.26,.473] }, s13drift: { post: [.06,.563] },
+  b6gt3: { post: [.26,.473] },
   sl300: { post: [.19,.73] }, amgone: { post: [.29,.194] },
   cayman: { post: [.36,.314] },
-  turbo930: { post: [.35,.372] }, dbs: { post: [-.27,.689] },
+  turbo930: { post: [.35,.372] },
   centenario: { post: [.15,.092] }, veneno: { post: [.14,.089] },
   svj: { post: [.1,.111] },
 };

@@ -1,3 +1,4 @@
+import { HOME_STAGE } from './mini-home';
 import { MINI_STAGE } from './mini';
 import { AKAGI } from './akagi';
 import { AKINA } from './akina';
@@ -16,7 +17,7 @@ import { FLIGHT_STAGES } from './flight-stages';
 
 export { MTB_STAGE, MTB_STAGES, getMountainBikeStage } from './mountain-bike-stages';
 
-export type StageId = 'desktop' | GrandPrixId | VelocityCircuitId | CityId | 'akina' | 'akagi' | 'myogi' | 'usui' | 'fir-trail' | 'pine' | 'valley' | 'canyon' | 'alpine' | 'hangar' | 'dome' | 'depot' | 'ridge-descent' | 'meadow' | 'quarry' | 'skyline'
+export type StageId = 'desktop' | 'mini-home' | GrandPrixId | VelocityCircuitId | CityId | 'akina' | 'akagi' | 'myogi' | 'usui' | 'fir-trail' | 'pine' | 'valley' | 'canyon' | 'alpine' | 'hangar' | 'dome' | 'depot' | 'ridge-descent' | 'meadow' | 'quarry' | 'skyline'
   | 'prairie-trail' | 'mesa-trail' | 'dune-trail' | 'harvest-trail' | 'frost-trail'
   | 'bamboo-descent' | 'sunset-descent' | 'maple-descent' | 'canyon-descent' | 'mist-descent'
   | 'jade-serpent' | 'dune-switchbacks' | 'frost-serpent' | 'amber-ridge' | 'basalt-run' | 'highland-crest'
@@ -251,4 +252,4 @@ export const isMountainPass = (stage: StageDefinition) => !!stage.downhill || !!
 export const stageDrop = (stage: StageDefinition) => Math.round(stage.points[0].y - stage.points[stage.points.length - 1].y);
 // Old saves fall back to Pine Ridge even when the catalogue is reordered.
 const defaultStage = STAGES.find(stage => stage.id === 'pine')!;
-export const getStage = (id: unknown): StageDefinition => id === MINI_STAGE.id ? MINI_STAGE : MTB_STAGES.find(stage => stage.id === id) ?? FREE_STAGES.find(stage => stage.id === id) ?? FLIGHT_STAGES.find(stage => stage.id === id) ?? DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? defaultStage;
+export const getStage = (id: unknown): StageDefinition => id === HOME_STAGE.id ? HOME_STAGE : id === MINI_STAGE.id ? MINI_STAGE : MTB_STAGES.find(stage => stage.id === id) ?? FREE_STAGES.find(stage => stage.id === id) ?? FLIGHT_STAGES.find(stage => stage.id === id) ?? DOWNHILL_STAGES.find(stage => stage.id === id) ?? STAGES.find(stage => stage.id === id) ?? defaultStage;

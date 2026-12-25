@@ -1402,7 +1402,7 @@ wing_fit = {
     'nsxgt3':     (.536,-.161,'hook','deep'),
     'kz1r':       (.486,-.101,'blade','round'),
     'exigegt3':   (.561,-.053,'fork','square'),
-    'xkrgt3':     (.426,-.042,'fork','sweep'),
+    'xkrgt3':     (.426,.102,'fork','sweep'),
     'c7gt3r':     (.374,-.124,'blade','sweep'),
     'scg003c':    (.719,-.046,'blade','deep'),
     'venturigt3': (.617,.006,'blade','square'),

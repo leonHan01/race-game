@@ -15,10 +15,10 @@ export function raceSelection(mode: RaceMode, stageId: unknown, vehicleId: unkno
   if (mode === 'mtb') return { stage: getMountainBikeStage(stageId), vehicle: getMountainBike(vehicleId) };
   if (mode === 'mountain') return { stage: offroadStage(stageId), vehicle: getOffroader(vehicleId) };
   const stage = getStage(stageId); const vehicle = getVehicle(vehicleId);
-  if (mode === 'mini') return { stage: MINI_STAGE, vehicle: vehicle.mode === 'car' || vehicle.mode === 'motorcycle' ? vehicle : getVehicle(DEFAULT_CAR) };
+  if (mode === 'mini') return { stage: stage.venue?.kind === 'desk' ? stage : MINI_STAGE, vehicle: vehicle.mode === 'car' || vehicle.mode === 'motorcycle' ? vehicle : getVehicle(DEFAULT_CAR) };
   if (mode === 'flight') return { stage: stage.flight && !stage.freeRoam ? stage : FLIGHT_STAGES[0], vehicle: getAircraft(vehicleId) };
   if (mode === 'downhill') return { stage: stage.downhill ? stage : DOWNHILL_STAGE, vehicle: vehicle.mode === 'longboard' ? vehicle : LONGBOARD };
-  return { stage: stage === MINI_STAGE || stage.bikeTrail || stage.downhill || stage.flight || stage.freeRoam ? getStage('pine') : stage, vehicle: vehicle.mode === 'bicycle' || vehicle.suspension || vehicle.body === 'longboard' ? getVehicle(DEFAULT_CAR) : vehicle };
+  return { stage: stage.venue?.kind === 'desk' || stage.bikeTrail || stage.downhill || stage.flight || stage.freeRoam ? getStage('pine') : stage, vehicle: vehicle.mode === 'bicycle' || vehicle.suspension || vehicle.body === 'longboard' ? getVehicle(DEFAULT_CAR) : vehicle };
 }
 
 export function eventSelection(event: EventId, mode: RaceMode, stageId: unknown, vehicleId: unknown) {

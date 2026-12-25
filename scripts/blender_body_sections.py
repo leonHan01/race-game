@@ -10,6 +10,12 @@ import numpy as np
 # door scallop depth, front channel drop and rear quarter crown (mm).
 # These are shape controls fitted to the reference views, not factory specs.
 SECTIONS = {
+    'miniz787': (1050,0,0,0,0), 'tt02delta': (1350,0,0,0,0),
+    'mf01bug': (1380,0,0,0,0), 'wpld14': (1570,0,0,0,0),
+    'kyoshowrc': (1370,0,0,0,0), 'infraction': (1340,0,0,0,0),
+    'traxxasudr': (1900,0,0,0,0), 'fmsfj45': (1890,0,0,0,0),
+    'mjxh12y': (2020,0,0,0,0), 'mjx10306': (1340,1,5,8,6),
+    'mjx14303': (1420,1,5,5,4), 'mjx14304': (1370,1,4,4,3),
     # Imported bodywork already includes the source model's shoulder and waist.
     'gallardo': (1115,0,0,0,0), 'sesto': (1090,0,0,0,0), 'agera': (1100,0,0,0,0),
     'nsx90': (1147,0,0,0,0), 'sl300': (1232,0,0,0,0), 'zproto': (1270,0,0,0,0),

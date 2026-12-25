@@ -11,6 +11,7 @@ import { aircraftThumbnail } from './aircraft-thumbnail';
 import { FREE_MAP_GROUPS, FREE_MAPS } from '../content/free-maps';
 import { freeName } from '../content/free-roam';
 import type { Race } from '../simulation/race';
+import { NITRO_SPEED_BONUS_KMH } from '../simulation/nitro';
 import { vehicleThumbnail } from './vehicle-thumbnail';
 
 export function freeDistance(metres: number) {
@@ -40,6 +41,7 @@ function vehicleCards(race: Race, group: typeof groups[number]) {
     const chassis = spec ? `轮径 ${Math.round(spec.radius * 2000)} mm · 行程 ${Math.round((spec.bump + spec.droop) * 1000)} mm`
       : `${v.weight} KG`;
     const details = race.isMixed ? `混合竞速 · ${MIXED_SPEED} KM/H`
+      : race.isMini ? `玩具车 · 极速 ${v.topSpeed} KM/H · 氮气 +${NITRO_SPEED_BONUS_KMH} KM/H`
       : flying ? `${v.topSpeed * FLIGHT_SPEED_MULTIPLIER} KM/H`
       : v.engineSound ? `${motorSpecs(v)}<br>${chassis}`
       : `${v.topSpeed} KM/H · ${chassis}`;
@@ -63,7 +65,7 @@ export function vehicleGarage(race: Race) {
   const current = activeGroup(race);
   const title = race.isMini ? '选择玩具车' : race.isMixed ? '选择参赛载具' : race.phase === 'menu' ? '选择载具' : '原地切换载具';
   return `<header class="garage-heading">
-      <div><span class="eyebrow">${race.isMini ? 'DESKTOP GP' : race.isMixed ? 'MIXED RACE' : 'FREE ROAM'}</span><h2>${title}</h2></div>
+      <div><span class="eyebrow">${race.isMini ? race.track.definition.english : race.isMixed ? 'MIXED RACE' : 'FREE ROAM'}</span><h2>${title}</h2></div>
     </header>
     <div class="stage-filters free-categories" role="group" aria-label="载具类别">
       ${garageGroups(race).map((group, i) => `<button data-free-category="${i}" aria-pressed="${group === current}">${group.label}<span>${group.vehicles.length}</span></button>`).join('')}

@@ -43,12 +43,19 @@ test('real menu actions select each event and block changes during play', () => 
   context.ui.onAction('event-race', 'mini');
   assert.equal(context.race.stageId, 'desktop');
   assert.equal(context.race.mode, 'mini');
-  context.settings.miniVehicleId = 'g63';
+  vm.runInContext(ts.transpile(source.slice(source.indexOf('ui.onSelect ='), source.indexOf('input.onDoubleSpace =')),
+    { target: ts.ScriptTarget.ES2022 }), context);
+  context.ui.onSelect('stage', 'mini-home');
+  context.ui.onSelect('vehicle', 'g63');
+  assert.equal(context.settings.miniStageId, 'mini-home');
+  assert.equal(context.track.definition.id, 'mini-home');
+  assert.equal(context.settings.stageId, previous.stage);
   context.ui.onAction('event-race', 'classic');
   assert.equal(context.race.stageId, previous.stage);
   assert.equal(context.race.vehicleId, previous.vehicle);
   context.ui.onAction('event-race', 'mini');
   assert.equal(context.race.vehicleId, 'g63');
+  assert.equal(context.race.stageId, 'mini-home');
   const active = context.race; active.start(); context.ui.onAction('event-race'); assert.equal(context.race, active);
   active.pause(); context.ui.onAction('event-mixed'); assert.equal(context.race, active);
 });

@@ -65,7 +65,7 @@
 
 ## 选择车辆
 
-苍岩山口和芦湾泥地共用 26 款越野车。下表列出游戏内的悬挂调校，车库中的行程为压缩与下垂之和。
+苍岩山口和芦湾泥地共用 28 款越野车。下表列出游戏内的悬挂调校，车库中的行程为压缩与下垂之和。
 
 **福特烈马 R #2069** 位于白顶烈马后面。沿用照片中的配色和 2069 号赛车图案，参考 [MJX H12P 商品图集](https://hobbiesdirect.com.au/products/mjx-rc-hyper-go-ford-bronco-r-baja1000-rc-rock-crawler-electric-brushless-112-scale-rtr-h12p-60751)调整车壳比例。用[正侧面](https://cdn.hobbiesdirect.com.au/fit-in/900x600/products/139966/MJX-H12P.jpg)的轮心距离对齐车顶、轮拱和侧面迷彩，按[正面](https://cdn.hobbiesdirect.com.au/fit-in/900x600/products/139968/MJX-H12P.jpg)制作双排灯组和蓝色拖钩，按[后侧](https://cdn.hobbiesdirect.com.au/fit-in/900x600/products/139965/MJX-H12P.jpg)重建管架。备胎保留照片里的红色防脱圈。在「360° 车辆欣赏」中搜索 `2069` 可查看[车顶正俯视图](../public/showroom/broncor-overhead.webp)，另附[斜俯视图](../public/showroom/broncor-t.webp)。车身尺寸、动力与悬挂采用游戏调校。
 
@@ -139,6 +139,10 @@
 | GECKO 4X4 | 2.172 m | 213 / 293 mm | 单座短轴，适合狭窄石缝 |
 | BEHEMOTH 6X6 | 3.828 m | 237 / 309 mm | 三轴六驱，轴距按最前至最后一轴计算 |
 | COBRA RC | 2.784 m | 365 / 417 mm | 长行程竞技攀爬，适合高低错落的岩石 |
+| WPL D14 铃木 Carry | 1.900 m | 118 / 135 mm | 四驱平头轻卡，后整体桥，适合狭窄小路 |
+| Traxxas UDR Unlimited Desert Racer | 3.150 m | 196 / 299 mm | 橙黑 FOX 沙漠赛车，前独立悬挂、后整体桥，适合高速通过起伏路面 |
+| FMS 丰田 FJ45 | 3.024 m | 118 / 164 mm | 绿白长货斗皮卡，前后整体桥，适合低速穿越 |
+| 美嘉欣 MJX H12Y+ | 2.784 m | 246 / 327 mm | 四驱电动攀爬车，低速扭矩大，适合岩石路面 |
 | WILDCAT XT | 2.878 m | 259 / 329 mm | 双座探险 UTV，适合长途穿越 |
 | TITAN MT | 3.56 m | 385 / 450 mm | 大脚车，适合跨越乱石与沟坎 |
 | ATLAS 110 | 2.95 m | 155 / 205 mm | 长轴远征车，回弹沉稳，适合慢速长坡 |
@@ -146,16 +150,18 @@
 
 ### 双座管架越野车（UTV）
 
-LYNX XR 和下面三款车都采用并排双座、开放式防滚架和独立悬挂。在「山地越野 → 选择车辆」里，三款新车紧跟 LYNX XR。备胎和尾翼是外观部件，操控差异来自车型参数和悬挂调校。
+LYNX XR 和下面三款车都采用并排双座、开放式防滚架和独立悬挂。在「山地越野 → 选择车辆」里，三款车紧跟 LYNX XR。
 
-| [FENNEC RX](previews/fennec-angle.png) | [MANTIS RC](previews/mantis-angle.png) | [VIPER SX](previews/viper-angle.png) |
+| [FENNEC RX](../public/offroad/fennec.png) | [MANTIS RC](previews/mantis-angle.png) | [VIPER SX](../public/offroad/viper.png) |
 | --- | --- | --- |
-| ![27 号橙色沙漠车](../public/offroad/fennec.png) | ![青绿色攀爬车](../public/offroad/mantis.png) | ![93 号紫色竞速车](../public/offroad/viper.png) |
-| 车顶进气口、交叉束带备胎 | 琥珀色顶灯、绞盘、管架半门 | 蜂窝中网、灯带、双层尾翼 |
+| ![27 号沙漠车](../public/offroad/fennec.png) | ![青绿色攀爬车](../public/offroad/mantis.png) | ![93 号竞速车](../public/offroad/viper.png) |
+| 弧形顶架、黄色摆臂、低置货台 | 琥珀色顶灯、绞盘、管架半门 | 下探式尖鼻、上扬后翼子板 |
+
+[同尺度侧视图](previews/trail-profiles.png)上排为 GECKO 4X4 和 FENNEC RX，下排为 VIPER SX 和 WILDCAT XT。图中使用原厂配色。
 
 [前脸和斜前方](previews/vehicle-body.html) · [车轮和侧面](previews/vehicle-wheels.html) · [追车视角](previews/vehicle-chase.html)
 
-离线图册收录了其中 18 款车型。在「360° 车辆欣赏」中可以按品牌查找或直接搜索全部 26 款越野车。
+离线图册收录了其中 18 款车型。在「360° 车辆欣赏」中可以按品牌查找或直接搜索全部 28 款越野车。
 
 ## 姿态与接地
 

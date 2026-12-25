@@ -88,17 +88,19 @@ test('nitro has stronger acceleration and reaches a higher bounded top speed for
 
 test('releasing or exhausting nitro sheds excess speed progressively back to the normal limit', () => {
   for (const empty of [false, true]) {
-    const race = running(250 / 3.6); race.nitro = 100;
+    const race = running();
+    const rated = race.vehicle.topSpeed;
+    race.speed = rated / 3.6; race.nitro = 100;
     for (let i = 0; i < 60; i++) race.update(STEP, boost);
-    assert.ok(race.speed * 3.6 > 310);
+    assert.ok(race.speed * 3.6 > rated + 60);
     if (empty) race.nitro = 0;
     const charge = race.nitro; const speed = race.speed;
     const controls = { ...throttle, nitro: empty };
     race.update(STEP, controls);
-    assert.ok(race.speed < speed && race.speed > speed - 1, 'release must not snap directly to 250 km/h');
+    assert.ok(race.speed < speed && race.speed > speed - 1, 'release must not snap directly to the normal limit');
     assert.equal(race.boosting, false); assert.equal(race.nitro, charge);
     for (let i = 0; i < 180; i++) race.update(STEP, controls);
-    assert.ok(Math.abs(race.speed * 3.6 - 250) < 1e-9);
+    assert.ok(Math.abs(race.speed * 3.6 - rated) < 1e-9);
   }
 });
 

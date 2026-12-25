@@ -1,3 +1,4 @@
+import type { WheelDamage } from './wheel-damage';
 import { hasKerbs, Kerbs } from './kerbs';
 import type { LooseStone } from './loose-stone';
 import { marshMud } from './mud-flats';
@@ -38,6 +39,7 @@ export const axleZ = (spec: OffroadSpec, i: number) => i < 4 ? axle(i) * spec.ha
  * Positive pitch raises the nose, positive roll raises the right side (YXZ).
  * The spring constants are divided by corner mass, so tuning is in Hz and ζ. */
 export class Suspension {
+  private damage?: WheelDamage;
   height = 0;
   pitch = 0;
   roll = 0;
@@ -82,7 +84,7 @@ export class Suspension {
   // In low range the locker routes torque to the tyre that is still loaded.
   traction(front: boolean, rear: boolean, mud: number) {
     let grip = 0;
-    const load = (i: number) => clamp(1 + this.travel[i] / this.spec.droop, 0, 1);
+    const load = (i: number) => this.damage?.wheels[i]?.lost ? 0 : clamp(1 + this.travel[i] / this.spec.droop, 0, 1);
     for (let i = 0; i < this.wheels.length; i += 2) {
       const l = load(i), r = load(i+1);
       const locked = i === 0 ? front : rear;
@@ -178,6 +180,7 @@ export class Suspension {
       if (hit) { hit.x = wx; hit.z = wz; }
       this.ground[i] = this.surface.definition?.offroad
         ? treadHeight(wx, wz, s, c, radius, this.spec.width, sr * cp, contact, this.rocks, hit) : contact;
+      this.ground[i] -= this.damage?.wheels[i]?.drop ?? 0;
     }
   }
 
@@ -187,6 +190,7 @@ export class Suspension {
   }
 
   reset(p: TrackPoint, yaw: number) {
+    this.damage = undefined;
     this.kerbs?.reset();
     this.sink.fill(0);
     this.spin.fill(0);
@@ -202,8 +206,9 @@ export class Suspension {
     this.constrain();
   }
 
-  update(dt: number, p: TrackPoint, yaw: number, forwardAcceleration: number, rightAcceleration: number, speed = 0, effort = 0, course = yaw) {
+  update(dt: number, p: TrackPoint, yaw: number, forwardAcceleration: number, rightAcceleration: number, speed = 0, effort = 0, course = yaw, damage?: WheelDamage) {
     if (dt <= 0) return;
+    this.damage = damage;
     this.kerbs?.decay(dt);
     for (const i of this.wheels) this.previous[i] = this.ground[i];
     this.sample(p, yaw, dt, speed, effort);
@@ -222,7 +227,9 @@ export class Suspension {
       // Balance the tandem about the chassis datum. Scale the entire
       // spring response so a level landing also produces zero pitch torque.
       const share = 1 - axle(i) * (this.spec.middleAxleZ ?? 0) / (2 * halfBase);
-      const support = share * clamp(GRAVITY + omega ** 2 * compression + damper + 1600 * stop ** 2, 0, 78) / this.wheels.length;
+      const spring = damage?.wheels[i]?.collapsed ? .48 : 1;
+      const support = share * clamp(spring * (GRAVITY + omega ** 2 * compression + damper)
+        + 1600 * stop ** 2, 0, 78) / this.wheels.length;
       const hit = this.hits[i];
       if (hit.block) this.rocks.press(hit.block,hit.x,hit.z,course,speed,support*this.wheels.length/GRAVITY,dt);
       lift += support;

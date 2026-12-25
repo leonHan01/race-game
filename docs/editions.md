@@ -28,12 +28,12 @@
 
 [查看涂装的车头与车尾对照图](wraps.md)
 
-冰银街道版和蓝白星簇共享 BRZ 车身。BRZ、月白 GR Supra 和 39 号 GR Supra GT500 各自使用独立车身，详见[厂方尺寸与等比例侧视图](vehicle-dimensions.md)。粉豹和银灰荧光使用独立的轮毂与日行灯配色，保留红色刹车灯。
+冰银街道版和蓝白星簇共享 BRZ 车身。BRZ 和 39 号 GR Supra GT500 各自使用独立车身，详见[厂方尺寸与等比例侧视图](vehicle-dimensions.md)。粉豹和银灰荧光使用独立的轮毂与日行灯配色，保留红色刹车灯。
 
 | 车型 | 车型 | 车型 |
 | --- | --- | --- |
 | [![宝马 M4 GT3 EVO · 粉豹渐变](../public/editions/m4panther.png)](../public/editions/m4panther.png)<br>宝马 M4 GT3 EVO · 粉豹渐变 | [![保时捷 911 GT3 R · 银灰荧光](../public/editions/gt3racid.png)](../public/editions/gt3racid.png)<br>保时捷 911 GT3 R · 银灰荧光 | [![保时捷 911 GT3 R · 911 蓝白蜂巢 ALMOST REAL](../public/editions/gt3rbox.png)](../public/editions/gt3rbox.png)<br>保时捷 911 GT3 R · 911 蓝白蜂巢 ALMOST REAL |
-| [![小米 SU7 Ultra · 02 赤焰 EVAR](../public/editions/su7evar.png)](../public/editions/su7evar.png)<br>小米 SU7 Ultra · 02 赤焰 EVAR | [![斯巴鲁 BRZ · 12 蓝白星簇](../public/editions/brzstars.png)](../public/editions/brzstars.png)<br>斯巴鲁 BRZ · 12 蓝白星簇 | [![丰田 GR Supra · 月白 SANYO](../public/editions/suprasanyo.png)](../public/editions/suprasanyo.png)<br>丰田 GR Supra · 月白 SANYO |
+| [![小米 SU7 Ultra · 02 赤焰 EVAR](../public/editions/su7evar.png)](../public/editions/su7evar.png)<br>小米 SU7 Ultra · 02 赤焰 EVAR | [![斯巴鲁 BRZ · 12 蓝白星簇](../public/editions/brzstars.png)](../public/editions/brzstars.png)<br>斯巴鲁 BRZ · 12 蓝白星簇 |  |
 | [![丰田 GR Supra GT500 · 39 红白蓝 DENSO](../public/editions/supradenso.png)](../public/editions/supradenso.png)<br>丰田 GR Supra GT500 · 39 红白蓝 DENSO | [![斯巴鲁 BRZ · 冰银街道版](../public/editions/brzsilver.png)](../public/editions/brzsilver.png)<br>斯巴鲁 BRZ · 冰银街道版 | [![保时捷 911 GT3 RS · 白色车身 · 蓝色轮毂](../public/editions/gt3rs.png)](../public/editions/gt3rs.png)<br>[保时捷 911 GT3 RS · 白色车身 · 蓝色轮毂](sports.md#保时捷-911-侧面) |
 | [![保时捷 911 GT3 RS · 雾蓝灰 · 香槟金轮毂](../public/editions/gt3rsmist.png)](../public/editions/gt3rsmist.png)<br>[保时捷 911 GT3 RS · 雾蓝灰 · 香槟金轮毂](sports.md#保时捷-911-侧面) | | |
 

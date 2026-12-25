@@ -157,7 +157,6 @@ test('lamp shoulders fair into both wings across vertical and diagonal sections'
   await checkSections(1, .39, [
     ['oryx', 792,769,-1958, 75,0, 12],
     ['jetv8', 880,557,-2107, 0,75, 8],
-    ['suprasanyo', 746,930,1817, 75,0, 10],
     ['laurel', 785,510,-1721, 75,0, 7],
     ['p911', 817,643,1790, 75,0, 10],
     ['g6', 765,1156,2038, 75,0, 8],
@@ -241,7 +240,6 @@ test('lower lamp edges blend into the bumper on both sides at bumper height', as
     ['m4pixel', 690,550,2320, 0,68, 5],
     ['m4gaha', 815,530,2230, 0,68, 9],
     ['nismogt3', 777,687,2240, 68,0, 5],
-    ['suprasanyo', 741,573,1994, 0,68, 6],
     ['kz1r', 876,623,-1878, 48,-48, 11],
     ['vipergt3r', 656,551,2069, 0,68, 7],
     ['laferrari', 732,626,1946, 68,0, 9],

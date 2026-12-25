@@ -6,7 +6,7 @@ import { shapeSideProfile } from './side-profile';
 import { separateCoachNumbers } from './coach-numbers';
 import { fitVelocityBody } from './velocity-body';
 import type { WheelTravel } from './wheel-travel';
-import { prepareCarWheels } from './wheel-finish';
+import { prepareCarWheels, watchCarRim } from './wheel-finish';
 import { shadeCarGlass } from './vehicle-glass';
 import { pressUndertray } from './undertray';
 import { finishLamp, stopIntensity, tailIntensity } from './vehicle-lamps';
@@ -50,22 +50,28 @@ export function roadExhaust(spec: FuelSpec, color?: THREE.ColorRepresentation) {
   return flames;
 }
 
+/** Narrow the steering angle as the turn radius grows at speed. Keep the
+ * countersteer component independent so the tyres still point into a slide. */
+function roadRack(steering: number, driftAngle: number, speed: number, base: number, halfTrack: number) {
+  const limit = Math.atan(1 / (1 / Math.tan(.52) + halfTrack / base));
+  const rack = .3 / Math.hypot(1, speed / 12);
+  return Math.tan(THREE.MathUtils.clamp(-steering * rack - driftAngle * .95, -limit, limit));
+}
+
 /** The hubs are ordered front left, front right, rear left, rear right.
  * Work in the common, isotropically scaled axle frame. Each tyre follows a
  * different rolling radius about the turn centre, also when reversing. */
 export function turnRoadWheels(hubs: THREE.Group[], wheels: THREE.Group[], radius: number,
-  travel: number | WheelTravel, steering: number, driftAngle: number, handbrake: boolean, rearRadius = radius, scale = 1) {
+  travel: number | WheelTravel, steering: number, driftAngle: number, handbrake: boolean, rearRadius = radius, scale = 1, speed = 0) {
   const base = hubs[2].position.z - hubs[0].position.z;
-  const inner = hubs[1].position.x / base;
-  const lock = Math.atan(1 / (1 / Math.tan(.52) + inner));
-  const tangent = Math.tan(THREE.MathUtils.clamp(-steering * .3 - driftAngle * .95, -lock, lock));
+  const tangent = roadRack(steering, driftAngle, speed, base, hubs[1].position.x);
   for (let i = 0; i < 4; i++) {
     const hub = hubs[i];
     const path = 1 + hub.position.x * tangent / base;
     hub.rotation.y = i < 2 ? Math.atan(tangent / path) : 0;
-    if (i >= 2 && handbrake) continue;
-    const distance = typeof travel === 'number' ? travel * path / Math.cos(hub.rotation.y)
-      : travel.distance(hub.position.x * scale, hub.position.z * scale, hub.rotation.y);
+    const held = i >= 2 && handbrake;
+    const distance = typeof travel === 'number' ? (held ? 0 : travel * path / Math.cos(hub.rotation.y))
+      : travel.roll(i, hub.position.x * scale, hub.position.z * scale, hub.rotation.y, held);
     wheels[i].rotation.x -= distance / (i < 2 ? radius : rearRadius);
   }
 }
@@ -157,6 +163,8 @@ export class RoadCar {
         throw new Error('Missing car body or wheel hub');
       }
       if (vehicle.velocity) fitVelocityBody(scene, vehicle);
+      // Identify the tyre before a replay replaces every material with its silhouette.
+      wheels.forEach((mesh, i) => watchCarRim(this.wheels[i], mesh, i));
       const replaced = new Set<THREE.Material>();
       finishCoachwork(scene.getObjectByName(id + '_body')!, id, vehicle.bodyAsset);
       scene.traverse(node => {
@@ -185,9 +193,11 @@ export class RoadCar {
         else if (node.material.name === 'Tinted glass') shadeCarGlass(node.geometry, node.material, vehicle);
       });
       const body = scene.getObjectByName(id + '_body')!;
-      if (!ghost && !body.userData.sartheGT3 && !body.userData.ccRoad) fitLampAssemblies(body,vehicle);
+      // Profile coupés already carry lamps shaped to the fender and its wheel clearance.
+      const fittedLamps = body.userData.sartheGT3 || body.userData.ccRoad || body.userData.profileCoupe;
+      if (!ghost && !fittedLamps) fitLampAssemblies(body,vehicle);
       shapeSideProfile(body,vehicle);
-      if (!ghost && detailed && !body.userData.sartheGT3 && !body.userData.ccRoad) addLampCovers(body,vehicle);
+      if (!ghost && detailed && !fittedLamps) addLampCovers(body,vehicle);
       if (!ghost) finishDoors(body, vehicle);
       if (!ghost) separateCoachNumbers(scene.getObjectByName(id + '_body')!, vehicle);
       replaced.forEach(material => material.dispose());
@@ -240,7 +250,7 @@ export class RoadCar {
 
   update(speed: number, steering: number, driftAngle: number, brake: boolean, handbrake: boolean, dt: number, throttle = false, motion?: WheelTravel) {
     this.needsPaint = false;
-    turnRoadWheels(this.hubs, this.wheels, this.spec.radius, motion ?? speed * dt, steering, driftAngle, handbrake, this.rearAxle.radius);
+    turnRoadWheels(this.hubs, this.wheels, this.spec.radius, motion ?? speed * dt, steering, driftAngle, handbrake, this.rearAxle.radius, 1, speed);
     this.driver?.update((this.hubs[0].rotation.y + this.hubs[1].rotation.y) / 2, driftAngle, speed, brake, throttle, dt);
     if (this.brake) this.brake.emissiveIntensity = brake || handbrake ? stopIntensity : tailIntensity;
   }

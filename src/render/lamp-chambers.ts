@@ -12,7 +12,6 @@ type Chamber = {
 const chambers: Record<string,Chamber> = {
   one1: {pitch:54, heights:[52,170,206,189,71], optics:[[.39,81,47],[.70,104,38]], rear:[24,64,69,67,26]},
   m570s:{pitch:32, heights:[24,110,139,154,65], optics:[[.36,63,34],[.64,79,40]], rear:[27,69,81,70,28]},
-  dbs:  {pitch:22, heights:[19,116,152,142,42], optics:[[.39,70,40],[.67,76,40]], rear:[23,61,74,68,19]},
   r8:   {pitch:15, heights:[-62,-110,-123,-124,-112], optics:[[.38,-62,34],[.64,-64,37]], rear:[]},
 };
 

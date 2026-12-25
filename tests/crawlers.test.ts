@@ -158,6 +158,47 @@ test('winch pulls towards an actual eye, releases on brake, manual release, reco
   assert.equal(race.crawl.anchor,undefined);
 });
 
+test('SCORPION X keeps the spare below the sail and swings both half-doors clear of the tyres', async t => {
+  const vehicle = getOffroader('scorpion');
+  const bytes = readFileSync(new URL('../public/offroad/scorpion.glb', import.meta.url));
+  const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+  t.after(() => disposeObject(scene));
+  const body = scene.getObjectByName('scorpion_body')!;
+  const spare = scene.getObjectByName('scorpion_cargo')!;
+  const roof = new THREE.Box3().setFromObject(body,true).max.y;
+  assert.ok(new THREE.Box3().setFromObject(spare,true).max.y < roof-.14);
+  const open = showroomDoors(scene,vehicle);
+  const { radius, width } = vehicle.suspension!;
+  const triangle = new THREE.Triangle(), centre = new THREE.Vector3(), nearest = centre.clone();
+  for (const [i,side] of ['left','right'].entries()) {
+    const hub = scene.getObjectByName('scorpion_hub'+i)!;
+    assert.ok(hub.children.some(m => m instanceof THREE.Mesh && m.material.name === 'Scorpion lime'));
+    const door = body.getObjectByName('showroom-door-front-'+side)!;
+    const parts = door.children[0].children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
+    const skin = parts.find(m => m.material.name === 'Paint_scorpion')!;
+    assert.ok(skin.geometry.hasAttribute('uv'));
+    assert.ok(skin.geometry.boundingBox!.min.z < -1 && skin.geometry.boundingBox!.max.z < 0);
+    assert.ok(parts.every(m => m.material.name !== 'Graphite'), 'the cage stays fixed');
+    const { index, attributes: {position} } = skin.geometry;
+    for (const amount of [.1,.25,.5,.75,1]) {
+      open(amount,1);
+      scene.updateMatrixWorld(true);
+      // Sweep the rolling radius along the front spindle, including the inner shoulder.
+      for (let j=0; j<index!.count; j+=3) {
+        triangle.setFromAttributeAndIndices(position,index!.getX(j),index!.getX(j+1),index!.getX(j+2));
+        for (const p of [triangle.a,triangle.b,triangle.c]) p.applyMatrix4(skin.matrixWorld);
+        for (const offset of [-.5,-.25,0,.25,.5]) {
+          centre.copy(hub.position);
+          centre.x += offset*width;
+          assert.ok(triangle.closestPointToPoint(centre,nearest).distanceTo(centre) > radius,side+' '+amount);
+        }
+      }
+    }
+  }
+  const hood = body.getObjectByName('showroom-hood')!;
+  assert.ok(hood.children[0].children.every(m => !(m instanceof THREE.Mesh) || m.material.name !== 'Daylight'));
+});
+
 test('COBRA carries the spare below the roof and opens the skins clear of the cage and lights', async t => {
   const vehicle = getOffroader('cobra');
   const bytes = readFileSync(new URL('../public/offroad/cobra.glb', import.meta.url));

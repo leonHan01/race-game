@@ -10,7 +10,7 @@ import { disposeObject } from '../src/render/dispose.ts';
 // Overall width with mirrors deployed. Sources in docs/vehicle-references.md.
 const spans: Record<string, number> = {
   model3: 2089, a6l: 2110, a7: 2118, g6: 2175, su7: 2110, g63: 2187,
-  a3sport: 1984, grsupra: 2026, p911: 2024, aventador: 2265,
+  a3sport: 1984, p911: 2024, aventador: 2265,
   p1: 2144, senna: 2153,
 };
 
@@ -22,8 +22,9 @@ const gridBodies = new Set([
   'venturigt3','tlxgt','b6gt3','mcgt3','slsgt3','vipergt3r','rs01','f488gt3','morgangt3',
 ]);
 
-const exotics = new Set<string>([...EXOTIC_VEHICLES.map(car => car.id), 'svj', 'countach', 's13drift', 'r35nismo']);
-const localModels = new Map(OFFROAD_VEHICLES.filter(car => showroomPhotos(car)?.kind === '改装模型参考')
+const exotics = new Set<string>([...EXOTIC_VEHICLES.map(car => car.id), 'svj', 'countach', 'r35nismo']);
+const localModels = new Map([...OFFROAD_VEHICLES, ...VEHICLES].filter(car =>
+  ['改装模型参考', '游戏模型渲染'].includes(showroomPhotos(car)?.kind ?? ''))
   .map(car => [String(car.id), car]));
 
 function checkModelView(id: string, index: number, cell: string) {
@@ -53,7 +54,7 @@ test('every selectable car is indexed once with its shared body and three refere
     const cells = line.split('|');
     if (gridBodies.has(id) || exotics.has(id) || localModels.has(id)) {
       const car = localModels.get(id) ?? VEHICLES.find(v => (v.edition ?? v.id) === id)!;
-      const file = car.suspension ? 'offroad' : exotics.has(id) ? 'exotics' : 'editions';
+      const file = car.suspension ? 'offroad' : car.electric && localModels.has(id) ? 'electric' : exotics.has(id) ? 'exotics' : 'editions';
       assert.equal(cells[3].trim(), '[' + Math.round((car.suspension ?? roadSpec(car)!).halfBase * 2000) + '](../src/content/' + file + '.json)');
       for (let i = 0; i < 3; i++) checkModelView(id,i,cells[4+i]);
     } else {

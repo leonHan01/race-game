@@ -19,7 +19,7 @@ profiles = {
     'nsxgt3':    (.471,.587,.797,.881,-1.191,.066,1.574,.895,.59),
     'kz1r':      (.49,.611,.779,.848,-1.079,.072,1.411,.84,.552),
     'exigegt3':  (.411,.521,.713,.822,-1.039,.142,1.628,.819,.538),
-    'xkrgt3':    (.563,.648,.85,.888,-.742,.318,1.831,1.232,.612),
+    'xkrgt3':    (.563,.648,.85,.888,-.742,.318,1.895,1.232,.612),
     'c7gt3r':    (.433,.57,.774,.87,-.631,.402,1.715,1.084,.549),
     'scg003c':   (.392,.598,.754,.783,-1.135,.034,1.522,.722,.462),
     'venturigt3':(.457,.567,.745,.797,-1.01,.146,1.534,.861,.557),
@@ -43,7 +43,7 @@ styles = {
     'nsxgt3':    (.297,.043,.017,.218,.232,.12,7,'NSX','bridge'),
     'kz1r':      (.283,.032,.019,.26,.218,.12,16,'ASCARI','pair'),
     'exigegt3':  (.379,.033,.019,.236,.234,.133,12,'LOTUS','pair'),
-    'xkrgt3':    (.31,.019,.021,.328,.225,.134,16,'JAGUAR','claw'),
+    'xkrgt3':    (.31,.019,.021,.328,.225,.134,16,'JAGUAR','split'),
     'c7gt3r':    (.32,.028,.022,.199,.248,.102,8,'CORVETTE','quad'),
     'scg003c':   (.371,.061,.048,.39,.264,.147,12,'SCG','blade'),
     'venturigt3':(.236,.027,.013,.17,.154,.086,16,'VENTURI','block'),
@@ -62,6 +62,9 @@ touring = ('tlxgt','atsvr','b6gt3','mcgt3','xkrgt3')
 mid = ('temerario','nsxgt3','kz1r','exigegt3','scg003c','venturigt3','rs01','f488gt3')
 wings = {}
 for key, profile in profiles.items():
+    # Some archived profiles are no longer in the active edition catalogue.
+    if key not in b.lineup:
+        continue
     spec = b.lineup[key]['spec']
     chord,tuck,rise,channel,sweep,turn,count,name,lamps = styles[key]
     w = spec['bodyWidth']/2
@@ -191,7 +194,6 @@ runs = {
     'grgt3': ((0,.806),(.38,.806),(.782,.824),(.961,.794)),
     'nsxgt3': ((0,.811),(.421,.811),(.732,.824),(.934,.88)),
     'scg003c': ((.338,.646),(.524,.651),(.804,.724),(.96,.748)),
-    'xkrgt3': ((.364,.741),(.563,.79),(.774,.735),(.964,.865)),
     'tlxgt': ((.311,.823),(.58,.852),(.804,.823),(.96,.88)),
     'b6gt3': ((.342,.718),(.559,.715),(.733,.809),(.944,.853)),
     'mcgt3': ((.346,.849),(.535,.863),(.776,.834),(.942,.88)),
@@ -203,8 +205,74 @@ returns = {
     'tlxgt':[(.359,.806),(.506,.709),(.719,.692),(.93,.756)],
     'mcgt3':[(.346,.849),(.562,.621),(.757,.684),(.942,.88)],
     'vipergt3r':[(.358,.831),(.481,.691),(.798,.718),(.952,.759)],
-    'xkrgt3':[(.423,.728),(.657,.674),(.874,.746),(.957,.838)],
 }
+
+
+def xkr_lamp(c,s,clear):
+    # XKR rear and side references: round inboard optic, diagonal hatch
+    # joint and a two-tone lens that continues forward along the quarter.
+    def surface(u,y,h):
+        if u<=1:
+            span = c.fender(c.z)-c.sill
+            v = (y-c.sill)/span
+            # Compensate for the rolled upper edge of the bumper.
+            for _ in range(2):
+                v += (y-c.bumper(1,s*u,v)[1])/span
+            x,_,z = c.bumper(1,s*u,v)
+        else:
+            x,_,z = c.side(s,c.z-2.25*(u-1),y)
+        angle = 1.27*b.ease((u-.48)/.61)
+        return x+s*h*sin(angle),y,z+h*cos(angle)
+
+    def bounds(u):
+        t = max(0,(u-.55)/.59)
+        lo = .686-.017*t
+        hi = .85-.026*t-.149*t**3
+        if u<.46:
+            half = .082*(1-((u-.46)/.092)**2)**.5
+            lo,hi = .768-half,.768+half
+        return lo,hi
+
+    def lens(u,v,h):
+        lo,hi = bounds(u)
+        # Rake only the hatch cut. Keep the outer point and inner circle fixed.
+        rake = .078*b.ease((u-.468)/.08)*b.ease((.925-u)/.375)
+        return surface(u+rake*v,mix(lo,hi,v),h)
+
+    inner = [.46-.092*cos(a) for a in steps(.065,pi/2,12)]+[.485,.51,.53,.545]
+    outer = steps(.555,1,56)+steps(1,1.14,16)[1:]
+    stations = inner+outer
+    # Fold both lips into the paint and cap the two short ends.
+    rim = [(0,-.003),(0,.008),(.045,.013),(.955,.013),(1,.008),(1,-.003)]
+    patch(black,[[lens(u,v,h) for v,h in rim] for u in stations])
+    for u in (stations[0],stations[-1]):
+        patch(black,[[lens(u,v,h) for h in (-.003,.013)] for v in (0,1)])
+    patch(ruby,[[lens(u,v,h) for v,h in ((.045,.013),(.5,.017),(.955,.013))]
+                for u in inner])
+
+    # The white reflector narrows faster than the red lower chamber.
+    # Both rows share the same convex cover and wrap around the body seam.
+    rows = []
+    for i,u in enumerate(outer):
+        lo,hi = bounds(u)
+        # Keep the colour break nearly level until the two bands converge.
+        split = (.762-.021*(u-.55)-lo)/(hi-lo)
+        split = min(split,.88)-max(0,.12-abs(.88-split))**2/.48
+        flute = .0012*(i%2)*b.ease((.98-u)/.14)
+        rows.append([lens(u,v,h) for v,h in (
+            (.045,.013),(.107,.016),(.5*split,.018),(split-.024,.017),
+            (split,.016),(split+.02,.017),(.5*split+.4875,.016+flute),(.955,.013))])
+    for mat,a,d in ((ruby,0,1),(b.red,1,3),(ruby,3,4),(nickel,4,5),(clear,5,7)):
+        patch(mat,[row[a:d+1] for row in rows])
+
+    # Concentric brake ring, polished retaining lip and dished clear centre.
+    def ring(r,h):
+        return [surface(.46+1.08*r*cos(a),.768+r*sin(a),h) for a in steps(0,2*pi,48)]
+    patch(ruby,[ring(.075,.012),ring(.072,.022)])
+    patch(b.red,[ring(.072,.022),ring(.065,.025),ring(.058,.023)])
+    patch(nickel,[ring(.058,.023),ring(.054,.022),ring(.051,.025)])
+    patch(clear,[ring(.051,.025),ring(.044,.028),ring(.026,.022),ring(.011,.024)])
+    b.piece(clear,ring(.011,.024)[:-1],[range(48)])
 
 
 def rear_cluster(m,kind,lamp):
@@ -235,8 +303,6 @@ def rear_cluster(m,kind,lamp):
                         (.971,lower[-1][1]-.06,lower[-1][1]+.059)]),.021,glass if m=='vipergt3r' else ruby)
             light_pipe(lamp,rounded(lower,.34),.036,.009)
             ribbon(nickel,lamp,curve((.581,.763),(.718,.755),(.798,.786),(.859,.795),18),.031,.011)
-        if m=='xkrgt3':
-            oval(lamp,.531,.739,.048,.066,nickel,.033)
         light_pipe(lamp,path,.036,.009 if m!='slsgt3' else .014,.95)
     elif m=='rs01':
         housing(lamp,rounded([(0,.76,.88),(.315,.747,.879),(.585,.573,.883),
@@ -319,10 +385,15 @@ def tail(c,back):
         level=.939
     lettering(name,.049 if len(name)<8 else .038,nickel if m in mid or m in ('g55gt3','atsvr','xkrgt3','morgangt3') else black,
               lambda x,y:back(x,level+1.19*y,.026),2,.0008)
+    if kind=='split':
+        clear = b.material('XKR clear lens','e6e6df',.28,.18)
     for s in sides:
         def lamp(u,v,d):
             return back(s*u,v,d)
-        rear_cluster(m,kind,lamp)
+        if kind=='split':
+            xkr_lamp(c,s,clear)
+        else:
+            rear_cluster(m,kind,lamp)
         if m in ('grgt3','mcgt3','slsgt3','atsvr','g55gt3'):
             insert(lamp,[(.707,.525,.565),(.804,.202,.603),(.945,.194,.593),(.963,.47,.565)],.021)
             for i in range(3):

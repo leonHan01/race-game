@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, ShaderLib, Vector3, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { BodyDamage } from '../src/simulation/body-damage.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
 import type { VehiclePose } from '../src/presentation.ts';
 import type { Controls, Race } from '../src/simulation/race.ts';
@@ -171,4 +172,14 @@ test('paused contacts and rescue jumps do not create connecting tyre marks', () 
   marks.update(new Vector3(8, 0, -103), new Vector3(10, 0, -103), 1, 0.4);
   assert.equal(marks.mesh.geometry.drawRange.count, count);
   marks.mesh.geometry.dispose(); marks.mesh.material.dispose();
+});
+
+test('a missing rear tyre leaves no skid trail even when its axle is loaded', () => {
+  const {race,controls,geometry,step} = carFixture();
+  const damage = new BodyDamage();
+  damage.wall('player',getVehicle('m4'),0,65,.6,.8);
+  Object.assign(race,{damage});
+  controls.brake = true;
+  step(0); step(-1);
+  assert.equal(geometry.drawRange.count,3*6);
 });

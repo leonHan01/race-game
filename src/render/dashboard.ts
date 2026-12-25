@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
-import { locallyApproved } from '../ui/showroom-flags';
+import { keepOriginalCockpit } from '../ui/showroom-flags';
 
 // Bounds of the carbon dash (including the two end caps) in body space.
 // Anchor its windscreen edge. The last station is the new driver-facing lip.
@@ -10,7 +10,7 @@ const racing: Partial<Record<string,Envelope>> = {
   gt3r: [.697,.312,.498,-.688,-.316,-.568],
   vantagegt3: [.682,.305,.486,-.661,-.220,-.312],
 };
-const padded = new Set(['centenario','svj','zproto','r35nismo','s13drift','dbs','r8','agera','rx7fc','m570s','nsx90','sl300']);
+const padded = new Set(['centenario','svj','zproto','r35nismo','r8','agera','rx7fc','m570s','nsx90','sl300']);
 
 export function fitDashboard(body: THREE.Object3D, vehicle: VehicleDefinition) {
   const id = vehicle.velocity ? vehicle.id : vehicle.edition ?? vehicle.id;
@@ -20,7 +20,7 @@ export function fitDashboard(body: THREE.Object3D, vehicle: VehicleDefinition) {
     const y = seat.y-body.position.y;
     bounds = [.592,y-.309,y-.166,seat.z-.55,seat.z-.335,seat.z-.512];
   }
-  if (!bounds || locallyApproved(vehicle.id)) return;
+  if (!bounds || keepOriginalCockpit(vehicle.id)) return;
   const mesh = body.children.find(m => m instanceof THREE.Mesh && m.material.name === 'Graphite');
   if (!(mesh instanceof THREE.Mesh)) return;
   const {index,attributes:{position:p,normal:n}} = mesh.geometry;

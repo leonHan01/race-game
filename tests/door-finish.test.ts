@@ -162,7 +162,7 @@ test('door relief survives mud, decal and clearcoat composition without duplicat
 });
 
 test('the exposed hem has a raised seal and the contact shadow returns on closing', () => {
-  const vehicle = getVehicle('summit');
+  const vehicle = getVehicle('relay');
   const body = buildVehicleBody(vehicle,createVehicleMaterials('#fff','#112'));
   const paint = body.getObjectByName('vehicle-paint') as THREE.Mesh;
   const contact = shaderFor(paint.material).uniforms.doorClosed;

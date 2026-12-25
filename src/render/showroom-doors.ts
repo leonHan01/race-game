@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import { driverSeat, steeringColumn } from './driver';
-import { locallyApproved } from '../ui/showroom-flags';
+import { keepOriginalCockpit } from '../ui/showroom-flags';
 import { cabinDeck, paintedDeck, partition, pathPlane, type CutPath, type Plane } from './showroom-cut';
 import { bayInterior, showroomBays } from './showroom-bays';
 import { cabinTrim, doorTrim } from './showroom-interior';
@@ -17,7 +17,7 @@ function isGullwing(id: string) {
   return id === 'slsgt3' || id === 'huayra' || id === 'sl300';
 }
 
-function doorLayout(vehicle: VehicleDefinition, meshes: THREE.Mesh[], shape?: DoorProfile) {
+export function doorLayout(vehicle: VehicleDefinition, meshes: THREE.Mesh[], shape?: DoorProfile) {
   const id = vehicle.edition ?? vehicle.id;
   const { width, inset, front, back, sill, top, side, panes, posts, clearance } = doorFrame(vehicle, meshes, true);
   // Bound the top edge by the sweep of the side windows, including narrow
@@ -58,8 +58,11 @@ function doorLayout(vehicle: VehicleDefinition, meshes: THREE.Mesh[], shape?: Do
       const pivot = new THREE.Group(), panel = new THREE.Group();
       pivot.name = 'showroom-door-' + (rear ? 'rear-' : 'front-') + (sign < 0 ? 'left' : 'right');
       const wing = isGullwing(id);
-      const hingeZ = outline ? -outline[0].outer[3] : start;
-      pivot.position.set(sign*(wing ? inset : width*.94), wing ? top : sill+(top-sill)*.46, hingeZ);
+      // The 4400's tapered half-door clears the front tyre by swinging
+      // from the vertical hoop behind the driver.
+      const hingeZ = id === 'scorpion' ? end : outline ? -outline[0].outer[3] : start;
+      const hingeX = wing ? inset : id === 'scorpion' ? width+.007 : width*.94;
+      pivot.position.set(sign*hingeX, wing ? top : sill+(top-sill)*.46, hingeZ);
       panel.position.copy(pivot.position).negate();
       pivot.add(panel);
       const opening = { sign, rear, width, sill, belt: side.isEmpty() ? top : side.min.y,
@@ -75,6 +78,24 @@ function doorLayout(vehicle: VehicleDefinition, meshes: THREE.Mesh[], shape?: Do
     }
   }
   return doors;
+}
+
+export function poseDoor(vehicle: VehicleDefinition, door: ReturnType<typeof doorLayout>[number], amount: number) {
+  const id = vehicle.edition ?? vehicle.id;
+  const { pivot, sign, rear, hinge } = door;
+  const scissor = id === 'aventador' || id === 'svj' || id === 'centenario' || id === 'countach' ||
+    ['veneno','one1','amgone','m570s'].includes(id);
+  const butterfly = id === 'p1' || id === 'senna' || id === 'm720gt3' || vehicle.id === 'laferrari';
+  if (rear && id === 'relay') {
+    pivot.position.x = hinge.x + sign*.17*Math.min(1,amount*4);
+    pivot.position.z = hinge.z + .84*amount;
+  } else if (id === 'jesko' || id === 'jeskoabsolut' || id === 'agera') {
+    pivot.position.x = hinge.x + sign*.19*Math.min(1,amount*3);
+    pivot.rotation.set(-amount*1.39,sign*amount*.14,0,'XYZ');
+  } else if (isGullwing(id)) pivot.rotation.z = sign*amount*1.14;
+  else if (scissor || butterfly) {
+    pivot.rotation.set(-amount*1.04,sign*amount*(scissor ? .22 : .64),0,'XYZ');
+  } else pivot.rotation.y = sign * amount * (rear ? .87 : id === 'scorpion' ? -1.04 : 1.04);
 }
 
 // Across the 45 mm return, roll the outer hem inward, then let the
@@ -183,7 +204,7 @@ const steeringTrim: Partial<Record<string,string[]>> = {
   aventador:['Graphite','Forged','Bright rim'], countach:['Bright rim','Forged'],
   cayman:['Graphite'], amggtcc:['Graphite','Recess'], sl300:['Recess'],
   slsgt3:['Graphite','Recess'], vulcan:['Graphite'], a7:['Graphite','Paint_a7'],
-  grsupra:['Graphite','jamb'], grgt3:['Recess'], one1:['Graphite'],
+  grgt3:['Recess'], one1:['Graphite'],
   wrangler318:['Graphite','Forged'], huayra:['Bright rim','Graphite','Recess','Polished chrome','Forged'],
   jetv8:['Graphite'], strata:['jamb'],
   bentleygt3:['Graphite','Forged'], hevo2:['jamb'], atlas:['jamb'], bison:['jamb'], ibex:['jamb'],
@@ -194,7 +215,7 @@ for (const id of ['g63','landcruiser','bronco','wrangler','jimny','defender']) {
 
 function wheelOpening(vehicle: VehicleDefinition, head: THREE.Vector3) {
   const materials = steeringTrim[vehicle.velocity ? vehicle.id : vehicle.edition ?? vehicle.id];
-  if (!materials || locallyApproved(vehicle.id)) return;
+  if (!materials || keepOriginalCockpit(vehicle.id)) return;
   const {y,z,tilt} = steeringColumn(vehicle);
   const scale = vehicle.racer?.driver?.scale ?? 1;
   const cx = head.x, cy = head.y+y*scale, cz = head.z+z*scale;
@@ -381,9 +402,6 @@ export function showroomDoors(root: THREE.Group, vehicle: VehicleDefinition, fra
   });
   const roof = frame?.max.y;
   const raised = new THREE.Box3();
-  const scissor = id === 'aventador' || id === 'svj' || id === 'centenario' || id === 'countach' ||
-    ['veneno','one1','amgone','m570s'].includes(id);
-  const butterfly = id === 'p1' || id === 'senna' || id === 'm720gt3' || vehicle.id === 'laferrari';
   body.updateWorldMatrix(true,false);
   for (const bay of bays) bay.focus.applyMatrix4(body.matrixWorld);
   function move(amount: number, hood = 0, trunk = 0) {
@@ -396,18 +414,10 @@ export function showroomDoors(root: THREE.Group, vehicle: VehicleDefinition, fra
         fixed+(hood ? 0 : hoodCount)+(trunk ? 0 : trunkCount));
       else geometry.setDrawRange(0,original);
     }
-    for (const {pivot,sign,rear,hinge,panel,bounds} of doors) {
+    for (const door of doors) {
+      const {pivot,panel,bounds} = door;
       pivot.visible = split;
-      if (rear && id === 'relay') {
-        pivot.position.x = hinge.x + sign*.17*Math.min(1,amount*4);
-        pivot.position.z = hinge.z + .84*amount;
-      } else if (id === 'jesko' || id === 'jeskoabsolut' || id === 'agera') {
-        pivot.position.x = hinge.x + sign*.19*Math.min(1,amount*3);
-        pivot.rotation.set(-amount*1.39,sign*amount*.14,0,'XYZ');
-      } else if (isGullwing(id)) pivot.rotation.z = sign*amount*1.14;
-      else if (scissor || butterfly) {
-        pivot.rotation.set(-amount*1.04,sign*amount*(scissor ? .22 : .64),0,'XYZ');
-      } else pivot.rotation.y = sign * amount * (rear ? .87 : 1.04);
+      poseDoor(vehicle,door,amount);
       if (frame && (pivot.rotation.x || pivot.rotation.z)) {
         panel.updateWorldMatrix(true,false);
         raised.copy(bounds).applyMatrix4(panel.matrixWorld);

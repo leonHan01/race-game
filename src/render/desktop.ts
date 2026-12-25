@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { BOOK_TUNNELS } from '../content/mini';
+import { BOOK_TUNNELS, MINI_STAGE } from '../content/mini';
 import { startingGrid } from '../simulation/opponents';
 import { SECTORS, type Track } from '../simulation/track';
 import { ribbonGeometry, ROAD_SURFACE_OFFSET } from './road';
-import { tintGeometry } from './vehicle-geometry';
-import { Batch, DeskShade, covers, gold, horizontal, ink, labels, paper, pencils, printAtlas, red, teal } from './desktop-model';
+import { tintGeometry, tube } from './vehicle-geometry';
+import { Batch, DeskShade, covers, gold, horizontal, ink, labels, paper, pencils, printAtlas, red, startLineTiles, teal } from './desktop-model';
 import type { XYZ } from './desktop-model';
+import { calculator, paperPlane, sharpener, startSignals } from './desktop-details';
 import { buildStudy } from './desktop-study';
 
 function pencil(length: number, color: string) {
@@ -91,7 +92,7 @@ function book(width: number, depth: number, index: number) {
   return b;
 }
 
-function tunnels(props: Batch, roofs: Batch) {
+function tunnels(props: Batch, roofs: Batch, width: number) {
   BOOK_TUNNELS.forEach(({ x, z, heading, volumes }, i) => {
     for (let j = 0; j < volumes; j++) {
       const local: XYZ = [x + Math.sin(heading) * 30 * (j - (volumes - 1) / 2), 0, z + Math.cos(heading) * 30 * (j - (volumes - 1) / 2)];
@@ -104,12 +105,18 @@ function tunnels(props: Batch, roofs: Batch) {
             page % 4 === 0 ? '#c7ad8b' : '#ead6b5', [-side * 8.21, .35 + page * .27, 0]);
         }
         if (k === 1 || k === 2 && j % 2 === 0) {
-          volume.box([2.1, .06, 3.7], [-side * 9, 1.95, side * (k * 12 - 18)], pencils[(i + j + k + side) % pencils.length]);
+          volume.box([2.1, .06, 3.7], [-side * 8.4, 1.95, side * (k * 12 - 18)], pencils[(i + j + k + side) % pencils.length]);
         }
-        piers.place(volume, [side * (20.5 + k % 2 * .55), k * 4, 0], .025 * side * (k - 1));
+        piers.place(volume, [side * (width / 2 + 11.5 + k % 2 * .55), k * 4, 0], .025 * side * (k - 1));
       }
-      top.place(book(54, 30, i + j + 1), [0, 12, 0]);
-      if (j === volumes - 1) top.place(book(50, 26, i + 3), [.75, 16, 0], .046);
+      top.place(book(width + 36, 30, i + j + 1), [0, 12, 0]);
+      if (j === volumes - 1) {
+        const cover = book(width + 32, 26, i + 3);
+        cover.illustration(i ? 'map' : 'poster', 33, 16.5, [-3, 4.05, 0], horizontal);
+        cover.box([1.1, .15, 26.1], [19, 4.08, 0], ink);
+        cover.box([3.2, .08, 7], [13, 2.2, 15.5], red);
+        top.place(cover, [.75, 16, 0], .046);
+      }
       props.place(piers, local, heading);
       roofs.place(top, local, heading);
     }
@@ -136,18 +143,73 @@ function sketchbook() {
   const note = new Batch();
   note.box([29, .55, 28], [0, 0, 0], '#f5d970');
   for (let i = 0; i < 3; i++) note.box([16 - 3 * i, .1, .48], [-2, .32, 3 * i - 5], ink);
-  pad.place(note, [32, 5.1, -9], -.18);
+  pad.illustration('map', 51, 34, [28, 4.93, -17], horizontal);
+  pad.place(note, [33, 5.1, 18], -.18);
   pad.place(pencil(74, '#334d52'), [0, 5.7, 37], Math.PI / 2, horizontal);
   return pad;
 }
 
-function stationery(props: Batch, shade: DeskShade) {
+function tapeRoll(color: string) {
+  const b = new Batch();
+  // Open paper core and the curled end of the tape.
+  const roll = (inner: number, outer: number, material: string) => {
+    const profile = [[inner, 0], [outer, 0], [outer, 7], [inner, 7], [inner, 0]];
+    b.add(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 40), material, [0, 0, 0]);
+  };
+  roll(7, 7.7, '#c79965'); roll(7.7, 11, color);
+  for (const r of [8.2, 9.1, 10.2]) b.add(new THREE.RingGeometry(r, r + .13, 40).rotateX(horizontal), paper, [0, 7.03, 0]);
+  for (let i = 0; i < 20; i++) {
+    const a = Math.PI * i / 10;
+    b.add(new THREE.BoxGeometry(.8, 7, .12).rotateY(a), paper, [11 * Math.sin(a), 3.5, 11 * Math.cos(a)]);
+  }
+  b.box([12, 7, .13], [6, 3.5, 11], color);
+  b.add(new THREE.BoxGeometry(6, 7, .13).rotateY(-.46), color, [14.65, 3.5, 12.34]);
+  return b;
+}
+
+function binderClip(color: string) {
+  const b = new Batch(), wire = '#bcc4c2';
+  b.box([13, 4.6, .42], [0, 2.35, -3], color);
+  for (const s of [-1, 1]) {
+    b.add(new THREE.BoxGeometry(13, .37, 7).rotateX(.29 * s), color, [0, 2.35 + s * 1.28, .3]);
+    b.add(new THREE.CylinderGeometry(.49, .49, 13, 10).rotateZ(horizontal), color, [0, 2.35 + s * .48, 3.64]);
+    const y = 2.35 + s * .48;
+    b.add(tube([[-5, y, 3.64], [-4.4, y, 5], [-2.8, y, 12], [0, y, 14],
+      [2.8, y, 12], [4.4, y, 5], [5, y, 3.64]], .22, 20), wire, [0, 0, 0]);
+  }
+  return b;
+}
+
+function shavings() {
+  const b = new Batch();
+  for (let i = 0; i < 5; i++) {
+    const a = 2.4 * i, r = 2.4 + .6 * (i % 3), x = 7 * Math.sin(a), z = 6 * Math.cos(a);
+    for (const edge of [false, true]) {
+      const curl = new THREE.RingGeometry(edge ? r : .6, edge ? r + .36 : r, 16, 1, a, 4.5);
+      const p = curl.attributes.position;
+      for (let j = 0; j < p.count; j++) p.setZ(j, .05 + (j % 17) * .09 + .08 * Math.sin(j % 17));
+      curl.computeVertexNormals();
+      b.add(curl.rotateX(horizontal), edge ? pencils[i % 3] : '#e4b278', [x, .1, z]);
+    }
+  }
+  return b;
+}
+
+function stationery(props: Batch, shade: DeskShade, track: Track) {
   function at(x: number, z: number, object: Batch, width: number, depth: number, yaw = 0, scale = 1) {
     if (scale !== 1) for (const g of [...object.parts, ...object.print]) g.scale(scale, scale, scale);
     props.place(object, [x, 0, z], yaw);
     if (width === depth) shade.round(x, z, width / 2);
     else shade.patch(x, z, yaw, width, depth, 3, .38);
   }
+  at(28, 12, calculator(track.length), 22, 32, -.06);
+  at(20, -163, sharpener(), 10, 15, -.26);
+  at(215, 102, paperPlane(), 34, 39, -1.1);
+  at(187, -78, tapeRoll(teal), 21, 21, -.22);
+  at(304, 90, tapeRoll(red), 21, 21, 1.6);
+  at(278, 93, binderClip(ink), 13, 8, -.46);
+  at(-31, -152, binderClip(red), 13, 8, .71);
+  at(33, -142, shavings(), 13, 12, .25);
   at(437, -226, sketchbook(), 115, 83, -.14);
   at(-33, -35, pencilCup(teal), 21, 21, .3, 1.31);
   at(276, -247, pencilCup(ink), 27, 27, .1, 1.85);
@@ -156,18 +218,18 @@ function stationery(props: Batch, shade: DeskShade) {
   journal.place(eraser(covers[3]), [2, 1.95, 9], .4);
   at(94, -201, journal, 65, 84, -.24, 1.69);
   at(529, 34, notebook('#954637'), 62, 78, .19, 1.56);
-  at(235, -194, ruler(), 85, 9, .08, 1.33);
+  at(239, -196, ruler(), 85, 9, .08, 1.33);
   at(87, 174, ruler(), 88, 9, -.1, 1.38);
   at(-37, -222, ruler(), 92, 10, 1.43, 1.44);
   // Loose instruments are laid in small clusters, leaving clear working space.
-  for (const [i, [x, z, yaw]] of [[33, -192, 1.5], [41, -193, 1.46], [151, -321, .39],
+  for (const [i, [x, z, yaw]] of [[33, -192, 1.5], [41, -193, 1.46], [151, -324, .39],
   [247, -211, .13], [381, -71, -1.33], [391, -68, -1.4], [382, 99, -.37], [387, 112, -.35],
-  [78, 151, -.16], [137, 198, .06], [-25, 42, -1.39]].entries()) {
+  [78, 151, -.16], [137, 198, .06], [-28, 42, -1.39]].entries()) {
     const pen = new Batch(), length = 66 + 4 * (i % 4);
     pen.place(pencil(length, pencils[i % pencils.length]), [-length / 2, 1.38, 0], 0, horizontal);
     at(x, z, pen, length - 3, 1.8, yaw);
   }
-  for (const [i, [x, z, yaw]] of [[22, -46, -.16], [55, -131, .32], [222, -244, -.2], [553, -298, -.51],
+  for (const [i, [x, z, yaw]] of [[24, -46, -.16], [55, -131, .32], [222, -244, -.2], [553, -298, -.51],
   [416, -12, -.52], [440, 72, -.35], [195, 197, .17], [-22, 120, .65]].entries()) {
     at(x, z, eraser(covers[i % covers.length]), 19, 7, yaw, 1.24);
     at(x + 6, z + 17, paperClip(i % 2 ? red : '#8e958d'), 10, 2, yaw - .47);
@@ -259,9 +321,30 @@ function course(track: Track, marks: Batch, props: Batch, roofs: Batch, span: Ba
       }
     }
   }
+  // Tape the ends of each ruler to the desk. Short ribbon sections follow
+  // the grade and the bend instead of floating over the takeoff.
+  function tapeEnds(start: number, end: number, accent: string) {
+    for (const d of [start, end]) for (const side of [-1, 1]) {
+      const outer = side * (edge - 1.3), inner = side * 3.9;
+      strip(inner, outer, .10, paper, d - 2.25, d + 2.25);
+      for (const gap of [-1.45, 1.1]) strip(inner, outer, .116, accent, d + gap, d + gap + .32);
+      const anchor = track.position(d, side * 6.2);
+      marks.add(new THREE.RingGeometry(.39, .59, 16).rotateX(horizontal).rotateX(Math.atan(track.grade(d, 1)))
+        .rotateY(track.headingAt(d)), ink, [anchor.x, anchor.y + .13, anchor.z]);
+    }
+  }
+  function decal(d: number, badge?: number) {
+    const sign = new Batch(), p = track.sample(d);
+    sign.illustration(badge ? 'jump' : 'bridge', 6.3, 2.2, [badge ? -1.15 : 0, 0, 0], horizontal);
+    if (badge) sign.label('0' + badge, 2.35, 2.1, [3.28, 0, 0], ink, horizontal);
+    for (const g of sign.print) g.rotateX(Math.atan(track.grade(d, 1)));
+    marks.place(sign, [p.x, p.y + .14, p.z], track.headingAt(d));
+  }
   for (const [i, jump] of track.definition.jumps!.entries()) {
     const d = jump.distance;
     rulerDeck(d - jump.approach, d + jump.landing, gold);
+    tapeEnds(d - jump.approach, d + jump.landing, red);
+    decal(d - 29, i + 1);
     for (const [j, offset] of [-12, 0, 12].entries()) stack(d + offset, 11.5, i + j);
     // Three painted chevrons point up the take-off slope.
     for (const offset of [19, 13, 7]) for (const side of [-1, 1]) {
@@ -279,6 +362,8 @@ function course(track: Track, marks: Batch, props: Batch, roofs: Batch, span: Ba
   }
   const reach = bridge.halfSpan + bridge.ramp;
   rulerDeck(bridge.distance - reach, bridge.distance + reach, '#6bdccd');
+  tapeEnds(bridge.distance - reach, bridge.distance + reach, teal);
+  decal(bridge.distance - reach + 6);
   for (const side of [-1, 1]) {
     for (const offset of [25, 49, 72, 95]) stack(bridge.distance + side * offset, 14, offset);
   }
@@ -299,18 +384,21 @@ function course(track: Track, marks: Batch, props: Batch, roofs: Batch, span: Ba
     }
   }
   // A bridge of coloured pencils straddles the timing line.
-  for (const s of [-1, 1]) props.place(pencil(18, s > 0 ? teal : red), [s * 11.5, 0, 0]);
-  roofs.box([24, 3.6, 1], [0, 10, 0], ink);
+  for (const s of [-1, 1]) props.place(pencil(18, s > 0 ? teal : red), [s * (edge + 2), 0, 0]);
+  roofs.box([track.roadWidth + 6, 3.6, 1], [0, 10, 0], ink);
   roofs.label('DESKTOP GP', 16, 3, [0, 10, .54]);
   for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) for (const s of [-1, 1]) {
-    roofs.box([1, 1, .04], [s * (8.4 + j), 9 + k, .51], (k + j) % 2 ? paper : red);
+    roofs.box([1, 1, .04], [s * (edge - 1.1 + j), 9 + k, .51], (k + j) % 2 ? paper : red);
   }
-  for (let i = 0; i < 18; i++) for (let j = 0; j < 2; j++) {
-    marks.box([1, .025, 1], [i - 8.5, .067, j - .5], (i + j) % 2 ? ink : paper);
-  }
+  startLineTiles(track.roadWidth, (lane, z, size, color) => {
+    marks.box([size, .025, size], [lane, .067, z], color);
+  });
+  const scale = track.vehicleScale;
   for (const { distance, lane } of startingGrid(track)) {
-    marks.box([3, .03, .23], [lane, .071, -distance - 2.8], paper);
-    for (const s of [-1, 1]) marks.box([.2, .03, 1.1], [lane + 1.4 * s, .071, -distance - 2.23], paper);
+    const front = -distance - 3.1 * scale;
+    const width = lane === 0 ? 8.5 : 3 * scale;
+    marks.box([width, .03, .23], [lane, .071, front], paper);
+    for (const s of [-1, 1]) marks.box([.2, .03, 1.1 * scale], [lane + s * (width / 2 - .1), .071, front + .55 * scale], paper);
   }
   for (let i = 1; i < SECTORS; i++) {
     const d = i * track.sectorLength, p = track.sample(d);
@@ -340,26 +428,27 @@ export function buildDesktop(root: THREE.Object3D, track: Track) {
   const shade = new DeskShade(), span = new Batch(), supports = new Batch();
   buildStudy(root, track, walls, props, shade);
   course(track, marks, props, roofs, span, supports, shade);
-  stationery(props, shade);
-  for (const t of BOOK_TUNNELS) shade.patch(t.x, t.z, t.heading, 53, t.volumes * 30 - 4, 6, .38);
+  stationery(props, shade, track);
+  const gridLights = startSignals(root, props, shade, track.roadWidth);
+  for (const t of BOOK_TUNNELS) shade.patch(t.x, t.z, t.heading, track.roadWidth + 35, t.volumes * 30 - 4, 6, .38);
   shade.build(root);
-  tunnels(props, roofs);
-  const atlas = printAtlas();
+  tunnels(props, roofs, track.roadWidth);
+  const atlas = printAtlas(track);
   // Static lettering shares a draw. Keep the removable span and roofs independent.
-  walls.print.push(...marks.print.splice(0), ...supports.print.splice(0));
+  walls.print.push(...marks.print.splice(0), ...supports.print.splice(0), ...props.print.splice(0));
   walls.build(root, 'mini-study', atlas);
   marks.build(root, 'mini-tape', atlas);
   props.build(root, 'mini-stationery', atlas);
   roofs.build(root, 'mini-book-roofs', atlas);
   supports.build(root, 'mini-supports', atlas);
-  return span.build(root, 'mini-span', atlas);
+  return { desktopSpan: span.build(root, 'mini-span', atlas), gridLights };
 }
 
 // Ease a zoomed or orbiting camera back inside the opening before it reaches
 // a book stack. Work in each portal's local axes, including the timing arch.
 const portals = [
-  ...BOOK_TUNNELS.map(t => ({ ...t, halfLength: t.volumes * 15, ceiling: 11.4, halfWidth: 10.1 })),
-  { x: 0, z: 0, heading: 0, halfLength: 1.5, ceiling: 7.7, halfWidth: 9.7 },
+  ...BOOK_TUNNELS.map(t => ({ ...t, halfLength: t.volumes * 15, ceiling: 11.4, halfWidth: MINI_STAGE.roadWidth / 2 + 1.1 })),
+  { x: 0, z: 0, heading: 0, halfLength: 1.5, ceiling: 7.7, halfWidth: MINI_STAGE.roadWidth / 2 + .7 },
 ];
 export function clearDesktopCamera(eye: THREE.Vector3, look: THREE.Vector3, track?: Track, distance = 0) {
   const bridge = track?.definition.overpass;
@@ -396,7 +485,7 @@ export function clearDesktopCamera(eye: THREE.Vector3, look: THREE.Vector3, trac
 // while placing the car in the lower quarter of the frame.
 export function frameDesktopOverhead(position: { x: number; z: number }, height: number, fx: number, fz: number,
   scale: number, eye: THREE.Vector3, look: THREE.Vector3) {
-  const rise = 66 * scale;
+  const rise = 84 * scale;
   eye.set(position.x + fx * rise * .12, height + rise, position.z + fz * rise * .12);
   look.set(position.x + fx * rise * .30, height, position.z + fz * rise * .30);
 }

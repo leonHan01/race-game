@@ -56,8 +56,9 @@ test('side contact preserves forward motion and gives both cars a lateral impuls
 
 test('heavier vehicles receive less velocity change and existing overlap adds no energy or damage', () => {
   const dt = 0.1;
-  const a = movement('a', -3, 0, 20, 0, dt, getVehicle('swift'));
-  const b = movement('b', 0, 0, 0, 0, dt, getVehicle('nomad'));
+  const a = movement('a', -3, 0, 20, 0, dt, getVehicle('r8lms'));
+  const b = movement('b', 0, 0, 0, 0, dt, getVehicle('g63'));
+  assert.ok(a.vehicle.weight < b.vehicle.weight, 'use distinct light and heavy cars');
   const [light, heavy] = resolveVehicleCollisions([a, b], dt).bodies;
   assert.ok(light.impact > heavy.impact);
   close(light.vx * a.vehicle.weight + heavy.vx * b.vehicle.weight, 20 * a.vehicle.weight);

@@ -1,5 +1,7 @@
+import { watchRim } from './rim-blur';
 import * as THREE from 'three';
 import { LONGBOARD, type VehicleDefinition } from '../content/vehicles';
+import type { WheelTravel } from './wheel-travel';
 import type { PantsColor, PantsLength } from '../content/rider-kits';
 import { boardOutline } from '../content/board-outline';
 import { LIVERIES, longboardAppearance, settings, type RiderOutfit } from '../settings';
@@ -122,6 +124,7 @@ export class LongboardRider {
       const truck = new THREE.Mesh(truckGeometry, metal); truck.position.set(0, board.wheelRadius + 0.02, z); this.board.add(truck); this.trucks.push(truck);
       for (const side of [-1, 1]) {
         const wheel = new THREE.Mesh(wheelGeometry, finish); wheel.position.set(side * board.width * 0.45, board.wheelRadius, z);
+        watchRim(wheel, .019, side * .031);
         wheel.name = 'urethane-wheel'; this.wheels.push(wheel); this.board.add(wheel);
       }
     }
@@ -358,12 +361,16 @@ export class LongboardRider {
     }
   }
 
-  update(speed: number, steering: number, driftAngle: number, brake: boolean, sliding: boolean, dt: number, tucking = false, pushing = false, pose?: LongboardPose, reduced = false, windDetail = 1) {
+  update(speed: number, steering: number, driftAngle: number, brake: boolean, sliding: boolean, dt: number, tucking = false, pushing = false, pose?: LongboardPose, reduced = false, windDetail = 1, motion?: WheelTravel) {
     const state = this.rig.animate(this.suspension, speed, steering, driftAngle, brake, sliding, dt, tucking, pushing, pose, reduced, windDetail);
     if (this.fallShadow?.visible) {
       this.suspension.rotation.z = 0;
       return;
     }
-    this.wheels.forEach(wheel => { wheel.rotation.x -= speed * dt * (1 - state.slide * 0.85) / (this.vehicle.board?.wheelRadius ?? 0.055); });
+    const radius = this.vehicle.board?.wheelRadius ?? .055;
+    this.wheels.forEach((wheel, i) => {
+      const distance = motion?.roll(i, wheel.position.x, wheel.position.z, 0) ?? speed * dt * (1 - state.slide * .85);
+      wheel.rotation.x -= distance / radius;
+    });
   }
 }

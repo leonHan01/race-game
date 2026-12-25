@@ -1,0 +1,38 @@
+{
+  "mjxh12y": {
+    "author": "vijoyanto (https://sketchfab.com/vijoyanto)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/modified-off-road-jeep-c5a580e890a44ff2bd76b3caa36bb6a5",
+    "title": "Modified off-road Jeep",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-145/c5a580e890a44ff2bd76b3caa36bb6a5.glb",
+    "sha256": "fe20bdd6e2b42d064f1813bbb6e3f394e135ab8223c0223f5d411b94ae9c0f09",
+    "product": "https://hobbiesdirect.com.au/products/mjx-rc-hyper-go-foc-plus-rc-rock-crawler-electric-brushless-4wd-112-scale-rtr-h12y-plus-60732"
+  },
+  "mjx10306": {
+    "author": "broawz.n.nove (https://sketchfab.com/broawz.n.nove)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/ford-mustang-gt-2019-5b737fd21a5f432080ee32b12cf26a37",
+    "title": "Ford Mustang GT 2019",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-136/5b737fd21a5f432080ee32b12cf26a37.glb",
+    "sha256": "174f7051032bb5fd91828a8764ae88f1f1a32f39160cf9e216e807c2dfc43058",
+    "product": "https://hobbiesdirect.com.au/products/mjx-rc-ford-mustang-shelby-gt500-rc-car-electric-brushless-4wd-110-scale-rtr-blue-10306-dc-61799"
+  },
+  "mjx14304": {
+    "author": "NDesigns (https://sketchfab.com/nussaimnoushathu)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/polo-volkswagen-wrc-edition-36e056ed543b425c9e3c08a7376dfce3",
+    "title": "Polo Volkswagen WRC Edition",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-153/36e056ed543b425c9e3c08a7376dfce3.glb",
+    "sha256": "3484a35df9c55a5352dae38e2dd2798383ea1e8c3c79064c023a80d2518b649f",
+    "product": "https://hobbiesdirect.com.au/products/mjx-rc-hyper-go-volkswagen-polo-r-wrc-rc-rally-car-electric-brushless-4wd-114-scale-rtr-14304-60148"
+  },
+  "mjx14303": {
+    "author": "klaxoneer (https://sketchfab.com/klaxoneer)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/citroen-c3-45058edec718498b8cf2b041e254ea3b",
+    "title": "Citroën C3",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-092/45058edec718498b8cf2b041e254ea3b.glb",
+    "sha256": "f4a9f6b3e63255129701bead2250613782cb3d1a2f753850aa5f6b505169e899",
+    "product": "https://hobbiesdirect.com.au/products/mjx-rc-citroen-c3-rc-rally-car-electric-brushless-4wd-114-scale-rtr-14303-60147"
+  }
+}

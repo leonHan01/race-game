@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { pickupScale } from '../content/velocity';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
 
 // Number plates in blender_coachwork.py are solid geometry batched with the
@@ -10,8 +9,7 @@ const plateY: Record<string,number> = { anvil:.49, clipper:.384 };
 export function separateCoachNumbers(body: THREE.Object3D, vehicle: VehicleDefinition) {
   const id = vehicle.edition ?? vehicle.id;
   if (!Object.hasOwn(plateY,id)) return;
-  const scale = vehicle.id === 'f150raptor' ? pickupScale : { x:1, y:1, z:1, lift:0 };
-  const axle = roadSpec(vehicle)!.radius / scale.z;
+  const axle = roadSpec(vehicle)!.radius;
   const numbers = new THREE.Group();
   for (const mesh of body.children) {
     if (!(mesh instanceof THREE.Mesh) || !['Graphite','Ivory'].includes(mesh.material.name)) continue;
@@ -21,9 +19,9 @@ export function separateCoachNumbers(body: THREE.Object3D, vehicle: VehicleDefin
     const white = mesh.material.name === 'Ivory';
     const radius = id !== 'clipper' ? .14 : white ? .225 : .15;
     function plate(i: number) {
-      const x = Math.abs(position.getX(i))/scale.x;
-      const y = (position.getY(i)-scale.lift)/scale.y + axle;
-      const z = position.getZ(i)/scale.z;
+      const x = Math.abs(position.getX(i));
+      const y = position.getY(i) + axle;
+      const z = position.getZ(i);
       if (x > .78 && Math.abs(z+.223) < radius && Math.abs(y-plateY[id]) < radius) return true;
       if (id === 'clipper') {
         // The longtail repeats its roundel on both lids.

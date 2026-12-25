@@ -1,3 +1,5 @@
+import { MINI_STAGE } from '../content/mini';
+import { HOME_STAGE } from '../content/mini-home';
 import { CITIES } from '../content/city-maps';
 import { MIXED_SPEED, mixedClass } from '../content/mixed';
 import { flyingRiderControls } from './flight-ui';
@@ -18,7 +20,7 @@ const set = (selector: string, value: string) => {
   if (element && element.textContent !== value) element.textContent = value;
 };
 export function competitionCourses(race: Race) {
-  if (race.isMini) return [race.track.definition];
+  if (race.isMini) return [MINI_STAGE, HOME_STAGE];
   if (race.isFree) return FREE_MAPS;
   if (race.track.definition.freeRoam) return [race.track.definition];
   const courses = race.isMixed ? STAGES : race.isMTB ? MTB_STAGES : race.isFlying ? FLIGHT_STAGES
@@ -34,16 +36,17 @@ export function configureCompetitionUI(race: Race) {
   set('.stage-stats > span:first-child > span', race.isFree ? '地图范围' : '赛段距离');
   set('.stage-stats > span:last-child > span', race.isFree ? '探索方式' : '地图难度');
   if (race.isMini) {
+    const stage = race.track.definition, home = stage === HOME_STAGE;
     set('#selected-event', 'Mini 模式 · 玩具车竞速');
     set('#mode-description', race.track.definition.description);
-    set('.hero h2', '飞越直尺，穿过书堆。');
-    set('#start-label', '开始书桌竞速');
-    set('#start-button small', 'DESKTOP GP');
-    set('#stage-action-label', '查看书桌赛道');
+    set('.hero h2', home ? '钻过床底，冲向阳台。' : '飞越直尺，穿过书堆。');
+    set('#start-label', home ? '开始全屋竞速' : '开始书桌竞速');
+    set('#start-button small', stage.english);
+    set('#stage-action-label', '选择 Mini 地图');
     set('#vehicle-selection-label', '选择玩具车');
-    set('#countdown > span', 'DESKTOP GP');
-    set('#countdown > p', '六辆玩具车 · 三座跳台 · 一圈决胜');
-    document.querySelector('#world')?.setAttribute('aria-label', '书桌大环线 3D 玩具车竞速');
+    set('#countdown > span', stage.english);
+    set('#countdown > p', home ? '六辆玩具车 · 两段床底穿行 · 一圈决胜' : '六辆玩具车 · 三座跳台 · 一圈决胜');
+    document.querySelector('#world')?.setAttribute('aria-label', stage.name + ' 3D 玩具车竞速');
     return;
   }
   if (race.isMTB) {
@@ -137,7 +140,7 @@ function eventMenu(race: Race) {
     </div>
     <div class="event-catalog racing">
       ${preset('classic', 'race', '经典竞速', '汽车与摩托车同场竞速')}
-      ${preset('mini', 'race', 'Mini 模式', '玩具车书桌竞速 · 飞跃与立交桥')}
+      ${preset('mini', 'race', 'Mini 模式', '书桌大环线 · 全屋穿梭')}
       ${preset('downhill', 'race', '长板速降', '六人下坡，压弯抢线')}
       ${preset('flight', 'race', '飞行模式', '低空穿越门环')}
       ${option('event-mixed', EVENTS.mixed.name, '六类载具任选，与五名对手同场竞速', race.eventId === 'mixed')}
@@ -169,13 +172,17 @@ export function competitionDialog(type: string, race: Race, formatTime: (n: numb
   if (race.isMini) {
     if (type === 'garage') return vehicleGarage(race) + back;
     if (type === 'stage') {
-      const stage = race.track.definition;
-      return `<span class="eyebrow">MINI / ${stage.english}</span><h2>${stage.name}</h2>
-        <p class="dialog-intro">${stage.description}</p>
-        <div class="catalog-card selected" style="--terrain:${stage.theme.ground};--route:${stage.theme.road}">
-          ${stagePreview(stage).html}<strong>一圈 · ${(race.track.length / 1000).toFixed(2)} KM</strong>
-          <span class="catalog-description">从彩铅门出发，穿越两座书本隧道和一座立交桥。三座直尺跳台前摆正车头，加速腾空，落地后再转向。</span>
-        </div>${back}`;
+      const cards = competitionCourses(race).map(stage => {
+        const preview = stagePreview(stage), selected = stage.id === race.stageId;
+        return `<button type="button" class="catalog-card ${selected ? 'selected' : ''}" data-stage="${stage.id}" aria-pressed="${selected}" ${disabled}
+            style="--terrain:${stage.theme.ground};--route:${stage.theme.road}">
+          <span class="catalog-top"><span>${stage.number} / ${stage.english}</span><b>${stage.surface}</b></span>
+          ${preview.html}<strong>${stage.name}</strong><span class="catalog-description">${stage.description}</span>
+          <span class="catalog-specs">一圈 · ${(preview.length / 1000).toFixed(2)} KM</span>
+          <span class="catalog-choice">${selected ? '已选择 ✓' : '选择此地图 →'}</span></button>`;
+      }).join('');
+      return `<span class="eyebrow">MINI GP</span><h2>选择 Mini 地图</h2>
+        <div class="catalog-grid">${cards}</div>${back}`;
     }
   }
   if (race.isFree) return freeDialog(type, race);

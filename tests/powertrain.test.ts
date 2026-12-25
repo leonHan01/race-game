@@ -41,7 +41,8 @@ test('every motor vehicle uses its chassis tune, including all paint variants', 
 });
 
 test('torque controls launch and horsepower controls high speed pull, relative to mass', () => {
-  const v = getVehicle('falcon');
+  // Keep the original reference ratios after the Falcon left the garage.
+  const v = { ...getVehicle('m4'), torque:410, power:300, weight:1230 };
   const fast = v.topSpeed * .85 / 3.6;
   const torquey = { ...v, torque: v.torque! * 1.5 };
   const powerful = { ...v, power: v.power * 1.5 };

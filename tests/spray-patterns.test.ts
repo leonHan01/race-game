@@ -472,7 +472,7 @@ test('late edition requests cannot overwrite another wrap, removal or disposal',
 });
 
 test('shared wraps hide only the modelled numbers and restore them with the stock finish', async () => {
-  for (const id of ['clipper','chisel','quartz','anvil','spire','f150raptor']) {
+  for (const id of ['clipper','chisel','quartz','anvil','spire']) {
     const vehicle = getVehicle(id);
     const shell = vehicle.edition ?? id;
     const bytes = readFileSync(new URL('../public/racers/' + shell + '.glb', import.meta.url));

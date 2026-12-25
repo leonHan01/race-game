@@ -34,6 +34,7 @@ import { bindRoadSurface, surfaceTile, wheelWear } from './road-surface';
 import { buildTrailFeatures } from './trail-features';
 import { roadProfile } from '../simulation/road-profile';
 import { ribbon, ribbonGeometry, ROAD_SURFACE_OFFSET } from './road';
+import { buildMiniHome } from './mini-home';
 import { buildDesktop } from './desktop';
 import { buildIndoorVenue } from './venue';
 import { buildGrandstands } from './grandstands';
@@ -53,6 +54,7 @@ import type { PassSources } from '../ambience';
 type Grandstands = NonNullable<ReturnType<typeof buildGrandstands>>;
 
 export interface WorldScenery {
+  home?: ReturnType<typeof buildMiniHome>;
   desktopSpan?: THREE.Group;
   lifeGround?: (x: number, z: number) => number;
   sight?: ReturnType<typeof planSight>;
@@ -117,7 +119,8 @@ export function buildWorld(scene: THREE.Object3D, track: Track, stage = landscap
   }
   if (track.definition.flight) return { ...buildFlightWorld(scene, track), sight: planSight(track, stage) };
   if (stage.venue?.kind === 'desk') {
-    return { treeCount: 0, desktopSpan: buildDesktop(scene, track) };
+    if (stage.id === 'mini-home') return { treeCount: 0, home: buildMiniHome(scene, track) };
+    return { treeCount: 0, ...buildDesktop(scene, track) };
   }
   if (stage.venue) {
     const hall = buildIndoorVenue(scene, track);

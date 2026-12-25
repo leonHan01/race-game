@@ -1,4 +1,12 @@
 {
+  "miniz787": { "halfTrack": 0.872, "halfBase": 1.377, "radius": 0.319, "width": 0.286, "nose": 2.31, "tail": 2.552, "bodyWidth": 2.17, "roofHeight": 1.08, "height": 1.09, "color": "ff511c", "driver": { "x": -0.186, "y": 0.827, "z": -0.021 } },
+  "tt02delta": { "halfTrack": 0.787, "halfBase": 1.285, "radius": 0.318, "width": 0.235, "nose": 2.147, "tail": 2.001, "bodyWidth": 1.88, "roofHeight": 1.485, "height": 1.801, "color": "f4f4f1", "driver": { "x": -0.36, "y": 1.194, "z": 0.031 } },
+  "mf01bug": { "halfTrack": 0.702, "halfBase": 1.195, "radius": 0.308, "width": 0.193, "nose": 1.902, "tail": 2.085, "bodyWidth": 1.64, "roofHeight": 1.551, "height": 1.553, "color": "ee3721", "driver": { "x": -0.32, "y": 1.218, "z": 0.062 } },
+  "kyoshowrc": { "halfTrack": 0.839, "halfBase": 1.3, "radius": 0.35, "width": 0.27, "nose": 2.24, "tail": 2.305, "bodyWidth": 1.96, "roofHeight": 1.45, "height": 1.49, "color": "1545c4", "driver": { "x": -0.354, "y": 1.163, "z": 0.032 } },
+  "infraction": { "halfTrack": 0.917, "halfBase": 1.421, "radius": 0.35, "width": 0.286, "nose": 2.398, "tail": 2.468, "bodyWidth": 2.15, "roofHeight": 1.423, "height": 1.431, "color": "103984", "driver": { "x": -0.364, "y": 1.135, "z": -0.002 } },
+  "mjx14303": { "halfTrack": 0.824, "halfBase": 1.27, "radius": 0.346, "width": 0.238, "nose": 2.146, "tail": 2.032, "bodyWidth": 1.91, "roofHeight": 1.45, "height": 1.563, "color": "52515a" },
+  "mjx14304": { "halfTrack": 0.807, "halfBase": 1.245, "radius": 0.338, "width": 0.226, "nose": 2.109, "tail": 1.972, "bodyWidth": 1.865, "roofHeight": 1.396, "height": 1.509, "color": "1d345c" },
+  "mjx10306": { "halfTrack": 0.844, "halfBase": 1.36, "radius": 0.357, "width": 0.29, "nose": 2.456, "tail": 2.378, "bodyWidth": 2.016, "height": 1.398, "color": "1264eb" },
   "model3": { "halfTrack": 0.792, "halfBase": 1.4375, "radius": 0.337, "width": 0.235, "nose": 2.3055, "tail": 2.4145, "bodyWidth": 1.848, "height": 1.442, "color": "a71929" },
   "su7":    { "halfTrack": 0.844, "halfBase": 1.5,    "radius": 0.357, "width": 0.255, "nose": 2.47,   "tail": 2.527,  "bodyWidth": 1.963, "height": 1.44,  "color": "49b5c4" },
   "g6":     { "halfTrack": 0.82,  "halfBase": 1.445,  "radius": 0.367, "width": 0.255, "nose": 2.346,  "tail": 2.412,  "bodyWidth": 1.92,  "height": 1.65,  "color": "e88737" },

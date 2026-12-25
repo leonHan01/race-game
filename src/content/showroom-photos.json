@@ -1,4 +1,268 @@
 {
+  "mjx14303": {
+    "subject": "MJX 14303 雪铁龙 C3 WRC",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "mjx14303-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "mjx14303-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "mjx14303-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "mjx14303-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "kyoshowrc": {
+    "subject": "京商 Kyosho 斯巴鲁 Impreza WRC 2002",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "kyoshowrc-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "kyoshowrc-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "kyoshowrc-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "kyoshowrc-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "miniz787": {
+    "subject": "京商 Kyosho 马自达 787B #55",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "miniz787-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "miniz787-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "miniz787-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "miniz787-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "tt02delta": {
+    "subject": "田宫 Tamiya 蓝旗亚 Delta Integrale",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "tt02delta-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "tt02delta-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "tt02delta-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "tt02delta-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "wpld14": {
+    "subject": "WPL D14 铃木 Carry",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "wpld14-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "wpld14-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "wpld14-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "wpld14-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "mf01bug": {
+    "subject": "田宫 Tamiya 大众甲壳虫 Rally",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "mf01bug-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "mf01bug-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "mf01bug-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "mf01bug-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "infraction": {
+    "subject": "ARRMA INFRACTION 6S BLX V2",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "infraction-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "infraction-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "infraction-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "infraction-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "traxxasudr": {
+    "subject": "Traxxas UDR Unlimited Desert Racer",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "traxxasudr-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "traxxasudr-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "traxxasudr-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "traxxasudr-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "fmsfj45": {
+    "subject": "FMS 丰田 FJ45",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "fmsfj45-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "fmsfj45-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "fmsfj45-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "fmsfj45-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "mjx14304": {
+    "subject": "MJX 14304 大众 Polo R WRC",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "mjx14304-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "mjx14304-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "mjx14304-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "mjx14304-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "mjx10306": {
+    "subject": "MJX 10306 福特野马 Shelby GT500",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "mjx10306-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "mjx10306-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "mjx10306-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "mjx10306-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
+  "mjxh12y": {
+    "subject": "MJX H12Y+",
+    "kind": "游戏模型渲染",
+    "views": {
+      "front": {
+        "file": "mjxh12y-f",
+        "label": "模型正面"
+      },
+      "side": {
+        "file": "mjxh12y-s",
+        "label": "模型侧面"
+      },
+      "rear": {
+        "file": "mjxh12y-r",
+        "label": "模型后面"
+      },
+      "top": {
+        "file": "mjxh12y-t",
+        "label": "模型正俯视"
+      }
+    }
+  },
   "relay": {
     "subject": "Ford Transit Custom",
     "kind": "原型参考",
@@ -496,25 +760,6 @@
     "supplement": {
       "file": "a3sport-t",
       "label": "斜俯"
-    }
-  },
-  "grsupra": {
-    "subject": "Toyota GR Supra A90",
-    "kind": "车型参考",
-    "views": {
-      "front": {
-        "file": "comet-f"
-      },
-      "side": {
-        "file": "comet-s"
-      },
-      "rear": {
-        "file": "comet-r"
-      },
-      "top": {
-        "file": "comet-t",
-        "label": "正俯视"
-      }
     }
   },
   "amggt3": {
@@ -1831,48 +2076,6 @@
       }
     }
   },
-  "s13drift": {
-    "subject": "Nissan Silvia S13 Drift",
-    "kind": "车型参考",
-    "views": {
-      "front": {
-        "file": "s13drift-f",
-        "label": "斜前"
-      },
-      "side": {
-        "file": "s13drift-s",
-        "label": "正侧面"
-      },
-      "rear": {
-        "file": "s13drift-r",
-        "label": "斜后"
-      }
-    },
-    "supplement": {
-      "file": "s13drift-t",
-      "label": "高位斜前"
-    }
-  },
-  "f150raptor": {
-    "subject": "Ford F-150 Raptor",
-    "kind": "车型参考",
-    "views": {
-      "front": {
-        "file": "f150raptor-f"
-      },
-      "side": {
-        "file": "f150raptor-s"
-      },
-      "rear": {
-        "file": "f150raptor-r",
-        "label": "斜后"
-      }
-    },
-    "supplement": {
-      "file": "f150raptor-t",
-      "label": "同系斜俯"
-    }
-  },
   "apex": {
     "subject": "Yamaha YZF-R6",
     "kind": "同类参考",
@@ -2524,22 +2727,22 @@
       }
     }
   },
-  "dbs": {
-    "subject": "Aston Martin DBS",
-    "kind": "模型三视图",
-    "views": {
-      "front": {
-        "file": "exotics/dbs-front",
-        "label": "模型正面"
-      },
-      "side": {
-        "file": "exotics/dbs-side",
-        "label": "模型侧面"
-      },
-      "rear": {
-        "file": "exotics/dbs-rear",
-        "label": "模型后面"
-      }
-    }
-  }
+  "rxvision": {"subject":"马自达 RX-VISION","kind":"游戏模型渲染","views":{"front":{"file":"rxvision-f"},"side":{"file":"rxvision-s"},"rear":{"file":"rxvision-r"},"top":{"file":"rxvision-t","label":"正俯视"}}},
+  "tz3": {"subject":"阿尔法·罗密欧 TZ3 Stradale","kind":"游戏模型渲染","views":{"front":{"file":"tz3-f"},"side":{"file":"tz3-s"},"rear":{"file":"tz3-r"},"top":{"file":"tz3-t","label":"正俯视"}}},
+  "z8coupe": {"subject":"宝马 Z8 Coupé 假想版","kind":"游戏模型渲染","views":{"front":{"file":"z8coupe-f"},"side":{"file":"z8coupe-s"},"rear":{"file":"z8coupe-r"},"top":{"file":"z8coupe-t","label":"正俯视"}}},
+  "f12cilindri": {"subject":"法拉利 12Cilindri","kind":"游戏模型渲染","views":{"front":{"file":"f12cilindri-f"},"side":{"file":"f12cilindri-s"},"rear":{"file":"f12cilindri-r"},"top":{"file":"f12cilindri-t","label":"正俯视"}}},
+  "bristolfighter": {"subject":"Bristol Fighter","kind":"游戏模型渲染","views":{"front":{"file":"bristolfighter-f"},"side":{"file":"bristolfighter-s"},"rear":{"file":"bristolfighter-r"},"top":{"file":"bristolfighter-t","label":"正俯视"}}},
+  "supraa90": {"subject":"丰田 GR Supra A90","kind":"游戏模型渲染","views":{"front":{"file":"supraa90-f"},"side":{"file":"supraa90-s"},"rear":{"file":"supraa90-r"},"top":{"file":"supraa90-t","label":"正俯视"}}},
+  "f12berlinetta": {"subject":"法拉利 F12berlinetta","kind":"游戏模型渲染","views":{"front":{"file":"f12berlinetta-f"},"side":{"file":"f12berlinetta-s"},"rear":{"file":"f12berlinetta-r"},"top":{"file":"f12berlinetta-t","label":"正俯视"}}},
+  "vipergts": {"subject":"道奇 Viper GTS","kind":"游戏模型渲染","views":{"front":{"file":"vipergts-f"},"side":{"file":"vipergts-s"},"rear":{"file":"vipergts-r"},"top":{"file":"vipergts-t","label":"正俯视"}}},
+  "peugeot907": {"subject":"标致 907","kind":"游戏模型渲染","views":{"front":{"file":"peugeot907-f"},"side":{"file":"peugeot907-s"},"rear":{"file":"peugeot907-r"},"top":{"file":"peugeot907-t","label":"正俯视"}}},
+  "sagaris": {"subject":"TVR Sagaris","kind":"游戏模型渲染","views":{"front":{"file":"sagaris-f"},"side":{"file":"sagaris-s"},"rear":{"file":"sagaris-r"},"top":{"file":"sagaris-t","label":"正俯视"}}},
+  "ferrariroma": {"subject":"法拉利 Roma","kind":"游戏模型渲染","views":{"front":{"file":"ferrariroma-f"},"side":{"file":"ferrariroma-s"},"rear":{"file":"ferrariroma-r"},"top":{"file":"ferrariroma-t","label":"正俯视"}}},
+  "db7zagato": {"subject":"阿斯顿·马丁 DB7 Zagato","kind":"游戏模型渲染","views":{"front":{"file":"db7zagato-f"},"side":{"file":"db7zagato-s"},"rear":{"file":"db7zagato-r"},"top":{"file":"db7zagato-t","label":"正俯视"}}},
+  "devongtx": {"subject":"Devon GTX","kind":"游戏模型渲染","views":{"front":{"file":"devongtx-f"},"side":{"file":"devongtx-s"},"rear":{"file":"devongtx-r"},"top":{"file":"devongtx-t","label":"正俯视"}}},
+  "one77": {"subject":"阿斯顿·马丁 One-77","kind":"游戏模型渲染","views":{"front":{"file":"one77-f"},"side":{"file":"one77-s"},"rear":{"file":"one77-r"},"top":{"file":"one77-t","label":"正俯视"}}},
+  "z4e86": {"subject":"宝马 Z4 M Coupé E86","kind":"游戏模型渲染","views":{"front":{"file":"z4e86-f"},"side":{"file":"z4e86-s"},"rear":{"file":"z4e86-r"},"top":{"file":"z4e86-t","label":"正俯视"}}},
+  "alfa8c": {"subject":"阿尔法·罗密欧 8C Competizione","kind":"游戏模型渲染","views":{"front":{"file":"alfa8c-f"},"side":{"file":"alfa8c-s"},"rear":{"file":"alfa8c-r"},"top":{"file":"alfa8c-t","label":"正俯视"}}},
+  "slrmclaren": {"subject":"奔驰 SLR McLaren","kind":"游戏模型渲染","views":{"front":{"file":"slrmclaren-f"},"side":{"file":"slrmclaren-s"},"rear":{"file":"slrmclaren-r"},"top":{"file":"slrmclaren-t","label":"正俯视"}}},
+  "corvettec7": {"subject":"雪佛兰 Corvette C7 Stingray","kind":"游戏模型渲染","views":{"front":{"file":"corvettec7-f"},"side":{"file":"corvettec7-s"},"rear":{"file":"corvettec7-r"},"top":{"file":"corvettec7-t","label":"正俯视"}}}
 }

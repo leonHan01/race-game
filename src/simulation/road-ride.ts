@@ -1,3 +1,4 @@
+import type { WheelDamage } from './wheel-damage';
 import { hasKerbs, Kerbs } from './kerbs';
 import { bikeGeometry, roadRearAxle, roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { AXLES, BIKE_AXLES, halfTrack } from '../content/wheel-layout';
@@ -114,7 +115,7 @@ export class RoadRide implements RidePose {
   // Coordinates are lateral/forward metres in the local road frame. In the
   // open range they are world X and -Z. Never project a wheel onto a nearby
   // hairpin or allocate a raycaster, mesh or contact point in the inner loop.
-  update(dt: number, x: number, d: number, yaw: number, airborne: boolean, landingSpeed = 0) {
+  update(dt: number, x: number, d: number, yaw: number, airborne: boolean, landingSpeed = 0, damage?: WheelDamage) {
     if (dt <= 0) return;
     if (this.#circuit) {
       this.kerbs!.decay(dt);
@@ -194,7 +195,10 @@ export class RoadRide implements RidePose {
           this.lastD[i] += this.dd[i] / steps;
           this.ground[i] = this.wheelSurface(i);
         }
-        const surface = this.ground[i];
+        const fault = damage?.wheels[i];
+        // The tyre loses rolling radius. A bare knuckle can still support
+        // the chassis on its bump stop, but cannot transmit tyre forces.
+        const surface = this.ground[i] - (fault?.drop ?? 0);
         const body = this.height + reach * this.pitch + arm * this.roll;
         const rate = this.velocity + reach * this.pitchRate + arm * this.rollRate;
         // A rigid axle transfers tyre forces straight to the frame.
@@ -211,9 +215,11 @@ export class RoadRide implements RidePose {
         // Divide all forces by sprung corner mass. A tyre can only push.
         // Bump stops harden progressively, with stronger rebound damping.
         const stop = Math.max(0, compression - this.bump * .72);
-        const force = this.spring * compression + this.damping * (relative > 0 ? .72 : 1) * relative + 9000 * stop * stop;
+        const spring = fault?.collapsed ? .48 : 1;
+        const force = spring * (this.spring * compression + this.damping * (relative > 0 ? .72 : 1) * relative)
+          - (fault?.collapsed ? GRAVITY*.4 : 0) + 9000 * stop * stop;
         const normal = Math.max(0, staticLoad + 920 * (surface - this.hub[i]) - 5 * this.speed[i]);
-        this.load[i] = normal / staticLoad;
+        this.load[i] = fault?.lost ? 0 : normal / staticLoad;
         supported += Math.min(1, this.load[i]);
         this.speed[i] += h * (normal - staticLoad - force) / unsprung;
         this.hub[i] += h * this.speed[i];

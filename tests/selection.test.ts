@@ -142,7 +142,7 @@ test('menu selections update the real race, timeline, renderer and HUD together;
   assert.equal(context.race.stageId, 'dome'); assert.ok(context.race.track.venueBounds);
   assert.equal(context.race.opponents.cars.length, 5); assert.equal(ui.track, view.track);
   assert.equal(context.settings.stageId, 'dome');
-  const additions = ['relay', 'm4', 'p911', 'a7', 's13drift', 'f458', 'apex'];
+  const additions = ['relay', 'm4', 'p911', 'a7', 'r35nismo', 'f458', 'apex'];
   for (const id of additions) {
     context.ui.onSelect('vehicle', id);
     assert.equal(context.race.vehicleId, id); assert.equal(context.settings.vehicleId, id);

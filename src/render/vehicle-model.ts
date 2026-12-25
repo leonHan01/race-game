@@ -3,6 +3,7 @@ import { rimSpokes } from './rim-spokes';
 import { finishDoors } from './door-finish';
 import { shapeSideProfile } from './side-profile';
 import { finishPaintNormals } from './finish-panels';
+import { repairPanelSeams } from './panel-seams';
 import { pressingPatches } from './bumper-patches';
 import { blendReturns } from './bumper-surface';
 import { AXLES, WHEEL_RADIUS, WHEEL_WIDTH_SCALE, halfTrack, archFlare } from '../content/wheel-layout';
@@ -1938,6 +1939,7 @@ export function buildVehicleBody(vehicle: VehicleDefinition, materials: VehicleM
       }
       if (patches) blendReturns(geometry,group.position.y,patches,blend,vehicle.scale);
       finishPaintNormals(geometry,blend);
+      if (vehicle.id==='relay') repairPanelSeams(geometry);
     } else if (patches && (material === materials.trim || material === materials.accent)) {
       blendReturns(geometry,group.position.y,patches,undefined,vehicle.scale);
     }
@@ -2075,7 +2077,7 @@ export function customCarRim(body: VehicleDefinition['body'], style: RimStyle, b
 
 const TYRE_SEGMENTS = 40;
 
-function rimRadius(body: VehicleDefinition['body']) {
+export function rimRadius(body: VehicleDefinition['body']) {
   switch (body) {
     case 'prototype': return .337;
     case 'roadster': return .307;

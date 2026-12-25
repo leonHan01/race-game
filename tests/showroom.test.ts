@@ -15,6 +15,9 @@ import { bindShowroomPicker } from '../src/ui/showroom-picker.ts';
 import { showroomFlags, saveShowroomFlags } from '../src/ui/showroom-flags.ts';
 import { showroomSource, showroomSourceLight } from '../src/ui/showroom-source.ts';
 import sources from '../scripts/exotic_sources.json';
+import rcSources from '../scripts/rc-sources.json';
+import mjxSources from '../scripts/mjx-sources.json';
+import longhoodSources from '../scripts/longhood-sources.json';
 import ccShowroom from '../scripts/cc-showroom-sources.json';
 import ccConcept from '../scripts/cc-concept-sources.json';
 import ccTouring from '../scripts/cc-touring-sources.json';
@@ -51,6 +54,69 @@ test('showroom ranks brands by model count and folds brands with at most one mod
   assert.deepEqual(names(extra), showroomBrands.filter(b => b.models.length <= 1).map(b => b.name));
   assert.match(featured, /aria-expanded="false" aria-controls="showroom-more-brands"/);
   assert.ok(names(extra).includes('KITE')); // Several liveries, only one model.
+});
+
+test('MJX groups the four electric RC cars and keeps the crawler on its suspension rig', () => {
+  const ids = ['mjx14303', 'mjx14304', 'mjx10306', 'mjxh12y'];
+  const brand = showroomBrands.find(b => b.name === '美嘉欣 MJX');
+  assert.deepEqual(brand?.models.map(model => model.id).sort(), ids.slice().sort());
+  for (const id of ids) {
+    const v = getVehicle(id);
+    assert.equal(v.engineSound?.name, '电机');
+    assert.equal(v.drive, 'AWD');
+    assert.equal(!!v.suspension, id === 'mjxh12y');
+    assert.equal(!!roadSpec(v), id !== 'mjxh12y');
+    assert.equal(Object.keys(showroomPhotos(v)!.views).length, 4);
+    assert.ok(showroomFilter('meijiaxin')(showroomSearchKeys(v.name)));
+  }
+});
+
+test('RC cars have independent brand entries and four model views', () => {
+  for (const [id,brand] of Object.entries({
+    miniz787: '京商 Kyosho', tt02delta: '田宫 Tamiya', mf01bug: '田宫 Tamiya', wpld14: 'WPL',
+    kyoshowrc: '京商 Kyosho', infraction: 'ARRMA', traxxasudr: 'Traxxas', fmsfj45: 'FMS' })) {
+    const v = getVehicle(id);
+    const trail = id === 'wpld14' || id === 'traxxasudr' || id === 'fmsfj45';
+    assert.ok(showroomBrands.find(b => b.name === brand)?.models.some(model => model.id === id));
+    assert.equal(v.engineSound?.name, '电机');
+    assert.equal(v.drive, id === 'miniz787' ? 'RWD' : 'AWD');
+    assert.equal(!!v.suspension, trail);
+    assert.equal(!!roadSpec(v), !trail);
+    assert.equal(Object.keys(showroomPhotos(v)!.views).length, 4);
+  }
+});
+
+test('RC and MJX exports carry the corresponding mesh attribution and keep their original wheels linked', async () => {
+  for (const [id, source] of Object.entries({...mjxSources, ...rcSources})) {
+    const category = getVehicle(id).suspension ? 'offroad' : 'electric';
+    const bytes = readFileSync(new URL(`../public/${category}/${id}.glb`, import.meta.url));
+    const {scene} = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '');
+    try {
+      const credits = scene.getObjectByName(id + '_body')!.userData.credits;
+      assert.ok(credits.includes(source.source), id);
+      assert.ok(credits.includes(source.author.split(' (')[0]), id);
+      assert.ok(credits.includes('https://creativecommons.org/licenses/by/4.0/'), id);
+      assert.equal(showroomSource(getVehicle(id)), '开源改造');
+      const hub = (n: number) => scene.getObjectByName(id + '_hub' + n)!;
+      // The 787B's detachable aero discs rotate with the front wheels.
+      const covers = id === 'miniz787' ? [0, 1].map(i => {
+        const cover = scene.getObjectByName(id + '_cover' + i);
+        assert.ok(cover instanceof THREE.Mesh && cover.parent === hub(i));
+        assert.equal(cover.material.name, '787B aero white');
+        assert.ok(cover.geometry.hasAttribute('color'));
+        return cover;
+      }) : [];
+      if (covers.length) assert.equal(covers[0].geometry, covers[1].geometry);
+      const wheel = (n: number) => (hub(n).children as THREE.Mesh[]).filter(mesh => !covers.includes(mesh));
+      assert.ok(wheel(0).length > 0);
+      for (let i = 1; i < 4; i++) {
+        assert.equal(wheel(i).length, wheel(0).length);
+        wheel(i).forEach((mesh,j) => assert.equal(mesh.geometry, wheel(0)[j].geometry, id));
+      }
+    } finally {
+      disposeObject(scene);
+    }
+  }
 });
 
 test('showroom groups all paint choices by displayed model', () => {
@@ -265,7 +331,7 @@ async function driverShell(vehicle: VehicleDefinition) {
 
 test('boot soles and toes stay inside the floor and front wheel arches throughout pedal travel', async () => {
   for (const id of ['rx7fc', 'f40', 'clipper', 'p911',
-    'suprasanyo', 'relay', 'wrangler', 'broncor', 'lynx', 'jimny', 'ibex']) {
+    'relay', 'wrangler', 'broncor', 'lynx', 'jimny', 'ibex']) {
     const vehicle = getVehicle(id);
     const scene = await driverShell(vehicle);
     const body = scene.getObjectByName((vehicle.edition ?? id) + '_body') ?? scene;
@@ -521,7 +587,7 @@ function showroomDOM() {
 
 test('green lights distinguish adapted models from measurement references and unused candidates', () => {
   const html = showroomPage();
-  const adapted = new Set([...Object.keys(sources), ...Object.keys(components), ...Object.keys(ccSports), ...Object.keys(ccTouring), ...Object.keys(ccConcept), ...Object.keys(ccShowroom), 'fvision75', 'rx7fd']);
+  const adapted = new Set([...Object.keys(sources), ...Object.keys(components), ...Object.keys(longhoodSources), ...Object.keys(ccSports), ...Object.keys(ccTouring), ...Object.keys(ccConcept), ...Object.keys(ccShowroom), ...Object.keys(mjxSources), ...Object.keys(rcSources), 'fvision75', 'rx7fd']);
   const rows = new Map([...html.matchAll(/<button data-model="([^"]+)"[^>]*>(.*?)<\/button>/g)]
     .map(match => [match[1],match[2]]));
   for (const car of showroomModels) {

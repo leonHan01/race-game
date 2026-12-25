@@ -4,7 +4,7 @@ import { isSprayPattern } from '../content/spray-patterns';
 import { applySpray, sprayTexture, gt3Prints, sprayHalfHeight } from './vehicle-spray';
 import * as THREE from 'three';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
-import { teamWraps, type TeamWrap } from '../content/team-wraps';
+import { fittedTeamWrap, type TeamWrap } from '../content/team-wraps';
 import { cobraGraphics } from './spray-markings';
 
 const white = '#fafaff', ink = '#111622', red = '#d81a2b', gold = '#ffcf29';
@@ -48,6 +48,107 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
     ctx.fillText(value,0,0,width);
   }
 
+  if (vehicle.id === 'titan' && !shared) {
+    rect(base,0,-416,1000,832);
+    for (const side of [-1,1]) {
+      ctx.save();
+      ctx.scale(1,side);
+      // Carry the hood flashes around the front shoulder. Keep the lettering
+      // on the tall delivery panel, clear of the door seam and wheel cut.
+      poly(trim,0,12,338,62,189,58,289,87,0,61);
+      poly(rear,0,18,239,52,144,51,243,81,0,54);
+      poly(rear,0,97,229,153,162,121,487,244,348,228,570,301,0,240);
+      poly(trim,0,126,235,179,191,153,429,240,260,200,306,231,0,195);
+      poly(base,0,132,276,202,0,168);
+      poly(rear,510,269,642,198,614,228,858,100,829,140,1000,83,1000,416,33,416);
+      poly(trim,354,376,721,262,675,290,1000,194,1000,215,553,353,632,313);
+      for (let i=0; i<6; i++) {
+        const x = 573+63*i;
+        poly(base,x,358,x+77,293,x+43,337,x+61,329,x+10,405);
+      }
+      ctx.save();
+      ctx.translate(746,174); ctx.scale(-side,1);
+      ctx.rotate(side*.082);
+      text(team,trim,102,348,base);
+      ctx.restore();
+      ctx.translate(434,297); ctx.scale(-side,1);
+      text(number,type,103,146,base);
+      ctx.restore();
+    }
+    return;
+  }
+  if (vehicle.id === 'scorpion' && !shared) {
+    rect(base,0,-416,1000,832);
+    function scratches(x: number, y: number, scale: number) {
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.scale(scale,scale);
+      for (let i=0;i<3;i++) {
+        ctx.save();
+        ctx.translate(i*27,-i*7);
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+        for (const [u,v] of [[13,3],[17,11],[14,16],[23,28],[23,37],[32,52],[30,57],
+          [41,78],[39,83],[49,108],[39,101],[24,77],[23,68],[11,51],[12,44],[3,30],
+          [3,24],[-6,12],[1,14],[-3,4]]) ctx.lineTo(u,v);
+        ctx.closePath();
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 6; ctx.strokeStyle = type; ctx.stroke();
+        ctx.fillStyle = trim; ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    // The nose has its own top projection, with a single centred claw.
+    ctx.save();
+    ctx.translate(35,0);
+    ctx.rotate(-Math.PI/2);
+    scratches(-30,12,.65);
+    ctx.restore();
+    for (const side of [-1,1]) {
+      ctx.save();
+      ctx.scale(1,side);
+      function mark(x: number, y: number, label: string, size: number, width: number, color: string, edge?: string) {
+        ctx.save();
+        ctx.translate(x,y); ctx.scale(-side,1);
+        text(label,color,size,width,edge);
+        ctx.restore();
+      }
+      // Keep all lettering on the physical skin, including the sloped
+      // trailing edge of the sail and the narrowing panel below it.
+      rect(fade(245,720),186,205,620,211);
+      poly(rear,480,12,850,12,850,156,596,224,480,224);
+      poly('#c1c5ca',489,221,570,219,787,137,570,224,489,225);
+      poly(type,277,307,470,307,492,226,518,226,490,324,285,324);
+      poly(white,279,324,489,324,482,327,282,327);
+      poly(rear,260,383,541,383,586,359,563,396,260,396);
+      mark(414,265,'MONSTER',28,139,white,type);
+      mark(414,288,'E N E R G Y',14,119,trim,type);
+      mark(428,347,'NITTO',35,119,type,white);
+      mark(428,372,'CURRIE',17,92,white,type);
+      scratches(257,255,.961);
+      mark(624,163,number,117,96,type,'#d0d4d7');
+      mark(668,163,'AZ',27,45,type,white);
+      mark(539,119,'FOX',30,68,'#ff7724',type);
+      mark(538,156,'ULTRA4',15,69,white,type);
+      mark(536,186,'RACING',12,57,trim,type);
+      for (const [j,column] of [
+        ['WARN','ARB','KING','KC','PCI','FOX'],
+        ['METHOD','NITTO','ATLAS','K&N','RIGID'],
+        ['CAMPBELL','CURRIE','RCV'],
+      ].entries()) {
+        const x = 535+j*61;
+        column.forEach((word,i) => {
+          const y = 242+i*24;
+          rect('#26282f',x-26,y-9,53,18);
+          mark(x,y,word,13,47,i%2 ? '#f0ede7' : '#c7c9cb');
+        });
+      }
+      mark(113,116,'NITTO',26,98,white,type);
+      ctx.restore();
+    }
+    return;
+  }
   if (vehicle.id === 'cobra' && !shared) {
     for (const side of [-1,1]) {
       ctx.save();
@@ -296,6 +397,17 @@ export function projectWrap(geometry: THREE.BufferGeometry, vehicle: VehicleDefi
     } else if (vehicle.mode === 'motorcycle') {
       u = (z+1.45)/2.9;
       v = .5 + Math.sign(x)*THREE.MathUtils.smoothstep(Math.abs(x),0,.115)*(.34-(y-1.11)*.57);
+    } else if (vehicle.id === 'titan' && attribute === 'uv') {
+      u = (z+nose)/length;
+      const side = THREE.MathUtils.smoothstep(Math.abs(x),.62,.79);
+      v = .5 + Math.sign(x)*THREE.MathUtils.lerp(.11*Math.abs(x)/1.05,(392-198*y)/832,side);
+    } else if (vehicle.id === 'scorpion' && attribute === 'uv') {
+      // Project the whole flank from one plane so the print stays aligned
+      // across the inward fold at the belt. Park seat piping off the print.
+      const hood = z < -1 && Math.abs(x) < .73;
+      const flank = Math.abs(x) > .61 && !hood;
+      u = hood || flank ? (z+nose)/length : .96;
+      v = .5 + (hood ? x*214 : flank ? Math.sign(x)*(410-268*y) : 0)/832;
     } else if (vehicle.id === 'cobra') {
       // The sail above the door is printable all the way to the roof.
       // Keep the seat piping and reservoir caps off the sponsor artwork.
@@ -340,7 +452,7 @@ export function projectWrap(geometry: THREE.BufferGeometry, vehicle: VehicleDefi
  * Resolve the live material because mud shading can clone it during a race. */
 export function applyTeamWrap(root: THREE.Group, vehicle: VehicleDefinition, finish: 'team' | 'rival' | 'stock',
   spray: PaintChoice = 'none', photo = true, onReady?: (failed: boolean) => void) {
-  const design = teamWraps[vehicle.id];
+  const design = fittedTeamWrap(vehicle.id);
   if (typeof document === 'undefined' || vehicle.mode === 'longboard') return;
   const id = vehicle.edition ?? vehicle.id;
   const body = root.getObjectByName(id + '_body');

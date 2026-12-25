@@ -108,6 +108,9 @@ test('road car plates sit inside the stamping and both rear lamps and outlets re
   // Heights in metres from the ground. Sample the A6L's lower light guide
   // rather than the gaps between its individual LED segments.
   const heights: Record<string, [number, number]> = {
+    miniz787: [.407, .514], tt02delta: [.452, .748], mf01bug: [.569, .674],
+    kyoshowrc: [.52, .783], infraction: [.426, .766],
+    mjx14303: [.42, .708], mjx14304: [.46, .84], mjx10306: [.56, .742],
     model3: [.72, .91], su7: [.408, .78], g6: [.586, .913],
     p7: [.404, .78],
     mega: [.534, .84], a6l: [.585, .724], a7: [.729, .85],

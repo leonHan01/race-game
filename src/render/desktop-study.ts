@@ -78,24 +78,8 @@ function tabletop(root: THREE.Object3D, track: Track, walls: Batch, windowX: num
 function studyWindow(walls: Batch, x: number) {
   const frame = new Batch();
   const trim = '#fff2d9';
-  // Recessed view, with a pale skyline behind two layers of leafy branches.
   frame.box([432, 361, 3], [0, 169, -34], '#bde6fa');
-  // A bright overcast sky seen through the recess. Keep it in the room batch.
-  const glass = frame.parts[0].attributes.color;
-  for (let i = 0; i < glass.count; i++) glass.setXYZ(i, 1.65, 2.45, 3.1);
-  for (let i = 0; i < 12; i++) {
-    const height = 50 + 42 * Math.sin(i * 4.1);
-    frame.box([38, height, 4], [i * 36 - 198, height / 2, -30], i % 2 ? '#cadad6' : '#e2e9e1');
-  }
-  for (const side of [-1, 1]) {
-    frame.add(tube([[side * 188, 6, -16], [side * 165, 87, -17], [side * 95, 194, -17]], 6), '#716c49', [0, 0, 0]);
-    for (let i = 0; i < 64; i++) {
-      const a = i * 2.4, r = 65 * Math.sqrt(i / 64);
-      const color = ['#6d9863', '#9ac179', '#bed38a', '#588467', '#94b07a'][i % 5];
-      frame.add(new THREE.IcosahedronGeometry(1, 0).scale(23, 29, 6), color,
-        [side * (139 + r * Math.cos(a)), 114 + 1.65 * r * Math.sin(a) + 23 * Math.sin(7 * a), -20 + 8 * Math.cos(2 * a)]);
-    }
-  }
+  frame.illustration('window', 431, 360, [0, 169, -32]);
   for (const u of [-halfWindow, 0, halfWindow]) frame.box([12, 338, 22], [u, 178, 0], trim);
   for (const y of [sill, 206, lintel]) frame.box([408, 11, 24], [0, y, 0], trim);
   frame.box([444, 12, 62], [0, sill - 7, 18], trim);
@@ -148,7 +132,8 @@ function room(track: Track, walls: Batch, windowX: number) {
   for (let i = 0; i < 6; i++) {
     const note = new Batch();
     note.box([52, 49, .6], [0, 0, 0], [paper, '#edce73', '#f3aa86', '#a7ccc3'][i % 4]);
-    for (let j = 0; j < 4; j++) note.box([23 + 8 * Math.sin(7 * j + i), 1, .15], [-4, 8 - j * 5, .4], '#716555');
+    if (i === 0 || i === 3) note.illustration(i === 0 ? 'poster' : 'map', 49, 31, [0, -1, .45]);
+    else for (let j = 0; j < 4; j++) note.box([23 + 8 * Math.sin(7 * j + i), 1, .15], [-4, 8 - j * 5, .4], '#716555');
     note.add(new THREE.SphereGeometry(2.5, 8, 5), red, [0, 18, 2]);
     board.place(note, [-119 + (i % 4) * 76 + (i > 3 ? 44 : 0), i > 3 ? -29 : 26, 8], 0, .18 * Math.cos(2 * i));
   }

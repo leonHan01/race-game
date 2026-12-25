@@ -1,3 +1,4 @@
+import { rearPowerUnit } from '../content/engine-layout';
 import * as THREE from 'three';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
 import type { Plane } from './showroom-cut';
@@ -5,15 +6,12 @@ import { trimBatch } from './showroom-interior';
 import { tube } from './vehicle-geometry';
 
 const { clamp } = THREE.MathUtils;
-const frontGT = new Set(['z4gt3','c7gt3r','vulcan']);
-const rearDriveUnit = new Set(['p911','gt3rs','gt3r','nsx90','r8lms','oryx','r8','cayman','turbo930']);
-
 export function bayLayout(v: VehicleDefinition) {
   const id = v.edition ?? v.id;
   // Shared shells can have different drivetrains. The display follows the
   // selected car's tune, including the electric concept racers.
   const electric = v.engineSound?.name === '电机';
-  const rear = rearDriveUnit.has(id) || (v.body === 'supercar' && !frontGT.has(id)) || v.body === 'prototype';
+  const rear = rearPowerUnit(v);
   const hood = v.mode === 'car' && id !== 'kite' && id !== 'mammoth';
   const trunk = hood && id !== 'broncor' && v.body !== 'raid';
   const swing = id === 'wrangler318';
@@ -82,13 +80,25 @@ export function showroomBays(vehicle: VehicleDefinition, meshes: THREE.Mesh[], g
     const exposed = vehicle.body === 'raid';
     const trueno = vehicle.id === 'ae86';
     const cobra = vehicle.id === 'cobra';
-    const half = cobra ? .426 : trueno ? (hatch ? .714 : .725) : width * (exposed ? .39 : gate || hatch ? .64 : engine ? .56 : .53);
+    // Keep the light guides, suspension mounts and fixed brow out of the lid.
+    const trailHoods: Record<string, [number,number,number]> = {
+      gecko: [.192,.772,1.333], fennec: [.355,.953,1.825],
+      viper: [.237,.944,1.535], wildcat: [.335,.969,1.774],
+    };
+    const trailHood = trailHoods[vehicle.id];
+    const half = trailHood ? trailHood[0] : cobra ? .426 : trueno ? (hatch ? .714 : .725) : width * (exposed ? .39 : gate || hatch ? .64 : engine ? .56 : .53);
     // Stop short of bumper lights and the bases of fixed aerofoils.
     let inner: number, outer: number;
-    if (cobra) {
+    if (trailHood) {
+      [,inner,outer] = trailHood;
+    } else if (cobra) {
       // Lift the centre of the graphite bonnet behind the fixed grille.
       inner = .881;
       outer = 1.655;
+    } else if (vehicle.id === 'scorpion') {
+      // Stop at the foot of the windscreen, ahead of the diagonal braces.
+      inner = 1.211;
+      outer = 1.861;
     } else if (trueno) {
       // The bonnet ends behind the raised headlamp buckets. The entire
       // sloping backlight pivots at the roof, above the fixed tail lamps.

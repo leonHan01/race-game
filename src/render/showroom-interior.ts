@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
-import { locallyApproved } from '../ui/showroom-flags';
+import { keepOriginalCockpit } from '../ui/showroom-flags';
 import { pathPlane, type CutPath } from './showroom-cut';
 import { fitting, mergeVehicleGeometry, tintGeometry, tube, vehicleSurface } from './vehicle-geometry';
 
@@ -90,7 +90,7 @@ export function showroomInstruments(driver: THREE.Object3D, body: THREE.Object3D
   // At full lock the upper glove sweeps behind the top of the tilted rim.
   // Reserve the glove depth before measuring headroom at the new station.
   const axis = new THREE.Vector3(0,0,1).applyQuaternion(wheel.quaternion);
-  const reach = locallyApproved(vehicle.id) ? .084 : Math.max(.084,.072 + .158*axis.y);
+  const reach = keepOriginalCockpit(vehicle.id) ? .084 : Math.max(.084,.072 + .158*axis.y);
   const z = wheel.position.z-reach;
   const base = clamp(Math.max(heightAt(0,0,z,false),heightAt(0,0,z+.07,false)),-.222,-.035);
   function screen(size: number) {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { landscapeStage } from '../src/content/landscapes.ts';
 import { getStage } from '../src/content/stages.ts';
+import { BodyDamage } from '../src/simulation/body-damage.ts';
 import { getVehicle } from '../src/content/vehicles.ts';
 import { DustCell, SMOKE_FLAG, TYRE_FLAG } from '../src/render/dust-atlas.ts';
 import { DustTrail, type HelmetPlumes } from '../src/render/dust-trail.ts';
@@ -481,7 +482,7 @@ test('sustained drift reuses the bounded batch and a reset clears contacts and l
 test('stationary tyres only throw mud while spinning in the trench', () => {
   const f = fixture('MUD');
   const coating = f.dust.bodyMud;
-  coating.bind(new THREE.Group(), getVehicle('falcon'));
+  coating.bind(new THREE.Group(), getVehicle('relay'));
   let spin = 0;
   Object.assign(f.race, { isMarsh: true, isMountain: true, position: { x: 48, z: -30 },
     crawl: { rearLock: false }, suspension: { wheelSpin: () => spin } });
@@ -741,7 +742,7 @@ function singleThrow(clod: boolean, wet = false) {
 test('slow pickup sticks to the wheel, later rotation flings droplets and leaves fading non-recursive tread prints', () => {
   const f = fixture(), point = new THREE.Vector3(-.1, .46, 0);
   const coating = f.dust.bodyMud;
-  coating.bind(new THREE.Group(), getVehicle('falcon'));
+  coating.bind(new THREE.Group(), getVehicle('relay'));
   f.pose.speed = 0;
   const stains = f.dust.fragments.stains, drop = new FragmentMotion();
   const ground = () => 0;
@@ -785,7 +786,7 @@ test('arch spray travels with the car, then transfers to the body map without ad
   f.pose.speed = 0;
   const root = new THREE.Group();
   const wheels = Array.from({ length: 4 }, () => new THREE.Group().add(new THREE.Group()));
-  f.dust.prepareTyres(wheels, .46, root, getVehicle('falcon'));
+  f.dust.prepareTyres(wheels, .46, root, getVehicle('relay'));
   const mud = f.dust.bodyMud, pixels = mud.map.image.data, buffer = f.mesh.instanceMatrix;
   mud.splash(0, 1, true, false);
   f.step(.01);
@@ -964,4 +965,13 @@ test('crumbs separate, rebound, roll and leave individual marks after the solids
   assert.equal(stains.instanceMatrix.version, version);
   f.step(8);
   assert.equal(stains.visible, false);
+});
+
+test('a missing rear tyre stops only its own dust trail', () => {
+  const f = fixture('LOOSE DIRT'), damage = new BodyDamage();
+  damage.wall('player',getVehicle('m4'),0,65,.6,.8);
+  Object.assign(f.race,{damage});
+  f.step(.1);
+  assert.ok(f.mesh.count > 0);
+  for (let i=0;i<f.mesh.count;i++) assert.ok(f.instance(i).x < 0);
 });

@@ -19,7 +19,7 @@ function fitAtlas(image: HTMLImageElement, source: VehicleDefinition, target: Ve
   if (source.edition === target.edition) return image;
   const fillRear = rearPanel(target) && !rearPanel(source);
   const formula = target.edition === 'kite';
-  const fillTabs = !formula && (sprayHalfHeight(target)>416 || target.edition==='grsupra')
+  const fillTabs = !formula && sprayHalfHeight(target)>416
     && source.type!=='GT3' && source.type!=='GT500';
   if (!fillRear && !formula && !fillTabs) return image;
 

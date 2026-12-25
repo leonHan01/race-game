@@ -17,6 +17,10 @@ export function isDoorInsert(id: string, material: string) {
 
 export type DoorProfile = ReturnType<typeof doorProfile>;
 const skins = new WeakMap<THREE.Object3D, {contact:{value:number}; shape?:DoorProfile}>();
+export function fittedDoorProfile(body: THREE.Object3D) {
+  return skins.get(body)?.shape;
+}
+
 export function setDoorOpening(body: THREE.Object3D, amount: number) {
   // The exposed hem and actual opening take over from the contact shadow.
   const weight = skins.get(body)?.contact;
@@ -75,19 +79,30 @@ function doorProfile(vehicle: VehicleDefinition, body: THREE.Object3D, belt?: nu
     if (id==='thunder') front.w -= .049;
   } else if (cage) {
     // Short kick plates and half doors end below the exposed intrusion bars.
-    const short = id==='viper' || id==='fennec';
-    sill = short ? .257 : .225;
-    front.set(-.416,-.552,0,short ? .58 : .62);
-    back.set(short ? .06 : .442,short ? .482 : .46,0,.627);
-    if (id==='cobra') {
+    sill = .225;
+    front.set(-.416,-.552,0,.62);
+    back.set(.442,.46,0,.627);
+    if (id==='gecko' || id==='fennec' || id==='viper' || id==='wildcat') {
+      sill = frame.sill;
+      const [toe,latch,brow] = {
+        gecko: [-.547,.204,.579], fennec: [-.489,-.207,.643],
+        viper: [-.549,.163,.638], wildcat: [-.73,.108,.927],
+      }[id];
+      front.set(toe,frame.front,0,brow);
+      back.set(latch,frame.back,0,frame.top);
+    } else if (id==='cobra') {
       sill = frame.sill;
       front.set(-.69,frame.front,0,frame.top);
       back.set(.407,frame.back,0,frame.top);
+    } else if (id==='scorpion') {
+      sill = frame.sill;
+      front.set(-.845,frame.front,.067,frame.top);
+      back.set(-.125,frame.back,0,frame.top);
     } else if (id==='lynx') {
       sill = .319;
       front.set(-.29,-.61,0,.59);
       back.set(.19,.491,0,.627);
-    } else if (id==='behemoth' || id==='wildcat') {
+    } else if (id==='behemoth') {
       sill = .29;
       front.set(-.42,-.47,0,.539);
       back.set(.36,.438,0,.59);
@@ -96,8 +111,6 @@ function doorProfile(vehicle: VehicleDefinition, body: THREE.Object3D, belt?: nu
       front.set(-.39,-.417,0,.406);
       back.set(.025,.392,0,.441);
     }
-  } else if (vehicle.id==='f150raptor') {
-    back.set(.862,end,0,front.w);
   } else if (trail && posts) {
     // On the hardtops the original rear sweep stops at the wheel flare.
     back.x = Math.min(back.x,clearance);

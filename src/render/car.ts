@@ -1,3 +1,4 @@
+import { watchRim } from './rim-blur';
 import { fitLampAssemblies } from './lamp-fit';
 import { addLampCovers } from './lamp-covers';
 import { rimMaterial } from './tyre-surface';
@@ -11,7 +12,7 @@ import * as THREE from 'three';
 import { LIVERIES, settings } from '../settings';
 import { applyVehiclePaint } from './vehicle-paint';
 import { DEFAULT_CAR, getVehicle, roadSpec, type VehicleDefinition } from '../content/vehicles';
-import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials, wheelLayout, playerWheelYaw, WHEEL_RADIUS, carExhaustPorts, REAR_PLATE } from './vehicle-model';
+import { buildVehicleBody, buildWheelGeometry, buildDoorDecalGeometry, createVehicleMaterials, wheelLayout, rimRadius, playerWheelYaw, WHEEL_RADIUS, carExhaustPorts, REAR_PLATE } from './vehicle-model';
 import { MountainBike } from './mountain-bike';
 import { Motorcycle } from './motorcycle';
 import { ExhaustFlames } from './exhaust-flames';
@@ -57,6 +58,7 @@ export class RallyCar {
       const casting = new THREE.Mesh(geometry.rim, rim);
       casting.name = 'Rim';
       wheel.add(tyre, casting);
+      watchRim(wheel, rimRadius(vehicle.body), .173);
       this.wheels.push(wheel); axles.add(axle);
       this.hubs.push(axle);
     }
@@ -80,7 +82,7 @@ export class RallyCar {
     for (const side of [-1, 1]) {
       const number = new THREE.Mesh(buildDoorDecalGeometry(vehicle, side), decal);
       number.name = 'vehicle-number';
-      g.add(number);
+      body.add(number);
     }
     const plateCanvas = document.createElement('canvas'); plateCanvas.width = 256; plateCanvas.height = 64;
     const pc = plateCanvas.getContext('2d')!;
@@ -89,7 +91,7 @@ export class RallyCar {
     pc.fillStyle = '#18212a'; pc.font = 'bold 43px Arial'; pc.textAlign = 'center'; pc.fillText('DL 007', 143, 48);
     const plateTexture = new THREE.CanvasTexture(plateCanvas); plateTexture.colorSpace = THREE.SRGBColorSpace;
     const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.49, 0.135), new THREE.MeshStandardMaterial({ map: plateTexture, roughness: 0.46 }));
-    rearPlate.position.set(...REAR_PLATE); g.add(rearPlate);
+    rearPlate.position.set(...REAR_PLATE); body.add(rearPlate);
     this.group.add(contactShadow(1.12, 2.16, Math.abs(layout.centers[0].x * layout.scale.x),
       1.295, .342 * layout.scale.x, { nose: 2.16 }));
   }
@@ -104,7 +106,7 @@ export class RallyCar {
 
   update(speed: number, steering: number, driftAngle: number, brake: boolean, handbrake: boolean, dt: number, throttle = false, motion?: WheelTravel) {
     const scale = this.vehicle.scale[1], radius = WHEEL_RADIUS * scale;
-    turnRoadWheels(this.hubs, this.wheels, radius, motion ?? speed * dt, steering, driftAngle, handbrake, radius, scale);
+    turnRoadWheels(this.hubs, this.wheels, radius, motion ?? speed * dt, steering, driftAngle, handbrake, radius, scale, speed);
     this.driver.update((this.hubs[0].rotation.y + this.hubs[1].rotation.y) / 2, driftAngle, speed, brake, throttle, dt);
     this.materials.brake.emissiveIntensity = brake || handbrake ? 2.8 : 0.3;
   }

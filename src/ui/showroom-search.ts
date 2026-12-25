@@ -1,5 +1,9 @@
 // Only ship readings used by showroom names, including special edition liveries.
 const readings: Record<string, string> = {
+  致: 'zhi', 罗: 'luo', 密: 'mi', 欧: 'ou', 假: 'jia',
+  宫: 'gong', 旗: 'qi', 亚: 'ya', 甲: 'jia', 虫: 'chong',
+  京: 'jing', 商: 'shang',
+  美: 'mei', 嘉: 'jia', 欣: 'xin', 铁: 'tie', 众: 'zhong', 野: 'ye',
   安: 'an', 全: 'quan', 新: 'xin',
   锐: 'rui', 宽: 'kuan', 体: 'ti', 灯: 'deng', 层: 'ceng', 尾: 'wei',
   鸥: 'ou', 门: 'men', 柯: 'ke', 塞: 'sai', 帕: 'pa', 自: 'zi',

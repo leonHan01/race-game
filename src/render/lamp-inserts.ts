@@ -12,12 +12,6 @@ type Shell = {
   flutes:[first:number,last:number,height:number,span:number,tint:string];
 };
 export const lampShells: Record<string,Shell[]> = {
-  s13drift:[{end:1,depth:26,flutes:[5,12,.7,.075,'#851723'],stations:[
-    [225,2206,327,372],[247,2215,306,389],[345,2213,305,389],[427,2206,305,389],
-    [437,2205,305,465],[467,2203,305,469],[552,2191,305,469],[615,2177,305,469],
-    [658,2169,305,468],[722,2147,305,466],[773,2108,305,463],[795,2056,305,458],
-    [814,2004,305,447],[821,1961,324,404],
-  ]}],
   landcruiser:[{end:-1,depth:47,flutes:[8,10,.57,.38,'#424f5a'],stations:[
     [575,2353,689,817],[585,2365,675,834],[626,2371,654,838],[671,2371,631,838],
     [782,2346,630,838],[875,2318,630,838],[935,2286,633,838],[971,2242,645,839],
@@ -81,8 +75,7 @@ export function wrapLampShell({stations,end,depth,flutes}:Shell,side:number,part
 // Width of the return around each original optical element, in mm.
 // Keep the adjacent DRL, turn signal and the backs of capped cylinders out.
 export const reflectors:Record<string,{min:number;max:number;rim:number}> = {
-  grsupra:{min:30,max:41,rim:5},
-  s13drift:{min:48,max:69,rim:12}, p911:{min:39,max:50,rim:6},
+  p911:{min:39,max:50,rim:6},
   gt3rs:{min:38,max:48,rim:6}, f458:{min:31,max:49,rim:4},
   aventador:{min:26,max:33,rim:8}, p1:{min:27,max:35,rim:8},
   gtr:{min:23,max:31,rim:6}, model3:{min:17,max:22,rim:6},
@@ -137,35 +130,4 @@ export function surroundOptic(
   g.setIndex(indices);
   g.computeVertexNormals();
   parts.push(g);
-}
-
-// Slice a swept side panel vertically. Each flute sits on the original
-// inner surface, clear of the continuous guide running beside it.
-export function flankReflector(points:THREE.Vector3[],faces:number[],box:THREE.Box3,
-  end:number,parts:THREE.BufferGeometry[],amber=false) {
-  const side = Math.sign(box.min.x);
-  const section = (t:number) => {
-    const z = THREE.MathUtils.lerp(box.min.z,box.max.z,end<0 ? t : 1-t);
-    let lo:THREE.Vector3|undefined, hi:THREE.Vector3|undefined;
-    for (let i=0;i<faces.length;i+=3) for (let j=0;j<3;j++) {
-      const a = points[faces[i+j]], b = points[faces[i+(j+1)%3]];
-      if ((a.z<z)===(b.z<z)) continue;
-      const p = a.clone().lerp(b,(z-a.z)/(b.z-a.z));
-      if (!lo || p.y<lo.y) lo=p;
-      if (!hi || p.y>hi.y) hi=p;
-    }
-    if (!lo || !hi || hi.y-lo.y<.022) return;
-    return [lo,hi];
-  };
-  for (let i=0;i<12;i++) {
-    const t = .27+i*.045;
-    const a = section(t), b = section(t+.037);
-    if (!a || !b) continue;
-    parts.push(tintGeometry(vehicleSurface(2,1,(u,v)=>{
-      const h = amber ? .08+.84*v : end<0 ? .56+.29*v : .15+.27*v;
-      const p = a[0].clone().lerp(a[1],h).lerp(b[0].clone().lerp(b[1],h),u);
-      p.x += side*(.003+.004*Math.sin(Math.PI*u));
-      return p.toArray();
-    },side!==end),amber ? '#bd6119' : end>0 ? '#841825' : '#485969'));
-  }
 }

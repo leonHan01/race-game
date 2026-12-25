@@ -6,7 +6,7 @@ type Trace = keyof typeof traces;
 const stations = [0,.2,.5,.8,1];
 const relatives: Record<string,Trace> = {
   amggtcc:'amggt', m4clubsport:'m4', m4gt3:'m4', m4gaha:'m4', gt3r:'gt3rs', turbo930:'p911',
-  r35zero:'gtr', r35nismo:'gtr', nismogt3:'gtr', grsupra:'comet',
+  r35zero:'gtr', r35nismo:'gtr', nismogt3:'gtr',
   quartz:'falcon', landcruiser:'summit', atlas:'defender', ridge:'nomad', ibex:'wrangler',
   broncor:'bronco', chisel:'vortex', r8:'vortex', hevo2:'huracan', svj:'aventador',
   rx7fc:'neon', f488gt3:'f458', chiron:'veyron',
@@ -66,7 +66,7 @@ export function doorCurves(vehicle: VehicleDefinition, front: Vector4, back: Vec
   const divided = post!==10;
   const plate = (!!vehicle.suspension && vehicle.body==='raid') || id==='wrangler318';
   const weight = plate ? 0 : direct ? 1 : relatives[id] ? .84 : .52;
-  const square = ['wrangler','g63','bronco','jimny','mega','nomad','f150raptor','ae86'].includes(key);
+  const square = ['wrangler','g63','bronco','jimny','mega','nomad','ae86'].includes(key);
   const rise = plate || square ? 0 : ['brz','comet','huracan','vortex','amggt3','a3sport'].includes(key) ? .034 : .016;
   const corners = new Vector4(rise,plate || square ? .044 : .084,
     plate || square ? .058 : ['brz','laurel','comet','p911','gt3rs'].includes(key) ? .185 : .115,0);

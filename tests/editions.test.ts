@@ -8,6 +8,7 @@ import { EDITION_VEHICLES, FORMULA_VEHICLES, getVehicle, roadSpec, roadAssetPath
 import { eventSelection } from '../src/content/modes.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { driverSeat } from '../src/render/driver.ts';
+import { fitLampAssemblies } from '../src/render/lamp-fit.ts';
 import { RoadCar, roadExhaust } from '../src/render/road-car.ts';
 import { frameVehicleFollow } from '../src/render/chase-camera.ts';
 
@@ -38,6 +39,53 @@ test('Huracán variants align exhausts with the outlets and only EVO2 has a rais
       }
     } finally {
       disposeObject(scene);
+    }
+  }
+});
+
+test('XKR GT3 carries the rear glass slope onto the hatch behind the axle', async t => {
+  const { scene } = await model(getVehicle('xkrgt3'));
+  t.after(() => disposeObject(scene));
+  scene.updateMatrixWorld(true);
+  const body = scene.getObjectByName('xkrgt3_body')!;
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0,-1,0));
+  // Stay clear of the central timing decal, glass retainers and wing blade.
+  for (const x of [-.16,.16]) {
+    for (const [z,height] of [[.32,1.274],[.9,1.233],[1.4,1.123],[1.6,1.070],
+                              [1.8,1.015],[1.98,.968],[2.07,.943],[2.15,.925]]) {
+      ray.ray.origin.set(x,z>2 ? 1.1 : 2,z);
+      const hit = ray.intersectObject<Part>(body)[0];
+      assert.ok(hit && Math.abs(hit.point.y-height)<.008, 'profile at '+[x,z]);
+      assert.equal(hit.object.material.name,z>.8 && z<2 ? 'Tinted glass' : 'Paint_xkrgt3');
+    }
+  }
+});
+
+test('XKR GT3 has clear centres, brake rings and two-tone wraparound lenses', async t => {
+  const vehicle = getVehicle('xkrgt3');
+  const { scene } = await model(vehicle);
+  t.after(() => disposeObject(scene));
+  const body = scene.getObjectByName('xkrgt3_body')!;
+  fitLampAssemblies(body,vehicle);
+  scene.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  const clear = 'XKR clear lens';
+  for (const side of [-1,1]) {
+    ray.ray.direction.set(0,0,-1);
+    for (const [x,y,material] of [
+      [.405,.77,clear],[.344,.77,'Brake'],[.476,.77,'Brake'],
+      [.407,.696,'Brake'],[.407,.845,'Brake'],[.54,.765,'Graphite'],
+      [.68,.8,clear],[.68,.715,'Brake'],
+    ] as const) {
+      ray.ray.origin.set(side*x,y,3);
+      assert.equal(ray.intersectObject<Part>(body)[0]?.object.material.name,material,'rear '+[side,x,y]);
+    }
+    ray.ray.direction.set(-side,0,0);
+    for (const [z,y,material] of [
+      [1.97,.681,'Brake'],[2.04,.707,'Brake'],[2.04,.78,'Paint_xkrgt3'],[2.17,.779,clear],
+    ] as const) {
+      ray.ray.origin.set(side*2,y,z);
+      assert.equal(ray.intersectObject<Part>(body)[0]?.object.material.name,material,'side '+[side,z,y]);
     }
   }
 });
@@ -165,7 +213,6 @@ test('coupe meshes and mounted wheels match the millimetre targets in vehicle-di
   const targets = {
     gtr: r35, r35zero: r35,
     gt3rs: { shape: [4572,1900,1322,2457,1021.5,1093.5], front: [1630,275,700.5], rear: [1582,335,734.4] },
-    suprasanyo: { shape: [4379,1854,1299,2470,958,951],  front: [1594,255,661.1], rear: [1589,275,675.1] },
   };
   t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async () => new THREE.Texture());
   for (const [id, {shape,front,rear}] of Object.entries(targets)) {
@@ -350,47 +397,6 @@ test('GT3 R and RS have a continuous sill, distinct quarter panels and raised ta
     assert.ok(vehicle.edition==='gt3r' ? Math.abs(lowest-.039)<.005 : lowest > .12 && lowest < .145, id+' rear floor height '+lowest);
     disposeObject(scene);
   }
-});
-
-test('coupe lenses wrap onto both wings without the body covering the light guides', async () => {
-  // Longitudinal stations on the flanks, clear of the end faces.
-  for (const [id, frontZ, frontY, rearZ, rearY] of [
-    ['suprasanyo', -1.780, .545, 1.840, .775],
-  ] as const) {
-    const vehicle = getVehicle(id);
-    const { scene } = await model(vehicle);
-    scene.updateMatrixWorld(true);
-    const body = scene.getObjectByName(vehicle.edition + '_body')!;
-    for (const side of [-1,1]) {
-      const ray = new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(-side,0,0));
-      const surface = (z: number, y: number) => {
-        ray.ray.origin.set(2*side,y,z);
-        return ray.intersectObject<Part>(body)[0]?.object.material.name;
-      };
-      assert.equal(surface(frontZ,frontY),'Daylight',id + ' front ' + side);
-      assert.equal(surface(rearZ,rearY),'Brake',id + ' rear ' + side);
-      assert.equal(surface(rearZ,rearY-.025),'Garnet lens',id + ' lens ' + side);
-    }
-    disposeObject(scene);
-  }
-});
-
-test('GR Supra has two distinct crowns', async () => {
-  const vehicle = getVehicle('suprasanyo');
-  const { scene } = await model(vehicle);
-  scene.updateMatrixWorld(true);
-  const body = scene.getObjectByName(vehicle.edition + '_body')!;
-  const ray = new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0));
-  const height = (x: number, z: number) => {
-    ray.ray.origin.set(x,2,z);
-    return ray.intersectObject(body)[0].point.y;
-  };
-  const channel = height(.005,.27);
-  for (const x of [-.25,.25]) {
-    const rise = height(x,.27) - channel;
-    assert.ok(rise > .010 && rise < .017, 'Supra roof at ' + x);
-  }
-  disposeObject(scene);
 });
 
 test('R35 variants keep short quarter windows and tall spoilers', async () => {
@@ -659,9 +665,8 @@ test('edition geometry fits its bounds, clears the tread and exposes glass and a
         } else rows.add(7);
       }
     }
-    const club = id === 'grsupra';
     // The LMGT3 uses two printed numbers and solid tricolour wing inlays.
-    const panels = vehicle.id === 'm4lmgt3' ? [3,5] : vehicle.type === 'GT3' ? [3,4,5,6,7,8,9] : club ? [8] : id === 'm4clubsport' ? [6] : [];
+    const panels = vehicle.id === 'm4lmgt3' ? [3,5] : vehicle.type === 'GT3' ? [3,4,5,6,7,8,9] : id === 'm4clubsport' ? [6] : [];
     assert.deepEqual(rows, new Set([0,1,2,...panels]), id);
     for (const a of [new THREE.Vector3(0,0,1), new THREE.Vector3(1,0,0), new THREE.Vector3(-1,0,0)]) {
       const ray = new THREE.Raycaster(driverSeat(vehicle).addScaledVector(a,-4),a,0,4);
@@ -696,12 +701,6 @@ test('edition geometry fits its bounds, clears the tread and exposes glass and a
       checkHeight(.42,1275);
       checkHeight(1.40,1107);
       checkHeight(1.92,924);
-    }
-    if (id === 'grsupra') {
-      checkHeight(-1.7,616);
-      checkHeight(-.8,857);
-      checkHeight(-.35,1145);
-      checkHeight(1.3,1054);
     }
     if (id === 'r35zero') {
       checkHeight(-1,976);
@@ -747,7 +746,7 @@ function checkRearGuides(id: string, brake: Part) {
   const spans: Record<string, [number, number][]> = {
     grgt3: [[125,755]],
     kz1r: [[491,541],[651,701]], exigegt3: [[491,539],[693,741]],
-    xkrgt3: [[395,761]], c7gt3r: [[442,506],[709,785]], scg003c: [[372,851]],
+    xkrgt3: [[391,471],[571,861]], c7gt3r: [[442,506],[709,785]], scg003c: [[372,851]],
     venturigt3: [[567,707]],
     tlxgt: [[367,766]], b6gt3: [[367,787]],
     mcgt3: [[392,748]], slsgt3: [[349,777]], vipergt3r: [[390,774]],
@@ -787,11 +786,10 @@ function checkRearGuides(id: string, brake: Part) {
   // Bound the deviation from the chord of the two neighbours. A round
   // GT-R ring and the Mustang elbow turn more sharply than the long strips.
   const circular = ['nismogt3','kz1r','exigegt3','f488gt3','morgangt3'];
-  const tolerance = vertical || circular.includes(id) ? 1.8 : .55;
   // Distinguish a single pod from the old two-pair template, and keep the
   // separate lenses clear where the housing turns around the outer ring.
   const darkSpans: Record<string, number[]> = {
-    morgangt3: [681,711], exigegt3: [611], kz1r: [581],
+    morgangt3: [681,711], exigegt3: [611], kz1r: [581], xkrgt3: [511,521],
     venturigt3: [461], c7gt3r: [601], f488gt3: [461,521],
   };
   for (const x of darkSpans[id] ?? []) {
@@ -799,6 +797,8 @@ function checkRearGuides(id: string, brake: Part) {
   }
   assert.ok(spans[id]?.length, id + ' needs rear light inspection spans');
   for (const [lo,hi] of spans[id]) {
+    const ring = circular.includes(id) || (id==='xkrgt3' && hi<500);
+    const tolerance = vertical || ring ? 1.8 : .55;
     const line = edge.slice(Math.ceil(bin(lo)),Math.floor(bin(hi))+1);
     assert.ok(line.length >= 3 && line.every(Number.isFinite), id + ' gap in rear light at ' + lo + '–' + hi);
     for (let k = 1; k < line.length-1; k++) {
@@ -1065,7 +1065,7 @@ for (const vehicle of gt3Chassis.values()) {
     // Compare the actual light pipes in axle coordinates. A kink inside a
     // guide need not change its bounds. Ignore duplicate glTF seam vertices.
     const left = new Map<string, THREE.Vector3[]>();
-    const wrapsAround = ['amggt3','f296','r8lms','m720gt3','rcfgt3','vantagegt3','z4gt3','z06gt3'].includes(id);
+    const wrapsAround = ['amggt3','f296','r8lms','m720gt3','rcfgt3','vantagegt3','z4gt3','z06gt3','xkrgt3'].includes(id);
     for (const side of [-1,1]) {
       for (const end of [-1,1]) {
         const name = end > 0 ? 'Brake' : id === 'mustanggt3' ? 'Endurance lamps' : 'Daylight';
@@ -1488,7 +1488,7 @@ test('KITE specials share the original rig and project paint on both sides and t
 });
 
 test('rear graphics stay on the fascia and clear the flank artwork', async () => {
-  for (const id of ['gt3rbox','m4panther','amg711','f296win','hwar','m720gulf','suprasanyo','su7evar']) {
+  for (const id of ['gt3rbox','m4panther','amg711','f296win','hwar','m720gulf','su7evar']) {
     const car = getVehicle(id);
     const { scene } = await model(car);
     const mesh = (scene.getObjectByName(car.edition + '_body')!.children as Part[])

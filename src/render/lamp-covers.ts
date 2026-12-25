@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import { lampBodyId, lampEnd } from './lamp-fit';
 import { buildLampChamber, mountLampChambers } from './lamp-chambers';
-import { flankReflector, lampShells, reflectors, surroundOptic, wrapLampShell } from './lamp-inserts';
+import { lampShells, reflectors, surroundOptic, wrapLampShell } from './lamp-inserts';
 
 type Patch = {
   position: THREE.Vector3[];
@@ -87,7 +87,6 @@ const reflectorSeats: Record<string, [material:string, ...centres:[number,number
   chiron:['Recess',[681,235,-1939]],
   a7:['Graphite',[614,225,-2197],[895,274,-2028]],
   a6l:['Graphite',[622,304,-2300],[871,345,-2125]],
-  s13drift:['Amber',[767,275,-1834]],
   vantagegt3:['Recess',[632,280,-2108]],
   m720gt3:['Recess',[614,125,-2308]],
 };
@@ -423,21 +422,11 @@ export function addLampCovers(body: THREE.Object3D, vehicle: VehicleDefinition) 
     // The 911 already has a dished seat. A second dome on its highest
     // point lifts the low edge away from the wing.
     if (id==='p911' && end<0 && housing) patch.round = false;
-    const indicator = id==='s13drift' && housing && end<0 && Math.abs(centre.x)>.7;
-    if (housing && !indicator && !patch.authored && !hasSource(box,end)) continue;
+    if (housing && !patch.authored && !hasSource(box,end)) continue;
     // The Model 3's lower hook starts inside the upper light but runs
     // down onto a separate section of the tailgate.
     const hook = id==='model3' && end>0 && !housing && box.min.y<.35 && box.max.y>.45;
     if (!hook && seats.some(b=>b.containsPoint(centre))) continue;
-    if (indicator) {
-      flankReflector(patch.position,patch.faces,box,end,chambers,true);
-      covers.add(patch,.011);
-      continue;
-    }
-    if (housing && id === 'grsupra' &&
-        Math.abs(centre.x)>.77 && box.max.z-box.min.z>.3) {
-      flankReflector(patch.position,patch.faces,box,end,chambers);
-    }
     if (!round && Math.max(box.max.x-box.min.x,box.max.y-box.min.y,box.max.z-box.min.z)<.07) continue;
     if (patch.faces.length===6 && Math.abs(patch.axis.z)>.995 &&
         box.max.x-box.min.x>.06 && box.max.y-box.min.y>.04 &&

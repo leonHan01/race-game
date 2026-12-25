@@ -1,4 +1,6 @@
+import { watchRim } from './rim-blur';
 import { finishBicycleWheel } from './wheel-finish';
+import type { WheelTravel } from './wheel-travel';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { bikeGeometry, type VehicleDefinition } from '../content/vehicles';
@@ -129,6 +131,8 @@ export class MountainBike {
     void MountainBike.load(vehicle.id).then(scene => {
       if (!this.group.parent) { disposeObject(scene); return; }
       this.rig = bicycleRig(scene, !!vehicle.bike?.geometry);
+      watchRim(this.rig.front, .85 * wheelRadius, .022, true, () => this.spin);
+      watchRim(this.rig.rear, .85 * wheelRadius, .022, true);
       if (!ghost) {
         const finish = finishBicycleWheel(this.rig.front, wheelRadius);
         finishBicycleWheel(this.rig.rear, wheelRadius, finish);
@@ -245,7 +249,7 @@ export class MountainBike {
 
   update(speed: number, steering: number, drift: number, _brake: boolean, rearBrake: boolean, dt: number,
     pedalling: boolean | 'standing' = false, tucked = false, airborne = false, reduced = false, windDetail = 1,
-    trick?: BikeTrickPose) {
+    trick?: BikeTrickPose, motion?: WheelTravel) {
     this.needsPaint = false;
     if (!this.rig || !this.rider) return;
     const { scene, fork, front, frontOffset, rear, crank, headAxis } = this.rig;
@@ -289,10 +293,10 @@ export class MountainBike {
     this.rig.frontShock?.();
     this.rig.rearShock?.();
     this.exhaust?.group.parent?.position.copy(rear.position);
-    this.spin -= speed * dt / wheelRadius;
+    this.spin -= (motion?.frontWheel(front.position.z, fork.quaternion) ?? speed * dt) / wheelRadius;
     front.quaternion.setFromAxisAngle(axle, this.spin).premultiply(fork.quaternion);
-    const skidding = finish?.crouch && Math.abs(drift) > .06;
-    if (!rearBrake && !skidding) rear.rotation.x -= speed * dt / wheelRadius;
+    const held = rearBrake || (!!finish?.crouch && Math.abs(drift) > .06);
+    rear.rotation.x -= (motion?.roll(2, 0, rear.position.z, 0, held) ?? (held ? 0 : speed * dt)) / wheelRadius;
 
     // Coasting disengages the cranks. Ease back to level pedals for the descent.
     const ease = 1 - Math.exp(-10 * dt);

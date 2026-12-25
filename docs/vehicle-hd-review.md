@@ -150,6 +150,9 @@
 
 | 车身 | 正面 | 侧面 | 背面 | 对照观察与差异 |
 | --- | --- | --- | --- | --- |
+| **mjx14303** | [模型前 512×432](../public/showroom/mjx14303-f.webp) | [模型侧 768×464](../public/showroom/mjx14303-s.webp) | [模型后 512×432](../public/showroom/mjx14303-r.webp) | 红黑宽体、双层尾翼，前灯分为上下两组。图为游戏模型渲染。 |
+| **mjx14304** | [模型前 512×432](../public/showroom/mjx14304-f.webp) | [模型侧 768×464](../public/showroom/mjx14304-s.webp) | [模型后 512×432](../public/showroom/mjx14304-r.webp) | 白蓝涂装配短轴两厢车身，车顶有进气口。图为游戏模型渲染。 |
+| **mjx10306** | [模型前 512×432](../public/showroom/mjx10306-f.webp) | [模型侧 768×464](../public/showroom/mjx10306-s.webp) | [模型后 512×432](../public/showroom/mjx10306-r.webp) | 蓝色长车头配双白条、黑色散热百叶与三段式尾灯。图为游戏模型渲染。 |
 | **model3** | [前 3840×2880](<https://car2.autoimg.cn/cardfs/product/g32/M01/6B/A8/autohomecar__ChxkPWboFXKAe0RNABhe3LCsn_c381.jpg>) | [侧 3840×2880](<https://car3.autoimg.cn/cardfs/series/g34/M08/5F/90/autohomecar__ChxpV2qqmTmAGn0BACf41VP6TQA008.jpg>) | [后 3840×2880](<https://car3.autoimg.cn/cardfs/product/g32/M07/6B/A9/autohomecar__ChxkPmboFXOAAcAxABtmodTZw-Q508.jpg>) | 前后采用焕新版，侧面另用长续航版。下部只保留窄风口，尾灯呈横向 C 形。 |
 | **su7** | [前 3840×2880](<https://car3.autoimg.cn/cardfs/series/g32/M08/DB/FB/autohomecar__ChxkPmbRd_mACz1lAD7gqK58i5M671.jpg>) | [侧 3840×2880](<https://car3.autoimg.cn/cardfs/series/g32/M09/DC/04/autohomecar__Chtk2WbRd_qAfLo-AEMaZT9DteA797.jpg>) | [后 3840×2880](<https://car2.autoimg.cn/cardfs/series/g32/M06/DC/04/autohomecar__Chtk2WbRd_mAARfcADTuYloAGWU145.jpg>) | 四颗透镜分两排，侧风口接前轮眉，后杠两角有横反射条。调整进气口框、导风槽和尾灯内部细条。 |
 | **g6** | [前 3840×2880](<https://car3.autoimg.cn/cardfs/product/g26/M02/2C/EE/autohomecar__ChtlxWSvpO6AIZ1RACcF5ZyxfpY777.jpg>) | [侧 3840×2880](<https://car2.autoimg.cn/cardfs/product/g27/M03/DA/53/autohomecar__CjIFVWSvpO-AZbJZACU_QDvyW0Q506.jpg>) | [后 3840×2880](<https://car3.autoimg.cn/cardfs/product/g26/M00/2C/EE/autohomecar__ChtlxWSvpPCAJu0kACSe9GMSZpg525.jpg>) | 早期分段式灯带，下部灯腔向内收尖。调整黑底灯腔和前翼子板摄像头。 |
@@ -197,7 +200,6 @@
 | **senna** | [前 1920×1440](<https://car3.autoimg.cn/cardfs/product/g24/M0B/4C/A1/autohomecar__wKgHH1rgewyAQzgvAAXrUcDJ_98419.jpg>) | [侧 1920×1440](<https://car3.autoimg.cn/cardfs/product/g24/M05/4C/A0/autohomecar__wKgHH1rgewOASUzEAAeMfizWMq4647.jpg>) | [后 1920×1440](<https://car3.autoimg.cn/cardfs/product/g24/M04/53/6E/autohomecar__wKgHIVrgevmAIrEyAAeDic1DZCA744.jpg>) | 深色前翼角、车门下部通透区、上置排气和高架尾翼。模型下门区域仍较实。 |
 | **a3sport** | [前 3840×2880](<https://car2.autoimg.cn/cardfs/product/g34/M07/B8/5C/autohomecar__ChxpWGjAWlCAYJXBADPQ74RQi-o413.jpg>) | [侧 3840×2880](<https://car2.autoimg.cn/cardfs/product/g34/M0A/B8/54/autohomecar__ChxpV2jAWkyAUDaxADUYyf_dHp4339.jpg>) | [后 3840×2880](<https://car3.autoimg.cn/cardfs/product/g34/M06/B8/5C/autohomecar__ChxpWGjAWlCAX_zpADNbSpoIHXc546.jpg>) | 五门双侧窗、短后悬、尾灯横向延伸，实车格栅上沿位置较高。 |
 | **brz** | [前 3840×2880](<https://car3.autoimg.cn/cardfs/product/g32/M07/EB/30/autohomecar__ChxkPWa121qAGN9lADdDHSMH_oc958.jpg>) | [侧 3840×2880](<https://car2.autoimg.cn/cardfs/product/g32/M01/EB/30/autohomecar__ChxkPWa121uAV7bOAC3Pk3IQ6s0973.jpg>) | [后 3840×2880](<https://car3.autoimg.cn/cardfs/product/g32/M08/EB/2E/autohomecar__ChxkPma121uAbN-WADozbWKb0gE508.jpg>) | 进气口两边是纵向风道，短后侧窗与车门后缘分开。量产版尾灯较厚。 |
-| **grsupra** | [前 3840×2880](<https://car3.autoimg.cn/cardfs/product/g30/M05/33/15/autohomecar__ChxknGVnIwKAT9NbACrvgswGu2c808.jpg>) | [侧 3840×2880](<https://car2.autoimg.cn/cardfs/product/g30/M05/73/46/autohomecar__CjIFU2VnIwOADw3NAC1EF1pGxn8372.jpg>) | [后 3840×2880](<https://car3.autoimg.cn/cardfs/product/g30/M01/33/15/autohomecar__ChxknGVnIwKAWQb3ACq4VXz5oyA744.jpg>) | 2022 款改款 GR Supra 3.0T 的前灯外有竖槽，后灯内端收尖。COMET 据此调整侧风口、车门压线、尾灯、下部雨灯和扩散器，保留赛事翼。 |
 | **supragt500** | [前 1920×1200](<https://car.watch.impress.co.jp/img/car/list/1506/564/001.jpg>) | [侧 5377×3585](<https://images.microcms-assets.io/assets/3658e6a7fd3846aea91d64840f897fe0/0247d01c94754d22b0fbea78eb543479/IMG_5224.JPG>) | [后 1280×853](<https://cdn-image.as-web.jp/2019/09/11175627/t06.jpg>) | 正侧取赛道照，正后取 2020 规格 90 号裸碳车，另用冈山后照核对。侧排气仅在右门，补开槽隔热板、扩散器斜撑与拖带。39 号的涂装、雨灯和赛事配件保留。 |
 
 ## GT 赛事
@@ -252,6 +254,7 @@
 | **wrangler** | [前 3840×2880](<https://car3.autoimg.cn/cardfs/product/g24/M01/62/D0/autohomecar__CjIFWGVLR2qASSQnAHryBqS6duM082.jpg>) | [侧 3840×2880](<https://car3.autoimg.cn/cardfs/product/g26/M07/04/9D/autohomecar__ChxkjmVLR2KAdRXCAHLX4hn-TFg173.jpg>) | [后 3840×2880](<https://car3.autoimg.cn/cardfs/product/g24/M03/11/10/autohomecar__Chxky2VLR1mAVR2lAH6iLE4T7YA632.jpg>) | 四门撒哈拉版为结构参照，七孔格栅两侧各有一盏圆灯，后部为方灯与备胎。 |
 | **wrangler318** | [模型前 857×1002](../public/showroom/wrangler318-f.webp) | [模型侧 894×761](../public/showroom/wrangler318-s.webp) | [模型后 830×968](../public/showroom/wrangler318-r.webp) | 按改装模型照片制作斜眉圆灯、半门防滚架、红色防脱轮圈和车尾装备。轴距与悬挂采用游戏调校。 |
 | **bronco** | [前 1920×1440](<https://car3.autoimg.cn/cardfs/product/g26/M08/81/68/autohomecar__ChxkjmUHoQWADIMUABHvj3Ye0nA777.jpg>) | [侧 2400×1800](<https://cdn.bronco6g.com/attachments/291/291936-3c9e909497867abe3076e14c494f29f2.jpg>) | [后 1663×1248](<https://cdn.bronco6g.com/attachments/785/785700-b8932a46f23a9d98e3cac0141bb31310.webp>) | 双门版本的短侧窗、同心圆灯与尾门备胎。进气口字标和轮胎选装不同。 |
+| **mjxh12y** | [模型前 512×432](../public/showroom/mjxh12y-f.webp) | [模型侧 768×464](../public/showroom/mjxh12y-s.webp) | [模型后 512×432](../public/showroom/mjxh12y-r.webp) | 开放式管架和银色车壳，前后整体桥搭配长行程悬挂。图为游戏模型渲染。 |
 | **broncor** | [模型前 650×530](../public/showroom/broncor-f.webp) | [模型侧 960×476](../public/showroom/broncor-s.webp) | [模型后 650×530](../public/showroom/broncor-r.webp) | 依据遥控模型斜俯照制作灰白像素迷彩、红色防脱圈和蓝色备胎架。图为游戏模型渲染，车头与车身比例参照 [H12P 多角度照片](mountain.md)。 |
 | **jimny** | [前 2000×1333](<https://images.collectingcars.com/083848/untitled-09458.jpg?auto=format%2Ccompress&cs=srgb&fit=clip&q=85&w=2000>) | [侧 6972×5229](<https://media.gq.com.tw/photos/69b23179c27ff4027dc46205/4%3A3/w_6972%2Ch_5229%2Cc_limit/suzuki-jimny-1.jpg>) | [后 4608×3072](<https://images.collectingcars.com/083848/untitled-09508.jpg>) | 平直顶棚、前圆灯与小橙灯分开，后灯布置在下保险杠。 |
 | **oryx** | [前 3840×2880](<https://car3.autoimg.cn/cardfs/product/g31/M0B/BD/F7/autohomecar__ChtlyGXm7ACAFuLPABVZwreTwJo967.jpg>) | [侧 1920×1080](<https://cdn.dealeraccelerate.com/bagauction/11/2614/109452/1920x1440/2024-porsche-911-dakar>) | [后 3840×2880](<https://car3.autoimg.cn/cardfs/product/g31/M01/BD/F7/autohomecar__ChtlyGXm6_2AKJxMABdlLR-geDI070.jpg>) | Dakar 黑色轮眉沿车轮开口延伸，前杠两侧为带横梁的进气口。增加包边与尾部护板，保留原创辅助灯和抬升悬架。 |
@@ -337,7 +340,7 @@
 
 ## 独立超跑与漂移车身
 
-[SVJ 来源与改动](sports-refinement.md) · [Countach、S13 与 Centenario](sports-collection.md)
+[SVJ 来源与改动](sports-refinement.md) · [Countach 与 Centenario](sports-collection.md)
 
 | 车身 | 正面 | 侧面 | 后面 | 特征 |
 |---|---|---|---|---|
@@ -351,8 +354,29 @@
 | **r8** | [模型前 510×440](../public/showroom/exotics/r8-front.webp) | [模型侧 980×440](../public/showroom/exotics/r8-side.webp) | [模型后 510×440](../public/showroom/exotics/r8-rear.webp) | 短车鼻与侧窗下方的宽进气板。 |
 | **fordgt** | [模型前 510×440](../public/showroom/exotics/fordgt-front.webp) | [模型侧 980×440](../public/showroom/exotics/fordgt-side.webp) | [模型后 510×440](../public/showroom/exotics/fordgt-rear.webp) | 后舱两侧的拱桥连接车顶和后轮拱。 |
 | **m570s** | [模型前 510×440](../public/showroom/exotics/m570s-front.webp) | [模型侧 980×440](../public/showroom/exotics/m570s-side.webp) | [模型后 510×440](../public/showroom/exotics/m570s-rear.webp) | 车门中部内收，形成通往后轮前方的进气道。 |
-| **dbs** | [模型前 510×440](../public/showroom/exotics/dbs-front.webp) | [模型侧 980×440](../public/showroom/exotics/dbs-side.webp) | [模型后 510×440](../public/showroom/exotics/dbs-rear.webp) | 长机盖与后移座舱，尾盖末端略微上翘。 |
 | **r35nismo** | [模型前 510×440](../public/showroom/exotics/r35nismo-front.webp) | [模型侧 980×440](../public/showroom/exotics/r35nismo-side.webp) | [模型后 510×440](../public/showroom/exotics/r35nismo-rear.webp) | 独立前杠、侧裙红线与每侧两枚圆形尾灯。 |
 | **countach** | [模型前 510×440](../public/showroom/exotics/countach-front.webp) | [模型侧 980×440](../public/showroom/exotics/countach-side.webp) | [模型后 510×440](../public/showroom/exotics/countach-rear.webp) | 楔形车头、六边形尾灯和后舱盖百叶。 |
-| **s13drift** | [模型前 510×440](../public/showroom/exotics/s13drift-front.webp) | [模型侧 980×440](../public/showroom/exotics/s13drift-side.webp) | [模型后 510×440](../public/showroom/exotics/s13drift-rear.webp) | 矩形灯组、独立行李厢与双支架尾翼。 |
 | **centenario** | [模型前 510×440](../public/showroom/exotics/centenario-front.webp) | [模型侧 980×440](../public/showroom/exotics/centenario-side.webp) | [模型后 510×440](../public/showroom/exotics/centenario-rear.webp) | 前唇黄线、后扩散器和居中三出排气。 |
+
+## 长车头双门跑车
+
+| 车身 | 正面 | 侧面 | 后面 | 造型特征 |
+| --- | --- | --- | --- | --- |
+| **rxvision** | [模型前 640×440](../public/showroom/rxvision-f.webp) | [模型侧 980×440](../public/showroom/rxvision-s.webp) | [模型后 640×440](../public/showroom/rxvision-r.webp) | 低矮圆顶和细长灯眉，长机盖两侧隆起。 |
+| **tz3** | [模型前 640×440](../public/showroom/tz3-f.webp) | [模型侧 980×440](../public/showroom/tz3-s.webp) | [模型后 640×440](../public/showroom/tz3-r.webp) | 截断式车尾和车门下方的侧排气。 |
+| **z8coupe** | [模型前 640×440](../public/showroom/z8coupe-f.webp) | [模型侧 980×440](../public/showroom/z8coupe-s.webp) | [模型后 640×440](../public/showroom/z8coupe-r.webp) | 按假想图制作的固定硬顶，保留侧鳃和向上收起的尾唇。 |
+| **f12cilindri** | [模型前 640×440](../public/showroom/f12cilindri-f.webp) | [模型侧 980×440](../public/showroom/f12cilindri-s.webp) | [模型后 640×440](../public/showroom/f12cilindri-r.webp) | 黑色前脸饰带衔接细灯组，车顶向后收窄。 |
+| **bristolfighter** | [模型前 640×440](../public/showroom/bristolfighter-f.webp) | [模型侧 980×440](../public/showroom/bristolfighter-s.webp) | [模型后 640×440](../public/showroom/bristolfighter-r.webp) | 气泡式车顶接大面积后窗。 |
+| **supraa90** | [模型前 640×440](../public/showroom/supraa90-f.webp) | [模型侧 980×440](../public/showroom/supraa90-s.webp) | [模型后 640×440](../public/showroom/supraa90-r.webp) | 双隆起车顶和上翘鸭尾。 |
+| **f12berlinetta** | [模型前 640×440](../public/showroom/f12berlinetta-f.webp) | [模型侧 980×440](../public/showroom/f12berlinetta-s.webp) | [模型后 640×440](../public/showroom/f12berlinetta-r.webp) | 黄色车身，机盖两侧的导风槽延伸至车门。 |
+| **vipergts** | [模型前 640×440](../public/showroom/vipergts-f.webp) | [模型侧 980×440](../public/showroom/vipergts-s.webp) | [模型后 640×440](../public/showroom/vipergts-r.webp) | 前轮后方的大风道配侧排气。 |
+| **peugeot907** | [模型前 640×440](../public/showroom/peugeot907-f.webp) | [模型侧 980×440](../public/showroom/peugeot907-s.webp) | [模型后 640×440](../public/showroom/peugeot907-r.webp) | 玻璃顶延伸至后窗，前翼子板带三道竖向饰条。 |
+| **sagaris** | [模型前 640×440](../public/showroom/sagaris-f.webp) | [模型侧 980×440](../public/showroom/sagaris-s.webp) | [模型后 640×440](../public/showroom/sagaris-r.webp) | 短轴距、机盖散热口和低矮尾翼。 |
+| **ferrariroma** | [模型前 640×440](../public/showroom/ferrariroma-f.webp) | [模型侧 980×440](../public/showroom/ferrariroma-s.webp) | [模型后 640×440](../public/showroom/ferrariroma-r.webp) | 平滑车肩和后掠座舱。 |
+| **db7zagato** | [模型前 640×440](../public/showroom/db7zagato-f.webp) | [模型侧 980×440](../public/showroom/db7zagato-s.webp) | [模型后 640×440](../public/showroom/db7zagato-r.webp) | 短尾、椭圆格栅和双隆起车顶。 |
+| **devongtx** | [模型前 640×440](../public/showroom/devongtx-f.webp) | [模型侧 980×440](../public/showroom/devongtx-s.webp) | [模型后 640×440](../public/showroom/devongtx-r.webp) | 黑色车身配银白色轮拱，座舱紧凑。 |
+| **one77** | [模型前 640×440](../public/showroom/one77-f.webp) | [模型侧 980×440](../public/showroom/one77-s.webp) | [模型后 640×440](../public/showroom/one77-r.webp) | 低矮座舱和横向侧鳃。 |
+| **z4e86** | [模型前 640×440](../public/showroom/z4e86-f.webp) | [模型侧 980×440](../public/showroom/z4e86-s.webp) | [模型后 640×440](../public/showroom/z4e86-r.webp) | 短车尾和后移的硬顶座舱。 |
+| **alfa8c** | [模型前 640×440](../public/showroom/alfa8c-f.webp) | [模型侧 980×440](../public/showroom/alfa8c-s.webp) | [模型后 640×440](../public/showroom/alfa8c-r.webp) | 外凸的轮拱与圆润的车顶相接。 |
+| **slrmclaren** | [模型前 640×440](../public/showroom/slrmclaren-f.webp) | [模型侧 980×440](../public/showroom/slrmclaren-s.webp) | [模型后 640×440](../public/showroom/slrmclaren-r.webp) | 长鼻、侧鳃和前轮后的侧排气。 |
+| **corvettec7** | [模型前 640×440](../public/showroom/corvettec7-f.webp) | [模型侧 980×440](../public/showroom/corvettec7-s.webp) | [模型后 640×440](../public/showroom/corvettec7-r.webp) | 棱角分明的车头与斜切侧风道。 |

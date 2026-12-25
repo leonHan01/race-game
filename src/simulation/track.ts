@@ -1,3 +1,5 @@
+import { GRAVITY } from './vertical-motion';
+import { DESK_VEHICLE_SCALE } from '../content/mini';
 import { cityHeight } from '../content/city-maps';
 import { trailRelief } from './road-profile';
 import { roadCurve } from '../content/road-curve';
@@ -57,6 +59,8 @@ export class Track {
   private readonly surfaceProjection = emptyProjection();
   private readonly headingPoint: TrackPoint = { x: 0, y: 0, z: 0 };
 
+  // Scale the toy around its own origin, never the route or grid positions.
+  get vehicleScale() { return this.definition.id === 'desktop' ? DESK_VEHICLE_SCALE : this.definition.id === 'mini-home' ? 1.5 : 1; }
   get roadWidth() { return this.definition.roadWidth; }
   get sectorLength() { return this.length / SECTORS; }
   get closed() { return Boolean(this.definition.closed); }
@@ -66,6 +70,12 @@ export class Track {
   get boundaryEdge() { return this.venueBounds ? this.roadWidth / 2 + 0.5 : this.shoulderEdge; }
   get hasJumps() { return Boolean(this.definition.jumps?.length); }
   get roadStep() { return this.definition.venue || this.definition.bikeTrail || this.hasJumps ? 2 : 5; }
+
+  // Ballistic range grows with speed squared. Keep fast desktop jumps
+  // inside the short ruler runouts without changing horizontal speed.
+  jumpGravity(speed: number) {
+    return this.definition.id === 'desktop' ? GRAVITY * Math.max(1, (speed / 35) ** 2) : GRAVITY;
+  }
 
   // Open ribbons end 130 m behind the start and 100 m past the finish.
   private beyondRunout(distance: number) {

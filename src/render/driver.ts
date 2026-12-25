@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { roadSpec, type VehicleDefinition } from '../content/vehicles';
-import { locallyApproved } from '../ui/showroom-flags';
+import { keepOriginalCockpit } from '../ui/showroom-flags';
 import type { DriverHelmetId } from '../content/driver-helmet-choice';
 import { driverHelmet, applyDriverHelmet } from './driver-helmet';
 import { coatPart, wheelMaterial } from './wheel-material';
@@ -19,7 +19,6 @@ const suit = '#23394b', stripe = '#f7ab38', ivory = '#f5f2df', rubber = '#121c27
 type Shell = NonNullable<VehicleDefinition['edition']> | VehicleDefinition['id'];
 const seatOffsets: Partial<Record<Shell, [number, number, number]>> = {
   gtr: [0, -.026, 0], r35zero: [0, -.026, 0], mustanggt3: [0, -.025, 0],
-  grsupra: [0, -.045, 0],
   senna: [.015, 0, 0], huayra: [.084, 0, 0],
 };
 
@@ -62,14 +61,14 @@ const steeringColumns: Partial<Record<Shell, { y: number; z: number; tilt: numbe
 export function steeringColumn(vehicle: VehicleDefinition) {
   const shell = vehicle.edition ?? vehicle.id;
   const fit = steeringColumns[vehicle.velocity && shell !== 'gt3rs' ? vehicle.id : shell];
-  if (fit && !locallyApproved(vehicle.id)) return fit;
+  if (fit && !keepOriginalCockpit(vehicle.id)) return fit;
   return { y: -.222, z: shell === 'mustanggt3' ? -.366 : -.427, tilt: -.39 };
 }
 
 // These wheel tubs intrude into the left footrest, independently of
 // the pedal travel on the right. Use the body ID for all paint variants.
 const shortFootrests = new Set<Shell>([
-  'p911', 'f40', 'gt3rs', 'gt3r', 'ae86', 'grsupra',
+  'p911', 'f40', 'gt3rs', 'gt3r', 'ae86',
   'bronco', 'jimny', 'ibex', 'lynx',
 ]);
 
@@ -96,13 +95,16 @@ function authoredSeat(vehicle: VehicleDefinition) {
     const seats: Record<string, [number, number, number]> = {
       g63: [-.382, 1.185, .07], defender: [-.382, 1.207, .07], landcruiser: [-.382, 1.175, .07],
       wrangler: [-.382, 1.182, .01], bronco: [-.382, 1.16, .07], jimny: [-.35, 1.087, .07],
+      wpld14: [-.31, 1.128, -.798],
+      traxxasudr: [-.455, 1.1, -.15], fmsfj45: [-.37, 1.228, -.103],
+      mjxh12y: [-.326, 1.082, .092],
       broncor: [-.382, 1.284, .025],
       wrangler318: [-.368, 1.159, 1.382 - vehicle.suspension.halfBase],
       oryx: [-.39, .89, .044], aero: [-.39, 1.085, -.078], ridge: [-.39, 1.216, -.078],
       ibex: [-.382, 1.17, .07], bison: [-.382, 1.19, .07], titan: [-.382, 1.18, .07],
       atlas: [-.382, 1.15, .01], strata: [-.382, 1.064, .01],
       lynx: bucket, fennec: bucket, mantis: bucket, viper: bucket,
-      scorpion: bucket, raptor: bucket, gecko: [0, .968, .092], behemoth: bucket, cobra: [-.326, 1.007, .092], wildcat: bucket,
+      scorpion: [-.326, .987, -.27], raptor: bucket, gecko: [0, .853, .092], behemoth: bucket, cobra: [-.326, 1.007, .092], wildcat: bucket,
     };
     const pos = new V(...seats[vehicle.id]);
     pos.y += vehicle.suspension.lift;

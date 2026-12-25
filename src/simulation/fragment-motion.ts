@@ -20,6 +20,7 @@ export class FragmentMotion {
   private dz = 0;
   private vy = 0;
   private floor = 0;
+  get groundHeight() { return this.floor; }
   private slope = 0;
   private remaining = 0;
   radius = 0;

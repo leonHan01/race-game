@@ -1,6 +1,7 @@
+import { watchRim } from './rim-blur';
 import { applyRollover } from './rollover';
 import { WheelTravel } from './wheel-travel';
-import { ROAD_SURFACE_OFFSET } from './road';
+import { fitVehicleToTrack, ROAD_SURFACE_OFFSET } from './road';
 import * as THREE from 'three';
 import type { Race } from '../simulation/race';
 import type { GhostFrame, GhostRun } from '../simulation/ghost';
@@ -10,12 +11,12 @@ import { getAircraft } from '../content/aircraft';
 import { GHOST_COLORS, MAX_GHOSTS } from '../content/ghosts';
 import { drawHelmets } from '../content/helmets';
 import { rivalPants, rivalShirts } from '../content/rider-kits';
-import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, WHEEL_RADIUS, carExhaustPorts } from './vehicle-model';
+import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, rimRadius, WHEEL_RADIUS, carExhaustPorts } from './vehicle-model';
 import { LongboardRider } from './longboard';
 import { MountainBike } from './mountain-bike';
 import { Motorcycle, motorcycleExhaustPort } from './motorcycle';
 import { disposeObject } from './dispose';
-import { RoadCar, roadExhaust } from './road-car';
+import { RoadCar, roadExhaust, turnRoadWheels } from './road-car';
 import { ExhaustFlames } from './exhaust-flames';
 import { buildFighterJet, fighterExhaust } from './fighter-jet';
 import { getAirframe } from '../content/airframes';
@@ -57,7 +58,7 @@ export class GhostVehicle {
   constructor(readonly vehicle: VehicleDefinition, readonly index = 0, readonly flying = false,
     readonly appearance?: LongboardAppearance) {
     this.color = GHOST_COLORS[index] ?? GHOST_COLORS[0]; this.material.color.set(this.color);
-    if (!flying && vehicle.mode === 'car') this.wheelTravel = new WheelTravel();
+    if (!flying) this.wheelTravel = new WheelTravel();
     if (flying) {
       this.jet = buildFighterJet(getAirframe(vehicle.id), this.color, this.color, this.material);
       this.group = new THREE.Group(); this.group.add(this.jet.group);
@@ -97,6 +98,7 @@ export class GhostVehicle {
         const wheel = new THREE.Group(); wheel.position.copy(center);
         wheel.rotation.order = 'YXZ';
         wheel.add(new THREE.Mesh(geometry.tyre, materials.rubber), new THREE.Mesh(geometry.rim, materials.alloy));
+        watchRim(wheel, rimRadius(vehicle.body), Math.sign(center.x) * .173);
         this.wheels.push(wheel); axles.add(wheel);
       }
     }
@@ -117,6 +119,7 @@ export class GhostVehicle {
         geometry.deleteAttribute('uv');
         geometry.deleteAttribute('color');
         geometry.deleteAttribute('wheelSurface');
+        geometry.deleteAttribute('lampProfile');
         delete geometry.morphAttributes.normal;
       }
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) if (material !== this.material) originals.add(material);
@@ -147,7 +150,8 @@ export class GhostVehicle {
     }
     if (!this.group.visible || !pose) { this.riderTime = -1; this.wheelTravel?.reset(); this.exhaust?.reset(); return; }
     if (!dt || pose.cut) this.wheelTravel?.reset();
-    const motion = this.wheelTravel?.sample(pose.position, pose.yaw, pose.airborne || !!pose.crashRoll);
+    const motion = this.rider ? undefined : this.wheelTravel?.step(pose, pose.yaw, dt, this.vehicle,
+      pose.braking, !pose.braking, pose.airborne || !!pose.crashRoll, race.track.vehicleScale);
     // Keep the player's vehicle readable when the two trajectories overlap.
     if (!this.rider) this.material.opacity = race.spectating ? 0.75 : THREE.MathUtils.lerp(0.07, 0.28, THREE.MathUtils.clamp(separation / 6, 0, 1));
     this.place(race, pose, reduced);
@@ -165,22 +169,21 @@ export class GhostVehicle {
         const step = this.riderTime < 0 || sincePose < 0 || race.phase !== 'racing' ? dt : Math.min(.1, sincePose);
         this.riderTime = elapsed;
         this.rider.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, step,
-          false, false, pose.longboardPose, reduced, wind);
+          false, false, pose.longboardPose, reduced, wind, this.wheelTravel?.step(pose, pose.yaw, step, this.vehicle, false, false));
         if (this.helmet && this.marker) {
           this.group.worldToLocal(this.helmet.getWorldPosition(this.marker.position));
           this.marker.position.y += .32;
         }
       }
     } else if (this.roadCar) this.roadCar.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, false, motion);
-    else if (this.mtb) this.mtb.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, pose.standingPedal ? 'standing' : !!pose.pedalling, !!pose.tucked, pose.airborne, reduced, 1, pose);
-    else if (this.bike) this.bike.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt);
-    else this.wheels.forEach((wheel, i) => {
-      wheel.rotation.y = i < 2 ? THREE.MathUtils.clamp(-pose.steering * 0.3 - pose.driftAngle * 0.95, -0.52, 0.52) : 0;
-      if (race.isFlying || (pose.handbrake && i >= 2)) return;
-      const scale = this.vehicle.scale[1];
-      const distance = motion ? motion.distance(wheel.position.x * scale, wheel.position.z * scale, wheel.rotation.y) : pose.speed * dt;
-      wheel.rotation.x -= distance / (WHEEL_RADIUS * scale);
-    });
+    else if (this.mtb) this.mtb.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, pose.standingPedal ? 'standing' : !!pose.pedalling, !!pose.tucked, pose.airborne, reduced, 1, pose, motion);
+    else if (this.bike) this.bike.update(pose.speed, pose.steering, pose.driftAngle, pose.braking, pose.handbrake, dt, reduced, motion);
+    else if (!race.isFlying && this.wheels.length) {
+      const scale = this.vehicle.scale[1], radius = WHEEL_RADIUS * scale;
+      // YXZ groups combine the steering pivot and rolling mesh.
+      turnRoadWheels(this.wheels, this.wheels, radius, motion ?? pose.speed * dt,
+        pose.steering, pose.driftAngle, pose.handbrake, radius, scale, pose.speed);
+    }
     if (this.mtb) {
       if (pose.boosting && !pose.airborne && race.phase === 'racing') this.exhaust = this.mtb.tailExhaust(this.color);
     } else if (this.rider && pose.boosting && !pose.airborne && race.phase === 'racing') {
@@ -198,7 +201,7 @@ export class GhostVehicle {
   }
 
   private place(race: Race, pose: GhostFrame, reduced: boolean) {
-    this.group.position.set(pose.position.x, pose.position.y + (this.wheelTravel ? ROAD_SURFACE_OFFSET : .065), pose.position.z);
+    this.group.position.set(pose.position.x, pose.position.y + (this.vehicle.mode === 'car' && !this.flying ? ROAD_SURFACE_OFFSET : .065), pose.position.z);
     this.group.rotation.set(pose.pitch, pose.yaw, race.isFlying ? flightBank(pose.steering) + (pose.flightRoll ?? 0) : 0, 'YXZ');
     if (pose.crashRoll && !race.isFlying) applyRollover(this.group, this.vehicle, pose.crashRoll, !reduced && !pose.airborne);
     if (!this.rider && !race.track.hasJumps) return;
@@ -208,7 +211,7 @@ export class GhostVehicle {
     } else {
       const roadPitch = Math.atan(race.track.grade(pose.distance, 1.3) * Math.cos(pose.yaw - heading));
       const reach = this.roadCar?.spec.halfBase ?? (this.mtb ? bikeGeometry(this.vehicle).halfBase : this.bike ? 0.9 : 1.3) * this.vehicle.scale[2];
-      this.group.position.y += Math.abs(Math.sin(roadPitch) - Math.sin(pose.pitch)) * reach * Math.max(0, 1 - pose.airHeight / 0.25);
+      this.group.position.y += Math.abs(Math.sin(roadPitch) - Math.sin(pose.pitch)) * reach * race.track.vehicleScale * Math.max(0, 1 - pose.airHeight / 0.25);
     }
   }
 }
@@ -254,7 +257,9 @@ export class GhostFleet {
       if (this.models[i]) {
         this.group.remove(this.models[i].group); disposeObject(this.models[i].group);
       }
-      const model = new GhostVehicle(vehicle, i, race.isFlying, look); this.models[i] = model; this.group.add(model.group);
+      const model = new GhostVehicle(vehicle, i, race.isFlying, look);
+      fitVehicleToTrack(model.group, race.track);
+      this.models[i] = model; this.group.add(model.group);
     }
   }
 }

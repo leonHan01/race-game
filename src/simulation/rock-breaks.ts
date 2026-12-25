@@ -35,6 +35,7 @@ export class RockBreaks {
   version = 0;
   motion = 0;
   time = 0;
+  onImpact?: (speed: number, x: number, y: number, z: number, nx: number, nz: number) => void;
 
   constructor(readonly marsh: boolean) {}
 

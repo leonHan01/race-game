@@ -1,34 +1,7 @@
-import { pickupScale } from '../content/velocity';
+import { preparePanelFit } from './panel-seams';
 import * as THREE from 'three';
 import { fuelRoadSpec, type VehicleDefinition } from '../content/vehicles';
 import { fitting, mergeVehicleGeometry, tintGeometry, vehicleSurface } from './vehicle-geometry';
-
-// ANVIL's cab is a separate pressing. Insert a parallel section through
-// its straight roof and belt, keeping the backlight and rear pillar rigid.
-function superCab(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>) {
-  const geo = mesh.geometry, p = geo.attributes.position, material = mesh.material.name;
-  const indices = geo.index!;
-  const kept: number[] = [];
-  for (let i=0; i<indices.count; i+=3) {
-    const a = indices.getX(i), b = indices.getX(i+1), c = indices.getX(i+2);
-    const z = (p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
-    const y = Math.max(p.getY(a),p.getY(b),p.getY(c));
-    // Discard the separate racing stays and blower, never the bed skin.
-    if ((material === 'Graphite' || material === 'Bright rim') && z>.725 && z<2.13 && y>.639) continue;
-    if (material !== 'Paint_anvil' && z < -.93 && z > -1.43 && y > .58 &&
-        Math.max(Math.abs(p.getX(a)), Math.abs(p.getX(b)), Math.abs(p.getX(c))) < .61) continue;
-    kept.push(a,b,c);
-  }
-  if (kept.length !== indices.count) geo.setIndex(kept);
-  if (!['Paint_anvil','Tinted glass','Graphite'].includes(material)) return;
-  for (let i=0; i<p.count; i++) {
-    const z = p.getZ(i), y = p.getY(i);
-    if (z<.08 || z>.717 || y<.57) continue;
-    const shift = .29 * THREE.MathUtils.clamp((z-.08)/.27,0,1);
-    if (material === 'Paint_anvil' && y<=.637 && Math.abs(p.getX(i))>.844) continue;
-    p.setZ(i,z+shift);
-  }
-}
 
 // Press only the door sheet inward between the two lips of the duct.
 // The wheel arches, glass and longitudinal dimensions remain fixed.
@@ -72,6 +45,7 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
   if (!vehicle.velocity) return;
   const spec = fuelRoadSpec(vehicle)!;
   const body = scene.getObjectByName(vehicle.edition + '_body')!;
+  preparePanelFit(body);
   const dark = '#171e26', alloy = '#a7afb6';
   const trim: THREE.BufferGeometry[] = [];
   const part = (geometry: THREE.BufferGeometry, tint: string) => trim.push(tintGeometry(geometry, tint));
@@ -80,27 +54,6 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
     part(fitting([w, h, d], [0, 0, 0], .009).rotateX(pitch).rotateY(yaw).translate(x, y - body.position.y, z), color);
   }
   const id = vehicle.id;
-  // Lift the road pickup, including the wheel mounts and the fixed brake hardware.
-  if (id === 'f150raptor') {
-    const { x, y, z, lift } = pickupScale;
-    for (const node of scene.children) {
-      node.position.multiply(new THREE.Vector3(x, z, z));
-      if (node !== body) node.scale.set(x, z, z);
-    }
-    for (const node of body.children) {
-      if (!(node instanceof THREE.Mesh)) continue;
-      superCab(node);
-      // Flatten the race truck's rear airfoil into a tailgate cap before scaling.
-      const p = node.geometry.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const height = p.getY(i) + body.position.y;
-        if (p.getZ(i) > 2 && height > 1) p.setY(i, 1 + (height-1)*.13 - body.position.y);
-      }
-      node.geometry.scale(x, y, z).translate(0, lift, 0);
-      node.geometry.computeBoundingBox();
-      node.geometry.computeBoundingSphere();
-    }
-  }
   scene.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return;
     const m = node.material;
@@ -131,7 +84,7 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
       }
     }
     if (/^(RS blue|Bright rim|Carbon rim)/.test(m.name)) {
-      m.color.set(id === 's13drift' ? '#faf7e3' : '#464850');
+      m.color.set('#464850');
     }
   });
 
@@ -149,19 +102,9 @@ export function fitVelocityBody(scene: THREE.Group, vehicle: VehicleDefinition) 
       case 'rs992':
         for (let i=0;i<3;i++) panel(dark,s*.73,.855+.008*i,-1.29+.073*i,.171,.034,.042,-.22);
         break;
-      case 'f150raptor':
-        panel(dark,s*1.074,.385,0,.154,.086,2.17);
-        part(vehicleSurface(1,4,(u,v) => [s*(.915-.096*v),1.373+.42*v-body.position.y,
-          .323+.133*u-.01*v],s>0),dark);
-        panel(dark,s*.966,.976,.453,.01,.738,.015);
-        break;
     }
   }
   switch (id) {
-    case 'f150raptor':
-      panel(dark,0,.634,-2.643,1.32,.115,.139);
-      for (let i=-1; i<=1; i++) panel('#ff9e16',i*.154,.948,-2.653,.068,.032,.049);
-      break;
     case 'jetv8':
       panel(dark,0,.942,-1.51,.562,.156,.641,-.092);
       panel('#ff853a',0,.941,-1.83,.45,.056,.031);

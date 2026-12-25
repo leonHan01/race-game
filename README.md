@@ -4,7 +4,7 @@
 
 A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly fighter jets through low-altitude gates.
 
-**45 routes · 2 race types · 87 race car models · 26 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
+**45 routes · 2 race types · 91 race car models · 28 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
 
 Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver speech are in Chinese. Races run locally against AI; preferences, records and replays are stored in your browser.
 
@@ -46,11 +46,13 @@ Start with the current setup or open **选择玩法** to choose a race or free e
 
 | Driving mode | Content | Driving style |
 | --- | --- | --- |
-| Classic racing / 经典竞速 | 27 routes, 87 car models and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
-| Mini / Mini 模式 | Desktop GP, 2.23 km · all cars, motorcycles and off-roaders | Race five other toy vehicles through two book tunnels, over three ruler jumps and across both levels of a book-stack overpass. From chase view, press C once for overhead and twice for an angled view from above. Mini saves your camera, vehicle and times separately. |
+| Classic racing / 经典竞速 | 27 routes, 91 car models and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Mini / Mini 模式 | Desktop GP (2.23 km) and Home GP (6.37 km) · cars, motorcycles and off-roaders | Choose a map under **选择 Mini 地图**. Jump over rulers and race through book tunnels on the desk, or start in the study, drive under both beds, loop through the balcony, dining area and kitchen, then return beneath the desk. Press C once from chase view for overhead and twice for the angled view. Mini remembers your map, vehicle and camera, with separate course records. |
 | Mountain biking / 山地自行车 | 6 trails, 22 bicycles | Six-rider downhill race with pedalling, tucking, braking and jumps |
 | Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, nitro, tucking, foot braking and slides |
 | Flight races / 低空飞行竞速 | 3 air courses, 16 fighter jets, a skyboard, a flying carpet, a somersault cloud and a flying sword | Manual steering and altitude control; missed gates add 5 seconds automatically |
+
+The [eight RC models](assets/blender/rc/README.md) are available in Mini. Both Kyosho cars, both Tamiya cars and the ARRMA INFRACTION also run in Classic. The WPL D14, Traxxas UDR and FMS FJ45 run in Mountain.
 
 ### Mountain biking
 
@@ -129,7 +131,7 @@ Choose any preset under **选择玩法 → 自由探索**, then open **选择载
 - [The Centenario](docs/sports-collection.md) joins the garage alongside seven updated cars.
 - [Four original race cars](docs/racers.md) include a single-seater, a wide-body GT, a short-wheelbase rally hatch and a drift pickup.
 - [The second set of race cars](docs/legends.md) adds a vintage roadster, a longtail endurance car, a hillclimb special and a cab-over racing truck.
-- **Mountain off-road (山地越野)** offers [26 off-road vehicles, including the Mercedes-AMG G 63, Land Rover Defender 110, Toyota Land Cruiser 300, Jeep Wrangler and Wrangler 318, Ford Bronco and Bronco R #2069, Suzuki Jimny and six crawlers](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
+- **Mountain off-road (山地越野)** offers [28 off-road vehicles, including the Mercedes-AMG G 63, Land Rover Defender 110, Toyota Land Cruiser 300, Jeep Wrangler and Wrangler 318, Ford Bronco and Bronco R #2069, Suzuki Jimny and six crawlers](docs/mountain.md). In Granite Pass, follow the orange flags north to the snowy pass or explore off the trail. Each wheel has independent travel and a damped spring.
 - **山地越野 → 选择地图 → 芦湾泥地** opens Reed Marsh. Follow the cyan flags or use `G` to switch between shallow mud, a deep trench and staggered ridges. Each wheel sinks independently. Deep mud, slow travel and wheelspin increase the risk of getting stuck. The HUD shows the deepest wheel in centimetres. Each tyre leaves a groove in the mud with raised edges that grow as the wheel sinks. Recent tracks survive recovery and lane switches. Restarting clears them. Try low range (`L`), front and rear differential locks (`Z` and `X`) or the winch (`H`) near a flagpole. The game remembers your off-road map and vehicle.
 - **Free roam (自由驰骋)** lets cars and motorcycles jump the rolling crests of the Open Range. Hold `W` straight from the start for a first jump at about 145 m. Approach slowly to stay grounded, or line up your landing before takeoff.
 - **Free flight (自由飞行)** works over every map. Fly and roll in any direction with automatic terrain clearance and a 900 m altitude ceiling.
@@ -188,7 +190,7 @@ Videos stay on your device. Recordings use **MP4** when supported and fall back 
 
 ### Cars and motorcycles
 
-Search for `Velocity` in the 360° showroom to see all nine cars in the [Velocity series](docs/velocity.md). Each has its own tune, records and ghosts.
+Search for `Velocity` in the 360° showroom to see all seven cars in the [Velocity series](docs/velocity.md). Each has its own tune, records and ghosts.
 
 | Vehicle | Type | Ground top speed | Power (HP) | Torque (N·m) |
 | --- | --- | --- | --- | --- |
@@ -203,6 +205,14 @@ Search for `Velocity` in the 360° showroom to see all nine cars in the [Velocit
 | COAST W6 | AWD performance wagon | 240 km/h | 395 | 520 |
 | RELAY V5 | FWD high-roof racing van | 195 km/h | 310 | 490 |
 | PULSE P1 | RWD endurance prototype | 333 km/h | 620 | 690 |
+| Kyosho Mazda 787B #55 | RWD electric prototype | 326 km/h | 703 | 651 |
+| Tamiya Lancia Delta Integrale | AWD electric rally | 224 km/h | 342 | 428 |
+| Tamiya Volkswagen Beetle Rally | AWD electric rally | 188 km/h | 195 | 305 |
+| Kyosho Subaru Impreza WRC 2002 | AWD electric rally | 228 km/h | 371 | 451 |
+| ARRMA INFRACTION 6S BLX V2 | AWD electric drift truck | 305 km/h | 796 | 843 |
+| MJX Citroën C3 WRC | AWD electric rally | 234 km/h | 389 | 465 |
+| MJX Volkswagen Polo R WRC | AWD electric rally | 229 km/h | 358 | 424 |
+| MJX Ford Mustang Shelby GT500 | AWD electric drift | 287 km/h | 735 | 772 |
 | Tesla Model 3 | RWD electric sedan | 201 km/h | 283 | 420 |
 | Xiaomi SU7 | AWD electric sports sedan | 265 km/h | 673 | 838 |
 | XPENG G6 | AWD electric SUV | 202 km/h | 487 | 660 |
@@ -243,7 +253,6 @@ Search for `Velocity` in the 360° showroom to see all nine cars in the [Velocit
 | Audi R8 V10 | AWD sports car | 329 km/h | 610 | 560 |
 | Ford GT | RWD supercar | 347 km/h | 656 | 746 |
 | McLaren 570S | RWD supercar | 328 km/h | 570 | 600 |
-| Aston Martin DBS | RWD sports car | 316 km/h | 517 | 570 |
 | KITE F9 | RWD single-seater | 342 km/h | 718 | 515 |
 | CHISEL GT3 | RWD mid-engine GT | 288 km/h | 585 | 635 |
 | QUARTZ 4R | AWD short-wheelbase rally hatch | 218 km/h | 325 | 465 |

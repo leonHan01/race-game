@@ -1,3 +1,4 @@
+import { DESK_VEHICLE_SCALE } from '../content/mini';
 import { bikeHalfLength, roadSpec, type VehicleDefinition } from '../content/vehicles';
 import type { TrackFrame, TrackPoint } from './track';
 
@@ -5,10 +6,10 @@ const EPSILON = 1e-7;
 const SEPARATION = 1e-4;
 const RESTITUTION = 0.12;
 
-// Physical dimensions are fixed for the lifetime of a vehicle definition.
-const footprints = new WeakMap<VehicleDefinition, ReturnType<typeof footprint>>();
+// A catalogue entry may appear simultaneously in previews and a scaled race.
+const footprints = new Map<number, WeakMap<VehicleDefinition, ReturnType<typeof footprint>>>();
 
-function footprint(vehicle: VehicleDefinition) {
+function footprint(vehicle: VehicleDefinition, scale: number) {
   const spec = roadSpec(vehicle);
   const bike = vehicle.mode === 'motorcycle'; const board = vehicle.mode === 'longboard';
   const bounds = {
@@ -18,15 +19,27 @@ function footprint(vehicle: VehicleDefinition) {
     // Equipment-only weights exclude the rider in the bike/board catalog.
     mass: vehicle.weight + (vehicle.mode === 'car' ? 0 : 75),
   };
+  // The double-size trucks need their exposed tyres and overhangs included.
+  const chassis = vehicle.suspension;
+  if (scale === DESK_VEHICLE_SCALE && chassis) {
+    bounds.halfWidth = Math.max(bounds.halfWidth, chassis.halfTrack + chassis.width / 2);
+    bounds.halfLength = Math.max(bounds.halfLength, chassis.nose, chassis.tail);
+    bounds.height = Math.max(bounds.height, chassis.radius + chassis.lift + 1.57);
+  }
+  bounds.halfWidth *= scale;
+  bounds.halfLength *= scale;
+  bounds.height *= scale;
   return { ...bounds, radius: Math.hypot(bounds.halfWidth, bounds.halfLength) } as const;
 }
 
 /** Horizontal body bounds, plus the height needed to reject over/under passes. */
-export function vehicleBody(vehicle: VehicleDefinition) {
-  let bounds = footprints.get(vehicle);
+export function vehicleBody(vehicle: VehicleDefinition, scale = 1) {
+  let cache = footprints.get(scale);
+  if (!cache) footprints.set(scale, cache = new WeakMap());
+  let bounds = cache.get(vehicle);
   if (!bounds) {
-    bounds = footprint(vehicle);
-    footprints.set(vehicle, bounds);
+    bounds = footprint(vehicle, scale);
+    cache.set(vehicle, bounds);
   }
   return bounds;
 }
@@ -34,6 +47,7 @@ export function vehicleBody(vehicle: VehicleDefinition) {
 export interface VehicleMovement {
   id: string;
   vehicle: VehicleDefinition;
+  vehicleScale?: number;
   heading: number;
   before: TrackPoint;
   after: TrackPoint;
@@ -67,10 +81,10 @@ function separated(offset: number, velocity: number, radius: number, dt: number)
  * A single candidate requires the entire field for possible chain reactions. */
 export function mayHaveContact(moves: readonly VehicleMovement[], dt: number) {
   for (let i = 0; i < moves.length - 1; i++) {
-    const a = moves[i], radius = vehicleBody(a.vehicle).radius;
+    const a = moves[i], radius = vehicleBody(a.vehicle, a.vehicleScale).radius;
     const vx = (a.after.x - a.before.x) / dt, vz = (a.after.z - a.before.z) / dt;
     for (let j = i + 1; j < moves.length; j++) {
-      const b = moves[j], span = radius + vehicleBody(b.vehicle).radius;
+      const b = moves[j], span = radius + vehicleBody(b.vehicle, b.vehicleScale).radius;
       if (separated(b.before.z - a.before.z, (b.after.z - b.before.z) / dt - vz, span, dt)) continue;
       if (separated(b.before.x - a.before.x, (b.after.x - b.before.x) / dt - vx, span, dt)) continue;
       return true;
@@ -139,7 +153,7 @@ function finishTime(body: Body, finish: CollisionFinish, duration: number) {
 }
 
 function movingBody(source: VehicleMovement, dt: number): Body {
-  const bounds = vehicleBody(source.vehicle);
+  const bounds = vehicleBody(source.vehicle, source.vehicleScale);
   const sin = Math.sin(source.heading), cos = Math.cos(source.heading);
   return { source, id: source.id, position: { ...source.before },
     vx: dt > 0 ? (source.after.x - source.before.x) / dt : 0,

@@ -140,9 +140,9 @@ test('uphill bikes reuse the leaning rider and rolling wheels, pause and release
       assert.ok(front.rotation.x < spin);
       let disposed = false;
       visor.geometry.addEventListener('dispose', () => { disposed = true; });
-      view.update(track, new OncomingCar(500, 3, -2, 15, getVehicle('nomad')), 3);
+      view.update(track, new OncomingCar(500, 3, -2, 15, getVehicle('relay')), 3);
       assert.ok(disposed && !bike.parent);
-      assert.equal(view.group.children[0].name, 'uphill-nomad');
+      assert.equal(view.group.children[0].name, 'uphill-relay');
     }
   } finally { disposeObject(view.group); }
 });

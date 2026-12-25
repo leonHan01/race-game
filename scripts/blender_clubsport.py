@@ -44,9 +44,9 @@ def lamp_return(c,s,front,guide=None):
                 (.395,.861,.896),(.446,.891,.896)]
         start = (.803,.649,.704)
     else:
-        rows = [(0,.678,.851),(.128,.711,.879),(.276,.798,.898),
-                (.395,.861,.896),(.446,.891,.896)]
-        start = (.895,.699,.844)
+        rows = [(0,.712,.842),(.128,.743,.864),(.276,.783,.895),
+                (.395,.862,.893),(.416,.891,.896)]
+        start = (.895,.707,.839)
 
     def surface(t,v,h):
         if t<0:
@@ -104,8 +104,12 @@ def nose(c,face):
         for v in (.184,.276,.368):
             ribbon(alloy,face,[(u,v) for u in steps(-.307,.307,18)],.029,.007)
     elif supra:
-        insert(face,[(-.402,.084,.113),(-.31,.051,.423),(-.149,.073,.481),
-                     (0,.091,.495),(.149,.073,.481),(.31,.051,.423),(.402,.084,.113)],.024)
+        # The middle opening flares out at the bottom, with two painted
+        # buttresses separating it from the brake ducts.
+        insert(face,rounded([(-.319,.028,.079),(-.267,.031,.527),(-.228,.033,.553),
+                             (.228,.033,.553),(.267,.031,.527),(.319,.028,.079)],.12),.019)
+        for v in (.135,.228,.321,.414):
+            ribbon(black,face,[(u,v) for u in steps(-.252,.252,14)],.023,.008)
     else:
         insert(face,rounded([(-.633,.264,.434),(-.557,.105,.549),(-.273,.074,.592),
                     (.273,.074,.592),(.557,.105,.549),(.633,.264,.434)],.24),.023)
@@ -126,16 +130,20 @@ def nose(c,face):
                 strip(b.led,side,u-.031,u+.031,v,.047,.041,power=3,n=10)
             ribbon(black,side,[(.878,.802),(.873,.674),(.81,.592),(.718,.552)],.034,.017)
         elif supra:
-            insert(side,[(.383,.419,.46),(.469,.122,.455),(.802,.071,.466),(.895,.225,.386)],.022)
-            for u in steps(.49,.79,7):
-                ribbon(alloy,side,[(u,.142),(u+.034,.432)],.026,.004)
-            eye=[(.237,.688,.727),(.465,.657,.854),(.8,.688,.917),(.965,.781,.91)]
-            guide=curve((.307,.707),(.659,.704),(.811,.73),(.908,.781),21)
+            insert(side,rounded([(.336,.333,.459),(.404,.172,.493),(.738,.153,.548),
+                                 (.814,.17,.497),(.883,.203,.248)],.24),.019)
+            for v in (.26,.355,.446):
+                ribbon(black,side,[(u,v+.047*(u-.415)) for u in steps(.415,.775,9)],.022,.009)
+            eye=[(.296,.612,.627),(.462,.643,.687),(.611,.682,.886),
+                 (.837,.739,.974),(.939,.785,.947),(.964,.852,.914)]
+            guide=curve((.319,.627),(.574,.675),(.871,.73),(.926,.811),21)
+            # The showroom fits reflector cups to individual 30–41 mm chips.
             for i in range(6):
-                u=.514+i*.056
-                strip(b.led,side,u-.021,u+.021,.783+i*.01,.026,.041,power=4,n=6)
-            # Thin return from the outboard tip down to the brake duct.
-            ribbon(black,side,[(.895,.798),(.887,.656),(.872,.522),(.854,.371)],.034,.012)
+                u,v=.606+i*.051,.785+.018*i
+                strip(black,side,u-.025,u+.025,v,.041,.026,power=4,n=8)
+                strip(b.led,side,u-.021,u+.021,v,.024,.032,power=4,n=8)
+            panel(black,side,[(.914,.618,.803),(.946,.479,.88),(.964,.53,.896),
+                              (.975,.799,.872)],.023,6)
         else:
             insert(side,[(.707,.434,.473),(.785,.133,.511),(.946,.206,.395)],.027)
             eye=[(.372,.723,.774),(.546,.646,.861),(.781,.67,.964),(.953,.881,.91)]
@@ -157,8 +165,11 @@ def nose(c,face):
 def tail(c,face):
     supra = c.model in ('grsupra','supragt500')
     gt500 = c.model=='supragt500'
-    if supra:
-        # A raised ducktail under the wing. The BRZ has its own boot extension.
+    if c.model=='grsupra':
+        # The print follows the integral hatch lip, including its plan sweep.
+        decal(lambda u,v:c.deck(c.z-.121+.095*v,(u-.5)*.95,.003),(6,250),18,(1622,1659))
+    elif gt500:
+        # A raised ducktail under the GT500 wing.
         patch(b.paint,[[c.deck(c.z-d-.068*u*u,u,h*(1-u**6))
                         for d,h in ((.216,.001),(.125,.016),(.052,.049),(.014,.053),(.017,-.006))]
                        for u in steps(-.924,.924,52)])
@@ -184,11 +195,11 @@ def tail(c,face):
             panel(black,side,[(.683,.414,.485),(.749,.372,.637),(.847,.348,.763),(.92,.414,.694)],.014,6)
             ribbon(black,side,curve((.252,.543),(.457,.568),(.597,.619),(.781,.571),18),.036,.013)
         elif supra:
-            surround=[(.247,.734,.775),(.508,.664,.829),(.819,.633,.891),(.965,.724,.825)]
-            path=curve((.293,.755),(.703,.771),(.833,.9),(.93,.768),24)
-            path+=curve((.93,.768),(.881,.681),(.712,.66),(.592,.709),21)[1:]
-            ribbon(black,side,curve((.48,.567),(.718,.58),(.887,.489),(.92,.294),23),.016,.011)
-            insert(side,[(.843,.287,.317),(.904,.231,.48),(.955,.372,.557)],.017)
+            surround=[(.378,.775,.793),(.48,.724,.807),(.724,.704,.844),
+                      (.892,.702,.861),(.966,.739,.823)]
+            path=curve((.416,.785),(.626,.776),(.911,.875),(.93,.768),24)
+            path+=curve((.93,.768),(.897,.729),(.779,.737),(.718,.795),18)[1:]
+            panel(black,side,[(.942,.576,.742),(.959,.465,.794),(.975,.544,.779)],.014,6)
         else:
             surround=[(.384,.765,.824),(.55,.603,.839),(.827,.64,.894),(.969,.807,.889)]
             path=curve((.48,.793),(.592,.684),(.721,.62),(.85,.749),26)
@@ -269,26 +280,30 @@ def supra_door(c,s):
     def flank(z,t,d):
         return side(z,mix(c.sill,c.fender(z),t),d)
 
-    front = -.631 if race else -.514
-    rear = .658 if race else .599
+    if not race:
+        seam = curve((-.453,c.fender(-.453)),(-.558,.73),(-.509,.365),(-.48,.225),15)
+        seam += curve(seam[-1],(-.463,.176),(.248,.237),(.501,.282),14)[1:]
+        seam += curve(seam[-1],(.689,.316),(.933,.744),(.74,c.fender(.74)),18)[1:]
+        rail(dark,[side(z,y,.005) for z,y in seam],.0037,5)
+        pod(dark,side(.56,.738,.002),(.011,.033,.101),16)
+        pod(b.paint,side(.56,.739,.011),(.016,.029,.096),16)
+        pod(b.paint,side(.56,.747,.025),(.016,.012,.089),16)
+        # The short oblique vent crosses the bonnet roll onto the fender.
+        top = [[c.deck(-.955+.116*t+k*(.01+.014*sin(pi*t/2)),s*(.815+.185*t),.007)
+                for k in (-1,0,1)] for t in steps(0,1,10)]
+        lower = [[flank(-.839+.121*t+k*(.024-.018*t*t),1-.127*t,.008)
+                  for k in (-1,0,1)] for t in steps(0,1,9)]
+        patch(black,top+lower)
+        rail(dark,[row[0] for row in top+lower],.003,5)
+        return
+
+    front,rear = -.631,.658
     seam = curve((front,c.fender(front)),(front-.121,.594),(front-.062,.297),(front+.043,.242),15)
     seam += curve(seam[-1],(-.298,.203),(.136,.208),(.291,.247),14)[1:]
     seam += curve(seam[-1],(.51,.328),(rear+.061,.576),(rear,c.fender(rear)),18)[1:]
     rail(dark,[side(z,y,.005) for z,y in seam],.0037,5)
     pod(black,side(rear-.141,.699,.004),(.013,.023,.09),12)
     pod(b.paint,side(rear-.141,.703,.015),(.013,.012,.083),12)
-    if not race:
-        # Black blade in the front wing, opposite the upturned sill.
-        rows = [(-.846,.344,.56),(-.817,.284,.448),(-.752,.22,.306),
-                (-.639,.173,.205),(-.473,.147,.154)]
-        panel(black,flank,rows,.011,5)
-        ribbon(dark,flank,[(z,hi) for z,lo,hi in rows],.015,.008)
-        cut = curve((.292,.246),(.557,.314),(.675,.548),(.653,.668),19)
-        patch(black,[[side(z+w*k,y,.012) for k in (0,.5,1)]
-                     for i,(z,y) in enumerate(cut) for w in [.004+.053*sin(pi*i/19)]])
-        rail(dark,[side(z,y,.013) for z,y in cut],.006,5)
-        return
-
     # The GT500 sill opens into a carbon channel ahead of the rear wheel.
     if s==1:
         # Louvered heat shield immediately aft of the right-hand pipe.
@@ -322,12 +337,11 @@ def wing(c,w,y,z,chord):
                        for u in steps(-.915,.915,40)])
         decal(lambda u,v:lip((u-.5)*.94,.68+.29*v,.003),(6,250),18,(1622,1659))
         return
-    supra = c.model in ('grsupra','supragt500')
     foil(black,w,y,z,chord,.047,.024)
     decal(lambda u,v:((u-.5)*1.29,y+.047*(.36+.376*v)+.034-.014*v,
                       z+chord*(.36+.376*v)+.024*((u-.5)*1.29/w)**2),(6,250),24,(1622,1659))
     for s in sides:
-        x = .371 if c.model=='supragt500' else .465 if supra else .515
+        x = .371 if c.model=='supragt500' else .515
         base = c.deck(z-.063,s*x)[1]-.037
         if c.model=='supragt500':
             # Broad swan-neck post over the blade, with a leading-edge cutaway.

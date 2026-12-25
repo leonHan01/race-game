@@ -2,10 +2,9 @@ import { bindRimPicker, rimPicker } from './rim-picker';
 import { CRUISE_KMH, lightLabels } from '../simulation/driving-feedback';
 import { bindSprayPicker, sprayPicker } from './spray-picker';
 import { CITIES, HIKARI_PASS } from '../content/city-maps';
-import { NITRO_SPEED_BONUS_KMH } from '../simulation/nitro';
 import { motorAcceleration } from '../simulation/powertrain';
 import { motorSpecs } from './motor-specs';
-import { teamWraps } from '../content/team-wraps';
+import { fittedTeamWrap } from '../content/team-wraps';
 import { climbGates, climbTrails } from '../simulation/climb-trails';
 import { steeringNames } from '../simulation/crawling';
 import { landscapeFor, landscapeNames, parseLandscape, supportsLandscape } from '../content/landscapes';
@@ -26,6 +25,7 @@ import { configureCompetitionUI, updateCompetitionHUD, competitionDialog, compet
 import { spectatorFocus, spectatorStandings } from '../simulation/spectator';
 import type { RecordingState } from '../recording';
 import type { Race } from '../simulation/race';
+import { NITRO_SPEED_BONUS_KMH } from '../simulation/nitro';
 import { clamp, Track, type TrackPoint } from '../simulation/track';
 import { bestEventRecord } from '../event-records';
 import { bestTime, isDownhillStyle, isFollowCamera, isMiniCamera, miniCameras, isRiderOutfit, LIVERIES, followCameras, riderMode, saveSettings, settings, supportsDownhillStyle, weatherLabel, type ToggleSetting } from '../settings';
@@ -74,7 +74,7 @@ export function vehicleModePicker(mode: VehicleMode, disabled = false) {
 }
 
 export function liveryPicker(race: Race) {
-  const wrap = !race.isAircraft && teamWraps[race.vehicle.id];
+  const wrap = !race.isAircraft && fittedTeamWrap(race.vehicle.id);
   const stock = race.vehicle.suspension ?? roadSpec(race.vehicle);
   const original = race.isAircraft ? getAirframe(race.vehicleId).finish || LIVERIES[0]
     : stock ? { name: '原厂涂装', color: '#' + stock.color } : LIVERIES[0];
@@ -488,7 +488,8 @@ export class UI {
     const mapAction = race.isFlying && !race.isFree ? '选择航线' : '选择地图';
     document.body.dataset.offroad = stage.offroad ?? '';
     this.set('stage-action-label', mapAction);
-    this.set('car-spec', vehicle.engineSound ? motorSpecs(vehicle) : vehicle.type);
+    this.set('car-spec', race.isMini ? `玩具车 · 极速 ${race.topSpeedKmh} KM/H · 氮气 +${NITRO_SPEED_BONUS_KMH} KM/H`
+      : vehicle.engineSound ? motorSpecs(vehicle) : vehicle.type);
     this.set('stage-number', stage.number); this.set('stage-name', stage.name);
     this.updateStageSummary();
     this.set('stage-length', `${(this.track.length / 1000).toFixed(2)} KM`);
@@ -735,7 +736,9 @@ export class UI {
       this.get('bike-poses').toggleAttribute('disabled', !race.canTrickBike);
       setAttributeIfChanged(this.get('bike-tricks'), 'data-trick', race.bikeTrick ?? '');
     }
-    nitroButton.toggleAttribute('disabled', race.phase !== 'racing' || race.lowRange);
+    const engine = race.damage.engine('player');
+    const nitroLocked = !!(engine?.burning || engine?.blast);
+    nitroButton.toggleAttribute('disabled', race.phase !== 'racing' || race.lowRange || nitroLocked);
     setAttributeIfChanged(nitroButton, 'data-state', race.boosting ? 'boosting' : race.nitroCharging ? 'charging' : race.nitro >= 100 ? 'full' : race.nitro > 0 ? 'ready' : 'empty');
     setAttributeIfChanged(nitroButton, 'aria-pressed', String(race.boosting || ((race.isFlyingRider || race.isMTB) && race.tucking)));
     this.set('nitro-amount', race.unlimitedNitro ? '∞' : `${Math.ceil(race.nitro)}%`);
@@ -746,6 +749,7 @@ export class UI {
       : race.boosting ? '氮气冲刺中'
       : race.tucking ? '收身滑行' : '按住收身并加速');
     else if (!race.isAircraft && !race.isLongboard) this.set('nitro-status', race.phase !== 'racing' ? '开始后可用'
+      : nitroLocked ? '动力系统受损 · 氮气停用'
       : race.lowRange ? '退出低速挡后可加速'
       : race.airborne ? '腾空中 · 落地后加速'
       : race.speed < 0 ? '倒车中 · 前进后可加速'
@@ -756,7 +760,10 @@ export class UI {
       : race.nitro >= 100 ? '氮气已满 · 按住释放' : '按住加速 · 漂移补充');
     const sliding = race.driftIntensity > 0.2;
     const boardState = !race.feedback.overturned && longboardDriveState(race);
-    if (boardState) this.set('drive-state', boardState);
+    if (engine?.blast) this.set('drive-state', '车辆已烧毁 · 请重新发车');
+    else if (engine?.critical) this.set('drive-state', '火势蔓延 · 即将爆炸');
+    else if (engine?.burning) this.set('drive-state', '发动机舱起火 · 动力受限');
+    else if (boardState) this.set('drive-state', boardState);
     else if (!race.isAircraft) this.set('drive-state', race.feedback.overturned ? '侧翻 · 即将自动复位 / R 救援'
       : race.feedback.cruising ? `巡航 ${CRUISE_KMH} KM/H · 手动转向`
       : race.missedCheckpoint ? '漏过计时点 · R 救援'
@@ -779,7 +786,7 @@ export class UI {
       : race.isAircraft ? (settings.camera === 1 ? '低位飞行' : '低空跟随')
       : race.followCameraKey ? miniCameras[settings[race.followCameraKey]] : '观赛跟拍');
     this.get('driving-hint').classList.toggle('hidden', race.elapsed > 12 || race.phase === 'paused');
-    const rpm = race.isLongboard || race.isMTB ? race.speed * 3.6 / race.vehicle.topSpeed * this.rpmBars.length : gear === 0 ? 0 : 4 + race.engineRevs * 14;
+    const rpm = race.isLongboard || race.isMTB ? race.speed * 3.6 / race.vehicle.topSpeed * this.rpmBars.length : gear === 0 || engine?.blast ? 0 : 4 + race.engineRevs * 14;
     const lit = clamp(Math.ceil(rpm), 0, this.rpmBars.length);
     for (let i = Math.min(this.litBars, lit); i < Math.max(this.litBars, lit); i++) {
       this.rpmBars[i].classList.toggle('lit', i < lit);
@@ -853,7 +860,7 @@ export class UI {
         ${this.toggle(race.mode === 'downhill' ? 'downhillVoice' : 'voice', '领航员语音', '中文路书播报，语音可用性取决于浏览器')}
         <button class="primary-button dialog-primary" data-action="close">保存并返回 ${icon('arrow')}</button>`;
     } else if (type === 'controls') {
-      content = `<span class="eyebrow">DRIVER BRIEFING</span><h2>每一道弯，都有章法。</h2><p class="dialog-intro">松开油门入弯，找准路线，再全力出弯。</p><div class="controls-list"><div><span><kbd>W</kbd> / <kbd>↑</kbd></span><strong>踩下油门</strong></div><div><span><kbd>S</kbd> / <kbd>↓</kbd></span><strong>刹车减速 · 停稳后继续按住倒车</strong></div><div><span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span><strong>控制车头方向 · 无自动转弯</strong></div><div><kbd>SPACE</kbd><strong>${race.vehicleMode === 'motorcycle' ? '按住后轮制动 · 转向滑胎蓄能' : '按住持续手刹 · 松开释放'}</strong></div><div><kbd>SHIFT</kbd><strong>按住氮气加速 · 漂移积攒氮气</strong></div><div><kbd>C</kbd><strong>跟随${race.isMini ? ' / 俯视 / 斜上方' : ''} / 近距 / 贴身 / 低位</strong></div>${race.vehicleMode === 'car' ? '<div><span><kbd>Q</kbd> / <kbd>E</kbd></span><strong>按住从左侧 / 右侧看车，松开恢复</strong></div>' : ''}<div><kbd>R</kbd><strong>救援回赛道 · 罚时 5 秒</strong></div><div><kbd>ESC</kbd><strong>暂停 / 继续</strong></div></div><p class="driver-tip">按住 S / ↓ 先刹车，停稳后继续按住即可倒车，倒车最高 30 km/h；按 W / ↑ 先停稳再前进。空格可在两个方向上制动至停车，自动油门也支持按住 S / ↓ 倒车。<br>摩托车模式使用 A / D 转向压弯，空格控制后轮制动；滑胎角度小于汽车，松开后刹恢复抓地。骑手随车身倾斜，镜头保持平稳。两种车辆模式都支持全部赛道及经典竞速，切换在主菜单进行。<br>与 5 辆 AI 对手同场竞速，名次按冲线顺序确定。AI 会提前减速入弯、平顺加减速并渐进换道；在「驾驶偏好」中可单独选择简单、中等、困难或大师 AI，不影响你的抓地力。各档对手都会漂移蓄氮，在直道和出弯回正后喷氮。困难和大师还会走外线切弯心，利用短直道超车。<br>你的车辆不会自动跟随赛道转弯。按 A / D 渐进转向，松开后转向力度平滑归零。镜头沿前方道路取景，车头可以独立偏转。<br>空格按住越久，甩尾幅度越大；入漂后松开方向仍会侧滑，松开空格才回正。一直拉手刹会减速直至停车。<br>转向漂移会积攒氮气，侧滑越明显蓄能越快；停车或直线拉手刹不会蓄能。松开手刹后，按住 Shift 或右下角氮气按钮加速，松开停止消耗；满槽可持续约 4 秒。刹车和手刹优先。车辆完好时，氮气可将本车的极速从 ${race.vehicle.topSpeed} km/h 提高到 ${race.vehicle.topSpeed + NITRO_SPEED_BONUS_KMH} km/h，松开后平滑回落；排气口会喷焰，视野拉宽并出现边缘速度线。<br>新增起伏飞跃赛道：低速贴地过坡，加速迎坡自然腾空，无需跳跃键。起跳前摆正车头，腾空时保留惯性，落地后恢复转向和制动。黄色 JUMP 路牌与坡顶路书提前提示，仪表显示腾空时间和离地高度。<br>路书中的数字表示弯道速度等级：<b>2–3 为急弯，4–5 为快弯</b>。路肩会损伤车辆并降低极速，入弯前提前刹车。触屏设备使用屏幕底部按钮。</p><button class="primary-button dialog-primary" data-action="close">准备好了 ${icon('arrow')}</button>`;
+      content = `<span class="eyebrow">DRIVER BRIEFING</span><h2>每一道弯，都有章法。</h2><p class="dialog-intro">松开油门入弯，找准路线，再全力出弯。</p><div class="controls-list"><div><span><kbd>W</kbd> / <kbd>↑</kbd></span><strong>踩下油门</strong></div><div><span><kbd>S</kbd> / <kbd>↓</kbd></span><strong>刹车减速 · 停稳后继续按住倒车</strong></div><div><span><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd></span><strong>控制车头方向 · 无自动转弯</strong></div><div><kbd>SPACE</kbd><strong>${race.vehicleMode === 'motorcycle' ? '按住后轮制动 · 转向滑胎蓄能' : '按住持续手刹 · 松开释放'}</strong></div><div><kbd>SHIFT</kbd><strong>按住氮气加速 · 漂移积攒氮气</strong></div><div><kbd>C</kbd><strong>跟随${race.isMini ? ' / 俯视 / 斜上方' : ''} / 近距 / 贴身 / 低位</strong></div>${race.vehicleMode === 'car' ? '<div><span><kbd>Q</kbd> / <kbd>E</kbd></span><strong>按住从左侧 / 右侧看车，松开恢复</strong></div>' : ''}<div><kbd>R</kbd><strong>救援回赛道 · 罚时 5 秒</strong></div><div><kbd>ESC</kbd><strong>暂停 / 继续</strong></div></div><p class="driver-tip">按住 S / ↓ 先刹车，停稳后继续按住即可倒车，倒车最高 30 km/h；按 W / ↑ 先停稳再前进。空格可在两个方向上制动至停车，自动油门也支持按住 S / ↓ 倒车。<br>摩托车模式使用 A / D 转向压弯，空格控制后轮制动；滑胎角度小于汽车，松开后刹恢复抓地。骑手随车身倾斜，镜头保持平稳。两种车辆模式都支持全部赛道及经典竞速，切换在主菜单进行。<br>与 5 辆 AI 对手同场竞速，名次按冲线顺序确定。AI 会提前减速入弯、平顺加减速并渐进换道；在「驾驶偏好」中可单独选择简单、中等、困难或大师 AI，不影响你的抓地力。各档对手都会漂移蓄氮，在直道和出弯回正后喷氮。困难和大师还会走外线切弯心，利用短直道超车。<br>你的车辆不会自动跟随赛道转弯。按 A / D 渐进转向，松开后转向力度平滑归零。镜头沿前方道路取景，车头可以独立偏转。<br>空格按住越久，甩尾幅度越大；入漂后松开方向仍会侧滑，松开空格才回正。一直拉手刹会减速直至停车。<br>转向漂移会积攒氮气，侧滑越明显蓄能越快；停车或直线拉手刹不会蓄能。松开手刹后，按住 Shift 或右下角氮气按钮加速，松开停止消耗；满槽可持续约 4 秒。刹车和手刹优先。车辆完好时，氮气可将本车的极速从 ${race.topSpeedKmh} km/h 提高到 ${race.topSpeedKmh + NITRO_SPEED_BONUS_KMH} km/h，松开后平滑回落；排气口会喷焰，视野拉宽并出现边缘速度线。<br>新增起伏飞跃赛道：低速贴地过坡，加速迎坡自然腾空，无需跳跃键。起跳前摆正车头，腾空时保留惯性，落地后恢复转向和制动。黄色 JUMP 路牌与坡顶路书提前提示，仪表显示腾空时间和离地高度。<br>路书中的数字表示弯道速度等级：<b>2–3 为急弯，4–5 为快弯</b>。路肩会损伤车辆并降低极速，入弯前提前刹车。触屏设备使用屏幕底部按钮。</p><button class="primary-button dialog-primary" data-action="close">准备好了 ${icon('arrow')}</button>`;
     } else if (type === 'stage') {
       const filters = [['all', '全部赛道'], ['grandstands', '超跑看台'], ['velocity', 'Velocity'], ['adventure', '技术挑战'], ['endurance', '长途多弯'], ['circuit', '闭环赛道'], ['outdoor', '室外山野'], ['indoor', '室内场馆'], ['jumps', '起伏飞跃']] as const;
       const matches = (stage: typeof STAGES[number], filter = this.stageFilter) => {
@@ -879,7 +886,7 @@ export class UI {
         return `<button class="catalog-card vehicle-card ${selected ? 'selected' : ''}" data-vehicle="${vehicle.id}" ${race.phase !== 'menu' ? 'disabled' : ''} aria-pressed="${selected}"><span class="catalog-top"><span>${vehicle.type}</span><b>${vehicle.drive}</b></span>${vehicleThumbnail(vehicle)}<strong>${vehicle.name}</strong><span class="catalog-description">${vehicle.description}</span><span class="catalog-specs">${motorSpecs(vehicle)}<br>${vehicle.engineSound.name} · ${vehicle.weight} KG</span><span class="vehicle-ratings">${[['起步', motorAcceleration(vehicle, 0) / 32], ['抓地', vehicle.grip / 1.3], ['耐损', vehicle.durability / 1.8]].map(([name, value]) => `<span>${name}<i><em style="width:${Math.min(1, Number(value)) * 100}%"></em></i></span>`).join('')}</span><span class="catalog-choice">${selected ? '已选择 ✓' : '驾驶这台车 →'}</span></button>`;
       }).join('')}</div><p class="driver-tip">同等车重下，扭矩（N·m）越大，起步越快，马力（HP）越大，高速提速越有力。按住空格并转向滑胎可积攒氮气。${race.isFree ? '' : '成绩按车型独立保存。'}</p><button class="secondary-button dialog-primary" data-action="close">返回发车区</button>`;
     } else if (type === 'pause') {
-      content = `<span class="eyebrow">TAKE A BREATHER</span><h2>${race.isMini ? '书桌竞速已暂停' : '山野，等你回来。'}</h2><p class="dialog-intro">比赛已暂停。${Math.floor(race.progress * 100)}% 赛段完成 · ${formatTime(race.totalTime)}</p><div class="pause-actions"><button class="primary-button" data-action="resume">${race.spectating ? '继续观赛' : '继续驾驶'} ${icon('arrow')}</button><button class="secondary-button" data-action="restart">重新发车 ${icon('reset')}</button><button class="secondary-button" data-action="controls">驾驶指南</button><button class="text-button" data-action="home">返回主菜单</button></div>`;
+      content = `<span class="eyebrow">TAKE A BREATHER</span><h2>${race.isMini ? race.track.definition.name + '已暂停' : '山野，等你回来。'}</h2><p class="dialog-intro">比赛已暂停。${Math.floor(race.progress * 100)}% 赛段完成 · ${formatTime(race.totalTime)}</p><div class="pause-actions"><button class="primary-button" data-action="resume">${race.spectating ? '继续观赛' : '继续驾驶'} ${icon('arrow')}</button><button class="secondary-button" data-action="restart">重新发车 ${icon('reset')}</button><button class="secondary-button" data-action="controls">驾驶指南</button><button class="text-button" data-action="home">返回主菜单</button></div>`;
     } else {
       const medal = { gold: '金牌', silver: '银牌', bronze: '铜牌' }[race.medal];
       content = `<span class="eyebrow">STAGE COMPLETE / ${newRecord ? 'NEW PERSONAL BEST' : race.track.definition.english}</span><div class="result-medal">${icon('flag')}<span>${medal}完赛</span></div><h2>${race.isMTB ? `第 ${race.rank} 名抵达谷底` : race.rank === 1 ? '拿下这一站！' : `第 ${race.rank} 名冲线。`}</h2><p class="dialog-intro">${RACE_MODES[race.mode]} · ${race.track.definition.name} · ${race.vehicle.name}</p><div class="finish-rank">P${race.rank}<small> / 6 · 冲线名次</small></div><div class="result-time">${formatTime(race.totalTime)}</div><p class="result-note">${newRecord ? '新的个人最佳。下一次，再快一点。' : `个人最佳 ${formatTime(bestTime(race))} · 下一个弯，继续突破。`}</p><div class="result-stats"><div><span>最高时速</span><strong>${Math.round(race.peakSpeed)} <small>KM/H</small></strong></div><div><span>${race.isFlying ? '机体状态' : race.isLongboard ? '滑手状态' : race.isMTB ? '山地车状态' : '车辆状态'}</span><strong>${Math.round(race.integrity)}<small>%</small></strong></div><div><span>${race.isFlying ? '累计罚时' : '救援罚时'}</span><strong>+${race.penalty}<small>S</small></strong></div></div><div class="finish-order">${race.standings.map((row, i) => `<div class="${row.player ? 'is-player' : ''}"><b>${i + 1}</b><i style="background:${row.color}"></i><span>${row.name}<small>${row.vehicle}</small></span><strong>${row.finishTime !== null ? formatTime(row.finishTime) : `${Math.floor(row.distance / race.track.length * 100)}% · 未完赛`}</strong></div>`).join('')}</div><p class="driver-tip">名次按冲线顺序确定；未完赛选手显示你冲线时的进度。${race.isFlying ? `漏门 ${race.missedFlightGates} 次，漏门与救援罚时均计入总用时和个人成绩。` : '救援罚时计入个人计时成绩。'}</p><div class="split-list">${race.splits.map((split, i) => `<div><span>${race.isFlying ? `空门 ${i + 1}${split.missed ? ' · 漏门' : ' · 通过'}` : `SECTOR 0${i + 1}`}</span><strong>${formatTime(split.time)}</strong><span class="${split.delta <= 0 ? 'ahead' : 'behind'}">${split.delta > 0 ? '+' : '−'}${Math.abs(split.delta).toFixed(2)}s</span></div>`).join('')}</div><div class="result-actions"><button class="primary-button" data-action="restart">再次挑战 ${icon('arrow')}</button><button class="secondary-button" data-action="home">返回主菜单</button></div>`;

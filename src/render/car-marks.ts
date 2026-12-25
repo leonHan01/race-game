@@ -35,12 +35,13 @@ export class CarMarks extends SkidMarks {
     }
     this.frontWidth = race.vehicle.suspension?.width ?? roadSpec(race.vehicle)?.width ?? .342 * race.vehicle.scale[1];
     this.rearWidth = roadRearAxle(race.vehicle)?.width ?? this.frontWidth;
+    const faults = race.damage?.wheels('player');
     this.contacts[2].copy(rearLeft);
     this.contacts[3].copy(rearRight);
     for (let i = 0; i < 4; i++) {
       const point = this.contacts[i], strength = i < 2 ? front : rear;
       this.strengths[i] = 0;
-      if (strength < .16 || (race.ride?.load[i] ?? 1) <= .01
+      if (faults?.wheels[i]?.lost || strength < .16 || (race.ride?.load[i] ?? 1) <= .01
         || (pose.suspension && pose.suspension.travel[i] <= -race.vehicle.suspension!.droop)) continue;
       if (i < 2) wheels[i].getWorldPosition(point);
       const x = point.x - offsetX, z = point.z - offsetZ;

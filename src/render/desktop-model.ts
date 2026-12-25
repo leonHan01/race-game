@@ -1,3 +1,5 @@
+import type { Track } from '../simulation/track';
+import { drawIllustrations, illustrations } from './desktop-art';
 import * as THREE from 'three';
 import { mergeVehicleGeometry, tintGeometry } from './vehicle-geometry';
 import { ROAD_SURFACE_OFFSET } from './road';
@@ -6,6 +8,14 @@ export const paper = '#fff4db', ink = '#263649', gold = '#f2b445', red = '#d5533
 export const pencils = [gold, teal, red, '#3663a6', '#de797d', '#756290', '#899d49'];
 export const covers = [ink, '#327674', '#a34032', '#485a80', '#bc7833'];
 export const horizontal = -Math.PI / 2;
+
+// Fit two rows of checkers symmetrically even when the road width is fractional.
+export function startLineTiles(width: number, place: (lane: number, z: number, size: number, color: string) => void) {
+  const columns = Math.round(width), size = width / columns;
+  for (let i = 0; i < columns; i++) for (let j = 0; j < 2; j++) {
+    place((i + .5) * size - width / 2, (j - .5) * size, size, (i + j) % 2 ? ink : paper);
+  }
+}
 
 function texture(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -20,8 +30,8 @@ function texture(width: number, height: number, draw: (c: CanvasRenderingContext
 // Small printed elements share one atlas, including the spines of the books.
 export const labels = ['DESKTOP GP', 'PHYSICS', 'SKETCHBOOK', 'GEOMETRY', 'DESIGN', 'COLOUR',
   '01', '02', '03', '04', 'HB  2', 'ERASER', 'MINI', 'A5', '› › ›', '‹ ‹ ‹'];
-export function printAtlas() {
-  return texture(1024, 1280, c => {
+export function printAtlas(track: Track) {
+  return texture(1024, 2048, c => {
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     labels.forEach((label, i) => {
       c.font = (i >= 14 ? '900 136px' : 'italic 900 88px') + ' Arial';
@@ -32,6 +42,7 @@ export function printAtlas() {
       const text = i < 32 ? String(i) : String.fromCharCode(65 + i - 32);
       c.fillText(text, 32 + 64 * (i % 16), 1056 + 64 * Math.floor(i / 16), 58);
     }
+    drawIllustrations(c, track);
   });
 }
 
@@ -53,13 +64,22 @@ export class Batch {
     const g = new THREE.PlaneGeometry(w, h).rotateX(tilt).translate(x, y, z);
     const small = typeof text === 'number' || text.length === 1;
     const i = typeof text === 'number' ? text : small ? text.charCodeAt(0) - 65 + 32 : labels.indexOf(text);
-    const columns = small ? 16 : 2, rows = small ? 20 : 10;
+    const columns = small ? 16 : 2, rows = small ? 32 : 16;
     const row = (small ? 16 : 0) + Math.floor(i / columns);
     const uv = g.attributes.uv;
     for (let j = 0; j < uv.count; j++) {
       uv.setXY(j, (uv.getX(j) + i % columns) / columns, (uv.getY(j) + rows - row - 1) / rows);
     }
     this.print.push(tintGeometry(g, color));
+  }
+  illustration(key: keyof typeof illustrations, w: number, h: number, [x, y, z]: XYZ, tilt = 0) {
+    const g = new THREE.PlaneGeometry(w, h).rotateX(tilt).translate(x, y, z);
+    const [u, v, width, height] = illustrations[key], uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (u + 3 + uv.getX(i) * (width - 6)) / 1024, 1 - (v + 3 + (1 - uv.getY(i)) * (height - 6)) / 2048);
+    }
+    const brightness = key === 'window' ? 2.6 : 1;
+    this.print.push(tintGeometry(g, new THREE.Color(brightness, brightness, brightness)));
   }
   // Bake nested object transforms once. Each batch has at most two draws.
   place(child: Batch, [x, y, z]: XYZ, yaw = 0, roll = 0) {

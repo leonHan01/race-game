@@ -91,7 +91,7 @@ export function isDownhillStyle(value: unknown): value is DownhillStyle {
   return value === 'original' || value === 'comic' || value === 'manga';
 }
 export type ToggleSetting = typeof toggles[number];
-export interface Settings extends Record<ToggleSetting, boolean> { miniVehicleId?: VehicleId; miniCamera: MiniCamera; driverHelmet: DriverHelmetChoice; rims: RimChoices; rimColors: RimColorChoices; caliperColors: CaliperChoices; headlightColors: HeadlightChoices; spray: PaintChoice; sprayPhoto: boolean; teamWrap: boolean; mixedStageId: StageId; mixedVehicleId: MixedVehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; aiDifficulty: AIDifficulty; riderOutfit: RiderOutfit; helmetSmoke: Record<'longboard' | 'motorcycle', SmokeSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; vehicleCamera: FollowCamera; longboardCamera: FollowCamera; stageId: StageId; vehicleId: VehicleId; downhillStyle: DownhillStyle; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; freeStageId: StageId; mountainStageId: StageId; mountainVehicleId: VehicleId; mtbStageId: StageId; mtbVehicleId: VehicleId; mode: RaceMode; eventId: EventId }
+export interface Settings extends Record<ToggleSetting, boolean> { miniStageId?: 'desktop' | 'mini-home'; miniVehicleId?: VehicleId; miniCamera: MiniCamera; driverHelmet: DriverHelmetChoice; rims: RimChoices; rimColors: RimColorChoices; caliperColors: CaliperChoices; headlightColors: HeadlightChoices; spray: PaintChoice; sprayPhoto: boolean; teamWrap: boolean; mixedStageId: StageId; mixedVehicleId: MixedVehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; aiDifficulty: AIDifficulty; riderOutfit: RiderOutfit; helmetSmoke: Record<'longboard' | 'motorcycle', SmokeSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; vehicleCamera: FollowCamera; longboardCamera: FollowCamera; stageId: StageId; vehicleId: VehicleId; downhillStyle: DownhillStyle; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; freeStageId: StageId; mountainStageId: StageId; mountainVehicleId: VehicleId; mtbStageId: StageId; mtbVehicleId: VehicleId; mode: RaceMode; eventId: EventId }
 export const settings: Settings = { miniCamera: 'follow', driverHelmet: 'auto', rims: {}, rimColors: {}, caliperColors: {}, headlightColors: {}, spray: 'none', sprayPhoto: true, teamWrap: true, mixedStageId: 'pine', mixedVehicleId: DEFAULT_CAR, landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, downhillPaceNotes: false, downhillVoice: false, autoThrottle: false, difficulty: 'medium', aiDifficulty: 'auto', riderOutfit: 'alpine', riderTattoos: true, speedFire: true, showGhosts: true, recordHUD: false, helmetSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, vehicleCamera: 'follow', longboardCamera: 'follow', stageId: 'pine', vehicleId: DEFAULT_CAR, downhillStyle: 'original', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', freeStageId: 'open-range', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mtbStageId: MTB_STAGE.id, mtbVehicleId: MTB.id, mode: 'classic', eventId: 'race' };
 try {
   const saved: unknown = JSON.parse(localStorage.getItem('dustline-settings') ?? 'null');
@@ -125,6 +125,7 @@ try {
     if (s.mode === 'mountain') settings.eventId = 'free';
     if (s.mode === 'mtb' && settings.eventId !== 'free') settings.eventId = 'race';
     if (s.mode === 'mini') settings.eventId = 'race';
+    settings.miniStageId = s.miniStageId === 'mini-home' ? 'mini-home' : 'desktop';
     const mini = getVehicle(s.miniVehicleId);
     if (s.miniVehicleId === mini.id && (mini.mode === 'car' || mini.mode === 'motorcycle')) settings.miniVehicleId = mini.id;
     if (s.mode === 'mini' || s.mode === 'mtb' || s.mode === 'mountain' || s.mode === 'classic' || s.mode === 'downhill' || s.mode === 'flight') settings.mode = s.mode;
@@ -150,7 +151,7 @@ try {
     settings.longboardCamera = isFollowCamera(s.longboardCamera) ? s.longboardCamera : legacy;
     const stage = getStage(s.stageId); const vehicle = getVehicle(s.vehicleId);
     const downhillStage = getStage(s.downhillStageId); const downhillVehicle = getVehicle(s.downhillVehicleId);
-    settings.stageId = stage.id === 'desktop' || stage.bikeTrail || stage.downhill || stage.flight || stage.freeRoam ? 'pine' : stage.id;
+    settings.stageId = stage.venue?.kind === 'desk' || stage.bikeTrail || stage.downhill || stage.flight || stage.freeRoam ? 'pine' : stage.id;
     settings.vehicleId = vehicle.mode === 'bicycle' || vehicle.suspension || vehicle.mode === 'longboard' ? DEFAULT_CAR : vehicle.id;
     if (isDownhillStyle(s.downhillStyle)) settings.downhillStyle = s.downhillStyle;
     settings.downhillStageId = downhillStage.downhill ? downhillStage.id : DOWNHILL_STAGE.id;
@@ -194,7 +195,7 @@ export function weatherLabel(stage: StageDefinition, preferences: Weather = sett
 export function saveSettings() { try { localStorage.setItem('dustline-settings', JSON.stringify(settings)); } catch { /* Keep session settings. */ } }
 export type RecordCategory = Pick<Settings, 'difficulty' | 'autoThrottle'> & Partial<Pick<Settings, 'stageId' | 'vehicleId' | 'mode' | 'aiDifficulty'>>;
 export const RECORD_PREFIX = 'dustline-best-v3-';
-export const stageRecordPrefix = (stageId: string) => `${RECORD_PREFIX}${stageId}-${stageId === 'desktop' ? 'bridge-' : ''}`;
+export const stageRecordPrefix = (stageId: string) => `${RECORD_PREFIX}${stageId}-${stageId === 'desktop' ? 'bridge-v2-' : ''}`;
 // Following the game level and explicitly choosing that same level share the original records.
 const aiSuffix = ({ aiDifficulty, difficulty, mode }: RecordCategory) =>
   (!mode || mode === 'classic' || mode === 'mini') && aiDifficulty && aiDifficulty !== 'auto' && aiDifficulty !== difficulty ? `-ai-${aiDifficulty}` : '';

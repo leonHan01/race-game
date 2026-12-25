@@ -1,0 +1,47 @@
+Dustline / Long-hood coupés
+Adapted from the models below under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Modifications: body and glazing extraction, geometry reduction, axle fit, new wheels, exhausts, paint UVs, materials and lighting. Blender edits include body shaping, mirrors, seals, side trim, lamp details and the road spoiler. Model views rendered from these adaptations.
+
+slrmclaren / Mercedes-Benz SLR McLaren
+Car2022 (https://sketchfab.com/Car2022)
+https://sketchfab.com/3d-models/mercedes-benz-slr-mclaren-4eb0a08f2c0c4c64b1a3299d5e3954ee
+
+rxvision / 2015 Mazda RX-Vision Concept
+kevin (ケビン) (https://sketchfab.com/sohyalebret)
+https://sketchfab.com/3d-models/2015-mazda-rx-vision-concept-a12b2f7d41dc4a54a4a55c7b7f8b0422
+
+f12berlinetta / Ferrari F12 2016 with INTERIOR
+ixumix.sds (https://sketchfab.com/ixumix.sds)
+https://sketchfab.com/3d-models/ferrari-f12-2016-with-interior-bd9649edf21548b08f4be834cf0b68b8
+
+supraa90 / Toyota GR Supra
+Rtag63 (https://sketchfab.com/Rtag63)
+https://sketchfab.com/3d-models/toyota-gr-supra-86f609515557438e93bd3c6145ef99ca
+
+one77 / 2011 Aston Martin One-77
+_Sheep19 (https://sketchfab.com/s0h1o9b)
+https://sketchfab.com/3d-models/2011-aston-martin-one-77-57d0b9062aab4e079fbb8d06bf39baf4
+
+alfa8c / Alfa Romeo Competizione 8c
+lazercar (https://sketchfab.com/lazercar)
+https://sketchfab.com/3d-models/alfa-romeo-competizione-8c-f866f83f56c94bb282481053420ee6d4
+
+corvettec7 / Chevy-corvette-c7 (1)
+lukas.ohmer (https://sketchfab.com/lukas.ohmer)
+https://sketchfab.com/3d-models/chevy-corvette-c7-1-f41e1512ed0f461eb0d2791d3fe2aa8b
+
+sagaris / TVR Sagaris SE
+Kaleemullah (https://sketchfab.com/kaleemullah550)
+https://sketchfab.com/3d-models/tvr-sagaris-se-57450d2d7167449a88e13aeb8eab82a1
+
+ferrariroma / Low Poly Ferrari Roma
+kulonee (https://sketchfab.com/ynesolefru)
+https://sketchfab.com/3d-models/low-poly-ferrari-roma-d830f729e0e64450b8dbe0ad16443ea5
+
+db7zagato / Aston Martin DB7 Zagato 2003
+szymonpasterczyk734 (https://sketchfab.com/szymonpasterczyk734)
+https://sketchfab.com/3d-models/aston-martin-db7-zagato-2003-0b6734a62bef44b4961fd7a41704311b
+
+z4e86 / 2006 BMW Z4 E85 Coupe Car cool
+DeerDesigneer (https://sketchfab.com/DeerDesigneer)
+https://sketchfab.com/3d-models/2006-bmw-z4-e85-coupe-car-cool-44cfe57bf05f44ec907951a4b0976398

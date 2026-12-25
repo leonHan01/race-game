@@ -7,6 +7,7 @@ import { getVehicle, roadAssetPath, roadSpec } from '../src/content/vehicles.ts'
 import { disposeObject } from '../src/render/dispose.ts';
 import { showroomDoors } from '../src/render/showroom-doors.ts';
 import { driverSeat } from '../src/render/driver.ts';
+import { finishRoadPanels } from '../scripts/panel-normals.mjs';
 import roadSources from '../scripts/cc-road-sources.json' with {type:'json'};
 import sportsSources from '../scripts/cc-sports-sources.json' with {type:'json'};
 import showroomSources from '../scripts/cc-showroom-sources.json' with {type:'json'};
@@ -14,6 +15,68 @@ import conceptSources from '../scripts/cc-concept-sources.json' with {type:'json
 import touringSources from '../scripts/cc-touring-sources.json' with {type:'json'};
 const sources = {...roadSources,...sportsSources,...touringSources,...conceptSources,...showroomSources};
 type Part = T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;
+
+test('panel finishing joins reflections across UV seams and preserves a right angle', () => {
+  // Two shallow triangles have duplicated vertices along the diagonal.
+  // The return shares two indices with the outer skin before processing.
+  const paint={
+    positions:[0,0,0, 1,0,0, 0,1,0, 1,0,0, 1,1,.08, 0,1,0, 0,0,1],
+    indices:[0,1,2, 3,4,5, 0,6,1],
+    normals:Array(7).fill([0,0,32767,0]).flat(),
+    colors:Array(28).fill(255),
+    uv:Array.from({length:14},(_,i)=>i),
+  };
+  const artwork=()=>paint.indices.map(i=>paint.uv.slice(i*2,i*2+2));
+  const before=artwork();
+  finishRoadPanels('p1',paint);
+  const normal=(corner:number)=>new T.Vector3().fromArray(paint.normals,paint.indices[corner]*4).normalize();
+  assert.deepEqual(artwork(),before);
+  assert.deepEqual(normal(1),normal(3));
+  assert.deepEqual(normal(2),normal(5));
+  assert(Math.abs(normal(0).dot(normal(6)))<.1);
+  assert(Math.abs(normal(1).dot(normal(8)))<.1);
+});
+
+// Compare both ends of geometrically shared edges, even when a UV seam
+// requires two indices. Similar face directions rule out real panel folds.
+function checkPanelEdges(mesh: Part, id: string) {
+  const {index,attributes:{position,normal}}=mesh.geometry;
+  assert(index);
+  const points=Array.from({length:position.count},(_,i)=>new T.Vector3().fromBufferAttribute(position,i));
+  const byPosition=new Map<string,number>();
+  const keys=points.map((p,i)=>{
+    const key=p.toArray().join();
+    if(!byPosition.has(key))byPosition.set(key,i);
+    return byPosition.get(key)!;
+  });
+  const edges=new Map<number,{a:number,b:number,n:T.Vector3,face:number}[]>();
+  const triangle=new T.Triangle(), u=new T.Vector3(), v=new T.Vector3();
+  for(let i=0;i<index.count;i+=3) {
+    const ids=[index.getX(i),index.getX(i+1),index.getX(i+2)];
+    triangle.set(points[ids[0]],points[ids[1]],points[ids[2]]);
+    const area=triangle.getArea();
+    if(!area)continue;
+    const n=triangle.getNormal(new T.Vector3());
+    for(const j of ids)assert(u.fromBufferAttribute(normal,j).dot(n)>=0,
+      `${id} ${mesh.material.name} reversed normal on face ${i/3} vertex ${j}`);
+    for(let k=0;k<3;k++) {
+      let a=ids[k],b=ids[(k+1)%3];
+      if(keys[a]>keys[b])[a,b]=[b,a];
+      const key=keys[a]*position.count+keys[b], adjacent=edges.get(key)??[];
+      for(const other of adjacent) {
+        if(n.dot(other.n)<.96)continue;
+        for(const [s,t] of [[a,other.a],[b,other.b]]) {
+          if(s===t)continue;
+          const angle=u.fromBufferAttribute(normal,s).angleTo(v.fromBufferAttribute(normal,t));
+          assert(angle<T.MathUtils.degToRad(1),
+            `${id} ${mesh.material.name} reflection jump between faces ${other.face} and ${i/3}`);
+        }
+      }
+      adjacent.push({a,b,n,face:i/3});
+      edges.set(key,adjacent);
+    }
+  }
+}
 
 // A bevel normal shared with a large triangle spreads a small crease over
 // the entire panel. Ignore tiny hardware and check both paint and glazing.
@@ -67,7 +130,10 @@ for (const [vehicleId,[cx,cy]] of Object.entries(marks)) test(vehicleId+' keeps 
   assert(Math.abs(box.min.z+spec.nose)<.005 && Math.abs(box.max.z-spec.tail)<.005);
   const paint = (body.children as Part[]).find(m=>m.material.name==='Paint_'+id)!;
   checkPanelNormals(paint,id);
-  checkPanelNormals((body.children as Part[]).find(m=>m.material.name==='Tinted glass')!,id);
+  const glass=(body.children as Part[]).find(m=>m.material.name==='Tinted glass')!;
+  checkPanelNormals(glass,id);
+  checkPanelEdges(paint,id);
+  checkPanelEdges(glass,id);
   // [height in metres, start and end in mm, max change per 5 mm in degrees]
   const strips = id==='slsgt3' ? [[.50,280,525,3]]
     : id==='grgt3' ? [[.76,1000,1500,3],[.966,1025,1205,1]]

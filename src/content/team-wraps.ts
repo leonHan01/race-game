@@ -7,6 +7,7 @@ const palettes = {
   rally: ['#134da9','#0b2244','#ffcf21','#fcffff'],
   red: ['#ac1025','#4c1022','#ecb43e','#ffffff'],
   silver: ['#d6dce1','#303840','#c4f200','#1c232c'],
+  scorpion: ['#999ca0','#686d75','#dbf500','#16181d'],
   plum: ['#f9f6f6','#694559','#bc9aa9','#21171f'],
   black: ['#20242b','#0b1019','#dcab51','#f6e5bc'],
   orange: ['#f78c1c','#1c2532','#fef6dd','#141925'],
@@ -17,7 +18,12 @@ const palettes = {
   mint: ['#112126','#009e93','#48f4d2','#ffffff'],
   pearl: ['#fafbff','#164992','#5ca6e7','#10264b'],
   desert: ['#f7eada','#81312c','#f08324','#431921'],
+  dunes: ['#dfdfd9','#888e94','#ffc01c','#232830'],
+  basalt: ['#303237','#181b20','#bbeb28','#f0f3ee'],
+  woodland: ['#9cde2e','#113628','#4e8023','#f5ffe0'],
+  iris: ['#4933d4','#392190','#a782ff','#fafaff'],
   violet: ['#322050','#995ad7','#ebbbfd','#ffffff'],
+  venom: ['#171322','#7233ad','#a4f03d','#f3f7e7'],
   scarlet: ['#e22327','#44141f','#ffffff','#ffffff'],
 } as const;
 
@@ -33,6 +39,18 @@ export type TeamWrap = ReturnType<typeof kit>;
 export const teamWraps: Partial<Record<VehicleId, TeamWrap>> = {
   relay: kit('蓝白服务车','hex','pearl','RELAY','05'),
 
+  miniz787: kit('勒芒橙绿','works','orange','MAZDA','55'),
+  tt02delta: kit('阿尔卑斯','works','works','LANCIA','4'),
+  mf01bug: kit('复古红翼','works','red','BEETLE','217'),
+  wpld14: kit('山路配送','raid','mint','CARRY','14'),
+  kyoshowrc: kit('群星拉力','works','baja','SUBARU','10'),
+  infraction: kit('星条街道','works','baja','ARRMA','06'),
+  traxxasudr: kit('沙漠飞狐','raid','desert','FOX','41'),
+  fmsfj45: kit('青山探险','raid','desert','FMS','45'),
+  mjx14303: kit('赤焰拉力','works','baja','HYPER GO','03'),
+  mjx14304: kit('冰川拉力','heritage','rally','HYPER GO','04'),
+  mjx10306: kit('海湾冲刺','club','gulf','SHELBY','06'),
+  mjxh12y: kit('荒原探险','raid','desert','MJX','12'),
   model3: kit('冰蓝蜂巢','hex','pearl','VOLT','03'),
   su7: kit('赤焰巡回','works','red','EVAR','07'),
   g6: kit('蓝白星簇','stars','pearl','XPENG','06'),
@@ -70,7 +88,24 @@ export const teamWraps: Partial<Record<VehicleId, TeamWrap>> = {
   veneno: kit('银灰 VENENO','pro','silver','VENENO','39'),
   r8: kit('白蓝 R8','works','works','R8','40'),
   m570s: kit('粉霞 M570S','fade','rose','M570S','42'),
-  dbs: kit('珍珠 DBS','pearl','pearl','DBS','43'),
+  rxvision: kit('赤影 RX','heritage','red','RX','51'),
+  tz3: kit('海岸 TZ3','pro','sky','TZ3','52'),
+  z8coupe: kit('银箭 Z8','heritage','silver','Z8','53'),
+  f12cilindri: kit('跃马 V12','works','scarlet','V12','54'),
+  bristolfighter: kit('天际 BRISTOL','stars','pearl','BRISTOL','55'),
+  supraa90: kit('山道 A90','works','works','A90','56'),
+  f12berlinetta: kit('金线 F12','pro','black','F12','57'),
+  vipergts: kit('双纹 VIPER','club','rally','VIPER','58'),
+  peugeot907: kit('勒芒 907','pro','silver','907','59'),
+  sagaris: kit('英伦 TVR','heritage','green','TVR','60'),
+  ferrariroma: kit('罗马 ROMA','pearl','plum','ROMA','61'),
+  db7zagato: kit('绅士 DB7','heritage','green','DB7','62'),
+  devongtx: kit('黑金 GTX','pro','black','GTX','63'),
+  one77: kit('晨霜 ONE77','fade','mint','ONE77','64'),
+  z4e86: kit('蓝白 E86','works','pearl','E86','65'),
+  alfa8c: kit('酒红 8C','heritage','red','8C','66'),
+  slrmclaren: kit('银翼 SLR','pro','silver','SLR','67'),
+  corvettec7: kit('星条 C7','stars','works','C7','68'),
   kite: kit('深海银绿','club','mint','KITE','09'),
   anvil: kit('英伦绿车队','club','green','ANVIL','88'),
   clipper: kit('海湾长尾','club','gulf','CLIPPER','71'),
@@ -85,14 +120,14 @@ export const teamWraps: Partial<Record<VehicleId, TeamWrap>> = {
   broncor: kit('巴哈耐力','raid','baja','BRONCO','2069'),
   jimny: kit('铃鹿蓝金','stars','rally','SUZUKI','64'),
   ridge: kit('冰川拉力','raid','sky','RIDGE','14'),
-  titan: kit('巨轮巡回','club','scarlet','TITAN','88'),
+  titan: kit('巨轮巡回','club','venom','TITAN','88'),
   ibex: kit('橙白穿越','raid','orange','IBEX','50'),
   bison: kit('蓝金越野','club','rally','BISON','17'),
   lynx: kit('银绿短道','club','silver','LYNX'),
   fennec: kit('沙金耐力','club','desert','FENNEC','27'),
   mantis: kit('翡翠岩地','club','mint','MANTIS'),
   viper: kit('紫色短道','club','violet','VIPER','93'),
-  scorpion: kit('金蝎攀岩','club','black','SCORPION','06'),
+  scorpion: kit('荧光蝎 · 4400','club','scorpion','SCORPION','3'),
   raptor: kit('赤红攀爬','club','red','RAPTOR','88'),
   gecko: kit('荧光攀岩','club','silver','GECKO','11'),
   behemoth: kit('沙金六驱','club','desert','BEHEMOTH','63'),
@@ -130,3 +165,14 @@ export const teamWraps: Partial<Record<VehicleId, TeamWrap>> = {
   'mtb-atx770': kit('赤金越野','raid','red','GIANT'),
   'mtb-duke600': kit('白蓝厂队','works','works','MERIDA'),
 };
+
+// Keep transferred spray patterns on their original palette. The four
+// competition bodies have contrasting panels already moulded into the mesh.
+const fittedPalettes: Partial<Record<VehicleId, keyof typeof palettes>> = {
+  gecko: 'basalt', fennec: 'dunes', wildcat: 'woodland', viper: 'iris',
+};
+
+export function fittedTeamWrap(id: VehicleId) {
+  const palette = fittedPalettes[id], design = teamWraps[id];
+  return palette && design ? kit(design.name,design.layout,palette,design.team,design.number) : design;
+}

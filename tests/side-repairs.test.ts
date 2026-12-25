@@ -8,7 +8,7 @@ import { disposeObject } from '../src/render/dispose.ts';
 import { fitVelocityBody } from '../src/render/velocity-body.ts';
 import { shapeSideProfile } from '../src/render/side-profile.ts';
 
-for (const id of ['dbs','m570s','f40','f150raptor','laferrari']) {
+for (const id of ['m570s','f40','laferrari']) {
   test(id+' retains both side reveals on the assembled shell',async t => {
     const vehicle = getVehicle(id);
     const file = new URL('../public'+roadAssetPath(vehicle)+'.glb',import.meta.url);
@@ -26,12 +26,7 @@ for (const id of ['dbs','m570s','f40','f150raptor','laferrari']) {
         assert.ok(face && side*face.point.x>.48,id+' missing side skin at '+[side,y,z]);
         return face.object as THREE.Mesh<THREE.BufferGeometry,THREE.Material>;
       };
-      if (id==='f150raptor') {
-        for (const z of [-.13,.708]) assert.equal(hit(1.565,z).material.name,'Tinted glass');
-        assert.equal(hit(1.565,.388).name,'velocity-trim');
-        ray.set(new THREE.Vector3(2*side,1.56,1.412),new THREE.Vector3(-side,0,0));
-        assert.equal(ray.intersectObject(body).length,0,'no race stays over the bed');
-      } else if (id==='laferrari') {
+      if (id==='laferrari') {
         assert.equal(hit(.51,.51).name,'velocity-trim');
         assert.equal(hit(.62,.66).material.name,'Paint_f458');
       } else if (id==='f40') {
@@ -39,9 +34,9 @@ for (const id of ['dbs','m570s','f40','f150raptor','laferrari']) {
       } else {
         for (let i=0; i<=17; i++) {
           const z = -.44+.02*i;
-          const sill = id==='dbs' ? .848+.022*z : .783+.092*(z+.44);
-          assert.equal(hit(sill+(id==='m570s' ? .014 : .005),z).material.name,'Tinted glass');
-          assert.notEqual(hit(sill-(id==='m570s' ? .014 : .005),z).material.name,'Tinted glass');
+          const sill = .783+.092*(z+.44);
+          assert.equal(hit(sill+.014,z).material.name,'Tinted glass');
+          assert.notEqual(hit(sill-.014,z).material.name,'Tinted glass');
         }
       }
     }

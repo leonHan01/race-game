@@ -293,6 +293,7 @@ export class DustTrail {
     this.fragments.setGround(race.track, offsetX, offsetZ);
     const speed = Math.abs(pose.speed);
     const slip = race.rearWheelSlip;
+    const faults = race.damage?.wheels('player');
     const pace = Math.min(1, speed / 36);
     const scale = race.isLongboard || race.isMTB ? 0.42 : race.vehicleMode === 'motorcycle' ? 0.75 : 1;
     const lateral = Math.sin(pose.driftAngle) * pose.speed * .28;
@@ -306,7 +307,7 @@ export class DustTrail {
       const lane = (point.x - frame.x) * frame.rx + (point.z - frame.z) * frame.rz;
       const shoulder = !stage.freeRoam && !stage.venue && Math.abs(lane) > stage.roadWidth / 2;
       const load = race.ride?.load[race.vehicleMode === 'motorcycle' || race.isMTB ? 1 : i + 2] ?? 1;
-      const lifted = load <= .01 || (pose.suspension && pose.suspension.travel[i + 2] <= -race.vehicle.suspension!.droop);
+      const lifted = faults?.wheels[i+2]?.lost || load <= .01 || (pose.suspension && pose.suspension.travel[i + 2] <= -race.vehicle.suspension!.droop);
       const mud = race.isMarsh ? marshMud(point.x + offsetX, point.z + offsetZ)
         : race.isPass ? trailWear(point.x + offsetX, point.z + offsetZ, true) : 0;
       const muddy = mud > .15;

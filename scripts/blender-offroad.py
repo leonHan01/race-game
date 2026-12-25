@@ -12,12 +12,15 @@ Use --exotics --rx7-source PATH (with p918.glb alongside it) for the seven road 
 Add --gt3-views for front and rear images, --gt3-profile for a side view or --gt3-chase for the near rear view in docs/previews/gt3.
 Use --models-only for GLBs alone, or --skip-gallery for road GLBs and .blend without renders.
 Use --six-suvs for both trios plus straight-on, three-quarter, profile and wheel sheets.
+Use --electric --mjx or --offroad --mjx for just the MJX models and their garage thumbnails.
+Add --only mjx14303 --mjx-source to save just the editable Blender scene for that MJX car.
 Use --broncor for the Baja truck and thumbnail. Add --views for its showroom images.
 Use --wrangler318 for the standalone long-wheelbase expedition Jeep and its garage thumbnail.
 Use --hardtops (Wrangler, Bronco, Jimny) or --wagons (G 63, Defender, Land Cruiser) for one trio of GLBs and thumbnails.
 Append --only ID to either trio to rebuild a single car.
 Use --crawlers --only cobra for the Cobra GLB and thumbnail.
 Use --offroad --only ID for a GLB and thumbnail. Repeat --only for a selection.
+Use --trail-profiles for the GECKO, FENNEC, VIPER and WILDCAT side sheet only.
 Use --crawlers --skip-gallery to update the six crawlers, or --utvs --skip-gallery to update the three sports UTVs and the off-road library.
 Use --sports --profile-only --draft to inspect silhouettes without the other perspectives.
 Use --sports --nose-only --draft for straight-on and oblique front views.
@@ -46,6 +49,24 @@ sports = '--sports' in sys.argv or editions or exotics
 road = sports or racers or audi or '--electric' in sys.argv
 category = next((name for name in ('legends','racers','sports','editions','exotics','audi','electric') if '--'+name in sys.argv), 'offroad')
 specs = json.loads((root / 'src/content' / (category+'.json')).read_text())
+rc_ids = set(json.loads((root/'scripts/rc-sources.json').read_text()))
+rc_source = '--rc-source' in sys.argv
+if rc_source and '--rc' not in sys.argv:
+    raise ValueError('Specify --rc with --rc-source')
+if '--rc' in sys.argv:
+    selected_rc = {sys.argv[i+1] for i,arg in enumerate(sys.argv) if arg=='--only'}
+    specs = {k:v for k,v in specs.items() if k in rc_ids and (not selected_rc or k in selected_rc)}
+    if not specs or (rc_source and len(specs) != 1):
+        raise ValueError('Select an RC car in this category with --only ID')
+mjx_source = '--mjx-source' in sys.argv
+if mjx_source and '--mjx' not in sys.argv:
+    raise ValueError('Specify --mjx with --mjx-source')
+if '--mjx' in sys.argv:
+    selected_mjx = {sys.argv[i+1] for i,arg in enumerate(sys.argv) if arg=='--only'}
+    specs = {k:v for k,v in specs.items() if k.startswith('mjx') and (not selected_mjx or k in selected_mjx)}
+    assert specs, 'Use --electric or --offroad for MJX'
+    if mjx_source and len(specs) != 1:
+        raise ValueError('Choose a single MJX car with --only ID')
 library = category
 sources = {}
 if exotics:
@@ -76,6 +97,9 @@ if editions:
         spec = entry['spec']
         specs[model] = dict(spec,height=spec.get('roofHeight',spec['height']),gt3=entry['type']=='GT3',rearPrint=entry.get('rearPrint',False))
 draft = '--draft' in sys.argv
+trail_sheet = '--trail-profiles' in sys.argv
+if trail_sheet and (road or '--only' in sys.argv or '--models-only' in sys.argv or '--mjx' in sys.argv):
+    raise ValueError('Use --trail-profiles on its own for the four off-road profiles')
 folder = 'racers' if racers else 'sports' if exotics else category
 out = Path('/tmp')/(category+'-draft') if draft else root/'public'/folder
 out.mkdir(exist_ok=True)
@@ -421,9 +445,12 @@ def ultra4_wheel(radius):
     # The Healy wheel has closer pairs and a painted lock ring.
     scorpion,gecko = key=='scorpion',key=='gecko'
     split = scorpion or gecko
-    web = silver if gecko else paint
+    web = black if gecko else paint
+    if scorpion:
+        web = material('Scorpion lime','dbf500',.19,.325)
     centre(radius,6,web)
-    lathe(black if scorpion else paint,[(tw*x,radius*r) for x,r in
+    lock = material('Citrus lock','a8c837',.48,.29) if gecko else black if scorpion else paint
+    lathe(lock,[(tw*x,radius*r) for x,r in
           ((.85,1.026),(.94,1.06),(.989,1.031),(1.005,.923),(.968,.863),(.85,.863))],60)
     hoop(web,.914*tw,.902*radius,.832*radius,.025,48)
     if split:
@@ -525,7 +552,7 @@ def wheel():
         # Scale the 17-inch bead with the 40-inch tyre on each chassis.
         rim = r*17/40
     else:
-        rim = r * dict(raptor=.422,behemoth=.443,wildcat=.472,ibex=.506, atlas=.50, lynx=.47, fennec=.468, mantis=.423, viper=.524, bison=.465, titan=.386, strata=.631, oryx=.557, aero=.654, ridge=.534)[key]
+        rim = r * dict(mjxh12y=.455,raptor=.422,behemoth=.443,wildcat=.472,ibex=.506, atlas=.50, lynx=.47, fennec=.468, mantis=.423, viper=.524, bison=.465, titan=.386, strata=.631, oryx=.557, aero=.654, ridge=.534)[key]
     depth = .063 if monster else .041 if crawler else .036 if key=='mantis' else .016 if sport else .026
     if production:
         depth = dict(g63=.012,landcruiser=.015,defender=.019,jimny=.017,bronco=.025,wrangler=.027)[key]
@@ -549,7 +576,8 @@ def wheel():
     # exact rolling radius, even on the metre-wide flotation tyre.
     if monster:
         flotation_tread(count,depth)
-    elif key not in ('cobra','strata','g63','landcruiser'):
+    elif key in ('mjxh12y','defender','wrangler','bronco','jimny','ridge','ibex','atlas','bison',
+                 'scorpion','raptor','gecko','behemoth','wildcat','lynx','fennec','mantis','viper'):
         sidewall_grips(contour,count)
     for s in [-1,1]:
         if ultra4:
@@ -608,10 +636,14 @@ def wheel():
         if ultra4:
             ultra4_wheel(rim)
             continue
+        if key=='mjxh12y':
+            import blender_mjx
+            blender_mjx.beadlock(x,rim)
+            continue
         centre(rim,6,alloy)
-        bead = (black if key=='behemoth' else
-                paint if key in ('viper','raptor','gecko') else
-                nickel if key in touring or key=='mantis' else
+        bead = (black if key in ('behemoth','wildcat','viper') else
+                paint if key=='raptor' else
+                nickel if key in touring or key in ('mantis','fennec') else
                 gold if not sport else silver)
         lathe(bead,[(.85*x,rim*1.026),(.94*x,rim*1.06),(.981*x,rim*1.031),
                     (.981*x,rim*.953),(.949*x,rim*.927),(.85*x,rim*.927)],56)
@@ -636,8 +668,8 @@ def wheel():
                                         [(-1,-.128),(-1,-.024),(-.82,0),(.82,0),(1,-.024),(1,-.128)]])
                     rings(nickel if key=='aero' else gold if key=='oryx' else alloy,profile)
             continue
-        spokes = (10 if sport or key=='viper' else
-                  8 if key in ('fennec','raptor','behemoth','wildcat') else
+        spokes = (12 if key=='wildcat' else 10 if sport or key=='viper' else
+                  8 if key in ('fennec','raptor','behemoth') else
                   5 if key in ('mantis','jimny','defender') else 6)
         for i in range(spokes):
             a = 2*pi*i/spokes
@@ -648,7 +680,7 @@ def wheel():
                                    (.841,.068,.113,.975),(.965,.091,.127,.939)]:
                 profile.append([spoke(u,bias+t*width,h+d) for t,d in
                          [(-1,-.142),(-1,-.028),(-.77,0),(.77,0),(1,-.028),(1,-.142)]])
-            rings(silver if sport else alloy,profile)
+            rings(silver if sport or key=='fennec' else black if key=='wildcat' else alloy,profile)
             patch(black,[[spoke(u,bias+t*width,h+.005) for t in [-1,1]]
                   for u,bias,width,h in [(.448,.02,.053,.921),(.841,.068,.032,.975)]])
         for i in range(16):
@@ -767,7 +799,7 @@ def shell(w,h):
     # the tyre envelopes open all the way to the suspension hard stops.
     cut = .85 if monster else r+.126
     low,high = -base+cut-.005, base-cut+.005
-    box(black,(0,.21,0),(1.14,.31,tail+nose-.23),.047)
+    box(black,(0,.21,0),(1.14,.31,base*1.7 if monster else tail+nose-.23),.047)
     # Pressed sill, concave door skin and rounded shoulder. Carry the leading
     # shut line into the front arch without disturbing its bounding cylinder.
     def panel(y):
@@ -788,7 +820,7 @@ def shell(w,h):
             a,b = -nose+(.094 if truck or sport else 0),-base-cut+.04
         else:
             a,b = base+cut-(.176 if monster else .04),tail-.113
-        if truck and z0>0:
+        if (truck and z0>0) or (monster and z0<0):
             for s in (-1,1):
                 box(paint,(s*w*.875,h*.585,(a+b)*.5),(w*.19,h*.77,b-a),.035)
         else:
@@ -1329,7 +1361,7 @@ def buggy():
         def path(*pts):
             return [(s*x,y,z) for x,y,z in pts]
         rail(paint,path((.492,.145,-1.648),(.717,.432,-.878),(.635,.752,-.641),
-             (.566,1.396,-.132),(.565,1.361,.522),(.607,.817,1.064),(.384,.53,1.645)),.043,12)
+             (.566,1.373,-.132),(.565,1.361,.522),(.607,.817,1.064),(.384,.53,1.645)),.033,12)
         rail(black,path((.633,.144,-.746),(.748,.134,.577),(.485,.43,1.332)),.064)
         tube(black,(s*.61,1.316,.54),(s*.68,.127,.364),.044)
         tube(black,(s*.61,1.316,.54),(-s*.61,.442,.614),.033)
@@ -1353,10 +1385,21 @@ def buggy():
             round_optic(s*x,.522+(x-.399)*.364,-1.68,.047)
         rail(paint,path((.292,.666,-1.618),(.625,.778,-1.662),
                         (.691,.811,-1.477),(.732,.842,-1.25)),.031)
-        # Cooling strakes across the triangular side insert.
-        for i in range(3):
-            rail(alloy,path((.757,.277+i*.042,-.146),(.757,.309+i*.042,.113),
-                            (.757,.411+i*.042,.371)),.006,6)
+        # Rising half-door with a folded beltline, recessed side duct and
+        # tapered rocker armour. Continue the upper crease into the rear deck.
+        slab(black,path((.764,.691,-.644),(.764,.58,.022),(.764,.794,.61),
+              (.764,.251,.514),(.764,.162,-.406)),(-s*.048,0,0),.009)
+        slab(paint,path((.778,.66,-.609),(.778,.562,.031),(.778,.751,.55),
+              (.778,.395,.393),(.778,.228,-.344)),(-s*.029,0,0),.008)
+        slab(dark,path((.786,.519,-.419),(.786,.453,-.058),(.786,.576,.36),
+             (.786,.419,.239),(.786,.302,-.269)),(-s*.018,0,0),.004)
+        for i in range(5):
+            z=-.245+.09*i
+            tube(alloy,(s*.787,.337+i*.022,z),(s*.787,.463,z-.073),.009,6)
+        rail(black,path((.775,.681,-.641),(.78,.58,.022),(.777,.792,.597),
+                        (.631,.917,1.097)),.018)
+        rail(black,path((.712,.191,-.679),(.77,.11,-.466),(.772,.12,.391),
+                        (.7,.252,.61)),.032)
         # A deep quarter panel ties the rising belt line to the open rear hoop.
         slab(paint,path((.716,.663,.49),(.63,.916,1.072),(.583,.831,1.54),
                         (.645,.683,1.128),(.701,.205,.49)),(-s*.062,0,0),.012)
@@ -1967,7 +2010,8 @@ def touring_body():
 # Low-profile road tyres with continuous grooves and directional turbine rims.
 def road_wheel():
     global rim
-    rim,spokes,angle = dict(a6l=(.268,10,0),a7=(.278,10,.045),model3=(.246,10,.29),su7=(.267,5,.11),
+    rim,spokes,angle = dict(mjx14303=(.239,12,0),mjx14304=(.245,18,0),mjx10306=(.274,5,.01),
+                            a6l=(.268,10,0),a7=(.278,10,.045),model3=(.246,10,.29),su7=(.267,5,.11),
                             g6=(.256,5,.23),mega=(.243,22,.156),p7=(.267,4,.24),avatr12=(.267,16,0))[key]
     contour = [(0,r)]
     for groove in [.16,.53]:
@@ -1977,8 +2021,14 @@ def road_wheel():
     tyre_shell(contour,64)
     rotor(rim,pi/spokes+angle*.74)
     rim_finish = material('Black lacquer','14171d',.64,.205) if key=='a7' else alloy
+    if key.startswith('mjx'):
+        rim_finish = material('Rally wheel','edf0ee',.15,.27) if key=='mjx14303' else black
     centre(rim,5,rim_finish)
     shoulder_cuts([(.626*tw,r),*contour[9:12],(.975*tw,r-.031)],64)
+    if key=='mjx14303':
+        import blender_mjx
+        blender_mjx.c3_wheel(rim_finish)
+        return
     for s in [-1,1]:
         x = s*tw
         hoop(tyre,x*.994,r-.051,r-.055,.003,64)
@@ -2011,7 +2061,7 @@ def road_wheel():
                 patch(chrome,[[blade(u,v*t,f+.006) for t in [-.88,.88]]
                       for u,v,f in sections[:2]])
             continue
-        lathe(rim_finish if key=='a7' else black if key=='su7' else nickel,[(.894*x,rim),(.944*x,rim*1.01),(.986*x,rim*.99),
+        lathe(rim_finish if key=='a7' or key.startswith('mjx') else black if key=='su7' else nickel,[(.894*x,rim),(.944*x,rim*1.01),(.986*x,rim*.99),
                       (.98*x,rim*.957),(.926*x,rim*.937),(.881*x,rim*.937)],64)
         if audi:
             for j in range(4):
@@ -2040,18 +2090,18 @@ def road_wheel():
                          for u,gap,width,f in [(.282,.068,.079,.942),(.443,.07,.066,.991),
                            (.74,.103,.049,1.015),(.962,.131,.039,.967)]])
                 continue
-            width = pi/spokes*dict(su7=.147,g6=.521,mega=.748,model3=.545)[key]
+            width = pi/spokes*dict(mjx14304=.30,mjx10306=.25,su7=.147,g6=.521,mega=.748,model3=.545)[key]
             for split in ([-1,1] if key=='su7' else [0]):
                 loops = []
                 for u,f,k in [(.214,.827,1.2),(.41,.943,1),(.823,.981,.799),(.976,.931,.661)]:
                     da = angle*u*u + split*u*.292
                     loops.append([p(u,da+i*width*k,f+v) for i,v in
                                    [(-1,-.151),(-1,-.021),(-.9,0),(.9,0),(1,-.021),(1,-.151)]])
-                rings(black if key=='su7' else alloy if key in ('model3','g6') else nickel,loops)
+                rings(rim_finish if key.startswith('mjx') else black if key=='su7' else alloy if key in ('model3','g6') else nickel,loops)
                 if key=='g6':
                     patch(nickel,[[p(u,angle*u*u+i*width*k,f+.018) for i in [.78,.99]]
                           for u,f,k in [(.291,.89,1),(.41,.943,1),(.823,.981,.799),(.976,.931,.661)]])
-                if not split:
+                if not split and not key.startswith('mjx'):
                     patch(black,[[p(u,angle*u*u+i*width*k,f+.012) for i in [-.874,-.21]]
                                  for u,f,k in [(.314,.907,1),(.41,.943,1),(.823,.981,.799),(.976,.931,.661)]])
 
@@ -3643,10 +3693,10 @@ def wrap_truck_nose():
 
 def suspension():
     ultra4 = key in ('scorpion','cobra')
-    expedition = key in ('wrangler318','broncor')
+    expedition = key in ('wrangler318','broncor','mjxh12y','fmsfj45')
     for d in axles:
         z = d*base
-        gecko_rear = key=='gecko' and d==1
+        gecko_rear = key in ('gecko','traxxasudr','wpld14') and d==1
         four_link = ultra4 and d==1
         if monster:
             tube(black,(-track,0,z),(track,0,z),.121,16)
@@ -3671,7 +3721,8 @@ def suspension():
                     tube(silver,(u-.019,0,z+d*.27),(u+.019,0,z+d*.27),.069)
         elif four_link or expedition:
             tube(black,(-track,0,z),(track,0,z),.087,14)
-            oval(black,(0,0,z),(.174,.174,.174),16)
+            if key!='broncor':
+                oval(black,(0,0,z),(.174,.174,.174),16)
             tube(silver,(0,.208,0),(0,0,z),.035)
         elif gecko_rear:
             # Same offset axle and links as the zero-travel pose in Offroader.
@@ -3691,12 +3742,15 @@ def suspension():
                 tube(arm,(s*.51,.088,.17),(s*lower,-.048,z),.036)
                 tube(arm,(s*.52,.274,.32),(s*upper,.063,z),.036)
             elif gecko_rear:
-                tube(silver,(s*.437,.098,.155),(s*.807,-.034,z),.036)
+                tube(silver,(s*.437,.098,.155),(s*(.536 if key=='wpld14' else .807),-.034,z),.036)
             else:
                 for v in [-1,1]:
                     a = (s*.562,.453+v*.145,z-d*1.345) if monster else (s*.321,-.043,z+v*.28)
                     b = (s*.807,v*.083,z) if monster else (s*track,-.043,z)
-                    tube(silver if key in ('gecko','cobra') else alloy,a,b,.057 if monster else .036)
+                    arm = silver if key in ('gecko','cobra','wildcat') else alloy
+                    if key=='fennec':
+                        arm = bpy.data.materials['Desert yellow']
+                    tube(arm,a,b,.057 if monster else .047 if key=='fennec' else .036)
                     if key=='gecko' or ultra4:
                         tube(silver if key in ('gecko','cobra') else black,(s*.29,.199,z+v*.18),(s*track,.128,z),.036)
             a,b = Vector((s*mount,spec['tower'],z)),Vector((s*(track-tw-.032),0,z))
@@ -3722,6 +3776,8 @@ def suspension():
             u,v = Vector((0,0,.084)),direction.cross(Vector((0,0,.084)))
             helix = [a.lerp(b,i/60)+u*cos(i*pi/5)+v*sin(i*pi/5) for i in range(61)]
             spring = blender_wrangler318.crimson if key=='wrangler318' else silver if key=='gecko' else black if key in ('scorpion','broncor') else gold
+            if key in ('fennec','viper','wildcat'):
+                spring = paint if key=='wildcat' else alloy
             rail(spring,helix,.013,6)
 
 def aim(obj, target):
@@ -3748,6 +3804,7 @@ if sports or racers:
 utvs = ('fennec','mantis','viper')
 if not road:
     import blender_broncor, blender_wrangler318, blender_utv, blender_crawlers, blender_hardtops, blender_wagons, blender_4x4_wheels
+    import blender_trail_profiles
 
 # Preserve the other GLBs when iterating on UTVs, but always save a complete library.
 crawlers = [k for k,v in specs.items() if v.get('crawler')]
@@ -3761,7 +3818,9 @@ if export_ids is not None:
     assert export_ids and all(key in specs for key in export_ids)
 subset = None
 if not road:
-    if '--six-suvs' in sys.argv:
+    if trail_sheet:
+        subset = list(blender_trail_profiles.bodies)
+    elif '--six-suvs' in sys.argv:
         subset = [*blender_wagons.models, *blender_hardtops.models]
     elif '--offroad' in sys.argv and '--only' in sys.argv:
         subset = [sys.argv[i+1] for i,arg in enumerate(sys.argv) if arg=='--only']
@@ -3852,7 +3911,10 @@ for key,spec in specs.items():
     if racers:
         window.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .71
     bm, palette = bmesh.new(), []
-    if exotics:
+    if key in rc_ids:
+        import blender_rc
+        rim = blender_rc.wheel()
+    elif exotics:
         blender_exotics.wheel()
     elif editions:
         rim = blender_editions.wheel(key)
@@ -3877,9 +3939,17 @@ for key,spec in specs.items():
         blender_editions.wheel(key,rear)
         rear_mesh = finish(key+' rear wheel')
     bm, palette = bmesh.new(), []
-    if not road and key not in ('broncor','cobra'):
+    trail_body = None if road else blender_trail_profiles.bodies.get(key)
+    if not road and not trail_body and key not in rc_ids and key not in ('broncor','cobra','scorpion','mjxh12y'):
         frame()
-    if editions:
+    if key in rc_ids:
+        blender_rc.body()
+    elif trail_body:
+        trail_body()
+    elif key.startswith('mjx'):
+        import blender_mjx
+        blender_mjx.body()
+    elif editions:
         blender_editions.body(key, lineup[key]['family'])
     elif sports or racers:
         if key in sources:
@@ -3924,20 +3994,37 @@ for key,spec in specs.items():
         if monster or classic:
             wrap_truck_nose()
         truck_rear(w,h,roof,back)
+    if not road and key in ('titan','ibex','bison','atlas','strata','ridge'):
+        import blender_trail_trim
+        if monster:
+            blender_trail_trim.titan()
+        else:
+            blender_trail_trim.truck()
     coachwork = finish(key+' coachwork')
     if editions:
         blender_editions.unwrap(coachwork)
     shell_object = link(coachwork, key+'_body', (0,r+lift,0))
+    if key in rc_ids:
+        shell_object['credits'] = (root/'public/rc-credits.txt').read_text()
+    if key.startswith('mjx'):
+        shell_object['credits'] = (root/'public/mjx-credits.txt').read_text()
     if key in sources:
         shell_object['credits'] = blender_import_cars.credits(key)
     if sports and key in blender_touring_parts.parts:
         shell_object['credits'] = blender_touring_parts.credit(key)
     if key=='rx7fd':
         shell_object['credits'] = (root/'public/exotics-credits.txt').read_text()
+    if key=='miniz787':
+        bm,palette = bmesh.new(),[]
+        blender_rc.mazda_front_cover()
+        cover_mesh = finish('787B front disc wheel')
     for i in range(2*len(axles)):
         axle = rear if i>=2 else spec
         x,z = axle['halfTrack']*(1 if i%2 else -1), base*axles[i//2]
         hub = link(rear_mesh if i>=2 else wheel_mesh,key+'_hub'+str(i),(x,axle['radius'],z))
+        if key=='miniz787' and i<2:
+            cover = link(cover_mesh,key+'_cover'+str(i))
+            cover.parent = hub
         if (sports or racers) and not editions and i>=2 and rear is not spec:
             # Retain the four shared wheel instances. Scale in local
             # axle space to fit the nominal rear tyre width and diameter.
@@ -3971,7 +4058,7 @@ for key,spec in specs.items():
     bpy.ops.object.select_all(action='DESELECT')
     for obj in collection.objects:
         obj.select_set(True)
-    if export_ids is None or key in export_ids:
+    if not mjx_source and not rc_source and not trail_sheet and (export_ids is None or key in export_ids):
         if key=='m4clubsport':
             window.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .23
         bpy.ops.export_scene.gltf(filepath=str(out/(key+'.glb')),export_format='GLB',
@@ -3985,7 +4072,8 @@ for key,spec in specs.items():
         link(finish('Static suspension'),key+'_links',(0,r,0))
     rig = bpy.data.objects.new(key+' studio',None)
     for obj in collection.objects:
-        obj.parent = rig
+        if key!='miniz787' or obj.parent is None:
+            obj.parent = rig
     collection.objects.link(rig)
     fleet[key] = rig
 
@@ -4024,7 +4112,7 @@ def render(path,width,height,span,centre,tilt,samples,lens=None,roll=0):
         camera.data.type='PERSP'
         camera.data.lens=lens
         distance=span*lens/camera.data.sensor_width
-    camera.location = (0,distance,centre+distance*tilt)
+    camera.location = (0,0,centre+distance) if tilt is None else (0,distance,centre+distance*tilt)
     aim(camera,(0,0,centre))
     if roll:
         camera.rotation_euler.rotate_axis("Z",roll)
@@ -4033,6 +4121,52 @@ def render(path,width,height,span,centre,tilt,samples,lens=None,roll=0):
     scene.cycles.samples = samples
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
+
+if trail_sheet:
+    for i,rig in enumerate(fleet.values()):
+        rig.rotation_euler.z = radians(-90)
+        rig.location = (2.21*(1-2*(i%2)),8.65*(2*(i//2)-1),0)
+    scene.view_settings.exposure = -.36
+    scene.world.color = (.232,.256,.296)
+    render(root/'docs/previews/trail-profiles.png',1120,658,8.91,1.024,.151,4)
+    sys.exit(0)
+
+if '--mjx' in sys.argv or '--rc' in sys.argv:
+    scene.view_settings.exposure = -.53
+    for key,rig in fleet.items():
+        for coll in bpy.data.collections:
+            coll.hide_render = coll.name != key.upper()
+        scene.world.color = (.19,.21,.26)
+        rig.rotation_euler.z = radians(-50)
+        span = 6.18 if key=='mjx10306' else 5.52 if road else 5.94
+        if key in rc_ids:
+            span = dict(traxxasudr=6.45,miniz787=6.06,tt02delta=5.59,mf01bug=5.29,wpld14=4.42).get(key,5.97)
+        if rc_source:
+            import blender_mjx
+            blender_mjx.save_source(camera,rig,span,'rc')
+            continue
+        if mjx_source:
+            blender_mjx.save_source(camera,rig,span)
+            continue
+        centre_y = dict(miniz787=.52,tt02delta=.767,mf01bug=.775,wpld14=.818).get(key,.685 if road else 1.02)
+        render(out/(key+'.png'),528,254 if road else 316,span,centre_y,.21,5,62)
+        # Offline orthographic model views for the showroom, never loaded during races.
+        camera.data.type = 'ORTHO'
+        scene.world.color = (.55,.59,.656)
+        fmt = scene.render.image_settings
+        fmt.file_format,fmt.color_mode,fmt.quality = 'WEBP','RGB',87
+        for code,angle in [('f',0),('s',-90),('r',180),('t',-90)]:
+            rig.rotation_euler.z = radians(angle)
+            side = code in ('s','t')
+            size = 5.39 if key=='mjx10306' else 4.72
+            if key in rc_ids:
+                size = specs[key]['nose']+specs[key]['tail']+.56
+            render(root/'public/showroom'/(key+'-'+code+'.webp'),768 if side else 512,
+                   464 if side else 432,size if side else (2.82 if road else 3.03),
+                   specs[key]['height']/2,
+                   None if code=='t' else 0,3)
+        fmt.file_format = 'PNG'
+    sys.exit(0)
 
 if road:
     # Shoot each car from the same viewing distance and eye level so its

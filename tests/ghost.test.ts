@@ -243,7 +243,7 @@ test('endurance recordings stay bounded while preserving the start, finish and r
 
 test('car and bike ghosts use translucent isolated materials and follow recorded poses', () => {
   const bikes = VEHICLES.filter(vehicle => vehicle.mode === 'motorcycle');
-  for (const vehicle of [getVehicle('falcon'), ...bikes]) {
+  for (const vehicle of [getVehicle('relay'), ...bikes]) {
     const race = new Race(shortTrack(), vehicle); const run = finishRun(race);
     assert.equal(run.vehicleId, vehicle.id);
     race.start(); race.phase = 'racing'; race.ghost.setReplays([run]);

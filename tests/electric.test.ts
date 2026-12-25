@@ -89,12 +89,13 @@ for (const vehicle of [...ELECTRIC_VEHICLES, ...AUDI_VEHICLES, ...SPORTS_VEHICLE
         assert.ok(car.exhaust);
         const z = tail - exhaustInset;
         const ports = car.exhaust.group.children;
-        const expected = id === 'kite' ? [[0, .525, z]]
+        const side = vehicle.sports?.sideExhaust;
+        const expected = side ? [-1,1].map(sign => [sign*(exhaustX-exhaustInset), exhaustY, side.z])
+          : id === 'kite' ? [[0, .525, z]]
           : id === 'sl300' ? [[-.463, .202, z]]
           : id === 'agera' ? [[0, .319, z]]
           : id === 'rx7fd' ? [[-.515, .226, z]]
           : id === 'centenario' ? [-.105, 0, .105].map(x => [x, .36, z])
-          : id === 's13drift' ? [[-.504, .284, z]]
           : id === 'f40' ? [-.105, 0, .105].map(x => [x, .265, z])
           : id === 'huayra' ? [-.052, .052].flatMap(x => [.673-.052, .673+.052].map(y => [x, y, z]))
           : id === 'jesko' || id === 'jeskoabsolut' ? [[0, .448, z]]

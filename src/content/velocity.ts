@@ -8,34 +8,20 @@ import editions from './editions.json';
 // Specifications from https://github.com/HOPE028/driving-game/blob/main/cars.js.
 // A donor identifies local geometry only. Save keys, engine and handling belong to the new car.
 export type VelocityId = keyof typeof velocityMotors;
-export type VelocityShell = 'kite' | 'anvil' | 'r35nismo' | 'f458' | 'svj' | 'countach' | 'gt3rs' | 's13drift' | 'mustanggt3';
+export type VelocityShell = 'kite' | 'r35nismo' | 'f458' | 'svj' | 'countach' | 'gt3rs' | 'mustanggt3';
 export type VelocitySetup = { gears: number; folder: 'racers' | 'sports' | 'editions' };
 type Tune = Pick<MotorVehicle, 'name' | 'type' | 'body' | 'drive' | 'power' | 'weight' | 'description' |
   'acceleration' | 'braking' | 'grip' | 'steering' | 'drift' | 'offroadDrag' | 'durability'>;
 
-export const pickupScale = { x: 1.08, y: 1.28, z: 3.409 / (racers.anvil.halfBase * 2), lift: .119 };
-
-function pickupSpec() {
-  const { x, y, z, lift } = pickupScale;
-  const b = racers.anvil;
-  const radius = b.radius * z;
-  return {
-    halfBase: b.halfBase * z, halfTrack: b.halfTrack * x, width: b.width * x, radius,
-    bodyWidth: b.bodyWidth * x, height: (b.height - b.radius) * y + lift + radius,
-    nose: b.nose * z, tail: b.tail * z, exhaustInset: b.exhaustInset * z,
-    exhaustX: b.exhaustX * x, exhaustY: (b.exhaustY - b.radius) * y + lift + radius,
-  };
-}
-
 function car(id: VelocityId, edition: VelocityShell, color: string, gears: number, tune: Tune): MotorVehicle {
   const base = { ...tune, id, edition, ...velocityMotors[id], name: tune.name + ' · Velocity',
     mode: 'car' as const, scale: [1, 1, 1] as const };
-  if (edition === 'kite' || edition === 'anvil') {
-    return { ...base, velocity: { gears, folder: 'racers' }, racer: { ...(edition === 'anvil' ? pickupSpec() : racers.kite), color } };
+  if (edition === 'kite') {
+    return { ...base, velocity: { gears, folder: 'racers' }, racer: { ...racers.kite, color } };
   }
-  if (edition === 'svj' || edition === 'countach' || edition === 's13drift' || edition === 'r35nismo') {
+  if (edition === 'svj' || edition === 'countach' || edition === 'r35nismo') {
     return { ...base, velocity: { gears, folder: 'sports' },
-      sports: { ...exotics[edition], color, exhaustLayout: edition === 's13drift' ? 'left' : undefined } };
+      sports: { ...exotics[edition], color } };
   }
   const stock = edition === 'f458';
   if (edition === 'mustanggt3') {
@@ -46,7 +32,7 @@ function car(id: VelocityId, edition: VelocityShell, color: string, gears: numbe
   return { ...base, velocity: { gears, folder: stock ? 'sports' : 'editions' }, sports: { ...spec, color } };
 }
 
-// Braking, response and slip use Dustline's arcade scale. 4WD maps to the shared AWD drivetrain.
+// Braking, response and slip use Dustline's arcade scale.
 export const VELOCITY_VEHICLES: readonly MotorVehicle[] = [
   car('f12022', 'kite', '00c9ba', 8, {
     name: 'Formula 1 2022', type: '2022 · 单座方程式', body: 'prototype', drive: 'RWD', power: 975, weight: 798,
@@ -76,12 +62,4 @@ export const VELOCITY_VEHICLES: readonly MotorVehicle[] = [
     name: '保时捷 911 GT3 RS 992', type: '2023 · 后置后驱', body: 'coupe', drive: 'RWD', power: 518, weight: 1450,
     description: '4.0 L 水平对置六缸，七挡 PDK。短轴距配强制动，适合多弯赛道。',
     acceleration: 19.5, braking: 47, steering: 1.29, grip: 1.43, drift: .9, durability: .88, offroadDrag: 1.48 }),
-  car('s13drift', 's13drift', 'a055e4', 5, {
-    name: '日产 Silvia S13 Drift', type: '1992 · 漂移改装', body: 'coupe', drive: 'RWD', power: 400, weight: 1220,
-    description: '2.0 L 涡轮直四，短齿比五挡。后轮容易滑出，反打方向维持长距离漂移。',
-    acceleration: 17.7, braking: 36, steering: 1.3, grip: .84, drift: 1.65, durability: .96, offroadDrag: 1.13 }),
-  car('f150raptor', 'anvil', 'e37724', 10, {
-    name: '福特 F-150 Raptor SuperCab', type: '2017 · 四驱皮卡', body: 'truck', drive: 'AWD', power: 450, weight: 2584,
-    description: '3.5 L 双涡轮 V6 搭配十挡自动变速箱。耐撞且不怕砂石，车重让入弯需要早刹车。',
-    acceleration: 12.5, braking: 29, steering: .83, grip: 1.06, drift: .82, durability: 1.92, offroadDrag: .36 }),
 ];

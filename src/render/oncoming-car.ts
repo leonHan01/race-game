@@ -1,3 +1,4 @@
+import { watchRim } from './rim-blur';
 import { trafficRim } from './wheel-material';
 import * as THREE from 'three';
 import { drawHelmets } from '../content/helmets';
@@ -8,7 +9,9 @@ import type { Track } from '../simulation/track';
 import { disposeObject } from './dispose';
 import { contactShadow } from './ground-shadow';
 import { Motorcycle } from './motorcycle';
-import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, WHEEL_RADIUS } from './vehicle-model';
+import { turnRoadWheels } from './road-car';
+import { WheelTravel } from './wheel-travel';
+import { buildVehicleBody, buildWheelGeometry, createVehicleMaterials, wheelLayout, rimRadius, WHEEL_RADIUS } from './vehicle-model';
 
 const paint: Partial<Record<VehicleId, string>> = {
   swift: '#f45521', falcon: '#3062be', comet: '#f9c543', nomad: '#cc4638', thunder: '#903461',
@@ -24,6 +27,8 @@ export class OncomingCarView {
   private vehicle?: VehicleDefinition;
   private bike?: Motorcycle;
   private lastTime = 0;
+  private current?: OncomingCar;
+  private readonly motion = new WheelTravel();
 
   private setVehicle(vehicle: VehicleDefinition) {
     if (this.vehicle) {
@@ -58,8 +63,10 @@ export class OncomingCarView {
     const rim = trafficRim(geometry.rim, materials.alloy);
     for (const center of layout.centers) {
       const wheel = new THREE.Group();
+      wheel.rotation.order = 'YXZ';
       wheel.position.copy(center);
       wheel.add(new THREE.Mesh(geometry.tyre, materials.rubber), new THREE.Mesh(geometry.rim, rim));
+      watchRim(wheel, rimRadius(vehicle.body), Math.sign(center.x) * .173);
       axles.add(wheel);
       this.wheels.push(wheel);
     }
@@ -69,23 +76,28 @@ export class OncomingCarView {
   }
 
   update(track: Track, car: OncomingCar, elapsed: number, reduced = false) {
-    if (this.vehicle !== car.vehicle) {
-      this.setVehicle(car.vehicle);
+    if (this.vehicle !== car.vehicle) this.setVehicle(car.vehicle);
+    if (this.current !== car || elapsed < this.lastTime) {
+      this.current = car;
+      this.motion.reset();
+      for (const wheel of this.bike?.wheels ?? this.wheels) wheel.rotation.x = 0;
       this.lastTime = car.startedAt;
     }
     const distance = car.distanceAt(elapsed);
     track.positionInto(this.group.position, distance, car.lane);
     this.group.position.y += .045;
     this.group.rotation.set(-Math.atan(track.grade(distance)), car.headingAt(track, distance), 0, 'YXZ');
+    // Travel is toward decreasing track distance, reversing the signed bend.
+    const steer = THREE.MathUtils.clamp(track.curvature(distance - car.speed * .15) * 35, -1, 1);
+    const time = Math.max(car.startedAt, elapsed);
+    const dt = time - this.lastTime;
+    this.lastTime = time;
     if (this.bike) {
-      // Travel is toward decreasing track distance, reversing the signed bend.
-      const steer = THREE.MathUtils.clamp(track.curvature(distance - car.speed * .15) * 35, -1, 1);
-      const time = Math.max(car.startedAt, elapsed);
-      this.bike.update(car.speed, steer, 0, false, false, Math.max(0, time - this.lastTime), reduced);
-      this.lastTime = time;
+      const motion = this.motion.sample(this.group.position, this.group.rotation.y, false);
+      this.bike.update(car.speed, steer, 0, false, false, dt, reduced, motion);
       return;
     }
-    const angle = (distance - car.start) / (WHEEL_RADIUS * car.vehicle.scale[1]);
-    for (const wheel of this.wheels) wheel.rotation.x = angle;
+    const scale = car.vehicle.scale[1], radius = WHEEL_RADIUS * scale;
+    turnRoadWheels(this.wheels, this.wheels, radius, car.speed * dt, steer, 0, false, radius, scale, car.speed);
   }
 }

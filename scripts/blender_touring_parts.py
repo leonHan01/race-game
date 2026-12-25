@@ -30,8 +30,8 @@ def fit(c,key):
                 return c.deck(z,(u-.5)*.948,.004+.031*h-.019*v)
             if key=='grsupra':
                 # Staggered pairs follow the wrap of the bumper at the outer grille.
-                x,y,z = c.bumper(-1,.696+.3*u,.24+.164*index+.172*h,.017+.077*(1-v))
-                return x+.024*u,y,max(z,-b.nose+.006)
+                x,y,z = c.bumper(-1,.686+.173*u,.21+.114*index+.085*h,.011+.022*(1-v))
+                return x+.009*u,y,max(z,-b.nose+.006)
 
         vertices = [map_point(*(a/4095 for a in point)) for point in points]
         b.piece(b.black,vertices,[face[::-1] for face in faces])

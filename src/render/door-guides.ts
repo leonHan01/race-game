@@ -20,7 +20,6 @@ register('atlas strata titan ibex bison',20,22);
 register('bronco g63 wrangler defender landcruiser',96,54);
 register('jimny',90);
 // Continuous U-shaped sweeps or two halves meeting at the sill.
-register('grsupra',240);
 register('p911 gt3rs gt3r',256);
 register('gtr r35zero',124);
 register('m4',206);

@@ -89,6 +89,10 @@ def rear_screen(c,m,decal):
     patch(black,[[pane(u,v,h) for v,h in ((.951,.002),(.96,.007),(1,.006),(1,-.008))]
                  for u in steps(-.782,.782,40)])
     for s in sides:
+        if m=='xkrgt3':
+            # Close the painted ends of the swept seal against the haunches.
+            patch(b.paint,[[pane(s*u,1,h) for h in (0,-.018)]
+                           for u in [.78,*steps(.796,1,3)]])
         def brace(t,dx,h):
             return pane(s*(.515+.086*t+dx),t,h)
         patch(black,[[brace(t,x,h) for x,h in ((-.019,.003),(-.014,.012),(.014,.012),(.019,.003))]

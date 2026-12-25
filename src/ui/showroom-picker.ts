@@ -21,7 +21,7 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   const results = picker.querySelector<HTMLElement>('.showroom-results')!;
   const empty = results.querySelector<HTMLElement>('[role=status]')!;
   const choices = Array.from(results.querySelectorAll<HTMLButtonElement>('[data-model]'));
-  const keys = showroomModels.map(v => showroomSearchKeys(v.name));
+  const keys = showroomModels.map(v => showroomSearchKeys(v.id.startsWith('mjx') ? v.name + ' ' + v.id : v.name));
   const tabs = Array.from(picker.querySelectorAll<HTMLButtonElement>('[role=tab]'));
   const panels = Array.from(picker.querySelectorAll<HTMLElement>('[role=tabpanel]'));
   const brandButtons = Array.from(panels[0].querySelectorAll<HTMLButtonElement>('button[aria-pressed]'));

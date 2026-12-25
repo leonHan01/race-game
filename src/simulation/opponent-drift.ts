@@ -9,7 +9,7 @@ const LATERAL_MARGIN_PER_VEHICLE = 0.4;
 
 /** Reserve space for the rotated body, including vehicles converging within the next 0.6 seconds. */
 function slideRoom(car: Rival, track: Track, traffic: readonly Traffic[]) {
-  const body = vehicleBody(car.vehicle);
+  const body = vehicleBody(car.vehicle, track.vehicleScale);
   const laneMin = Math.min(car.lane, car.targetLane);
   const laneMax = Math.max(car.lane, car.targetLane);
   let room = track.roadWidth / 2 - Math.max(Math.abs(laneMin), Math.abs(laneMax)) - 0.25;

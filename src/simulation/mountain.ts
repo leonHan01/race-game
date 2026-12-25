@@ -114,6 +114,9 @@ export function avoidMountainRocks(p: {x: number; z: number}, spec: OffroadSpec,
     if (breaks) {
       if (inward <= 0) return;
       const impact = Math.abs(speed)*inward;
+      const height = Math.min(spec.radius + .35, (rock.height - clearance) * .7);
+      breaks.onImpact?.(impact, x + rx, height, z + rz,
+        gap ? -rx / gap : -Math.sin(direction - yaw), gap ? -rz / gap : -Math.cos(direction - yaw));
       breaks.fracture(rock, direction, impact);
       speed -= Math.sign(speed)*Math.min(3, impact*(.072 + .034*rock.radius));
       return;

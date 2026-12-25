@@ -13,8 +13,8 @@ import sys
 FORMATS = {5126: 'f', 5122: 'h', 5123: 'H', 5121: 'B', 5125: 'I'}
 SIZES = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4, 'VEC2': 2}
 GLASS, TRIM = 'Tinted glass', 'Graphite'
-PANE_MODELS = ('s13drift','m570s','fordgt')
-TOURING_MODELS = ('dbs','m570s','fordgt')
+PANE_MODELS = ('m570s','fordgt')
+TOURING_MODELS = ('m570s','fordgt')
 
 
 def unit(v):

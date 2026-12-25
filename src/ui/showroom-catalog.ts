@@ -1,4 +1,4 @@
-import { teamWraps } from '../content/team-wraps';
+import { fittedTeamWrap } from '../content/team-wraps';
 import type { PaintChoice } from '../content/shared-wraps';
 import { MOUNTAIN_BIKES, OFFROAD_VEHICLES, VEHICLES, roadSpec, type VehicleDefinition } from '../content/vehicles';
 import { isBasicPaint, LIVERIES, type Settings } from '../settings';
@@ -27,7 +27,7 @@ interface Brand { name: string; models: Model[] }
 function modelNames(name: string) {
   // Some off-road names omit the space. Keep the AMG variants under 奔驰.
   const normalized = name.replace(/^梅赛德斯-AMG SLS /, '奔驰 SLS ').replace(/^梅赛德斯-AMG /, '奔驰 AMG ');
-  const brand = ['奔驰', '路虎', '丰田', '福特', '铃木', 'MOUNTAIN CYCLE']
+  const brand = ['美嘉欣 MJX', '京商 Kyosho', '田宫 Tamiya', '奔驰', '路虎', '丰田', '福特', '铃木', 'MOUNTAIN CYCLE']
     .find(prefix => normalized.startsWith(prefix)) ?? normalized.split(' ')[0];
   return { brand, model: normalized.slice(brand.length).trim() };
 }
@@ -39,7 +39,7 @@ function finishesFor(vehicle: VehicleDefinition, index: number, wrap: string) {
     // A named wrap has its own vehicle ID. Its label can itself contain " · ".
     finishes.push({ index, paint: 0, name: wrap });
   }
-  const team = teamWraps[vehicle.id];
+  const team = fittedTeamWrap(vehicle.id);
   const stock = vehicle.suspension ?? roadSpec(vehicle);
   if (team) finishes.push({ index, paint: 'team', name: team.name, color: team.color });
   LIVERIES.forEach((paint, i) => {
@@ -104,7 +104,7 @@ type ShowroomSelection = Pick<Settings, 'spray' | 'sprayPhoto'> & { finish: Show
 export function selectShowroomVehicle(target: Settings, { finish, spray, sprayPhoto }: ShowroomSelection): RaceMode {
   const vehicle = showroomModels[finish.index];
   target.livery = finish.paint === 'team' ? 0 : finish.paint;
-  if (teamWraps[vehicle.id]) target.teamWrap = finish.paint === 'team';
+  if (fittedTeamWrap(vehicle.id)) target.teamWrap = finish.paint === 'team';
   target.spray = spray;
   target.sprayPhoto = sprayPhoto;
 

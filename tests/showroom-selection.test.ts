@@ -16,7 +16,7 @@ test('retired cars leave the garage and old ground saves resolve to an available
     assert.equal(getVehicle(id).id,DEFAULT_CAR);
     assert.equal(mixedVehicle(id).mixedId,DEFAULT_CAR);
   }
-  for (const id of ['broncor','wrangler318','suprasanyo','nsx90','fvision','s13drift']) {
+  for (const id of ['broncor','wrangler318','nsx90','fvision','r35nismo','anvil','raptor']) {
     assert.equal(getVehicle(id).id,id);
     assert(showroomModels.some(v=>v.id===id));
   }

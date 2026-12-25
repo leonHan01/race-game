@@ -17,7 +17,6 @@
 | [奥迪 R8 V10](../public/sports/r8.png) | [r8.glb](../public/sports/r8.glb) | [IPfuentes](https://sketchfab.com/3d-models/audi-r8-3d-model-d999506c52cf4313aad5220f4af2da6c) |
 | [福特 GT](../public/sports/fordgt.png) | [fordgt.glb](../public/sports/fordgt.glb) | [38 grados](https://sketchfab.com/3d-models/ford-gt-3a5265296fb848ac8f136e6d4e665811) |
 | [迈凯伦 570S](../public/sports/m570s.png) | [m570s.glb](../public/sports/m570s.glb) | [sebastian33](https://sketchfab.com/3d-models/mclaren-570s-6b49b629d1b64b3ca85f15b89679d383) |
-| [阿斯顿·马丁 DBS](../public/sports/dbs.png) | [dbs.glb](../public/sports/dbs.glb) | [PhotoCanon](https://sketchfab.com/3d-models/aston-martin-dbs-0e75a0df3a284feb9fbc143febc0aec4) |
 
 ## 原车更新
 
@@ -28,7 +27,7 @@
 | [日产 GT-R NISMO](../public/editions/r35nismo.png) | [独立 R35 车身，替换普通 GT-R](../public/sports/r35nismo.glb) | [JandroS](https://sketchfab.com/3d-models/nissan-gtr-nismo-3b9783a52c754dbba6f7e08bb27c89a3) |
 | [保时捷 911 Carrera S](../public/sports/p911.png) | [双层后机盖百叶](../public/sports/p911.glb) | [tadeomosconi](https://sketchfab.com/3d-models/porsche-911-carrera-4s-4d69c02602874258a6133a3557215d3f) |
 | [保时捷 911 GT3 RS](../public/editions/gt3rs.png) | [后翼的两根支架](../public/editions/gt3rs.glb) | [ChevroletSS](https://sketchfab.com/3d-models/porsche-911-gt3-78d5c47ab2554c2592b7e499179a0792) |
-| [丰田 GR Supra](../public/editions/suprasanyo.png) | [前杠两侧的双层风刀](../public/editions/grsupra.glb) | [David_Holiday](https://sketchfab.com/3d-models/toyota-gr-supra-widebody-e669453ec515472c99a2c9828c9324e2) |
+| [丰田 GR Supra](previews/dimensions/suprasanyo.png) | 前杠两侧的双层风刀（历史预览） | [David_Holiday](https://sketchfab.com/3d-models/toyota-gr-supra-widebody-e669453ec515472c99a2c9828c9324e2) |
 | [斯巴鲁 BRZ](../public/editions/brzsilver.png) | [前保险杠下沿的前唇](../public/editions/brz.glb) | [Ashkan.Khelghati](https://sketchfab.com/3d-models/subaru-brz-d63ec738b71d4435898dcdef55a2f483) |
 
 ## 离线重建
@@ -39,7 +38,7 @@
 blender -b -t 1 --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/extract_touring_parts.py -- "$MODELS"
 blender -b -t 1 --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/blender-offroad.py -- --exotics --touring "$MODELS"
 blender -b -t 1 --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/blender-offroad.py -- --no-library --sports --only p911
-blender -b -t 1 --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/blender-offroad.py -- --no-library --editions --only gt3rs --only grsupra --only brz
+blender -b -t 1 --factory-startup --disable-autoexec --python-exit-code 1 -P scripts/blender-offroad.py -- --no-library --editions --only gt3rs --only brz
 ```
 
 [整车处理脚本](../scripts/blender_touring.py)依据前后轴分别校准前悬、轴距和后悬，去除静态车轮、舞台与多余覆盖层。独立轮毂可随转向和悬挂运动。密集格栅和灯具采用较高的减面比例，侧窗、车身和轮拱分别处理。

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import sections from '../content/side-profiles.json';
 import { fitDashboard } from './dashboard';
+import { applyPanelPatch, repairPanelSeams } from './panel-seams';
 
 // Dimensions in millimetres, relative to the axle midpoint and the road.
 type LampSeat = [distance: number, bottom: number, top: number, lift: number];
@@ -81,6 +82,21 @@ function curve(samples: number[], t: number) {
 /** Fit the private coachwork batch once, after assembly and before it is
  * attached to the car. Never transform a hub, caliper or suspension link. */
 export function shapeSideProfile(body: THREE.Object3D, vehicle: VehicleDefinition, procedural = false) {
+  fitSideProfile(body,vehicle,procedural);
+  // Standalone profile previews skip coachwork and keep the GLB normals.
+  if (body.userData.panelSource) return;
+  const corners=body.userData.panelCorners?.[vehicle.velocity ? vehicle.id : 'base'];
+  if (!corners) return;
+  for (const part of body.children) {
+    if (!(part instanceof THREE.Mesh)) continue;
+    const patch=corners[part.material.name];
+    if (!patch || patch.count!==part.geometry.index?.count) continue;
+    if (patch.offsets) repairPanelSeams(part.geometry,patch.offsets);
+    else applyPanelPatch(part.geometry,patch);
+  }
+}
+
+function fitSideProfile(body: THREE.Object3D, vehicle: VehicleDefinition, procedural: boolean) {
   // Procedural shells and low-detail stand-ins have their own fixed trim.
   if (procedural || body.userData.ccRoad || body.userData.source === 'SartheAtlas M4 LMGT3 Evo') return;
   fitDashboard(body,vehicle);

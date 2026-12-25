@@ -1,3 +1,4 @@
+import { watchRim } from './rim-blur';
 import * as THREE from 'three';
 import type { VehicleDefinition } from '../content/vehicles';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,7 +8,7 @@ import { prepareCarTyres } from './tyre-casing';
 
 const silver = new THREE.Color('#ccd5dd');
 const { smoothstep } = THREE.MathUtils;
-const metals = new Set(['Forged', 'Bright rim', 'Polished chrome', 'Graphite', 'Bronze', 'Ivory',
+const metals = new Set(['Forged', 'Bright rim', 'Polished chrome', 'Graphite', 'Bronze', 'Ivory', 'Scorpion lime',
   'SV turquoise', 'Satin champagne', 'Vermilion stripe', 'CX.R edge', 'Skidplate', 'Carbon rim', 'Magnesium', 'Black lacquer', 'Satin aluminium', 'Gunmetal', 'RS blue', 'RS blue edge']);
 
 /** Work in the exported wheel frame (+X faces out on both sides). The bead
@@ -20,6 +21,30 @@ export function tyreBead(tyre: THREE.BufferGeometry, inset = 0) {
     min = Math.min(min, y*y + z*z);
   }
   return Math.sqrt(min) + inset;
+}
+
+// Use the actual tyre opening and exported scale, including staggered rears.
+// Cache by geometry because matching hubs share their sidewall buffers.
+const beadRadii = new WeakMap<THREE.BufferGeometry, number>();
+export function watchCarRim(wheel: THREE.Group, mesh: THREE.Object3D, index: number) {
+  const tyre = mesh.children.find(p => p instanceof THREE.Mesh && p.material.name === 'Sidewall');
+  if (!(tyre instanceof THREE.Mesh)) return;
+  const geometry = tyre.geometry as THREE.BufferGeometry;
+  let radius = beadRadii.get(geometry);
+  if (radius === undefined) {
+    radius = tyreBead(geometry);
+    beadRadii.set(geometry, radius);
+  }
+  // Beadlocks and raised spokes can sit proud of the sidewall. Place the
+  // depth-tested disc just outside the casting, still behind the body panels.
+  let outer = 0;
+  for (const part of mesh.children) {
+    if (part instanceof THREE.Mesh && part.geometry.boundingBox) {
+      outer = Math.max(outer, part.geometry.boundingBox.max.x);
+    }
+  }
+  const face = outer * mesh.scale.x + .001;
+  watchRim(wheel, radius * mesh.scale.y, index % 2 ? face : -face);
 }
 
 // The disc lies between .25 and .34 of the tyre half-width (blender_editions.py).
@@ -96,8 +121,8 @@ export function finishCarWheels(wheels: THREE.Object3D[], vehicle: VehicleDefini
   const edition = stock || vehicle.edition === 'kite' ? undefined : vehicle.edition;
   const competition = !!edition && edition !== 'gt3rs';
   const inset = edition ? .016 : vehicle.audi || vehicle.electric ? .009 : .012;
-  // The aero cover and broad blades have separate trim following the original surface.
-  const dish = competition && !['grsupra', 'jaguarsv', 'fvision', 'fvision75', 'su7ultra',
+  // The broad blades on the concept cars have fitted trim.
+  const dish = competition && !['jaguarsv', 'fvision', 'fvision75', 'su7ultra',
     'missionx'].includes(edition);
   let rotor: THREE.MeshStandardMaterial | undefined;
   for (const wheel of wheels) {

@@ -18,8 +18,7 @@ const specifications = [
   ['f12022',975,798,659,342,8], ['jetv8',900,2100,1250,266,4],
   ['r35nismo',600,1754,652,315,6], ['laferrari',950,1585,900,352,7],
   ['countach',803,1810,720,355,7], ['svj',759,1770,720,352,7],
-  ['rs992',518,1450,465,296,7], ['s13drift',400,1220,470,255,5],
-  ['f150raptor',450,2584,691,172,10],
+  ['rs992',518,1450,465,296,7],
 ];
 
 test('Velocity tunes are searchable and selectable with distinct record keys', () => {
@@ -46,9 +45,9 @@ test('Velocity trim, paint, lights and wheel mounts fit the local chassis', asyn
       const body = scene.getObjectByName(v.edition + '_body')!;
       const trim = body.getObjectByName('velocity-trim') as THREE.Mesh;
       const bounds = new THREE.Box3().setFromObject(body,true);
-      if (v.id === 'svj' || v.id === 'countach' || v.id === 's13drift' || v.id === 'r35nismo') {
+      if (v.id === 'svj' || v.id === 'countach' || v.id === 'r35nismo') {
         assert.equal(roadAssetPath(v), '/sports/' + v.id);
-        const donor = { svj: 'aventador', countach: 'huracan', s13drift: 'brz', r35nismo: 'gtr' }[v.id];
+        const donor = { svj: 'aventador', countach: 'huracan', r35nismo: 'gtr' }[v.id];
         assert.notEqual(roadAssetPath(v), roadAssetPath(getVehicle(donor)));
         assert.ok(body.userData.credits.includes(sources[v.id].source));
         if (v.id === 'countach') assert.ok(body.userData.credits.includes(sources.countach.secondary.source));

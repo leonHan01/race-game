@@ -1,0 +1,90 @@
+{
+  "slrmclaren": {
+    "author": "Car2022 (https://sketchfab.com/Car2022)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/mercedes-benz-slr-mclaren-4eb0a08f2c0c4c64b1a3299d5e3954ee",
+    "title": "Mercedes-Benz SLR McLaren",
+    "archive": "https://mirror.traines.eu/sketchfab-backup/4e/4eb0a08f2c0c4c64b1a3299d5e3954ee.zip",
+    "sha256": "0a290d3b16856e743261534399ef82c9ea71a3d9771cde6376f42216cf912054"
+  },
+  "rxvision": {
+    "author": "kevin (ケビン) (https://sketchfab.com/sohyalebret)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/2015-mazda-rx-vision-concept-a12b2f7d41dc4a54a4a55c7b7f8b0422",
+    "title": "2015 Mazda RX-Vision Concept",
+    "archive": "https://mirror.traines.eu/sketchfab-backup/a1/a12b2f7d41dc4a54a4a55c7b7f8b0422.zip",
+    "sha256": "cc31aab104f0736228df4c24853eae41c50aed3588ff49b059d8ec9f96d1d30f"
+  },
+  "f12berlinetta": {
+    "author": "ixumix.sds (https://sketchfab.com/ixumix.sds)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/ferrari-f12-2016-with-interior-bd9649edf21548b08f4be834cf0b68b8",
+    "title": "Ferrari F12 2016 with INTERIOR",
+    "archive": "https://mirror.traines.eu/sketchfab-backup/bd/bd9649edf21548b08f4be834cf0b68b8.zip",
+    "sha256": "97852a3d68bc17527d26c07ed9ec27d5524db5bedca3beed99db0f9324420450"
+  },
+  "supraa90": {
+    "author": "Rtag63 (https://sketchfab.com/Rtag63)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/toyota-gr-supra-86f609515557438e93bd3c6145ef99ca",
+    "title": "Toyota GR Supra",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-060/86f609515557438e93bd3c6145ef99ca.glb",
+    "sha256": "66d783670fd31ff8ac98d650327a503637ec2e6ee58bc7ec81203eade5e7e6ac"
+  },
+  "one77": {
+    "author": "_Sheep19 (https://sketchfab.com/s0h1o9b)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/2011-aston-martin-one-77-57d0b9062aab4e079fbb8d06bf39baf4",
+    "title": "2011 Aston Martin One-77",
+    "archive": "https://mirror.traines.eu/sketchfab-backup/57/57d0b9062aab4e079fbb8d06bf39baf4.zip",
+    "sha256": "516cc933f14009fb672b9ff530f64177485b42644b11b6dfba4eda4e881570c1"
+  },
+  "alfa8c": {
+    "author": "lazercar (https://sketchfab.com/lazercar)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/alfa-romeo-competizione-8c-f866f83f56c94bb282481053420ee6d4",
+    "title": "Alfa Romeo Competizione 8c",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-157/f866f83f56c94bb282481053420ee6d4.glb",
+    "sha256": "d82021377b46d82471ad43e53f29bebc65d334a20d524aa9b4fc57603460a55f"
+  },
+  "corvettec7": {
+    "author": "lukas.ohmer (https://sketchfab.com/lukas.ohmer)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/chevy-corvette-c7-1-f41e1512ed0f461eb0d2791d3fe2aa8b",
+    "title": "Chevy-corvette-c7 (1)",
+    "archive": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-152/f41e1512ed0f461eb0d2791d3fe2aa8b.glb",
+    "sha256": "d53d1c091c8faaf064c656e61663ce1b290880cae1b6cd25d02255955d6ddde7"
+  },
+  "sagaris": {
+    "author": "Kaleemullah (https://sketchfab.com/kaleemullah550)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/tvr-sagaris-se-57450d2d7167449a88e13aeb8eab82a1",
+    "title": "TVR Sagaris SE",
+    "archive": "https://mirror.traines.eu/sketchfab-backup/57/57450d2d7167449a88e13aeb8eab82a1.zip",
+    "sha256": "f0a2805aba5d1e12a4a3e75922f7471014dc445107af880140758053503b6f9e"
+  },
+  "ferrariroma": {
+    "author": "kulonee (https://sketchfab.com/ynesolefru)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/low-poly-ferrari-roma-d830f729e0e64450b8dbe0ad16443ea5",
+    "title": "Low Poly Ferrari Roma",
+    "archive": "https://mirror.traines.eu/sketchfab-backup/d8/d830f729e0e64450b8dbe0ad16443ea5.zip",
+    "sha256": "e86619649da49d39063b7802a3c48e3f04a0ff9498ae7ad0d92192ce6d4e71f8"
+  },
+  "db7zagato": {
+    "author": "szymonpasterczyk734 (https://sketchfab.com/szymonpasterczyk734)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/aston-martin-db7-zagato-2003-0b6734a62bef44b4961fd7a41704311b",
+    "title": "Aston Martin DB7 Zagato 2003",
+    "archive": "https://mirror.traines.eu/sketchfab-backup/0b/0b6734a62bef44b4961fd7a41704311b.zip",
+    "sha256": "f8f19cdfa84795665b2009d9280cbbaddcd3cd61b672012ad8514fa6f6c56cc6"
+  },
+  "z4e86": {
+    "author": "DeerDesigneer (https://sketchfab.com/DeerDesigneer)",
+    "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+    "source": "https://sketchfab.com/3d-models/2006-bmw-z4-e85-coupe-car-cool-44cfe57bf05f44ec907951a4b0976398",
+    "title": "2006 BMW Z4 E85 Coupe Car cool",
+    "archive": "https://mirror.traines.eu/sketchfab-backup/44/44cfe57bf05f44ec907951a4b0976398.zip",
+    "sha256": "db2b34e2b5b49a494bddb0ba4d47b5c3c83ec6b59beb5a58cb83685b88b4ba49"
+  }
+}

@@ -26,13 +26,13 @@
 
 [斯巴鲁日本 BRZ S 规格](https://ucar.subaru.jp/php/catalog/grade.php?cat_id=10158294)给出外形、轴距、轮距和四轮 215/40 R18。按 [Motor-Fan 对第二代 BRZ 的技术报道](https://motor-fan.jp/article/6950/)采用 860 的前悬，后悬由 4265 − 2575 − 860 得出。轮胎名义外径 629.2，后轮中心较前轮每侧外移 15。车顶保留 1310 的最高点，在轴距中点到其后 600 的区间内，中心线附近的高度变化约为 17。蓝白星簇与冰银共用车身，灯带沿前后翼子板转折，门板下方的折面向后轮拱上扬。
 
-## 丰田 GR Supra 3.0
+## 丰田 GR Supra 3.0（已下架）
 
 ![GR Supra 月白 SANYO 侧视图](previews/dimensions/suprasanyo.png)
 
-[丰田英国车型手册第 21 页](https://www.toyota.co.uk/content/dam/toyota/nmsc/united-kingdom/brochure-downloads/gr-supra-march.pdf#page=21)给出外形与前后悬。[技术资料第 17–18 页](https://media.toyota.co.uk/wp-content/uploads/sites/5/pdf/220605M-GR-Supra-Press-Pack.pdf#page=17)给出轴距、轮距及轮胎组合。选用前 255/35 ZR19、后 275/35 ZR19，名义外径分别为 661.1 和 675.1。白色轮盖保留通风槽。
+[丰田英国车型手册第 21 页](https://www.toyota.co.uk/content/dam/toyota/nmsc/united-kingdom/brochure-downloads/gr-supra-march.pdf#page=21)给出外形与前后悬。[技术资料第 17–18 页](https://media.toyota.co.uk/wp-content/uploads/sites/5/pdf/220605M-GR-Supra-Press-Pack.pdf#page=17)给出轴距、轮距及轮胎组合。选用前 255/35 ZR19、后 275/35 ZR19，名义外径分别为 661.1 和 675.1。前后均使用深灰色五组双辐轮毂。
 
-参考[丰田的外形设计说明](https://media.toyota.co.uk/the-legend-returns-world-premiere-of-the-new-toyota-gr-supra-at-the-2019-north-american-international-auto-show/)，降低机盖，拉长前风挡过渡，保留座椅上方的双拱和上翘的短尾。双拱与中央凹槽的高差约 14，属于造型拟合值。月白版的车门后缘沿侧进气口向下收拢，字标留在门缝以内。
+参考[丰田的外形设计说明](https://media.toyota.co.uk/the-legend-returns-world-premiere-of-the-new-toyota-gr-supra-at-the-2019-north-american-international-auto-show/)，降低机盖，拉长前风挡过渡，保留座椅上方的双拱和上翘的短尾。双拱与中央凹槽的高差约 14，属于造型拟合值。月白版的车门后缘顺着后轮拱向下收拢，字标留在门缝以内。
 
 ## 丰田 GR Supra GT500
 
@@ -61,9 +61,9 @@
 [几何测试](../tests/editions.test.ts)读取导出的 GLB，量取整车长度、高度、车轴位置及轮胎接地位置，在离地 720 以下检查包含轮眉和侧裙的车宽。长度与高度容差 1，车宽容差 2。这些容差只说明网格和目标尺寸的吻合程度，车身曲面精度未经过实车扫描验证。
 
 ```sh
-blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --editions --models-only --only brz --only grsupra --only supragt500 --only r35zero
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --editions --models-only --only brz --only supragt500 --only r35zero
 blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender-offroad.py -- --sports --models-only --only gtr
-for id in brzsilver brzstars suprasanyo supradenso; do python3 scripts/edition-wraps.py --only "$id"; done
-blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/render-festival.py -- --side brzsilver brzstars suprasanyo supradenso gtr r35zero
+for id in brzsilver brzstars supradenso; do python3 scripts/edition-wraps.py --only "$id"; done
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/render-festival.py -- --side brzsilver brzstars supradenso gtr r35zero
 node --import tsx --test --test-concurrency=1 tests/editions.test.ts
 ```

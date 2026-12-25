@@ -1,6 +1,8 @@
+import { watchRim } from './rim-blur';
 import type { RimStyle } from '../content/rims';
 import { rimSpokes } from './rim-spokes';
 import { BIKE_WHEEL_RADIUS, BIKE_AXLES } from '../content/wheel-layout';
+import type { WheelTravel } from './wheel-travel';
 export { BIKE_WHEEL_RADIUS, BIKE_AXLES } from '../content/wheel-layout';
 import { coatPart, wheelMaterial, wheelSurface } from './wheel-material';
 import { contactShadow } from './ground-shadow';
@@ -695,6 +697,7 @@ export class Motorcycle {
       const rimMesh = new THREE.Mesh(rim, rimFinish);
       tyreMesh.name = 'Tyre'; rimMesh.name = 'Rim';
       wheel.add(tyreMesh, rimMesh);
+      watchRim(wheel, .265, .066, true);
       if (z < 0) this.frontAxle.add(wheel);
       else { wheel.position.set(0, BIKE_WHEEL_RADIUS, z).divide(axles.scale); axles.add(wheel); }
       this.wheels.push(wheel);
@@ -727,12 +730,15 @@ export class Motorcycle {
     if (this.rearBrakeMount) this.rearBrakeMount.position.y = this.wheels[1].position.y;
   }
 
-  update(speed: number, steering: number, driftAngle: number, brake: boolean, rearBrake: boolean, dt: number, reduced = false) {
+  update(speed: number, steering: number, driftAngle: number, brake: boolean, rearBrake: boolean, dt: number, reduced = false, motion?: WheelTravel) {
     this.ribbons?.update(speed, steering, driftAngle, dt, reduced);
-    this.wheels.forEach((wheel, index) => {
-      if (!rearBrake || index === 0) wheel.rotation.x -= speed * dt / (BIKE_WHEEL_RADIUS * this.vehicle.scale[1]);
-    });
     this.steer(steering, driftAngle, speed);
+    const radius = BIKE_WHEEL_RADIUS * this.vehicle.scale[1];
+    const zScale = this.vehicle.scale[2];
+    const front = motion?.frontWheel(BIKE_AXLES[0] * zScale, this.frontAxle.quaternion) ?? speed * dt;
+    const rear = motion?.roll(2, 0, BIKE_AXLES[1] * zScale, 0, rearBrake) ?? (rearBrake ? 0 : speed * dt);
+    this.wheels[0].rotation.x -= front / radius;
+    this.wheels[1].rotation.x -= rear / radius;
     this.suspension.rotation.z = motorcycleLean(speed, steering, driftAngle);
     this.suspension.position.y = this.vehicle.scale[1] * 0.11 * (1 - Math.cos(this.suspension.rotation.z));
     this.materials.brake.emissiveIntensity = brake || rearBrake ? 2.8 : 0.3;

@@ -1,3 +1,4 @@
+import { preparePanelFit } from './panel-seams';
 import * as THREE from 'three';
 import { fairWingSurface } from './wing-surface';
 import { blendReturns } from './bumper-surface';
@@ -44,7 +45,6 @@ const rear: Partial<Record<string, Patch>> = {
   mega:         [890, 1009,  2336, 180, 114, 158, 31],
   g6:           [765, 1156,  2038, 142, 119, 133,  6, 'up'],
   p911:         [819, 645,  1772, 121, 179, 121, 14],
-  grsupra:      [746, 930,  1817, 141, 120, 148,  6, 'up'],
 };
 
 // Lower returns measured separately from the lamp brows. Tune the span
@@ -75,7 +75,6 @@ const bumper: Partial<Record<string, Patch[]>> = {
   m4pixel:     [[ 901,  549,  2098, 216, 113, 161, 17]],
   m4gaha:      [[ 883,  524,  2071, 302, 116, 185, 31]],
   nismogt3:    [[ 775,  664,  2240, 122, 126, 146, 26]],
-  grsupra:     [[ 741,  573,  1994, 147,  99, 118,  5], [ 913,  562,  1572, 137, 128, 119,  6]],
   kz1r:        [[ 876,  623, -1878, 144, 112, 132,  9]],
   vipergt3r:   [[ 656,  551,  2069, 157, 103, 123,  5]],
   aero:        [[ 657,  875,  2318, 160, 104, 128,  5]],
@@ -319,9 +318,9 @@ const wingTravel: Partial<Record<string, [number, number]>> = {
   m4gt3: [6,0], m4pixel: [6,0], m4gaha: [4,0], nismogt3: [0,1.5],
   fvision75: [0,6], jaguarsv: [0,6], missionx: [0,6],
   fvision: [6,6], vantagegt3: [6,0],
-  grsupra: [6,6], kz1r: [1,0], exigegt3: [6,0],
+  kz1r: [1,0], exigegt3: [6,0],
   c7gt3r: [6,6], scg003c: [6,0], venturigt3: [6,0], vipergt3r: [6,0],
-  f488gt3: [5,0], morgangt3: [0,6], svj: [0,6], s13drift: [6,0],
+  f488gt3: [5,0], morgangt3: [0,6], svj: [0,6],
   defender: [5,0], oryx: [1.5,1], aero: [6,0], ridge: [5,0],
 };
 
@@ -333,13 +332,14 @@ const shortNose = new Set([
 ]);
 const shortTail = new Set([
   'chiron','huayra','p918','nsx90','sl300','amgone','one1','countach',
-  's13drift','wrangler','wrangler318','bronco','mantis','viper','scorpion',
+  'wrangler','wrangler318','bronco','mantis','viper','scorpion',
   'raptor','gecko','behemoth','cobra','atlas',
 ]);
 
 export function finishCoachwork(body: THREE.Object3D, id: string, asset = id) {
+  preparePanelFit(body);
   // The imported LMGT3 shell already includes its bumper returns and light pockets.
-  if (body.userData.sartheGT3 || body.userData.ccRoad || body.userData.source === 'SartheAtlas M4 LMGT3 Evo') return;
+  if (body.userData.sartheGT3 || body.userData.ccRoad || body.userData.profileCoupe || body.userData.source === 'SartheAtlas M4 LMGT3 Evo') return;
   const returns = bumperPatches[asset];
   const broad = [!shortNose.has(asset),!shortTail.has(asset)] as const;
   const tips = lampTips(body);

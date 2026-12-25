@@ -3,6 +3,20 @@ import type { Track, TrackFrame } from '../simulation/track';
 
 export const ROAD_SURFACE_OFFSET = .04;
 
+// Retain non-uniform factory proportions when the same model changes stages.
+// Apply to each vehicle root, never to a fleet's world-space positions.
+const nativeScales = new WeakMap<THREE.Object3D, THREE.Vector3>();
+export function fitVehicleToTrack(root: THREE.Object3D, track: Track) {
+  const native = nativeScales.get(root);
+  if (native) root.scale.copy(native);
+  if (track.vehicleScale === 1) {
+    nativeScales.delete(root);
+    return;
+  }
+  if (!native) nativeScales.set(root, root.scale.clone());
+  root.scale.multiplyScalar(track.vehicleScale);
+}
+
 /** Free terrain and city streets are built directly on the height field. */
 export function carGroundOffset(track: Track) {
   const { city, freeRoam, freeCourse } = track.definition;

@@ -101,6 +101,8 @@ function pause() {
 }
 function start(spectatorMode: Race['spectatorMode'] = null) {
   if (!view?.contextAvailable) return;
+  if (view.homeStatus?.loading) { ui.toast('正在载入房间，请稍后发车'); return; }
+  if (view.homeStatus?.failed) { ui.toast('房屋加载失败，请切回书桌地图后重试'); return; }
   if (spectatorMode && race.eventId !== 'race') return;
   if (race.phase !== 'menu') recording.stop();
   generation++;
@@ -165,7 +167,7 @@ function savedSelection(mode: RaceMode) {
   if (event === 'mixed') return eventSelection(event, 'classic', settings.mixedStageId, settings.mixedVehicleId);
   const map = event === 'free' ? settings.freeStageId : undefined;
   switch (mode) {
-    case 'mini': return eventSelection(event, mode, 'desktop', settings.miniVehicleId ?? settings.vehicleId);
+    case 'mini': return eventSelection(event, mode, settings.miniStageId ?? 'desktop', settings.miniVehicleId ?? settings.vehicleId);
     case 'mtb': return eventSelection(event, mode, map ?? settings.mtbStageId, settings.mtbVehicleId);
     case 'mountain': return eventSelection(event, mode, map ?? settings.mountainStageId, settings.mountainVehicleId);
     case 'flight': return eventSelection(event, mode, map ?? settings.flightStageId, settings.flightVehicleId);
@@ -370,6 +372,7 @@ ui.onSelect = (kind, id, categoryMode, cityStart) => {
   // A single free map is shared by all garages and independent of race routes.
   if (race.isFree) settings.freeStageId = stage.id;
   if (race.isMini) {
+    settings.miniStageId = stage.id === 'mini-home' ? 'mini-home' : 'desktop';
     settings.miniVehicleId = vehicle.id;
   } else if (race.mixedVehicleId) {
     settings.mixedStageId = stage.id; settings.mixedVehicleId = race.mixedVehicleId;

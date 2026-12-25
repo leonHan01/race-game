@@ -3,7 +3,7 @@ import { addLampCovers } from './lamp-covers';
 import { finishCoachwork } from './finish-panels';
 import { finishDoors } from './door-finish';
 import { shapeSideProfile } from './side-profile';
-import { prepareCarWheels } from './wheel-finish';
+import { prepareCarWheels, watchCarRim } from './wheel-finish';
 import type { WheelTravel } from './wheel-travel';
 import { ROAD_SURFACE_OFFSET } from './road';
 import { shadeCarGlass } from './vehicle-glass';
@@ -127,10 +127,12 @@ export class Offroader {
     this.driver = new Driver(vehicle);
     this.group.add(this.driver.mesh);
     const titan = vehicle.id === 'titan';
-    const expedition = vehicle.id === 'wrangler318' || vehicle.id === 'broncor';
+    const expedition = vehicle.id === 'wrangler318' || vehicle.id === 'broncor' || vehicle.id === 'mjxh12y' || vehicle.id === 'fmsfj45';
     const gecko = vehicle.id === 'gecko';
     const ultra4 = vehicle.id === 'scorpion' || cobra;
-    if (sideExhaust) {
+    if (vehicle.electric) {
+      this.exhaust = new ExhaustFlames([]);
+    } else if (sideExhaust) {
       const { x, y, z } = sideExhaust;
       const ports = [-1, 1].flatMap(sign => z.map(offset => [sign * x, lift + y, offset] as const));
       this.exhaust = new ExhaustFlames(ports, undefined, 0, false, .42);
@@ -139,11 +141,24 @@ export class Offroader {
       }
     } else if (cobra) {
       this.exhaust = new ExhaustFlames([[-.064, .422, 1.888], [.064, .422, 1.888]]);
+    } else if (gecko) {
+      const ports = [-1,1].flatMap(sign => [0,1,2].map(i =>
+        [sign*.464, .788-.045*i, .88+.087*i] as const));
+      this.exhaust = new ExhaustFlames(ports, undefined, 0, false, .32);
+      for (const jet of this.exhaust.group.children) jet.rotation.y = Math.sign(jet.position.x)*Math.PI/2;
+    } else if (vehicle.id === 'fennec' || vehicle.id === 'viper' || vehicle.id === 'wildcat') {
+      const outlet = { fennec: [.383,1.988], viper: [.329,1.758], wildcat: [.288,1.943] }[vehicle.id];
+      this.exhaust = new ExhaustFlames([[0,outlet[0],outlet[1]]]);
+    } else if (vehicle.id === 'scorpion') {
+      const ports = [-1,1].flatMap(sign => [.704,.822].map(y => [sign*.691,y,1.238] as const));
+      this.exhaust = new ExhaustFlames(ports, undefined, 0, false, .42);
+      for (const jet of this.exhaust.group.children) jet.rotation.y = Math.sign(jet.position.x)*.644;
     } else {
       this.exhaust = new ExhaustFlames([[-.38, lift + .02, tail + .11], [.38, lift + .02, tail + .11]]);
     }
     this.group.add(this.exhaust.group);
-    const arm = new THREE.CylinderGeometry(titan ? .057 : .036, titan ? .057 : .036, 1, 8);
+    const armRadius = titan ? .057 : vehicle.id === 'fennec' ? .047 : .036;
+    const arm = new THREE.CylinderGeometry(armRadius, armRadius, 1, 8);
     // Turned damper bodies with spring seats, a piston seal and stepped
     // lower mount. Their end points stay at ±.5 for span() at any travel.
     const lathe = (profile: number[][]) =>
@@ -155,20 +170,24 @@ export class Offroader {
     const spring = titan ? undefined : coilSpring();
     const graphite = new THREE.MeshStandardMaterial({ color: '#323a43', metalness: .54, roughness: .34 });
     const chrome = new THREE.MeshStandardMaterial({ color: '#becad2', metalness: .68, roughness: .22 });
+    const armFinish = vehicle.id === 'fennec'
+      ? new THREE.MeshStandardMaterial({ color: '#ffbe0e', metalness: .24, roughness: .305 })
+      : gecko || cobra || vehicle.id === 'wildcat' ? chrome : graphite;
     const springFinish = spring && new THREE.MeshStandardMaterial({
-      color: vehicle.id === 'broncor' ? '#272b32' : expedition ? '#ae192d' : gecko ? '#c5cbd0' : vehicle.id === 'scorpion' ? '#343a40' : '#ef913d',
+      color: vehicle.id === 'wildcat' ? '#76bb2e' : vehicle.id === 'fennec' || vehicle.id === 'viper' ? '#444952'
+        : vehicle.id === 'broncor' ? '#272b32' : expedition ? '#ae192d' : gecko ? '#c5cbd0' : vehicle.id === 'scorpion' ? '#343a40' : '#ef913d',
       metalness: .33, roughness: .29,
     });
     for (const i of this.indices) {
       const z = axleZ(vehicle.suspension!, i);
-      const liveRear = (gecko || ultra4) && i >= 2;
+      const liveRear = (gecko || ultra4 || vehicle.id === 'traxxasudr' || vehicle.id === 'wpld14') && i >= 2;
       const solid = titan || expedition || liveRear;
       const hub = this.hubs[i];
       hub.rotation.order = 'ZYX';
       hub.add(this.wheels[i]);
       const link = (x: number, y: number, depth: number, height: number, endX = .807) => ({
         pivot: new THREE.Vector3(side(i) * x, y, depth), height, endX,
-        mesh: new THREE.Mesh(arm, gecko || cobra ? chrome : graphite),
+        mesh: new THREE.Mesh(arm, armFinish),
       });
       const arms: ReturnType<typeof link>[] = [];
       if (expedition) {
@@ -182,7 +201,7 @@ export class Offroader {
         arms.push(link(.51, .088, .17, -.048, upperTrailing ? .151 : .852),
           link(.52, .274, .32, .063, upperTrailing ? .852 : .151));
       } else if (liveRear) {
-        arms.push(link(.437, .098, .155, -.034));
+        arms.push(link(.437, .098, .155, -.034, vehicle.id === 'wpld14' ? .536 : .807));
       } else {
         for (const sign of [-1, 1]) {
           arms.push(titan ? link(.562, .453 + sign * .145, z - axle(i) * 1.345, sign * .083)
@@ -253,12 +272,12 @@ export class Offroader {
         if (coil) span(coil, mount, foot);
       });
     }
-    if (titan || expedition || gecko || ultra4) {
+    if (titan || expedition || gecko || ultra4 || vehicle.id === 'traxxasudr' || vehicle.id === 'wpld14') {
       const r = titan ? .121 : ultra4 || expedition ? .087 : .067;
       const casing = titan ? lathe([[-.5,r],[-.33,r],[-.327,.151],[-.294,.151],
         [-.292,r],[-.103,r],[-.073,.18],[.073,.18],[.103,r],[.292,r],[.294,.151],
         [.327,.151],[.33,r],[.5,r]]) : new THREE.CylinderGeometry(r, r, 1, 14);
-      const diff = new THREE.SphereGeometry(2 * r, 16, 10);
+      const diff = vehicle.id === 'broncor' ? undefined : new THREE.SphereGeometry(2 * r, 16, 10);
       const driveRadius = titan ? .063 : .035;
       const drive = new THREE.CylinderGeometry(driveRadius, driveRadius, 1, 10);
       const gearbox = gecko ? new THREE.Vector3(.217, .21, .321) : new THREE.Vector3(0, .208, 0);
@@ -266,16 +285,21 @@ export class Offroader {
       for (const i of titan || expedition ? [0, 2] : [2]) {
         const finish = vehicle.id === 'scorpion' ? chrome : graphite;
         const beam = new THREE.Mesh(casing, finish);
-        const centre = new THREE.Mesh(diff, finish);
+        const housing = diff && new THREE.Mesh(diff, finish);
+        const driveEnd = housing?.position ?? beam.position;
         const prop = new THREE.Mesh(drive, chrome);
         beam.name = i === 0 ? 'front-axle' : 'rear-axle';
-        centre.name = i === 0 ? 'front-differential' : 'rear-differential';
-        this.group.add(beam, centre, prop);
+        this.group.add(beam);
+        if (housing) {
+          housing.name = i === 0 ? 'front-differential' : 'rear-differential';
+          this.group.add(housing);
+        }
+        this.group.add(prop);
         const left = this.hubs[i], right = this.hubs[i + 1];
         this.links.push(() => {
           span(beam, left.position, right.position);
-          centre.position.lerpVectors(left.position, right.position, gecko ? .74 : .5);
-          span(prop, gearbox, centre.position);
+          housing?.position.lerpVectors(left.position, right.position, gecko ? .74 : .5);
+          span(prop, gearbox, driveEnd);
           direction.subVectors(right.position, left.position);
           left.rotation.z = right.rotation.z = Math.atan2(direction.y, direction.x);
         });
@@ -305,7 +329,7 @@ export class Offroader {
           const top = new THREE.Vector3(.183, .236, .298), rail = new THREE.Vector3(.48, .157, 1.169);
           const joint = new THREE.Vector3();
           this.links.push(() => {
-            joint.copy(centre.position);
+            joint.copy(driveEnd);
             joint.y += .102;
             span(upper, top, joint);
             joint.lerpVectors(left.position, right.position, .148);
@@ -343,6 +367,7 @@ export class Offroader {
       if (detailed) addLampCovers(body,vehicle);
       finishDoors(body, vehicle);
       const wheels = this.indices.map(i => scene.getObjectByName(id + '_hub' + i)!);
+      wheels.forEach((mesh, i) => watchCarRim(this.wheels[i], mesh, i));
       prepareCarWheels(wheels, vehicle);
       for (const [i, mesh] of wheels.entries()) {
         // Keep brake castings on the knuckle as the tyre rolls and rebounds.
@@ -373,7 +398,8 @@ export class Offroader {
     const { radius, halfBase, halfTrack } = this.vehicle.suspension!;
     // On mixed race roads the same chassis uses the four road contact points.
     const travel = pose.suspension?.travel ?? pose.ride?.travel;
-    this.group.position.y = pose.position.y + radius + (pose.ride ? pose.ride.height + ROAD_SURFACE_OFFSET : 0);
+    const scale = this.group.scale.y;
+    this.group.position.y = pose.position.y + radius * scale + (pose.ride ? pose.ride.height + ROAD_SURFACE_OFFSET : 0);
     this.inverse.copy(this.group.quaternion).invert();
     this.vertical.copy(up).applyQuaternion(this.inverse);
     for (const i of this.indices) {
@@ -382,7 +408,7 @@ export class Offroader {
       const offset = travel?.length === 4 && i >= 4
         ? THREE.MathUtils.lerp(travel[i - 4], travel[i - 2], .5 + z / (2 * halfBase)) : travel?.[i] ?? 0;
       this.hubs[i].position.set(side(i) * halfTrack, 0, z)
-        .addScaledVector(this.vertical, offset);
+        .addScaledVector(this.vertical, offset / scale);
     }
     for (const update of this.links) update();
     // Fit a small shadow patch to the actual rocks, independent of body roll.
@@ -397,9 +423,9 @@ export class Offroader {
     const slopeX = pose.ride ? surface(px + c, pz - s) - center : 0;
     const slopeZ = pose.ride ? surface(px + s, pz + c) - center : 0;
     for (let i = 0; i < attr.count; i++) {
-      const x = attr.getX(i), z = attr.getZ(i);
+      const x = attr.getX(i) * scale, z = attr.getZ(i) * scale;
       const y = pose.ride ? center + x * slopeX + z * slopeZ : surface(px + x * c + z * s, pz + z * c - x * s);
-      attr.setY(i, y + .045 - this.group.position.y);
+      attr.setY(i, (y + .045 - this.group.position.y) / scale);
     }
     attr.needsUpdate = true;
     this.shadow.frustumCulled = false;
@@ -426,10 +452,13 @@ export class Offroader {
       const tangent = i < 2 ? front : i < 4 ? rear : (front + rear) / 2 - z * curvature;
       this.hubs[i].rotation.y = Math.atan(tangent / Math.max(.1, path));
       const locked = i < 2 ? this.frontLocked : this.rearLocked;
-      if (handbrake && i >= 2) continue;
-      const distance = motion ? motion.distance(locked ? 0 : side(i) * halfTrack, z,
-        locked ? Math.atan(tangent) : this.hubs[i].rotation.y) : speed * dt * Math.hypot(locked ? 1 : path, tangent);
-      this.wheels[i].rotation.x -= (distance + this.treadSlip[i] * dt) / radius;
+      if (locked && i % 2 === 0) motion?.lockAxle(i);
+      const held = handbrake && i >= 2;
+      const extra = this.treadSlip[i] * dt;
+      const distance = motion ? motion.roll(i, locked ? 0 : side(i) * halfTrack, z,
+        locked ? Math.atan(tangent) : this.hubs[i].rotation.y, held, extra)
+        : held ? 0 : speed * dt * Math.hypot(locked ? 1 : path, tangent) + extra;
+      this.wheels[i].rotation.x -= distance / radius;
     }
     this.driver.update((this.hubs[0].rotation.y + this.hubs[1].rotation.y) / 2, driftAngle, speed, brake, throttle, dt);
     if (this.brakeLight) this.brakeLight.emissiveIntensity = brake || handbrake ? stopIntensity : tailIntensity;

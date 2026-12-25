@@ -134,11 +134,6 @@
     "variantNames": {"vantageamr":"阿斯顿·马丁 Vantage AMR GT3 EVO"},
     "family": "amggt", "spec": {"halfTrack":0.856,"halfBase":1.3525,"radius":0.348,"width":0.29,"nose":2.35,"tail":2.285,"bodyWidth":2.04,"height":1.343,"color":"ffffff","exhaustX":1.026,"exhaustY":0.207,"exhaustInset":0.006,"sideExhaust":{"z":-0.628},"roofHeight":1.248,"driver":{"x":-0.338,"y":1.025,"z":0.199}}
   },
-  "grsupra": {
-    "name": "丰田 GR Supra", "drive": "RWD", "type": "竞速轿跑", "power": 530, "weight": 1390, "description": "长车头、短尾舱和上翘尾唇，高位尾翼下方有双层弧形尾灯。",
-    "rearPrint": true, "liveries": {"suprasanyo":"月白 SANYO"},
-    "family": "gtr", "spec": {"halfTrack":0.797,"halfBase":1.235,"radius":0.33055,"width":0.255,"rimInches":19,"rearAxle":{"halfTrack":0.7945,"radius":0.33755,"width":0.275},"nose":2.193,"tail":2.186,"bodyWidth":1.854,"height":1.299,"color":"ffffff","exhaustX":0.489,"exhaustY":0.244,"exhaustInset":0.035}
-  },
   "grgt3": {
     "name": "丰田 GR GT3", "drive": "RWD", "type": "GT3", "power": 590, "weight": 1290, "description": "长机盖配低矮座舱，车头横向灯带下方设有四枚辅助灯。",
     "rearPrint": true, "liveries": {"grgt3":"红黑方格"},

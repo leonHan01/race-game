@@ -279,7 +279,8 @@ class Coach:
             # just these spans so concave ducts do not bridge across the paint.
             us = sorted(us+[(a+c)/2 for a,c in zip(us,us[1:]) if abs(a+c)<1.08])
         vs = [0,.047,.113,.162,.196,.234,.293,.35,.413,.518,.625,.715,.789,.84,.896,.95,.988,1]
-        if race:
+        supra = getattr(self,'model',None)=='grsupra'
+        if race or supra:
             # Sample both sides of the belt crease and rolled edge of the bonnet.
             vs = sorted(vs+[.462,.568,.675,.749,.812,.868,.924,.972,.995])
         if self.lm:
@@ -304,7 +305,7 @@ class Coach:
             opening = front_opening if axle<0 else rear_opening
             zs += [axle+opening*sin(t) for t in arch_angles(axle)]
             if axle<0:
-                zs += steps(-b.base+opening+.0003,b.base-rear_opening-.0003,32 if race else 19)
+                zs += steps(-b.base+opening+.0003,b.base-rear_opening-.0003,32 if race or supra else 19)
         zs += steps(b.base+rear_opening+.0003,self.z,15 if race or self.lm else 23)
         first = len(b.bm.faces)
         self.deck_skin(zs,us)
