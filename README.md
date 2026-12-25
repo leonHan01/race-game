@@ -4,21 +4,25 @@
 
 A 3D arcade racing game for the browser. Race cars and motorcycles through gravel trails, snowfields and indoor circuits, descend mountain roads on a longboard, or fly fighter jets through low-altitude gates.
 
-**45 routes · 2 race types · 91 race car models · 28 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
+**46 routes · 2 race types · 109 race car models · 28 mountain off-roaders · 5 motorcycles · 22 bicycles · 6 longboards · 16 fighter jets · Skyboard · Flying Carpet · Somersault Cloud · Flying Sword**
 
 Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver speech are in Chinese. Races run locally against AI; preferences, records and replays are stored in your browser.
 
 ## Screenshots
 
-Existing repository captures of the classic racing interface. The race image shows the starting grid during the countdown.
+**Classic racing · Pine Ridge** — The BMW M4 approaches a right turn at 187 km/h on loose gravel.
 
-![Six-car starting grid with standings, minimap and speedometer](docs/screenshots/race.jpg)
+![BMW M4 racing alongside a rival with a right turn marked 150 m ahead](docs/screenshots/race.jpg)
+
+| Mini · Desktop GP | Mountain biking · Fir Ridge | Flight · Cloud Gates |
+| --- | --- | --- |
+| ![Toy cars racing between stacks of books toward a ruler ramp](docs/screenshots/mini.jpg) | ![Riders descending a forest trail lined with orange tape](docs/screenshots/mtb.jpg) | ![FALCON F4 flying low over the river toward the first gate](docs/screenshots/flight.jpg) |
 
 | Main menu | Stage selection | Garage |
 | --- | --- | --- |
-| ![Pine Ridge and the FALCON R4](docs/screenshots/menu.jpg) | ![Stage catalog](docs/screenshots/stages.jpg) | ![Vehicle catalog](docs/screenshots/garage.jpg) |
+| ![Pine Ridge and the BMW M4 on the main menu](docs/screenshots/menu.jpg) | ![Track filters and route previews for Tsukuba and Monza](docs/screenshots/stages.jpg) | ![Liveries, wheel designs and colour options above the car catalog](docs/screenshots/garage.jpg) |
 
-See [screenshot notes](docs/screenshots/README.md) for the original capture details.
+[View all seven screenshots at 1600 × 900](docs/screenshots/README.md)
 
 ## Quick start
 
@@ -46,7 +50,7 @@ Start with the current setup or open **选择玩法** to choose a race or free e
 
 | Driving mode | Content | Driving style |
 | --- | --- | --- |
-| Classic racing / 经典竞速 | 27 routes, 91 car models and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
+| Classic racing / 经典竞速 | 27 routes, 109 car models (160 garage entries including variants) and 5 motorcycles | Manual steering, drifting, nitro and terrain-driven jumps |
 | Mini / Mini 模式 | Desktop GP (2.23 km) and Home GP (6.37 km) · cars, motorcycles and off-roaders | Choose a map under **选择 Mini 地图**. Jump over rulers and race through book tunnels on the desk, or start in the study, drive under both beds, loop through the balcony, dining area and kitchen, then return beneath the desk. Press C once from chase view for overhead and twice for the angled view. Mini remembers your map, vehicle and camera, with separate course records. |
 | Mountain biking / 山地自行车 | 6 trails, 22 bicycles | Six-rider downhill race with pedalling, tucking, braking and jumps |
 | Longboard downhill / 长板速降 | 8 downhill routes and 6 boards | Gravity, nitro, tucking, foot braking and slides |
