@@ -7,7 +7,7 @@ import { getStage } from '../src/content/stages.ts';
 import { MOUNTAIN } from '../src/content/free-roam.ts';
 import { BLOCK_INSET, CITIES } from '../src/content/city-maps.ts';
 import { getVehicle, roadSpec, vehicleClearance } from '../src/content/vehicles.ts';
-import { BodyDamage } from '../src/simulation/body-damage.ts';
+import { BodyDamage, impactLoss } from '../src/simulation/body-damage.ts';
 import { mountainRock } from '../src/simulation/mountain.ts';
 import { Race, idleControls } from '../src/simulation/race.ts';
 import { updateScrapes, vehicleScrapes } from '../src/simulation/scrapes.ts';
@@ -108,6 +108,25 @@ test('reversing into a city block damages the tail, following the same car but n
   const replacement = new Race(track, getVehicle('p911'));
   replacement.continueFreeRoam(race);
   assert.equal(replacement.damage.get('player'), undefined);
+});
+
+test('extra car durability softens dents and delays hardware and engine failure for both drivers', () => {
+  const damage = new BodyDamage();
+  const base = Math.sqrt(car.durability);
+  for (const id of ['player','rival']) {
+    damage.wall(id,car,0,12,0,-1);
+    assert.ok(damage.get(id)![0].strength < .12+(12-2.5)/(22*base));
+    damage.wall(id,car,1,24*base,0,-1);
+    assert.equal(damage.get(id)![0].fracture,undefined);
+    assert.equal(damage.engine(id),undefined);
+    damage.wall(id,car,2,25*base,0,-1);
+    assert.ok(damage.get(id)![0].fracture);
+    assert.equal(damage.engine(id)?.sites[0].level,1);
+  }
+  const oldLoss = (20-2.5)*.7/car.durability;
+  assert.ok(Math.abs(impactLoss(car,20)/oldLoss-1/1.12)<1e-8);
+  const bike = getVehicle('apex');
+  assert.equal(impactLoss(bike,20),(20-2.5)*.7/bike.durability);
 });
 
 test('repeated contacts are debounced, separate blows accumulate and saturate', () => {

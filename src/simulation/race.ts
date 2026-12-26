@@ -20,7 +20,7 @@ import { LongboardMotion, pickBrake, pickFinishTrick, sampleRailBalance, type Fi
 import { DownhillTraffic, FALL_SECONDS, updateRailBrush } from './downhill-traffic';
 import { GRAVITY, VerticalMotion } from './vertical-motion';
 import { moveWithinTrack, railLimit } from './track-collision';
-import { BodyDamage } from './body-damage';
+import { BodyDamage, effectiveDurability, impactLoss } from './body-damage';
 import { updateScrapes, vehicleScrapes, type Scrape } from './scrapes';
 import { mayHaveContact, observeVehicleContacts, resolveVehicleCollisions, type CollisionResult, type VehicleMovement } from './vehicle-collision';
 import { RaceGhost } from './ghost';
@@ -605,7 +605,7 @@ export class Race {
     if (this.damage.hasEngineDamage) {
       const time = this.elapsed + (this.groundFinish ? FINISH_COAST_SECONDS - this.finishCoastRemaining : 0);
       const impact = this.damage.advance(time,this);
-      if (impact) this.integrity = Math.max(0,this.integrity-Math.min(30,(impact-2.5)*.7/this.vehicle.durability));
+      if (impact) this.integrity = Math.max(0, this.integrity - impactLoss(this.vehicle, impact));
       if (this.damage.engine('player')?.blast) {
         this.integrity = 0;
         this.feedback.engineLoad = 0;
@@ -982,7 +982,7 @@ export class Race {
         const speedLoss = 1 - Math.exp(-dt * drag);
         this.speed *= 1 - speedLoss * COLLISION_SPEED_LOSS_SCALE;
       }
-      this.integrity = Math.max(0, this.integrity - dt * (0.8 + collision.impactSpeed * 0.2) / this.vehicle.durability);
+      this.integrity = Math.max(0, this.integrity - dt * (0.8 + collision.impactSpeed * 0.2) / effectiveDurability(this.vehicle));
       vx = collision.vx; vz = collision.vz;
     }
     this.distance = road.distance; this.lane = road.lane;
@@ -1009,7 +1009,7 @@ export class Race {
     if (!this.airborne && offroadAmount > 0) {
       const drag = this.isMTB ? .06 : Math.abs(this.lane) > this.track.shoulderEdge ? 1.1 : .45;
       this.speed *= Math.exp(-dt * drag * this.vehicle.offroadDrag * offroadAmount);
-      this.integrity = Math.max(0, this.integrity - dt * 0.8 * speedRatio * offroadAmount / this.vehicle.durability);
+      this.integrity = Math.max(0, this.integrity - dt * 0.8 * speedRatio * offroadAmount / effectiveDurability(this.vehicle));
     }
     this.peakSpeed = Math.max(this.peakSpeed, Math.abs(this.speed) * 3.6);
     this.resolveTraffic(before, dt, startTime, collision.correctedStart, approachSpeed);
@@ -1278,7 +1278,7 @@ export class Race {
           if (this.isMTB) this.speed = Math.min(this.speed, this.vehicle.topSpeed / 3.6);
           if (Math.abs(this.speed) > 0.001) this.travelHeading = Math.atan2(-body.vx * direction, -body.vz * direction);
           this.lateralVelocity = body.vx * road.rx + body.vz * road.rz;
-          this.integrity = Math.max(0, this.integrity - Math.min(30, Math.max(0, body.impact - 2.5) * 0.7 / this.vehicle.durability));
+          this.integrity = Math.max(0, this.integrity - impactLoss(this.vehicle, body.impact));
         }
         continue;
       }

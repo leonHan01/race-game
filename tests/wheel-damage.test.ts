@@ -72,6 +72,9 @@ test('staggered rear wheels and the extra axle use their own dimensions', () => 
   assert.equal(damage.wheels('gt')?.wheels[3]?.radius,rear.radius);
   const truck = getVehicle('behemoth'), rig = truck.suspension!;
   damage.hit('truck',truck,0,70,-rig.halfTrack,rig.radius,rig.middleAxleZ!,-1,0);
+  const damaged = damage.wheels('truck')!.wheels[4]!;
+  assert.ok(damaged.collapsed && !damaged.lost);
+  damage.hit('truck',truck,1,78,-rig.halfTrack,rig.radius,rig.middleAxleZ!,-1,0);
   const state = damage.wheels('truck')!;
   assert.equal(state.wheels.length,6);
   assert.ok(state.wheels[4]?.lost && state.wheels.filter(Boolean).length === 1);

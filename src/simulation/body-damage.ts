@@ -30,6 +30,16 @@ export interface Dent extends BodyStrike {
 const threshold = 2.5;
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(max, x));
 
+// Keep the relative ratings of each model. Integrity loss scales with
+// energy, while panel and component thresholds use impact speed.
+export function effectiveDurability(vehicle: VehicleDefinition) {
+  return vehicle.mode === 'car' ? vehicle.durability * 1.12 : vehicle.durability;
+}
+
+export function impactLoss(vehicle: VehicleDefinition, speed: number) {
+  return Math.min(30, Math.max(0, speed - threshold) * .7 / effectiveDurability(vehicle));
+}
+
 /** Entries belong to race participants, even when two drivers use the same model.
  * Replace the list only for a visible change so renderers can skip unchanged cars. */
 export class BodyDamage {
@@ -118,7 +128,7 @@ export class BodyDamage {
   hit(id: string, vehicle: VehicleDefinition, time: number, speed: number,
     x: number, y: number, z: number, nx: number, nz: number, slide = 0, cause?: BodyStrike['cause']) {
     if (vehicle.mode !== 'car' || (speed <= threshold && slide < 4)) return;
-    const resistance = Math.sqrt(vehicle.durability);
+    const resistance = Math.sqrt(effectiveDurability(vehicle));
     // Evaluate the actual contact even if a neighbouring dent is saturated.
     if (speed >= 18 * resistance) {
       const hit = {x,y,z,nx,nz,time,cause};

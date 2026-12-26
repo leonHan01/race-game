@@ -75,7 +75,7 @@ test('rear engine, yaw, drift and nose versus tail determine which car ignites',
 
 test('a three-car chain waits for each new fire and never detonates a wreck again', () => {
   const {rival,tick,damage} = setup(1);
-  const b = rival(0,2.5), c = rival(1,5);
+  const b = rival(0,2.5), c = rival(1,4.75);
   tick(6);
   assert.equal(damage.engine(b.id)!.critical!.at,12);
   tick(11.99);
@@ -90,6 +90,18 @@ test('a three-car chain waits for each new fire and never detonates a wreck agai
     assert.equal(damage.get(id)!.filter(d => d.blast).length,1);
     assert.equal(damage.engine(id)!.output,0);
   }
+});
+
+test('a slightly larger gap keeps the same secondary fire below the detonation threshold', () => {
+  const {rival,tick,damage} = setup(1);
+  rival(0,2.5);
+  const c = rival(1,5);
+  tick(6);
+  tick(12);
+  assert.ok(damage.engine(c.id)?.burning);
+  assert.equal(damage.engine(c.id)?.critical,undefined);
+  tick(20);
+  assert.equal(damage.engine(c.id)?.blast,undefined);
 });
 
 test('a flying metal shard strikes the first body on its swept trajectory, then deflects', () => {
@@ -213,20 +225,20 @@ test('low-detail shard and large door follow the physics step even across camera
 
 test('a torn bumper can start a new critical fire when a moving car reaches it after a weaker wave', () => {
   const {rival,damage,tick} = setup(-1);
-  const target = rival(0,7,-3.25,Math.PI/2);
+  const target = rival(0,6.2,-3,Math.PI/2);
   tick(6);
   const burst = damage.engine('player')!.blast!.burst!;
   const bumper = burst.fragments.find(f => f.part === 'bumper')!;
   assert.ok(bumper && !burst.fragments.some(f => f.part === 'hood'));
-  tick(6.1);
+  tick(6.07);
   assert.ok(!damage.engine(target.id)?.burning);
-  target.position.x = bounds.nose+2.24;
-  tick(6.14);
+  target.position.x = bounds.nose+1.86;
+  tick(6.1);
   assert.ok(bumper.spent);
   const fire = damage.engine(target.id)!.critical!;
   assert.equal(fire.origin.hit.cause,'fragment');
   assert.equal(fire.origin.hit.z,-bounds.nose);
-  assert.ok(fire.at > 12.1 && fire.at <= 12.14);
+  assert.ok(fire.at > 12.07 && fire.at <= 12.1);
   tick(fire.at);
   assert.ok(damage.engine(target.id)?.blast);
 });
