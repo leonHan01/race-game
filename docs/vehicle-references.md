@@ -42,7 +42,6 @@ GT-R 与 Racing Zero 的侧面由两条曲线分别控制。先用 `crown` 拉�
 | model3 | 2224 | 2089 | [tesla.com](https://www.tesla.com/ownersmanual/model3/en_eu/Owners_Manual.pdf#page=213) |
 | a6l | 2262 | 2110 | [auto-data.net](https://www.auto-data.net/en/audi-a6l-limousine-c8-55-tfsi-340hp-quattro-s-tronic-37202) |
 | a7 | 2284 | 2118 | [uploads.audi-mediacenter.com](https://uploads.audi-mediacenter.com/system/production/car_motorizations/1198/file_en/180c57c92fcb9805a4951e8a12c4b777de55c0db/eTD-Audi-A7-Sportback-45-TDI-quattro-S_tronic-180kW-MHEV_240906.pdf?1725886548=&disposition=attachment#page=2) |
-| g6 | 2296 | 2175 | [evkx.net](https://evkx.net/models/xpeng/g6/g6_rwd_standard_range/specifications) |
 | su7 | 2339 | 2110 | [evkx.net](https://evkx.net/models/xiaomi/su7/su7/specifications/) |
 | g63 | 2353 | 2187 | [static.oneweb.mercedes-benz.com](https://static.oneweb.mercedes-benz.com/css-oom-assets/en-bd/pdf/mercedes-g-class-suv-2023-june-463-comand-owners-manual-1.pdf#page=623) |
 | a3sport | 2124 | 1984 | [media.audi.com](https://media.audi.com/is/content/audi/country/uk/en/models/asset/dimensions/A3%20Sportback.pdf#page=1) |
@@ -81,9 +80,7 @@ GT-R 与 Racing Zero 的侧面由两条曲线分别控制。先用 `crown` 拉�
 | **mjx10306** | [MJX 10306 福特野马 Shelby GT500](https://www.imexrc.com/collections/1-10th-scale-bashers/products/mjx-hyper-go-10306-1-10-ford-mustang-shelby-gt500-brushless-rc-drift-car) | [2720](../src/content/electric.json) | [模型前 512×432](../public/showroom/mjx10306-f.webp) | [模型侧 768×464](../public/showroom/mjx10306-s.webp) | [模型后 512×432](../public/showroom/mjx10306-r.webp) | 游戏轴距与模型渲染，另见[俯视图](../public/showroom/mjx10306-t.webp)。 |
 | **model3** | Tesla Model 3 Highland | [轴距 2875](https://www.tesla.com/ownersmanual/model3/en_eu/Owners_Manual.pdf#page=213) | [前](https://otomotif.kompas.com/read/2024/05/06/192017015/new-tesla-model-3-highland-hadir-di-indonesia) | [侧](https://www.autocarindia.com/cars/tesla/model-3/images/right-side-view) | [后](https://carfe.tistory.com/entry/%ED%85%8C%EC%8A%AC%EB%9D%BC-%EB%AA%A8%EB%8D%B83-%ED%95%98%EC%9D%B4%EB%9E%9C%EB%93%9C-%EC%8B%A0%ED%98%95-%EC%B6%9C%EC%8B%9C-%EA%B0%80%EA%B2%A9%EC%9D%80-5199%EB%A7%8C%EC%9B%90-%EB%B3%B4%EC%A1%B0%EA%B8%88-%EC%A0%81%EC%9A%A9-%EA%B0%80%EA%B2%A9-4000%EB%A7%8C%EC%9B%90%EB%8C%80) | 无格栅车鼻、弧顶、C 形灯 |
 | **su7** | Xiaomi SU7 | [轴距 3000](https://new-ams.c.mi.com/global/post/881132) | [前](https://www.sayarabay.com/new-cars/xiaomi/su7/images) | [侧](https://www.sayarabay.com/new-cars/xiaomi/su7/images) | [后](https://www.sayarabay.com/new-cars/xiaomi/su7/images) | 翼子板、窗肩、尾灯带 |
-| **g6** | XPeng G6 | [轴距 2890](https://s-cdn.xpeng.com/commoncms/prod/2026-11-11/fa3ed41102d94eb09b552c88e483f4ff.pdf#page=1) | [前](https://strandvejensauto.dk/pdf/car?id=689f59b7cd53062c50e1f989#page=2) | [侧](https://strandvejensauto.dk/pdf/car?id=689f59b7cd53062c50e1f989#page=2) | [后](https://strandvejensauto.dk/pdf/car?id=689f59b7cd53062c50e1f989#page=2) | 分体灯、弧顶、高腰线 |
 | **mega** | Li Auto Mega | [车长 5350](https://ir.lixiang.com/static-files/2fb3ce2e-c59b-42d6-9762-60495b5a4f6d#page=8) | [前](https://www.sohu.com/a/729655844_114596) | [侧](https://www.zigwheels.ph/new-cars/li-auto/mega/images) | [后](https://www.zigwheels.ph/new-cars/li-auto/mega/images) | 前风挡下缘、滑门、后窗宽 |
-| **p7** | 小鹏 P7（第二代） | [轴距 3008](https://carnewschina.com/2025/08/27/all-new-xpeng-p7-started-sales-in-china-at-30730-usd-and-got-10k-orders-in-7-mins/) | [前](https://car2.autoimg.cn/cardfs/product/g34/M05/DA/43/autohomecar__ChxpV2iTT-qAI7NwABVZK9E0FuE673.jpg) | [侧](https://car2.autoimg.cn/cardfs/product/g34/M00/78/E1/autohomecar__ChxpWGiKA7-AE3nKAGIojxaKN5s772.jpg) | [后](https://www.electrive.net/media/2025/05/xpeng-p7-miit-2025-1-1400x933.jpg) | 低鼻、四辐轮圈、贯穿式尾灯及竖向灯条。 |
 | **avatr12** | 阿维塔 12 | [轴距 3020](https://avatregypt.com/pdf/AVATR-12-2027.pdf#page=10) | [前](https://img3.autoimg.cn/chejiahaodfs/g34/M04/56/E4/autohomecar__ChtpWGnaL6mAMGWNAA7G1uMz6lk667.jpg) | [侧](https://image.made-in-china.com/2f0j00lnhoUeSYlckN/Intelligent-Three-Lidar-Rwd-Avatr-12-Electric-Auto-Car.jpg) | [后](https://image.made-in-china.com/2f0j00mMSVeApJyqGa/2024-Electric-Car-Secondhand-Car-Electric-Vehicle-Secondhand-Car-2024-Avatr-12-700km-Used-Vehicles-Electric-Cars.jpg) | 双层日行灯、前翼子板饰条、封闭尾门和分离式尾灯。 |
 | **a6l** | Audi A6L C8 | [轴距 3024](https://www.audichina.cn/content/dam/OneWeb/faw_vw/pdf/2025/a6l_new/A6L_%E8%BD%A6%E5%9E%8B%E6%8A%98%E9%A1%B5.pdf#page=14) | [前](https://www.drom.ru/catalog/audi/a6/g_2019_21204/) | [侧](https://car.ms/en/photos/audi/a6/) | [后](https://www.sohu.com/a/765438133_121444) | 格栅上沿、长后门、尾厢转角 |
 | **a7** | Audi A7 Sportback C8 | [轴距 2926](https://emea-dam.audi.com/adobe/assets/urn%3Aaaid%3Aaem%3Ab9fb8bac-6b3c-4d4c-9daa-16196206a464/original/as/New_A7_Sportback_brochure_2018.pdf#page=77) | [前](https://car.ms/en/photos/audi/a7/) | [侧](https://car.ms/en/photos/audi/a7/) | [后](https://car.ms/en/photos/audi/a7/) | 灯眉、溜背收束、贯穿灯 |
@@ -295,17 +292,17 @@ GT-R 与 Racing Zero 的侧面由两条曲线分别控制。先用 `crown` 拉�
 
 ## 长车头双门跑车
 
-[18 款车的侧视图](previews/longhood.jpg)按原图编号排列。02 和 05 沿用车库的 AMG GT 安全车和 SLS AMG GT3。17 采用 E86 硬顶公路版，与车库中的 Z4 GT3 分开。Supra、Viper、Corvette C7 使用新的公路版 ID。
+[侧视图](previews/longhood.jpg)沿用原图编号。下表列出车库现有的九款长车头双门跑车。
 
-其中 11 款使用 [CC BY 模型](../public/longhood-credits.txt)，[来源清单](../scripts/longhood-sources.json)记录下载地址和校验值。F12 的后翼子板已拆除两侧各三处侧鳃，沿原边界重新补面。Sagaris 换用低尾翼和弧面后窗，并重做门板、前后包围和横向排气。两款车的[曲面处理脚本](../scripts/blender_longhood_panels.py)保留了原始模型的部分造型。Roma 的低多边形车身经过局部细分。Z4 的原作者标题写作 E85 Coupe，本项目按图片中的 E86 硬顶版适配。TZ3、Z8 Coupé 假想版、12Cilindri、Fighter、Viper、907 和 GTX 按侧视图[构建车身](../scripts/longhood-coachwork.mjs)，再在 Blender 中[调整轮廓和灯组](../scripts/blender_longhood_trim.py)。前后造型参考[九款车的多角度照片](longhood-photos.md)。参见[本轮三视图](previews/longhood-nine.jpg)、[前后造型改动对比](previews/longhood-fascia-comparison.jpg)和[上一轮侧视图对比](previews/longhood-detail-comparison.jpg)。画廊采用模型静态投影，尺寸、动力及操控值用于游戏调校。
+其中七款使用 [CC BY 模型](../public/longhood-credits.txt)，[来源清单](../scripts/longhood-sources.json)记录下载地址和校验值。Sagaris 换用低尾翼和弧面后窗，并重做门板、前后包围和横向排气。TZ3 和 Z8 Coupé 假想版按侧视图[构建车身](../scripts/longhood-coachwork.mjs)，再在 Blender 中[调整轮廓和灯组](../scripts/blender_longhood_trim.py)。[多角度照片](longhood-photos.md)保留了建模时的参考资料。
 
-每款车的 [Blender 源文件](../art/longhood/)包含车身、轮组和可单独编辑的 `Coachwork details` 集合。[建模脚本](../scripts/blender_longhood.py)使用米制坐标，车头朝 +Y。编辑后可用以下命令重新导出车身。下面以 Roma 为例，使用 Blender 5.2，预览脚本需能加载 `@napi-rs/canvas`。
+每款车的 [Blender 源文件](../art/longhood/)包含车身、轮组和可单独编辑的 `Coachwork details` 集合。[建模脚本](../scripts/blender_longhood.py)使用米制坐标，车头朝 +Y。编辑后可用以下命令重新导出车身。下面以 Sagaris 为例，使用 Blender 5.2，预览脚本需能加载 `@napi-rs/canvas`。
 
 ```sh
 work=$(mktemp -d)
-blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender_longhood.py -- . "$work" --edit ferrariroma
-node --import tsx scripts/build-longhood.mjs --pack "$work" ferrariroma
-node --import tsx scripts/longhood-previews.mjs ferrariroma
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/blender_longhood.py -- . "$work" --edit sagaris
+node --import tsx scripts/build-longhood.mjs --pack "$work" sagaris
+node --import tsx scripts/longhood-previews.mjs sagaris
 ```
 
 导出时保留车身和细节集合，运行时轮组由[轮毂脚本](../scripts/longhood-wheels.mjs)生成。重新生成全部预览时省略车型 ID，会同时刷新侧视图总览。重建基础网格需要按[适配表](../scripts/longhood-fits.mjs)准备源文件，先运行 `node --import tsx scripts/build-longhood.mjs <源文件目录> <暂存目录> [车型ID ...]`。Blender 命令用暂存目录替换 `.` 且去掉 `--edit` 时会从基础网格重建并覆盖对应的 .blend 文件，手工修改前请保留副本。各步骤跳过满意清单中的车型。
@@ -315,18 +312,9 @@ node --import tsx scripts/longhood-previews.mjs ferrariroma
 | **rxvision** | 马自达 RX-VISION | [2700](../src/content/exotics.json) | [模型前 640×440](../public/showroom/rxvision-f.webp) | [模型侧 980×440](../public/showroom/rxvision-s.webp) | [模型后 640×440](../public/showroom/rxvision-r.webp) |
 | **tz3** | 阿尔法·罗密欧 TZ3 Stradale | [2510](../src/content/exotics.json) | [模型前 640×440](../public/showroom/tz3-f.webp) | [模型侧 980×440](../public/showroom/tz3-s.webp) | [模型后 640×440](../public/showroom/tz3-r.webp) |
 | **z8coupe** | 宝马 Z8 Coupé 假想版 | [2505](../src/content/exotics.json) | [模型前 640×440](../public/showroom/z8coupe-f.webp) | [模型侧 980×440](../public/showroom/z8coupe-s.webp) | [模型后 640×440](../public/showroom/z8coupe-r.webp) |
-| **f12cilindri** | 法拉利 12Cilindri | [2700](../src/content/exotics.json) | [模型前 640×440](../public/showroom/f12cilindri-f.webp) | [模型侧 980×440](../public/showroom/f12cilindri-s.webp) | [模型后 640×440](../public/showroom/f12cilindri-r.webp) |
-| **bristolfighter** | Bristol Fighter | [2750](../src/content/exotics.json) | [模型前 640×440](../public/showroom/bristolfighter-f.webp) | [模型侧 980×440](../public/showroom/bristolfighter-s.webp) | [模型后 640×440](../public/showroom/bristolfighter-r.webp) |
 | **supraa90** | 丰田 GR Supra A90 | [2470](../src/content/exotics.json) | [模型前 640×440](../public/showroom/supraa90-f.webp) | [模型侧 980×440](../public/showroom/supraa90-s.webp) | [模型后 640×440](../public/showroom/supraa90-r.webp) |
-| **f12berlinetta** | 法拉利 F12berlinetta | [2720](../src/content/exotics.json) | [模型前 640×440](../public/showroom/f12berlinetta-f.webp) | [模型侧 980×440](../public/showroom/f12berlinetta-s.webp) | [模型后 640×440](../public/showroom/f12berlinetta-r.webp) |
-| **vipergts** | 道奇 Viper GTS | [2510](../src/content/exotics.json) | [模型前 640×440](../public/showroom/vipergts-f.webp) | [模型侧 980×440](../public/showroom/vipergts-s.webp) | [模型后 640×440](../public/showroom/vipergts-r.webp) |
-| **peugeot907** | 标致 907 | [2500](../src/content/exotics.json) | [模型前 640×440](../public/showroom/peugeot907-f.webp) | [模型侧 980×440](../public/showroom/peugeot907-s.webp) | [模型后 640×440](../public/showroom/peugeot907-r.webp) |
 | **sagaris** | TVR Sagaris | [2361](../src/content/exotics.json) | [模型前 640×440](../public/showroom/sagaris-f.webp) | [模型侧 980×440](../public/showroom/sagaris-s.webp) | [模型后 640×440](../public/showroom/sagaris-r.webp) |
-| **ferrariroma** | 法拉利 Roma | [2670](../src/content/exotics.json) | [模型前 640×440](../public/showroom/ferrariroma-f.webp) | [模型侧 980×440](../public/showroom/ferrariroma-s.webp) | [模型后 640×440](../public/showroom/ferrariroma-r.webp) |
 | **db7zagato** | 阿斯顿·马丁 DB7 Zagato | [2531](../src/content/exotics.json) | [模型前 640×440](../public/showroom/db7zagato-f.webp) | [模型侧 980×440](../public/showroom/db7zagato-s.webp) | [模型后 640×440](../public/showroom/db7zagato-r.webp) |
-| **devongtx** | Devon GTX | [2510](../src/content/exotics.json) | [模型前 640×440](../public/showroom/devongtx-f.webp) | [模型侧 980×440](../public/showroom/devongtx-s.webp) | [模型后 640×440](../public/showroom/devongtx-r.webp) |
 | **one77** | 阿斯顿·马丁 One-77 | [2791](../src/content/exotics.json) | [模型前 640×440](../public/showroom/one77-f.webp) | [模型侧 980×440](../public/showroom/one77-s.webp) | [模型后 640×440](../public/showroom/one77-r.webp) |
-| **z4e86** | 宝马 Z4 M Coupé E86 | [2497](../src/content/exotics.json) | [模型前 640×440](../public/showroom/z4e86-f.webp) | [模型侧 980×440](../public/showroom/z4e86-s.webp) | [模型后 640×440](../public/showroom/z4e86-r.webp) |
 | **alfa8c** | 阿尔法·罗密欧 8C Competizione | [2646](../src/content/exotics.json) | [模型前 640×440](../public/showroom/alfa8c-f.webp) | [模型侧 980×440](../public/showroom/alfa8c-s.webp) | [模型后 640×440](../public/showroom/alfa8c-r.webp) |
-| **slrmclaren** | 奔驰 SLR McLaren | [2700](../src/content/exotics.json) | [模型前 640×440](../public/showroom/slrmclaren-f.webp) | [模型侧 980×440](../public/showroom/slrmclaren-s.webp) | [模型后 640×440](../public/showroom/slrmclaren-r.webp) |
 | **corvettec7** | 雪佛兰 Corvette C7 Stingray | [2710](../src/content/exotics.json) | [模型前 640×440](../public/showroom/corvettec7-f.webp) | [模型侧 980×440](../public/showroom/corvettec7-s.webp) | [模型后 640×440](../public/showroom/corvettec7-r.webp) |

@@ -11,9 +11,9 @@ import { showroomSource } from '../src/ui/showroom-source.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 
 const models = [
-  'rxvision', 'tz3', 'z8coupe', 'f12cilindri', 'bristolfighter', 'supraa90',
-  'f12berlinetta', 'vipergts', 'peugeot907', 'sagaris', 'ferrariroma', 'db7zagato',
-  'devongtx', 'one77', 'z4e86', 'alfa8c', 'slrmclaren', 'corvettec7',
+  'rxvision', 'tz3', 'z8coupe', 'supraa90',
+  'sagaris', 'db7zagato',
+  'one77', 'alfa8c', 'corvettec7',
 ];
 const credits = readFileSync(new URL('../public/longhood-credits.txt', import.meta.url), 'utf8');
 // A material can exist in an export and still be buried under the bumper.
@@ -21,19 +21,10 @@ const credits = readFileSync(new URL('../public/longhood-credits.txt', import.me
 const rearLenses: Record<string, [number, number, string]> = {
   tz3: [.686, .705, 'Brake'],
   z8coupe: [.569, .645, 'Garnet lens'],
-  f12cilindri: [.619, .746, 'Garnet lens'],
-  bristolfighter: [.661, .627, 'Brake'],
-  vipergts: [.622, .632, 'Brake'],
-  peugeot907: [.495, .693, 'Brake'],
-  devongtx: [.656, .675, 'Brake'],
   sagaris: [.606, .581, 'Brake'],
-  f12berlinetta: [.63, .83, 'Brake'],
 };
 
-test('long-hood road cars keep separate identities from racers and off-road namesakes', () => {
-  assert.equal(getVehicle('viper').name, 'VIPER SX');
-  assert.match(getVehicle('vipergts').name, /道奇 Viper/);
-  assert.notEqual(roadAssetPath(getVehicle('z4e86')), roadAssetPath(getVehicle('z4gt3')));
+test('long-hood road cars keep unique garage and showroom entries', () => {
   for (const id of models) {
     const car = getVehicle(id);
     assert.equal(car.id, id);
@@ -91,13 +82,6 @@ for (const id of models) test(id + ' has matching body dimensions, glass, lights
       for (const sign of [-1,1]) {
         const p = surface(new T.Vector3(sign*x,h,3), new T.Vector3(0,0,-1), material);
         assert.ok(p.z > spec.halfBase);
-      }
-    }
-    if (id === 'f12berlinetta') {
-      // Probe all six former tdf vents. A hit on the opposite panel would hide a hole.
-      for (const sign of [-1, 1]) for (const z of [1.32, 1.47, 1.60]) {
-        const p = surface(new T.Vector3(sign*1.5,.875,z), new T.Vector3(-sign,0,0), 'Paint_' + id);
-        assert.ok(sign*p.x > .82);
       }
     }
     if (id === 'sagaris') {

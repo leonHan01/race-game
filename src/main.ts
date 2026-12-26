@@ -287,6 +287,10 @@ ui.onAction = (action, mode) => {
 };
 ui.onSetting = key => {
   dirty = true;
+  if (key === 'vehicleDamage') {
+    race.setVehicleDamage(settings.vehicleDamage);
+    return;
+  }
   if (key === 'miniCamera' || key === 'longboardCamera' || key === 'vehicleCamera') {
     view?.cancelCameraReturn();
     input.endOrbitDrag();

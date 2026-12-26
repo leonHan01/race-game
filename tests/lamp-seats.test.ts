@@ -109,8 +109,8 @@ test('paint on both wings stays within the local recess allowance at lamp corner
     ['p1', 766, 508, -1998, 4], ['p1', 809, 738, 1802, 6],
     ['veyron', 851, 607, -1815, 5], ['p911', 774, 577, -1864, 10],
     ['gtr', 792, 672, -1980, 3], ['r35zero', 792, 672, -1980, 3],
-    ['m4', 730, 710, -1980, 3], ['g6', 811, 843, -1960, 8],
-    ['p7', 835, 664, -2057, 6], ['huracan', 841, 519, -1931, 6],
+    ['m4', 730, 710, -1980, 3],
+    ['huracan', 841, 519, -1931, 6],
     ['gt3rs', 778, 491, -1887, 4], ['gt3rsakura', 874, 500, -1906, 2],
     ['m4clubsport', 880, 740, -1860, 14],
     ['model3', 778, 696, -1918, 14], ['mega', 835, 747, -2239, 10],
@@ -159,7 +159,6 @@ test('lamp shoulders fair into both wings across vertical and diagonal sections'
     ['jetv8', 880,557,-2107, 0,75, 8],
     ['laurel', 785,510,-1721, 75,0, 7],
     ['p911', 817,643,1790, 75,0, 10],
-    ['g6', 765,1156,2038, 75,0, 8],
     ['model3', 780,701,-1928, 55,-55, 12],
     ['su7', 789,755,-2093, 75,0, 6],
     ['mega', 835,750,-2248, 0,75, 13],
@@ -210,8 +209,6 @@ test('lower lamp edges blend into the bumper on both sides at bumper height', as
     ['model3', 798,622,-1982, 48,-48, 8],
     ['model3', 660,481,2267, 0,68, 9],
     ['su7', 708,644,2377, 0,68, 8],
-    ['g6', 921,543,-1925, 0,68, 3],
-    ['p7', 659,559,2427, 48,-48, 10],
     ['a7', 944,541,-1838, 48,-48, 6],
     ['a7', 685,622,2400, 0,68, 7],
     ['m4', 690,590,2320, 0,68, 10],
@@ -291,7 +288,6 @@ test('bumper returns stay fair across neighbouring strips on both sides of the c
   // shading normals. The oblique rear view also covers the 458 lamp shoulder.
   const bands = [
     ['p911',799,308,-1911,3.5,.46,true],
-    ['p7',725,567,2409,.24,.08,true],
     ['f458',776,866,1935,1.26,.85,false],
     ['oryx',820,771,-1986,1,.39,false],
   ] as const;

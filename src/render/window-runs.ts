@@ -15,8 +15,6 @@ const windowRuns: Record<string, { post: Run; quarter?: Run; leading?: Run }> = 
   huayra: { post: [-.13,.311] }, m570s: { post: [.137,.16] },
   m4: { post: [0,.633] }, m4clubsport: { post: [0,.633] },
   model3: { post: [.34,.08], quarter: [.15,1.083] },
-  g6: { post: [.193,.059], quarter: [.058,1.086] },
-  p7: { post: [.15,.178], quarter: [-.23,1.266] },
   mega: { post: [.098,-.163], quarter: [-.042,1.01], leading: [.43,-1.385] },
   morgangt3: { post: [.35,.67] },
   su7: { post: [.24,.148], quarter: [-.24,1.325] },
@@ -45,7 +43,7 @@ const windowRuns: Record<string, { post: Run; quarter?: Run; leading?: Run }> = 
 // On these bodies the side pane extends above a wheel arch. Applying
 // the door skin's wheel-clearance limit leaves a sliver on the chassis.
 const extendedFront = new Set([
-  'g6','f458','quartz','spire','huracan','f296','senna','hevo2',
+  'f458','quartz','spire','huracan','f296','senna','hevo2',
   'jaguarsv','m720gt3',
   'scg003c','f488gt3',
 ]);

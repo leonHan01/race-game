@@ -241,6 +241,27 @@ test('endurance recordings stay bounded while preserving the start, finish and r
   assert.ok(run.frames.some(frame => frame.boosting), 'downsampling retains short boost events');
 });
 
+test('offscreen car ghosts skip poses and reappear at the current replay time', () => {
+  const race = new Race(shortTrack(), getVehicle('relay'));
+  const run = finishRun(race);
+  race.start(); race.phase = 'racing'; race.ghost.setReplays([run]);
+  const view = new GhostVehicle(race.vehicle);
+  const camera = new THREE.PerspectiveCamera(60, 1, .1, 200);
+  const front = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  const behind = new THREE.Frustum().setFromProjectionMatrix(
+    camera.projectionMatrix.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI)));
+  try {
+    view.update(race, 1, race.position, false, front);
+    assert.equal(view.group.position.z, -30);
+    view.update(race, 1.5, race.position, false, behind);
+    assert.equal(view.group.visible, false);
+    assert.equal(view.group.position.z, -30);
+    view.update(race, 2, race.position, false, front);
+    assert.equal(view.group.visible, true);
+    assert.equal(view.group.position.z, -60);
+  } finally { disposeObject(view.group); }
+});
+
 test('car and bike ghosts use translucent isolated materials and follow recorded poses', () => {
   const bikes = VEHICLES.filter(vehicle => vehicle.mode === 'motorcycle');
   for (const vehicle of [getVehicle('relay'), ...bikes]) {

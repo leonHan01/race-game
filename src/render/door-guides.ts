@@ -9,7 +9,7 @@ function register(models: string, ...sizes: number[]) {
 }
 register('a6l',245,246);
 register('a7 su7',390,392);
-register('model3 g6 mega p7 su7ultra',165);
+register('model3 mega su7ultra',165);
 register('amggt amggt3 aventador f40 jesko jeskoabsolut p1 veyron m4gt3 m4gaha nismogt3',52,56,72);
 register('a3sport bentleygt3 f296 hevo2 huracan m720gt3 mustanggt3 rcfgt3 senna vantagegt3 z06gt3 z4gt3',52);
 register('b6gt3 c7gt3r exigegt3 f488gt3 grgt3 kz1r mcgt3 morgangt3 rs01 scg003c slsgt3 tlxgt venturigt3 vipergt3r xkrgt3',68,100);

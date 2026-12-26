@@ -177,7 +177,8 @@ test('paused contacts and rescue jumps do not create connecting tyre marks', () 
 test('a missing rear tyre leaves no skid trail even when its axle is loaded', () => {
   const {race,controls,geometry,step} = carFixture();
   const damage = new BodyDamage();
-  damage.wall('player',getVehicle('m4'),0,65,.6,.8);
+  damage.wall('player',getVehicle('m4'),0,72,.6,.8);
+  assert.ok(damage.wheels('player')?.wheels[3]?.lost);
   Object.assign(race,{damage});
   controls.brake = true;
   step(0); step(-1);

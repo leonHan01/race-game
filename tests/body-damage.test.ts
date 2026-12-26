@@ -79,6 +79,75 @@ test('rail impact follows the yawed front corner on either side and survives res
   }
 });
 
+test('disabling vehicle damage repairs the whole field and cancels pending fires without restarting', () => {
+  const race = new Race(straight, car);
+  race.phase = 'paused';
+  race.elapsed = 12;
+  race.integrity = 40;
+  const strike = (id: string) => {
+    race.damage.wall(id, car, race.elapsed, 80, 0, -1);
+    race.damage.hit(id, car, race.elapsed, 80, spec.halfTrack, spec.radius, -spec.halfBase, 1, 0);
+  };
+  for (const id of ['player', 'rival']) {
+    strike(id);
+    assert.ok(race.damage.engine(id)?.critical && race.damage.wheels(id));
+  }
+  race.setVehicleDamage(false);
+  assert.equal(race.integrity, 100);
+  assert.equal(race.elapsed, 12);
+  assert.equal(race.phase, 'paused');
+  for (const id of ['player', 'rival']) {
+    strike(id);
+    assert.equal(race.damage.get(id), undefined);
+    assert.equal(race.damage.wheels(id), undefined);
+    assert.equal(race.damage.engine(id), undefined);
+  }
+  race.setVehicleDamage(true);
+  race.damage.advance(25, race);
+  assert.equal(race.damage.get('player'), undefined);
+  strike('player');
+  assert.ok(race.damage.engine('player')?.critical);
+});
+
+test('vehicle damage stays off across resets, rail strikes and free roam changes', () => {
+  const race = new Race(straight, car);
+  race.applyDrivingSettings({ difficulty: 'medium', autoThrottle: false, vehicleDamage: false });
+  race.reset();
+  race.phase = 'racing';
+  const yaw = -.45;
+  race.placeOnTrack(100, straight.boundaryEdge - railFootprint(car, yaw, 1).extent - .02, yaw);
+  race.speed = 30;
+  race.update(1/60, idleControls());
+  assert.ok(race.railImpact > 0 && race.speed < 30);
+  assert.equal(race.integrity, 100);
+  assert.equal(race.damage.get('player'), undefined);
+
+  const city = new Race(new Track(getStage('hikari')), car);
+  city.setVehicleDamage(false);
+  const next = new Race(new Track(getStage('gotham')), car);
+  next.continueFreeRoam(city);
+  next.damage.wall('player', car, 1, 80, 0, -1);
+  assert.equal(next.damage.get('player'), undefined);
+});
+
+test('disabling vehicle damage keeps shoulder drag without wear on cars and motorcycles', () => {
+  for (const vehicle of [car, getVehicle('apex')]) {
+    const drive = (enabled: boolean) => {
+      const race = new Race(straight, vehicle);
+      race.setVehicleDamage(enabled);
+      race.phase = 'racing';
+      race.placeOnTrack(100, straight.roadWidth / 2 + .5);
+      race.speed = 30;
+      race.update(1/60, idleControls());
+      return race;
+    };
+    const normal = drive(true), protectedRace = drive(false);
+    assert.ok(normal.integrity < 100);
+    assert.equal(protectedRace.integrity, 100);
+    assert.equal(protectedRace.speed, normal.speed);
+  }
+});
+
 test('boulder contact records the lateral offset on the truck bumper', () => {
   const truck = getVehicle('scorpion'), rig = truck.suspension!;
   const race = new Race(new Track(MOUNTAIN), truck);
@@ -119,12 +188,14 @@ test('extra car durability softens dents and delays hardware and engine failure 
     damage.wall(id,car,1,24*base,0,-1);
     assert.equal(damage.get(id)![0].fracture,undefined);
     assert.equal(damage.engine(id),undefined);
-    damage.wall(id,car,2,25*base,0,-1);
+    damage.wall(id,car,2,27*base,0,-1);
     assert.ok(damage.get(id)![0].fracture);
+    assert.equal(damage.engine(id),undefined);
+    damage.wall(id,car,3,30*base,0,-1);
     assert.equal(damage.engine(id)?.sites[0].level,1);
   }
   const oldLoss = (20-2.5)*.7/car.durability;
-  assert.ok(Math.abs(impactLoss(car,20)/oldLoss-1/1.12)<1e-8);
+  assert.ok(Math.abs(impactLoss(car,20)/oldLoss-1/1.21)<1e-8);
   const bike = getVehicle('apex');
   assert.equal(impactLoss(bike,20),(20-2.5)*.7/bike.durability);
 });
@@ -586,7 +657,7 @@ test('a swept crossing at a wheel arch breaks only the struck wheel at either tr
   for (const scale of [1,2]) {
     const race = new Race(straight,car);
     resolveVehicleCollisions([
-      movement('ram',-5*scale,-spec.halfBase*scale,95,0,-Math.PI/2,scale),
+      movement('ram',-5*scale,-spec.halfBase*scale,115,0,-Math.PI/2,scale),
       movement('player',0,0,0,0,0,scale),
     ],.1,undefined,undefined,vehicleScrapes(race,0));
     const wheels = race.damage.wheels('player')!.wheels;

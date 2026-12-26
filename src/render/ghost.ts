@@ -1,5 +1,5 @@
 import { watchRim } from './rim-blur';
-import { FleetGroup } from './fleet-group';
+import { FleetGroup, groundVehicleInView } from './fleet-group';
 import { applyRollover } from './rollover';
 import { WheelTravel } from './wheel-travel';
 import { fitVehicleToTrack, ROAD_SURFACE_OFFSET } from './road';
@@ -148,6 +148,8 @@ export class GhostVehicle {
     if (this.rider && pose && this.group.visible) {
       this.bounds.center.copy(pose.position);
       this.group.visible = (race.spectating || separation > .45) && (!frustum || frustum.intersectsSphere(this.bounds));
+    } else if (!this.flying && pose && this.group.visible && frustum) {
+      this.group.visible = groundVehicleInView(pose.position, race.track.vehicleScale, 0, frustum);
     }
     if (!this.group.visible || !pose) { this.riderTime = -1; this.wheelTravel?.reset(); this.exhaust?.reset(); return; }
     if (!dt || pose.cut) this.wheelTravel?.reset();

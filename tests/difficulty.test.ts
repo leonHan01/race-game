@@ -5,6 +5,9 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as freeRoam from '../src/content/free-roam.ts';
 import * as helmets from '../src/content/helmets.ts';
+import * as driverHelmet from '../src/content/driver-helmet-choice.ts';
+import * as headlights from '../src/content/headlight-colors.ts';
+import * as rims from '../src/content/rims.ts';
 import * as riderKits from '../src/content/rider-kits.ts';
 import * as landscapes from '../src/content/landscapes.ts';
 import * as difficulties from '../src/content/difficulties.ts';
@@ -26,6 +29,7 @@ const settingsCode = ts.transpileModule(readFileSync(new URL('../src/settings.ts
 function storedSettings(saved: unknown, values = new Map<string, string>()) {
   values.set('dustline-settings', JSON.stringify(saved));
   const imports: Record<string, unknown> = {
+    './content/driver-helmet-choice': driverHelmet, './content/headlight-colors': headlights, './content/rims': rims,
     './content/free-roam': freeRoam,
     './content/shared-wraps': sharedWraps,
     './content/helmets': helmets, './content/rider-kits': riderKits,
@@ -53,6 +57,19 @@ test('downhill style defaults to original, persists, and shares times between st
     const reloaded = storedSettings(JSON.parse(values.get('dustline-settings')!)).module.settings;
     assert.equal(reloaded.downhillStyle, style);
     assert.equal(module.recordKey(reloaded), key);
+  }
+});
+
+test('vehicle damage defaults on for old or invalid preferences and saves both choices', () => {
+  const { module, values } = storedSettings({});
+  assert.equal(module.settings.vehicleDamage, true);
+  assert.equal(storedSettings({ vehicleDamage: 'false' }).module.settings.vehicleDamage, true);
+  for (const enabled of [false, true]) {
+    module.settings.vehicleDamage = enabled;
+    module.saveSettings();
+    const saved = JSON.parse(values.get('dustline-settings')!);
+    assert.equal(saved.vehicleDamage, enabled);
+    assert.equal(storedSettings(saved).module.settings.vehicleDamage, enabled);
   }
 });
 

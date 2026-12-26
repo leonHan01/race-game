@@ -45,7 +45,7 @@ export const RIDER_OUTFITS = {
 };
 export type RiderOutfit = keyof typeof RIDER_OUTFITS;
 export const isRiderOutfit = (id: unknown): id is RiderOutfit => typeof id === 'string' && Object.hasOwn(RIDER_OUTFITS, id);
-const toggles = ['sound', 'voice', 'downhillPaceNotes', 'downhillVoice', 'autoThrottle', 'night', 'rain', 'riderTattoos', 'speedFire', 'showGhosts', 'recordHUD'] as const;
+const toggles = ['sound', 'voice', 'downhillPaceNotes', 'downhillVoice', 'autoThrottle', 'vehicleDamage', 'night', 'rain', 'riderTattoos', 'speedFire', 'showGhosts', 'recordHUD'] as const;
 export const smokeSides = ['left', 'right'] as const;
 export type SmokeSide = typeof smokeSides[number];
 interface SmokeChoice { enabled: boolean; color: string }
@@ -101,6 +101,7 @@ export interface Settings extends Record<ToggleSetting, boolean> {
   language: Language;
   miniStageId?: 'desktop' | 'mini-home'; miniVehicleId?: VehicleId; miniCamera: MiniCamera; driverHelmet: DriverHelmetChoice; rims: RimChoices; rimColors: RimColorChoices; caliperColors: CaliperChoices; headlightColors: HeadlightChoices; spray: PaintChoice; sprayPhoto: boolean; teamWrap: boolean; mixedStageId: StageId; mixedVehicleId: MixedVehicleId; landscape: LandscapeSetting; quality: 'low' | 'standard'; difficulty: Difficulty; aiDifficulty: AIDifficulty; riderOutfit: RiderOutfit; helmetSmoke: Record<'longboard' | 'motorcycle', SmokeSettings>; helmets: Record<'longboard' | 'motorcycle', HelmetChoice>; riderPantsLength: PantsLength; riderPantsColor: PantsColor; livery: number; camera: number; vehicleCamera: FollowCamera; longboardCamera: FollowCamera; stageId: StageId; vehicleId: VehicleId; downhillStyle: DownhillStyle; downhillStageId: StageId; downhillVehicleId: VehicleId; flightStageId: StageId; flightVehicleId: VehicleId; freeStageId: StageId; mountainStageId: StageId; mountainVehicleId: VehicleId; mtbStageId: StageId; mtbVehicleId: VehicleId; mode: RaceMode; eventId: EventId }
 export const settings: Settings = {
+  vehicleDamage: true,
   language: preferredLanguage(undefined, typeof window === 'undefined' ? '' : window.navigator?.language),
   miniCamera: 'follow', driverHelmet: 'auto', rims: {}, rimColors: {}, caliperColors: {}, headlightColors: {}, spray: 'none', sprayPhoto: true, teamWrap: true, mixedStageId: 'pine', mixedVehicleId: DEFAULT_CAR, landscape: 'auto', quality: 'standard', night: false, rain: false, sound: true, voice: true, downhillPaceNotes: false, downhillVoice: false, autoThrottle: false, difficulty: 'medium', aiDifficulty: 'auto', riderOutfit: 'alpine', riderTattoos: true, speedFire: true, showGhosts: true, recordHUD: false, helmetSmoke: { longboard: readSmoke(), motorcycle: readSmoke() }, helmets: { longboard: defaultHelmet, motorcycle: defaultHelmet }, riderPantsLength: 'short', riderPantsColor: 'auto', livery: 0, camera: 0, vehicleCamera: 'follow', longboardCamera: 'follow', stageId: 'pine', vehicleId: DEFAULT_CAR, downhillStyle: 'original', downhillStageId: DOWNHILL_STAGE.id, downhillVehicleId: LONGBOARD.id, flightStageId: FLIGHT_STAGES[0].id, flightVehicleId: 'falcon', freeStageId: 'open-range', mountainStageId: 'granite-pass', mountainVehicleId: 'ibex', mtbStageId: MTB_STAGE.id, mtbVehicleId: MTB.id, mode: 'classic', eventId: 'race' };
 try {

@@ -85,6 +85,32 @@ test('crowns share wind, alpha cutouts and one depth material across cells', () 
   assert.equal(releases, 1);
 });
 
+test('vehicle shadow bindings reuse a stable hierarchy and refresh late mounts and material changes', () => {
+  const vehicle = new THREE.Group(), axle = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  vehicle.add(axle);
+  let visits = 0;
+  const traverse = vehicle.traverse.bind(vehicle);
+  vehicle.traverse = callback => { visits++; traverse(callback); };
+  bindVehicleShadows(vehicle);
+  axle.add(panel);
+  bindVehicleShadows(vehicle);
+  assert.ok(panel.castShadow && panel.receiveShadow);
+  panel.material.transparent = true;
+  bindVehicleShadows(vehicle);
+  assert.ok(!panel.castShadow && !panel.receiveShadow);
+  panel.material.transparent = false;
+  bindVehicleShadows(vehicle);
+  assert.ok(panel.castShadow && panel.receiveShadow);
+  assert.equal(visits, 2);
+  axle.remove(panel);
+  panel.castShadow = false;
+  bindVehicleShadows(vehicle);
+  assert.equal(panel.castShadow, false);
+  assert.equal(visits, 3);
+  disposeObject(panel);
+});
+
 test('quality switch toggles ground shadows, excluding flight and transparent vehicle effects', () => {
   const quality = settings.quality;
   const view = Object.assign(Object.create(RallyRenderer.prototype), {

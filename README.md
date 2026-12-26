@@ -133,8 +133,8 @@ While exploring, press `B`, tap **换车** in the top right, or choose **切换�
 Choose any preset under **选择玩法 → 自由探索**, then open **选择载具**. The shared garage lets you switch between cars, motorcycles, mountain bikes, longboards, off-road vehicles and aircraft. Open **选择地图** to explore any race course or any of the six open worlds with your selected vehicle. Filter by category or search by map name or number. Switching vehicles keeps your map and switching maps keeps your vehicle. Your free exploration map is saved separately from race routes. In cities, follow the road network and use the district picker to change your starting point.
 
 - **Free cycling (自由骑行) and free skating (自由滑行)** work on every map. Press `W` to pedal or push off, steer with `A` / `D` and hold `Shift` to tuck and use unlimited nitro. Hold `F` to pedal standing up on a mountain bike or press `Q` to switch stance on a longboard.
-- **Electric cars** appear first in the car garage for classic racing and ground exploration. [View all six models](docs/electric.md). They use a single forward ratio and a speed-dependent motor sound.
-- [Audi A6L and A7 Sportback](docs/audi.md) follow the six EVs. The A6L has steadier handling and the A7 turns in more quickly.
+- **Electric cars** appear first in the car garage for classic racing and ground exploration. [View electric car examples](docs/electric.md). They use a single forward ratio and a speed-dependent motor sound.
+- [Audi A6L and A7 Sportback](docs/audi.md) follow the EVs. The A6L has steadier handling and the A7 turns in more quickly.
 - [Four sports cars](docs/sports.md) follow the Audis. Choose the BMW M4 for drifting, the Mercedes-AMG GT for fast straights, the Porsche 911 Carrera S for tight turns or the Nissan GT-R R35 for all-wheel-drive launches.
 - [Four mid-engine supercars](docs/sports.md) follow the GT-R. The Ferrari 458 Italia suits controlled slides, the Lamborghini Aventador holds the line on corner exits, the McLaren P1 brakes hard and the Bugatti Veyron excels on straights.
 - [Seven more sports cars and supercars](docs/exotics.md) follow the Veyron. Try the Jesko Absolut on long straights, the Jesko or 918 Spyder on winding roads, and the RX-7 FD for drifting.
@@ -227,9 +227,7 @@ Search for `Velocity` in the 360° showroom to see all seven cars in the [Veloci
 | MJX Ford Mustang Shelby GT500 | AWD electric drift | 287 km/h | 735 | 772 |
 | Tesla Model 3 | RWD electric sedan | 201 km/h | 283 | 420 |
 | Xiaomi SU7 | AWD electric sports sedan | 265 km/h | 673 | 838 |
-| XPENG G6 | AWD electric SUV | 202 km/h | 487 | 660 |
 | Li MEGA | AWD electric MPV | 180 km/h | 544 | 542 |
-| XPENG P7 (second generation) | AWD electric fastback | 230 km/h | 594 | 695 |
 | AVATR 12 | AWD electric grand tourer | 228 km/h | 578 | 650 |
 | Audi A6L | AWD long-wheelbase sedan | 249 km/h | 340 | 500 |
 | Audi A7 Sportback | AWD fastback | 257 km/h | 340 | 510 |

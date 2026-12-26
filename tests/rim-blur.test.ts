@@ -64,6 +64,33 @@ test('rim exposure follows angular speed in either direction, independent of fra
   disposeObject(blur.mesh);
 });
 
+test('rim collection skips unrelated subtrees and follows late, hidden and reparented axles', () => {
+  const { root, frame, blur } = fixture();
+  const body = new THREE.Group(), axle = new THREE.Group(), wheel = new THREE.Group();
+  body.traverseVisible = () => assert.fail('body traversal is independent of wheel count');
+  root.add(body);
+  assert.equal(frame(), 0);
+  watchRim(wheel, .26, .14);
+  axle.add(wheel);
+  root.add(axle);
+  assert.equal(frame(), 0);
+  wheel.rotation.x += 2;
+  assert.equal(frame(), 1);
+  axle.visible = false;
+  wheel.rotation.x += 2;
+  assert.equal(frame(), 0);
+  axle.visible = true;
+  axle.removeFromParent();
+  wheel.rotation.x += 2;
+  assert.equal(frame(), 0);
+  body.add(axle);
+  assert.equal(frame(), 0);
+  wheel.rotation.x += 2;
+  assert.equal(frame(), 1);
+  disposeObject(blur.mesh);
+  disposeObject(root);
+});
+
 test('only visible rim faces contribute to one bounded copy, even near a screen edge', () => {
   const { blur, root, frame, size, camera } = fixture();
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);

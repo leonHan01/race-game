@@ -6,7 +6,7 @@ import { bankDistance, trailOffset } from '../src/simulation/mountain.ts';
 import { marshOffset } from '../src/simulation/mud-flats.ts';
 import { inClimbPark } from '../src/simulation/climb-trails.ts';
 import { trailDistance } from '../src/simulation/free-roam.ts';
-import { freeUnderstory } from '../src/render/free-details.ts';
+import { freeDetails, freeUnderstory } from '../src/render/free-details.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { rockGeometry, understoryMaterial, understoryPatch } from '../src/render/ecology.ts';
 import { getStage } from '../src/content/stages.ts';
@@ -87,6 +87,34 @@ test('understory cards share one atlas and release it when a route has no grass'
     globalThis.Image = image;
     materials.forEach(m => m.dispose());
     disposeObject(sky);
+  }
+});
+
+test('overlapping free-roam cells match a fresh window after travelling across a boundary', () => {
+  for (const stage of [...OFFROAD_STAGES, freeStage(false), freeStage(true)]) {
+    const root = new THREE.Group();
+    const details = freeDetails(root, stage);
+    const grass = stage.flight ? undefined : freeUnderstory(root, stage);
+    const sample = (x: number, z: number, low: boolean) => {
+      details(x, z, low);
+      grass?.(x, z, low);
+      return root.children.map(child => {
+        const mesh = child as THREE.InstancedMesh;
+        return [mesh.position.toArray(), mesh.instanceMatrix.array.slice(0, mesh.count * 16),
+          mesh.count ? mesh.instanceColor!.array.slice(0, mesh.count * 3) : null];
+      });
+    };
+    try {
+      for (const low of [false, true]) {
+        sample(-1, -1, low);
+        const across = sample(1, -1, low);
+        const diagonal = sample(-1, 1, low);
+        sample(1e7, -1e7, low);
+        assert.deepEqual(sample(1, -1, low), across);
+        sample(-1e7, 1e7, low);
+        assert.deepEqual(sample(-1, 1, low), diagonal);
+      }
+    } finally { disposeObject(root); }
   }
 });
 

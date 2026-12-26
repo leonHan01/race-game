@@ -21,7 +21,7 @@ function setup(side = 0, vehicle = front, road = track) {
   race.placeOnTrack(100,0,0);
   for (const car of race.opponents.cars) car.active = false;
   const end = vehicle === rear ? 1 : -1;
-  race.damage.wall('player',vehicle,0,75,side*.6,end*.8);
+  race.damage.wall('player',vehicle,0,82,side*.6,end*.8);
   const site = race.damage.engine('player')!.critical!.origin;
   const rival = (index:number,x:number,z = 0,heading = 0,y = 0) => {
     const car = race.opponents.cars[index];
@@ -45,7 +45,7 @@ test('the near side of each shell receives a single distance-graded pressure hit
     const dent = damage.get(close.id)![0];
     assert.equal(dent.x,-bounds.halfWidth);
     assert.ok(Math.abs(dent.z-site.z)<1e-6 && dent.nx === -1);
-    assert.ok(damage.engine(close.id)?.critical);
+    assert.ok(damage.engine(close.id)?.burning && !damage.engine(close.id)?.critical);
     assert.equal(damage.get(far.id),undefined);
     tick(6.22);
     const first = damage.get(far.id)!;
@@ -74,8 +74,8 @@ test('rear engine, yaw, drift and nose versus tail determine which car ignites',
 });
 
 test('a three-car chain waits for each new fire and never detonates a wreck again', () => {
-  const {rival,tick,damage} = setup(1);
-  const b = rival(0,2.5), c = rival(1,4.75);
+  const {site,rival,tick,damage} = setup(1);
+  const b = rival(0,2.16), c = rival(1,5.7,site.z,Math.PI/2);
   tick(6);
   assert.equal(damage.engine(b.id)!.critical!.at,12);
   tick(11.99);
@@ -93,11 +93,12 @@ test('a three-car chain waits for each new fire and never detonates a wreck agai
 });
 
 test('a slightly larger gap keeps the same secondary fire below the detonation threshold', () => {
-  const {rival,tick,damage} = setup(1);
-  rival(0,2.5);
-  const c = rival(1,5);
+  const {site,rival,tick,damage} = setup(1);
+  rival(0,2.16);
+  const c = rival(1,6.35,site.z,Math.PI/2);
   tick(6);
   tick(12);
+  tick(12.05);
   assert.ok(damage.engine(c.id)?.burning);
   assert.equal(damage.engine(c.id)?.critical,undefined);
   tick(20);
@@ -167,10 +168,10 @@ test('player damage runs in race ticks, with no source replay on pause or restar
   const {race,rival,damage} = setup();
   damage.clear();
   const ai = rival(0,2.6);
-  damage.wall(ai.id,front,0,75,-.6,-.8);
+  damage.wall(ai.id,front,0,82,-.6,-.8);
   race.elapsed = 5.99;
   race.update(.02,idleControls());
-  assert.ok(race.integrity < 100 && damage.engine('player')?.critical);
+  assert.ok(race.integrity < 100 && damage.engine('player')?.burning && !damage.engine('player')?.critical);
   const health = race.integrity, list = damage.get('player');
   const shard = damage.engine(ai.id)!.blast!.burst!.fragments[0];
   const x = shard.motion.x;
@@ -191,7 +192,7 @@ test('spectators, finished cars and inactive entrants are excluded from the blas
   const source = rival(0,2.55), inactive = rival(1,5), done = rival(2,2.5,3);
   inactive.active = false;
   done.finishTime = 5;
-  damage.wall(source.id,front,0,75,-.6,-.8);
+  damage.wall(source.id,front,0,82,-.6,-.8);
   tick(6);
   tick(10);
   for (const id of ['player',inactive.id,done.id]) assert.equal(damage.get(id),undefined);
@@ -223,22 +224,38 @@ test('low-detail shard and large door follow the physics step even across camera
   debris.dispose();
 });
 
-test('a torn bumper can start a new critical fire when a moving car reaches it after a weaker wave', () => {
+test('a bumper following a weaker wave can breach the engine without starting a fire', () => {
   const {rival,damage,tick} = setup(-1);
   const target = rival(0,6.2,-3,Math.PI/2);
   tick(6);
   const burst = damage.engine('player')!.blast!.burst!;
   const bumper = burst.fragments.find(f => f.part === 'bumper')!;
   assert.ok(bumper && !burst.fragments.some(f => f.part === 'hood'));
-  tick(6.07);
+  tick(6.08);
   assert.ok(!damage.engine(target.id)?.burning);
   target.position.x = bounds.nose+1.86;
   tick(6.1);
   assert.ok(bumper.spent);
+  const engine = damage.engine(target.id)!;
+  const breach = engine.sites.find(s => s.hit.cause === 'fragment')!;
+  assert.equal(breach.hit.z,-bounds.nose);
+  assert.equal(breach.level,2);
+  assert.ok(!engine.burning && !engine.critical);
+});
+
+test('a flying bumper can still ignite a separate breach in an already burning vehicle', () => {
+  const {rival,damage,tick} = setup(-1);
+  const target = rival(0,5.8,-3,Math.PI/2);
+  target.vehicle = getVehicle('sagaris');
+  damage.wall(target.id,target.vehicle,0,58,.6,-.8);
+  tick(6);
+  tick(6.08);
+  assert.ok(damage.engine(target.id)?.burning && !damage.engine(target.id)?.critical);
+  target.position.x = railBounds(target.vehicle).nose+1.86;
+  tick(6.1);
   const fire = damage.engine(target.id)!.critical!;
   assert.equal(fire.origin.hit.cause,'fragment');
-  assert.equal(fire.origin.hit.z,-bounds.nose);
-  assert.ok(fire.at > 12.07 && fire.at <= 12.1);
+  assert.ok(fire.at > 12.08 && fire.at <= 12.1);
   tick(fire.at);
   assert.ok(damage.engine(target.id)?.blast);
 });
@@ -247,7 +264,7 @@ test('recovery cannot sweep the player through debris between the old and rescue
   const {race,rival,tick,damage} = setup();
   damage.clear();
   const ai = rival(0,0);
-  damage.wall(ai.id,front,0,75,0,-1);
+  damage.wall(ai.id,front,0,82,0,-1);
   race.position.x = 7;
   race.position.z = ai.position.z-8;
   tick(6);

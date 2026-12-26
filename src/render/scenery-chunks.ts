@@ -2,6 +2,10 @@ import * as THREE from 'three';
 
 const CELL_SIZE = 512;
 const RIDGE_CELL_SIZE = CELL_SIZE * 2;
+const BLOCK_INDICES = 128 * 3;
+// Only fixed surfaces with spatially ordered triangles. Animated vertex
+// shaders and instanced props keep their existing whole-cell bounds.
+const stripLayers = new Set(['rally-terrain', 'rally-road', 'rally-shoulders', 'track-guardrails', 'mountain-cut']);
 type StaticMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
 type InstanceIds = number[] | Uint16Array | Uint32Array;
 interface InstanceChunk { mesh: THREE.InstancedMesh; indices: InstanceIds }
@@ -44,6 +48,51 @@ class StaticChunks extends THREE.Group {
   }
 }
 
+// Keep one contiguous draw and the original index order. A winding road can
+// enter the view twice, so retain everything between the first and last hits.
+function trimDraw(geometry: THREE.BufferGeometry, blocks: THREE.Box3[], frustum: THREE.Frustum) {
+  let first = 0, last = blocks.length - 1;
+  while (first <= last && !frustum.intersectsBox(blocks[first])) first++;
+  if (first > last) {
+    geometry.setDrawRange(0, 0);
+    return;
+  }
+  while (last > first && !frustum.intersectsBox(blocks[last])) last--;
+  const start = first * BLOCK_INDICES;
+  geometry.setDrawRange(start, Math.min((last + 1) * BLOCK_INDICES, geometry.index!.count) - start);
+}
+
+// Static instance transforms are affine. The signs in each matrix row select
+// the two extreme corners on that axis, including mirrored and tilted props.
+function extreme(e: THREE.Matrix4['elements'], i: number, corner: THREE.Vector3, opposite: THREE.Vector3) {
+  const x = e[i], y = e[i + 4], z = e[i + 8];
+  return x * (x < 0 ? opposite.x : corner.x) + y * (y < 0 ? opposite.y : corner.y)
+    + z * (z < 0 ? opposite.z : corner.z) + e[i + 12];
+}
+
+const instanceMatrix = new THREE.Matrix4(), instanceSphere = new THREE.Sphere();
+function measureInstances(mesh: THREE.InstancedMesh) {
+  const geometry = mesh.geometry;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  const box = geometry.boundingBox!;
+  const bounds = (mesh.boundingBox ??= new THREE.Box3()).makeEmpty();
+  const sphere = (mesh.boundingSphere ??= new THREE.Sphere()).makeEmpty();
+  if (box.isEmpty()) return;
+  // Read each placement once for both the spatial index and Three's sphere.
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, instanceMatrix);
+    sphere.union(instanceSphere.copy(geometry.boundingSphere!).applyMatrix4(instanceMatrix));
+    const e = instanceMatrix.elements, { min, max } = bounds;
+    min.x = Math.min(min.x, extreme(e, 0, box.min, box.max));
+    min.y = Math.min(min.y, extreme(e, 1, box.min, box.max));
+    min.z = Math.min(min.z, extreme(e, 2, box.min, box.max));
+    max.x = Math.max(max.x, extreme(e, 0, box.max, box.min));
+    max.y = Math.max(max.y, extreme(e, 1, box.max, box.min));
+    max.z = Math.max(max.z, extreme(e, 2, box.max, box.min));
+  }
+}
+
 /** Split static scenery spatially while sharing materials and vertex buffers.
  * Only indices change, so road seams, terrain normals and texture UVs stay exact. */
 export class SceneryChunks {
@@ -82,7 +131,8 @@ export class SceneryChunks {
     root.updateWorldMatrix(true, true);
     const regions = new Map<string, Region>();
     for (const mesh of meshes) {
-      if (mesh instanceof THREE.InstancedMesh) mesh.computeBoundingSphere();
+      if (mesh instanceof THREE.InstancedMesh) measureInstances(mesh);
+      else if (mesh.parent instanceof StaticChunks) this.measureCell(mesh);
       else if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
       const sphere = (mesh instanceof THREE.InstancedMesh ? mesh.boundingSphere! : mesh.geometry.boundingSphere!).clone().applyMatrix4(mesh.matrixWorld);
       // These chunks and their world-space culling bounds are static together.
@@ -94,7 +144,6 @@ export class SceneryChunks {
       // the actual instance bounds for short-range details at switchbacks.
       let bounds: THREE.Box3 | undefined;
       if (mesh instanceof THREE.InstancedMesh) {
-        mesh.computeBoundingBox();
         bounds = mesh.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
       } else if (mesh.name === 'scenery-cell' || range !== undefined) {
         // Split cells already have bounds. Small effects like spray need
@@ -125,6 +174,33 @@ export class SceneryChunks {
       if (region.entries.length < 4) this.singles.push(...region.entries);
       else this.regions.push(region);
     }
+  }
+
+  private measureCell(mesh: StaticMesh) {
+    // Shared attributes span the whole stage. Measure only this cell's indices,
+    // collecting smaller bounds in the same pass for large ribbons and slopes.
+    const geometry = mesh.geometry, indices = geometry.index!.array;
+    const positions = geometry.getAttribute('position'), point = new THREE.Vector3();
+    const bounds = geometry.boundingBox = new THREE.Box3();
+    const blocks: THREE.Box3[] = [];
+    const split = indices.length >= 4 * BLOCK_INDICES && stripLayers.has(mesh.parent!.name);
+    const stride = split ? BLOCK_INDICES : indices.length;
+    for (let start = 0; start < indices.length; start += stride) {
+      const box = split ? new THREE.Box3() : bounds;
+      const end = Math.min(start + stride, indices.length);
+      for (let i = start; i < end; i++) box.expandByPoint(point.fromBufferAttribute(positions, indices[i]));
+      if (split) {
+        bounds.union(box);
+        blocks.push(box.applyMatrix4(mesh.matrixWorld).expandByScalar(.05));
+      }
+    }
+    geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+    if (!split) return;
+    // The light sees different sections from the camera. Restore the complete
+    // cell after each pass for raycasts, inspection and subsequent frames.
+    mesh.onBeforeRender = () => trimDraw(geometry, blocks, this.frustum);
+    mesh.onBeforeShadow = () => trimDraw(geometry, blocks, this.lastShadow);
+    mesh.onAfterRender = mesh.onAfterShadow = () => geometry.setDrawRange(0, Infinity);
   }
 
   private splitGeometry(source: StaticMesh): StaticMesh[] {
@@ -165,15 +241,10 @@ export class SceneryChunks {
       buffer[bucket.cursor++] = index.getX(i * 3 + 1);
       buffer[bucket.cursor++] = index.getX(i * 3 + 2);
     }
-    const point = new THREE.Vector3();
     return buffers.map(indices => {
       const chunk = new THREE.BufferGeometry();
       for (const [name, attribute] of Object.entries(geometry.attributes)) chunk.setAttribute(name, attribute);
       chunk.setIndex(new THREE.BufferAttribute(indices, 1));
-      // Shared attributes contain the whole stage; bounds must use this chunk's indices.
-      chunk.boundingBox = new THREE.Box3();
-      for (const vertex of indices) chunk.boundingBox.expandByPoint(point.fromBufferAttribute(positions, vertex));
-      chunk.boundingSphere = chunk.boundingBox.getBoundingSphere(new THREE.Sphere());
       const mesh = new THREE.Mesh(chunk, source.material);
       mesh.renderOrder = source.renderOrder; mesh.name = 'scenery-cell';
       return mesh;

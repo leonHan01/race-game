@@ -39,13 +39,6 @@ async function importBody(id,s,add) {
   for(const [i,{g,k}] of parts.entries()) {
     const mat=fit.slots[fit.byIndex?i:k];
     if(!mat||fit.omit?.(i,k))continue;
-    // SLR stores an immediately reversed copy behind every face. Keeping
-    // both during reduction leaves intersecting panels and speckled paint.
-    if(id==='slrmclaren') {
-      const a=g.index.array;
-      assert.equal(a.length%6,0);
-      g.setIndex(new T.BufferAttribute(a.filter((_,j)=>j%6<3),1));
-    }
     const pos=g.attributes.position,n=g.attributes.normal;
     for(let j=0;j<pos.count;j++){
       const x=(pos.getX(j)*scale-fit.x)*sign*s.bodyWidth/(2*fit.width);
@@ -173,15 +166,7 @@ for(const [id,doorFront] of Object.entries(hinges)){
   } else {
     if(fits[id])await importBody(id,s,add);
     else coachwork(id,s,add);
-    if (id === 'z4e86') {
-      // Back the open lower intakes without carrying the donor's full honeycomb mesh.
-      add(new T.BoxGeometry(1.06, .175, .075).translate(0, .272, -1.807), 'Recess');
-      for (const y of [.225, .26, .295, .33]) {
-        add(new T.BoxGeometry(.94, .008, .018).translate(0, y, -1.85), 'Forged');
-      }
-    }
-    // Keep the donor SLR pipes and the Blender transverse outlets unobstructed.
-    if(!fits[id]||['slrmclaren','sagaris','f12berlinetta'].includes(id))hardware({...s,blenderPipes:true},add);
+    if(!fits[id]||id==='sagaris')hardware({...s,blenderPipes:true},add);
     else hardware(s,add);
   }
   const required=[paint,'Tinted glass'];

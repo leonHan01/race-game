@@ -627,7 +627,11 @@ test('original racer badges follow the displayed model and paint, excluding Velo
 
 test('red flags persist per displayed model, coexist with green and can be reviewed and cleared', () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  let record = '["stale-id","brzstars","fordgt","mx5","wrxsti","dune","solar",42]';
+  let record = JSON.stringify([
+    'stale-id','brzstars','fordgt','mx5','wrxsti','dune','solar',42,
+    'f12cilindri','f12berlinetta','ferrariroma','slrmclaren','z4e86','g6','p7',
+    'peugeot907','vipergts','bristolfighter','devongtx',
+  ]);
   let blocked = false;
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     getItem: () => record,

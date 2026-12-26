@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { showroomPaths, showroomModels } from '../src/ui/showroom-catalog.ts';
 
 export const hinges={
-  rxvision:-.42,tz3:-.49,z8coupe:-.52,f12cilindri:-.57,bristolfighter:-.44,supraa90:-.56,
-  f12berlinetta:-.39,vipergts:-.5,peugeot907:-.39,sagaris:-.47,ferrariroma:-.64,db7zagato:-.48,
-  devongtx:-.57,one77:-.66,z4e86:-.36,alfa8c:-.46,slrmclaren:-.31,corvettec7:-.5,
+  rxvision:-.42,tz3:-.49,z8coupe:-.52,supraa90:-.56,
+  sagaris:-.47,db7zagato:-.48,
+  one77:-.66,alfa8c:-.46,corvettec7:-.5,
 };
 export function protectedModel(v) {
   const marks=JSON.parse(readFileSync('showroom-satisfied.json','utf8'));

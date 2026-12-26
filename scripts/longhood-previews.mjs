@@ -9,17 +9,14 @@ import { hinges, protectedModel } from './longhood-models.mjs';
 import { getVehicle, roadAssetPath } from '../src/content/vehicles.ts';
 const { createCanvas } = createRequire(import.meta.url)('@napi-rs/canvas');
 const cars=Object.keys(hinges).map(id=>getVehicle(id));
-const sheet=createCanvas(1500,6*248+92),contact=sheet.getContext('2d');
+const sheet=createCanvas(1500,Math.ceil(cars.length/3)*248+92),contact=sheet.getContext('2d');
 const labels = ['01   Mazda RX-VISION','03   Alfa Romeo TZ3 Stradale','04   BMW Z8 Coupé / Concept',
- '06   Ferrari 12Cilindri','07   Bristol Fighter','08   Toyota GR Supra A90',
- '09   Ferrari F12berlinetta','10   Dodge Viper GTS','11   Peugeot 907',
- '12   TVR Sagaris','13   Ferrari Roma','14   Aston Martin DB7 Zagato',
- '15   Devon GTX','16   Aston Martin One-77','17   BMW Z4 M Coupé E86',
- '18   Alfa Romeo 8C Competizione','19   Mercedes-Benz SLR McLaren','20   Chevrolet Corvette C7'];
+ '08   Toyota GR Supra A90','12   TVR Sagaris','14   Aston Martin DB7 Zagato',
+ '16   Aston Martin One-77','18   Alfa Romeo 8C Competizione','20   Chevrolet Corvette C7'];
 contact.fillStyle='#171c21';contact.fillRect(0,0,sheet.width,sheet.height);
 contact.fillStyle='#f38346';contact.font='bold 32px Helvetica';contact.fillText('DUSTLINE',24,53);
 contact.fillStyle='#e5e7e8';contact.fillText(' /  GRAND TOURING',198,53);
-contact.font='18px Helvetica';contact.fillText('18 COUPÉS    /    SIDE PROFILES',1178,50);
+contact.font='18px Helvetica';contact.fillText(cars.length+' COUPÉS    /    SIDE PROFILES',1178,50);
 
 const selected=process.argv.slice(2).filter(arg=>arg!=='--side');
 for (const [i,car] of cars.entries()) {

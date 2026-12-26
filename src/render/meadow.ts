@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
-import { commitInstances } from './instance-batch';
+import { markInstances } from './instance-batch';
 import { GRASS_FADE_END, growthAt, groundCoverFor } from './ground-cover';
 import { rootPatch } from './ecology';
 import { mapRandom } from './map-details';
@@ -72,22 +72,126 @@ export function meadow(root: THREE.Object3D, stage: StageDefinition, sample: Gro
   const material = new THREE.MeshLambertMaterial({ name: 'foliage', vertexColors: true, side: THREE.DoubleSide });
   material.userData.blades = true;
   const shape = grassBlades(7045);
+  // Bound a tuft around its root, including the wind and sinking in foliageWind.
+  const positions = shape.getAttribute('position');
+  let spread = 0, rise = 0;
+  for (let i = 0; i < positions.count; i++) {
+    spread = Math.max(spread, Math.hypot(positions.getX(i), positions.getZ(i)));
+    rise = Math.max(rise, Math.abs(positions.getY(i)));
+  }
+  spread += .065;
+  rise += .06;
   const span = 12, side = 5, divisions = arid ? 6 : 16;
   const limit = divisions ** 2;
   const cells = Array.from({ length: side * side }, () => {
     const mesh = new THREE.InstancedMesh(shape, material, limit);
     mesh.count = 0;
+    mesh.boundingSphere = new THREE.Sphere();
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(limit * 3), 3);
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh);
-    return { mesh, i: NaN, j: NaN, low: false, count: 0 };
+    // Keep the seeded layout independent of the compact, camera-visible prefix.
+    return {
+      mesh, i: NaN, j: NaN, low: false, count: 0, drawn: 0,
+      matrices: new Float32Array(limit * 16), colors: new Float32Array(limit * 3),
+      radii: new Float32Array(limit), selected: new Uint16Array(limit),
+    };
   });
   const base = new THREE.Color(arid ? '#976638' : golden ? '#8c7730' : wet ? '#466331' : '#48652c');
   const dry = new THREE.Color(arid || golden ? '#dfb766' : '#adab56');
   const tint = new THREE.Color(), slope = new THREE.Vector2(), m = new THREE.Object3D();
   const slot = (n: number) => (n % side + side) % side;
-  let lastX = NaN, lastZ = NaN, previousLow = false;
-  return (x: number, z: number, low: boolean) => {
-    if (x === lastX && z === lastZ && previousLow === low) return;
-    lastX = x; lastZ = z; previousLow = low;
+  type Cell = typeof cells[number];
+  function populate(cell: Cell, i: number, j: number, low: boolean) {
+    const mesh = cell.mesh;
+    cell.i = i; cell.j = j; cell.low = low;
+    mesh.position.set(i * span, 0, j * span);
+    const random = mapRandom(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 38923);
+    let count = 0, bottom = Infinity, top = -Infinity, padding = 0;
+    // Visit every sub-plot once before filling the other three quadrants.
+    // The sparse setting retains a well distributed subset of the same tufts.
+    for (let k = 0; k < (low ? limit / 4 : limit); k++) {
+      const plot = k % (limit / 4), quadrant = Math.floor(k / (limit / 4));
+      const u = (2 * (plot % (divisions / 2)) + (quadrant & 1) + random()) * span / divisions;
+      const v = (2 * Math.floor(plot / (divisions / 2)) + (quadrant >> 1) + random()) * span / divisions;
+      const wx = mesh.position.x + u, wz = mesh.position.z + v;
+      const growth = growthAt(wx,wz);
+      if (random() > .42 + .69 * growth) continue;
+      const y = sample(wx, wz, slope);
+      if (!Number.isFinite(y) || slope.lengthSq() > .78) continue;
+      const size = .63 + .72 * random();
+      const height = (arid ? .56 : wet ? 1.35 : .89) * (.49 + .84 * growth) * (.62 + .68 * random());
+      m.position.set(u, y, v);
+      m.rotation.y = random() * 2 * Math.PI;
+      m.scale.set(size, height, size);
+      m.updateMatrix();
+      rootPatch(m.matrix, slope).toArray(cell.matrices, count * 16);
+      tint.copy(base).lerp(dry, .56 * (1 - growth) + .22 * random()).multiplyScalar(.76 + .54 * random())
+        .toArray(cell.colors, count * 3);
+      const reach = spread * size;
+      const radius = Math.hypot(reach, rise * height + reach * slope.length()) + .02;
+      cell.radii[count++] = radius;
+      bottom = Math.min(bottom, y);
+      top = Math.max(top, y);
+      padding = Math.max(padding, radius);
+    }
+    cell.count = count;
+    cell.drawn = 0;
+    // Bounds always cover the full cell, even after turning the camera around.
+    const bounds = mesh.boundingSphere!;
+    if (!count) {
+      bounds.makeEmpty();
+      return;
+    }
+    bounds.center.set(span / 2, (bottom + top) / 2, span / 2);
+    bounds.radius = Math.hypot(span / Math.SQRT2, (top - bottom) / 2) + padding;
+  }
+
+  const sphere = new THREE.Sphere();
+  const fadeSq = (GRASS_FADE_END + .05) ** 2; // allow for float32 shader coordinates
+  function select(cell: Cell, x: number, z: number, view?: THREE.Frustum) {
+    const { mesh, matrices, colors, radii, selected } = cell;
+    mesh.count = 0;
+    if (!cell.count) return;
+    if (view) {
+      sphere.copy(mesh.boundingSphere!);
+      sphere.center.add(mesh.position).add(root.position);
+      if (!view.intersectsSphere(sphere)) return;
+    }
+    const output = mesh.instanceMatrix.array, rgb = mesh.instanceColor!.array;
+    let count = 0, changed = false;
+    for (let i = 0; i < cell.count; i++) {
+      const src = i * 16;
+      if (view) {
+        const wx = mesh.position.x + matrices[src + 12], wz = mesh.position.z + matrices[src + 14];
+        const dx = wx - x, dz = wz - z;
+        if (dx * dx + dz * dz > fadeSq) continue;
+        // Free roam rebases the scene, while terrain samples stay in world coordinates.
+        sphere.center.set(wx, matrices[src + 13], wz).add(root.position);
+        sphere.radius = radii[i];
+        if (!view.intersectsSphere(sphere)) continue;
+      }
+      if (count >= cell.drawn || selected[count] !== i) {
+        selected[count] = i;
+        for (let k = 0; k < 16; k++) output[count * 16 + k] = matrices[src + k];
+        for (let k = 0; k < 3; k++) rgb[count * 3 + k] = colors[i * 3 + k];
+        changed = true;
+      }
+      count++;
+    }
+    mesh.count = count;
+    cell.drawn = count;
+    if (changed) markInstances(mesh);
+  }
+
+  const lastView = new THREE.Frustum();
+  let lastX = NaN, lastZ = NaN, previousLow = false, hadView = false;
+  return (x: number, z: number, low: boolean, view?: THREE.Frustum) => {
+    if (x === lastX && z === lastZ && previousLow === low && hadView === !!view &&
+      (!view || view.planes.every((plane, i) => plane.equals(lastView.planes[i])))) return;
+    lastX = x; lastZ = z; previousLow = low; hadView = !!view;
+    if (view) lastView.copy(view);
     const cx = Math.floor(x / span), cz = Math.floor(z / span);
     for (let i = cx-2; i <= cx+2; i++) for (let j = cz-2; j <= cz+2; j++) {
       const cell = cells[slot(i) + side * slot(j)];
@@ -101,38 +205,9 @@ export function meadow(root: THREE.Object3D, stage: StageDefinition, sample: Gro
         mesh.count = 0;
         continue;
       }
-      if (cell.i === i && cell.j === j && cell.low === low) {
-        mesh.count = cell.count;
-        mesh.visible = cell.count > 0;
-        continue;
-      }
-      cell.i = i; cell.j = j; cell.low = low;
-      mesh.position.set(i * span, 0, j * span);
-      const random = mapRandom(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 38923);
-      let count = 0;
-      // Visit every sub-plot once before filling the other three quadrants.
-      // The sparse setting retains a well distributed subset of the same tufts.
-      for (let k = 0; k < (low ? limit / 4 : limit); k++) {
-        const plot = k % (limit / 4), quadrant = Math.floor(k / (limit / 4));
-        const u = (2 * (plot % (divisions / 2)) + (quadrant & 1) + random()) * span / divisions;
-        const v = (2 * Math.floor(plot / (divisions / 2)) + (quadrant >> 1) + random()) * span / divisions;
-        const wx = mesh.position.x + u, wz = mesh.position.z + v;
-        const growth = growthAt(wx,wz);
-        if (random() > .42 + .69 * growth) continue;
-        const y = sample(wx, wz, slope);
-        if (!Number.isFinite(y) || slope.lengthSq() > .78) continue;
-        const size = .63 + .72 * random();
-        const height = (arid ? .56 : wet ? 1.35 : .89) * (.49 + .84 * growth) * (.62 + .68 * random());
-        m.position.set(u, y, v);
-        m.rotation.y = random() * 2 * Math.PI;
-        m.scale.set(size, height, size);
-        m.updateMatrix();
-        mesh.setMatrixAt(count, rootPatch(m.matrix, slope));
-        mesh.setColorAt(count++, tint.copy(base).lerp(dry, .56 * (1 - growth) + .22 * random()).multiplyScalar(.76 + .54 * random()));
-      }
-      cell.count = count;
-      mesh.visible = count > 0;
-      commitInstances(mesh, count);
+      if (cell.i !== i || cell.j !== j || cell.low !== low) populate(cell, i, j, low);
+      select(cell, x, z, view);
+      mesh.visible = mesh.count > 0;
     }
   };
 }

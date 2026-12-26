@@ -60,7 +60,7 @@ function sampleRail(race: Race, id: string, body: Pick<Race, 'vehicle' | 'distan
   // or point straight into the wall with almost no motion along it.
   const speed = travelHeading === undefined ? body.speed : body.speed * Math.cos(travelHeading - roadHeading);
   if (Math.abs(speed) < .5 && impact < .5) { scrapes.delete(id); return; }
-  if (vehicle.mode === 'car' && Math.abs(speed) >= 4) {
+  if (race.damage.enabled && vehicle.mode === 'car' && Math.abs(speed) >= 4) {
     const yaw = body.heading + body.driftAngle - roadHeading, side = Math.sign(lane);
     race.damage.wall(id, vehicle, elapsed, 0, side * Math.cos(yaw), side * Math.sin(yaw), Math.abs(speed));
   }
@@ -99,7 +99,7 @@ export function vehicleScrapes(race: Race, start: number): ContactListener {
     const speed = fasterA ? va : vb;
     const closing = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
     const sliding = Math.abs(speed) >= .5 && (Math.abs(va - vb) >= .25 || closing >= .15);
-    if (!sliding && closing <= 0) return;
+    if (!sliding && (closing <= 0 || !race.damage.enabled)) return;
     const left = face(a, nx, nz, 1, ahead), right = face(b, nx, nz, -1, ahead);
     const normal = (left.normal + right.normal) * .5;
     const tangent = (Math.max(left.low, right.low) + Math.min(left.high, right.high)) * .5;
@@ -110,7 +110,7 @@ export function vehicleScrapes(race: Race, start: number): ContactListener {
     // A square hit has no sparks. Split the closing speed by mass before
     // the solver applies restitution or the pair separates.
     const slide = Math.abs(va - vb);
-    if (closing > 0 || slide >= 4) {
+    if (race.damage.enabled && (closing > 0 || slide >= 4)) {
       const impulse = Math.max(0, closing) / (a.inverseMass + b.inverseMass);
       race.damage.contact(a, start + elapsed, ahead, impulse * a.inverseMass, x, y, z, nx, nz, slide);
       race.damage.contact(b, start + elapsed, ahead, impulse * b.inverseMass, x, y, z, -nx, -nz, slide);

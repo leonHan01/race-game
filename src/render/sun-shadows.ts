@@ -58,14 +58,35 @@ export function bindSceneryShadows(root: THREE.Object3D, indoor: boolean,
   });
 }
 
-// Loaded body panels, driver meshes and rider accessories can appear after
-// the vehicle itself. Exclude glass, decals, contact masks and effects.
+const vehicleMeshes = new WeakMap<THREE.Object3D, THREE.Mesh[]>();
+
+// Attachments can arrive asynchronously or move between mounts. Walk up only
+// when the hierarchy changes, without retaining a removed vehicle in a listener.
+function invalidateMeshes({ target }: { target: THREE.Object3D }) {
+  for (let node: THREE.Object3D | null = target; node; node = node.parent) vehicleMeshes.delete(node);
+}
+
 export function bindVehicleShadows(root: THREE.Object3D) {
-  root.traverseVisible(mesh => {
-    if (!(mesh instanceof THREE.Mesh)) return;
+  if (!root.visible) return;
+  let meshes = vehicleMeshes.get(root);
+  if (!meshes) {
+    const found: THREE.Mesh[] = [];
+    root.traverse(node => {
+      node.addEventListener('childadded', invalidateMeshes);
+      node.addEventListener('childremoved', invalidateMeshes);
+      if (node instanceof THREE.Mesh) found.push(node);
+    });
+    meshes = found;
+    vehicleMeshes.set(root, meshes);
+  }
+  // Materials can change without a hierarchy edit, including temporary burnt
+  // finishes. Recheck the meshes without walking every joint and mount.
+  for (const mesh of meshes) {
+    if (!mesh.visible) continue;
     const solid = Array.isArray(mesh.material) ? mesh.material.every(lit) : lit(mesh.material);
-    mesh.castShadow = mesh.receiveShadow = solid;
-  });
+    if (mesh.castShadow !== solid) mesh.castShadow = solid;
+    if (mesh.receiveShadow !== solid) mesh.receiveShadow = solid;
+  }
 }
 
 export class SunShadows {

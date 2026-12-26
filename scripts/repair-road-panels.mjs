@@ -60,6 +60,53 @@ function difference(before,after) {
   return {count,vertices,copies,indices,normals};
 }
 
+// The D14 donor is missing the right cab skin above the front wheel.
+// Mirror just the surviving outer pressing and its folded rim. The separate
+// door, back of the cab and sill already exist on both sides.
+function restoreCarryWing(g) {
+  const p=g.attributes.position;
+  const coversWing=x=>{
+    const ray=new THREE.Ray(new THREE.Vector3(x,.42,-1.19),new THREE.Vector3(-Math.sign(x),0,0));
+    const triangle=new THREE.Triangle(),hit=new THREE.Vector3();
+    for (let i=0;i<g.index.count;i+=3) {
+      triangle.setFromAttributeAndIndices(p,...g.index.array.subarray(i,i+3));
+      if (ray.intersectTriangle(triangle.a,triangle.b,triangle.c,false,hit) && hit.x*x>.66) return true;
+    }
+    return false;
+  };
+  if (coversWing(1)) return false;
+  assert(coversWing(-1) && g.index.count===26808 && p.count===12094,'Check D14 donor topology');
+  const copies=new Map(),faces=[];
+  const mirror=i=>{
+    if (!copies.has(i)) copies.set(i,p.count+copies.size);
+    return copies.get(i);
+  };
+  // Triangle ranges in the packed export, before any seam splits.
+  for (const [first,last] of [[1867,1914],[1969,1969],[2001,2016],[2019,2021],
+    [2041,2044],[2092,2093],[2096,2097],[2106,2107],[2110,2111],[2118,2119],
+    [2136,2151],[2164,2171],[2188,2195],[3296,3306],[3365,3365]]) {
+    for (let f=first;f<=last;f++) {
+      const [a,b,c]=g.index.array.subarray(3*f,3*f+3);
+      for (const j of [a,b,c]) {
+        assert(p.getX(j)<-.63 && p.getZ(j)<-.55 && p.getZ(j)>-1.53 && p.getY(j)<.81);
+      }
+      faces.push(mirror(a),mirror(c),mirror(b));
+    }
+  }
+  for (const [key,attr] of Object.entries(g.attributes)) {
+    const size=attr.itemSize;
+    const data=new attr.array.constructor((attr.count+copies.size)*size);
+    data.set(attr.array);
+    for (const [i,j] of copies) {
+      data.set(attr.array.subarray(i*size,(i+1)*size),j*size);
+      if (key==='position' || key==='normal') data[j*size]*=-1;
+    }
+    g.setAttribute(key,new THREE.BufferAttribute(data,size,attr.normalized));
+  }
+  g.setIndex([...g.index.array,...faces]);
+  return true;
+}
+
 // Only replace the body paint/glass attribute streams. Leave rig buffers,
 // node metadata, material assignments and primitive order intact.
 async function repair(bytes,variants) {
@@ -88,12 +135,13 @@ async function repair(bytes,variants) {
       const stride={POSITION:3,NORMAL:4,COLOR_0:4,TEXCOORD_0:2}[key];
       g.setAttribute(key.toLowerCase(),attribute(id,stride));
     }
+    const restored=name==='Paint_wpld14' && restoreCarryWing(g);
     const before=g.clone();
     const changed=repairPanelSeams(g).length;
-    if (!changed) continue;
+    if (!changed && !restored) continue;
     assert(!source[name], 'Re-export the model before changing its standalone geometry');
     source[name]=difference(g,before);
-    repaired+=changed;
+    repaired+=changed+Number(restored);
     for (const [key,id] of Object.entries({...p.attributes,indices:p.indices})) {
       const attr=key==='indices' ? g.index : g.getAttribute(key.toLowerCase());
       const a=doc.accessors[id];

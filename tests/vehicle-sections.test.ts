@@ -9,7 +9,7 @@ import { disposeObject } from '../src/render/dispose.ts';
 
 // Overall width with mirrors deployed. Sources in docs/vehicle-references.md.
 const spans: Record<string, number> = {
-  model3: 2089, a6l: 2110, a7: 2118, g6: 2175, su7: 2110, g63: 2187,
+  model3: 2089, a6l: 2110, a7: 2118, su7: 2110, g63: 2187,
   a3sport: 1984, p911: 2024, aventador: 2265,
   p1: 2144, senna: 2153,
 };

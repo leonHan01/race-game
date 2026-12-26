@@ -88,44 +88,43 @@ test('closed and open ends respect independent travel limits and preserve the le
 
 // Measure the bend across every neighbouring pair of triangles on the actual
 // wings, independently of the shading normals and of any chosen camera.
-test('P7 and SU7 have smoother adjoining faces on all four wings, without inverted faces', async () => {
-  for (const id of ['p7','su7']) {
-    const file = new URL('../public/electric/'+id+'.glb',import.meta.url);
-    const {scene} = await new GLTFLoader().parseAsync(Uint8Array.from(readFileSync(file)).buffer,'');
-    try {
-      const body = scene.getObjectByName(id+'_body')!;
-      const mesh = body.children.find(m=>m instanceof THREE.Mesh && m.material.name==='Paint_'+id) as THREE.Mesh;
-      const p = mesh.geometry.attributes.position, original = p.clone(), index = mesh.geometry.index!.array;
-      finishCoachwork(body,id);
-      const edges = new Map<number,[THREE.Vector3, THREE.Vector3]>();
-      const wings = Array.from({length:4},()=>({before:0,after:0,count:0}));
-      const a = new THREE.Vector3(), b = a.clone(), c = a.clone();
-      function face(pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, k: number) {
-        a.fromBufferAttribute(pos,index[k]);
-        b.fromBufferAttribute(pos,index[k+1]);
-        c.fromBufferAttribute(pos,index[k+2]);
-        return new THREE.Vector3().crossVectors(b.sub(a),c.sub(a)).normalize();
+test('SU7 has smoother adjoining faces on all four wings, without inverted faces', async () => {
+  const id = 'su7';
+  const file = new URL('../public/electric/'+id+'.glb',import.meta.url);
+  const {scene} = await new GLTFLoader().parseAsync(Uint8Array.from(readFileSync(file)).buffer,'');
+  try {
+    const body = scene.getObjectByName(id+'_body')!;
+    const mesh = body.children.find(m=>m instanceof THREE.Mesh && m.material.name==='Paint_'+id) as THREE.Mesh;
+    const p = mesh.geometry.attributes.position, original = p.clone(), index = mesh.geometry.index!.array;
+    finishCoachwork(body,id);
+    const edges = new Map<number,[THREE.Vector3, THREE.Vector3]>();
+    const wings = Array.from({length:4},()=>({before:0,after:0,count:0}));
+    const a = new THREE.Vector3(), b = a.clone(), c = a.clone();
+    function face(pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, k: number) {
+      a.fromBufferAttribute(pos,index[k]);
+      b.fromBufferAttribute(pos,index[k+1]);
+      c.fromBufferAttribute(pos,index[k+2]);
+      return new THREE.Vector3().crossVectors(b.sub(a),c.sub(a)).normalize();
+    }
+    for (let k=0; k<index.length; k+=3) {
+      const before = face(original,k), after = face(p,k);
+      if (!before.lengthSq()) continue;
+      assert.ok(before.dot(after)>0,id+' inverted face '+k/3);
+      for (let j=0; j<3; j++) {
+        const i = index[k+j], l = index[k+(j+1)%3];
+        const x = (original.getX(i)+original.getX(l))/2, z = (original.getZ(i)+original.getZ(l))/2;
+        if (Math.abs(x)<.55 || Math.abs(z)<1.65) continue;
+        const key = Math.min(i,l)*p.count+Math.max(i,l), other = edges.get(key);
+        if (!other) { edges.set(key,[before,after]); continue; }
+        if (before.dot(other[0])<.9) continue; // Intentional hard returns.
+        const wing = wings[Number(x>0)+2*Number(z>0)];
+        wing.before += before.distanceToSquared(other[0]);
+        wing.after += after.distanceToSquared(other[1]);
+        wing.count++;
       }
-      for (let k=0; k<index.length; k+=3) {
-        const before = face(original,k), after = face(p,k);
-        if (!before.lengthSq()) continue;
-        assert.ok(before.dot(after)>0,id+' inverted face '+k/3);
-        for (let j=0; j<3; j++) {
-          const i = index[k+j], l = index[k+(j+1)%3];
-          const x = (original.getX(i)+original.getX(l))/2, z = (original.getZ(i)+original.getZ(l))/2;
-          if (Math.abs(x)<.55 || Math.abs(z)<1.65) continue;
-          const key = Math.min(i,l)*p.count+Math.max(i,l), other = edges.get(key);
-          if (!other) { edges.set(key,[before,after]); continue; }
-          if (before.dot(other[0])<.9) continue; // Intentional hard returns.
-          const wing = wings[Number(x>0)+2*Number(z>0)];
-          wing.before += before.distanceToSquared(other[0]);
-          wing.after += after.distanceToSquared(other[1]);
-          wing.count++;
-        }
-      }
-      for (const wing of wings) {
-        assert.ok(wing.count>100 && wing.after<wing.before,id+' adjacent faces');
-      }
-    } finally { disposeObject(scene); }
-  }
+    }
+    for (const wing of wings) {
+      assert.ok(wing.count>100 && wing.after<wing.before,id+' adjacent faces');
+    }
+  } finally { disposeObject(scene); }
 });

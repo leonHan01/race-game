@@ -25,6 +25,19 @@ test('the traffic precheck rejects separated packs but keeps fast crossings betw
   assert.equal(resolveVehicleCollisions(pack, dt).bodies.filter(body => body.collided).length, 2);
 });
 
+test('the precheck skips parallel lanes but retains scrapes, rotated bodies and swept crossings', () => {
+  for (const heading of [0, .7, -1.9]) {
+    const x = Math.cos(heading), z = -Math.sin(heading);
+    const lane = (id: string, offset: number, lateral = 0, yaw = 0) =>
+      movement(id, offset * x, offset * z, 60 * z + lateral * x, -60 * x + lateral * z, STEP, getVehicle('falcon'), heading + yaw);
+    const a = lane('a', 0);
+    assert.equal(mayHaveContact([a, lane('b', falconWidth + .5)], STEP), false);
+    assert.equal(mayHaveContact([a, lane('b', falconWidth + .0001)], STEP), true);
+    assert.equal(mayHaveContact([a, lane('b', falconWidth + .5, -60)], STEP), true);
+    assert.equal(mayHaveContact([a, lane('b', falconWidth + .5, 0, Math.PI / 2)], STEP), true);
+  }
+});
+
 test('a fast rear-end collision transfers momentum without crossing through the leading car', () => {
   const dt = 0.2;
   const result = resolveVehicleCollisions([movement('a', 0, 10, 0, -90, dt), movement('b', 0, 0, 0, -10, dt)], dt);
@@ -198,6 +211,18 @@ test('the race applies player/rival impact, damage and persistent AI displacemen
   const distance = car.distance;
   race.update(STEP, idleControls());
   assert.ok(car.distance > distance, 'AI retains momentum after contact');
+});
+
+test('turning off vehicle damage preserves collision impulses for both cars', () => {
+  const race = running();
+  race.setVehicleDamage(false);
+  race.placeOnTrack(40); race.speed = 80;
+  const car = rival(race, 0, 45.1);
+  race.update(STEP, idleControls());
+  assert.ok(race.speed < 55 && car.speed > 10);
+  assert.equal(race.integrity, 100);
+  assert.equal(race.damage.get('player'), undefined);
+  assert.equal(race.damage.get(car.id), undefined);
 });
 
 test('active traffic slots follow a changing lineup across resets', () => {

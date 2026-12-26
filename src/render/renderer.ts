@@ -96,7 +96,7 @@ export class RallyRenderer {
   private contactSparks?: ContactSparks;
   private readonly debris = new ImpactDebris();
   private engineEffects?: EngineEffects;
-  private indoorView?: { projection: THREE.Matrix4; frustum: THREE.Frustum };
+  private fallbackView?: { projection: THREE.Matrix4; frustum: THREE.Frustum };
   private ghost?: GhostFleet;
   private crashEffect?: FlightCrashEffect;
   private sceneryRoot = new THREE.Group();
@@ -725,7 +725,7 @@ export class RallyRenderer {
       this.appliedSpray = settings.spray;
       this.appliedSprayPhoto = settings.sprayPhoto;
     }
-    const debris = reduced || menu ? undefined : this.debris;
+    const debris = reduced || menu || !race.damage.enabled ? undefined : this.debris;
     if (debris) debris.beginFrame(this.track, race.elapsed + finishTime, settings.quality === 'low', offsetX, offsetZ);
     else if (this.debris?.group.visible) this.debris.reset();
     if (!race.isAircraft && race.vehicle.mode === 'car') {
@@ -1166,7 +1166,6 @@ export class RallyRenderer {
         ? this.track.project(this.camera.position.x, this.camera.position.z).distance : pose.distance;
       this.scenery.circuitLighting.follow(distance);
     }
-    this.scenery.grass?.(this.camera.position.x - offsetX, this.camera.position.z - offsetZ, settings.quality === 'low');
     this.sky.update(reduced ? 0 : pose.elapsed, settings.quality === 'low');
     if (this.track.definition.id === 'bahrain') this.scenery.circuitLighting?.dusk(pose.elapsed, reduced);
     if (this.routeEffect) {
@@ -1225,13 +1224,14 @@ export class RallyRenderer {
     } else this.vapor?.reset();
     const shadow = this.sun?.castShadow ? this.shadows.follow(this.camera) : undefined;
     let frustum = this.scenery.chunks?.update(this.camera, (this.scene.fog as THREE.Fog).far, shadow);
-    // Indoor venues have no spatial chunks to supply the current camera frustum.
-    if (!frustum && this.rivals && !menu && race.vehicleMode === 'car' && !race.isFlying) {
-      const view = this.indoorView ??= { projection: new THREE.Matrix4(), frustum: new THREE.Frustum() };
+    // Free roam and indoor venues have no spatial chunks to supply the camera frustum.
+    if (!frustum && (this.scenery.grass || ((this.rivals || this.ghost) && !menu && !race.isFlying))) {
+      const view = this.fallbackView ??= { projection: new THREE.Matrix4(), frustum: new THREE.Frustum() };
       this.camera.updateWorldMatrix(true, false);
       frustum = view.frustum.setFromProjectionMatrix(view.projection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     }
-    this.rivals?.update(race, pose.rivals, active ? dt : 0, reduced, frustum, pose.elapsed, this.camera.position, debris);
+    this.scenery.grass?.(this.camera.position.x - offsetX, this.camera.position.z - offsetZ, settings.quality === 'low', frustum);
+    this.rivals?.update(race, pose.rivals, active ? dt : 0, reduced, frustum, pose.elapsed, this.camera.position, debris, shadow);
     debris?.draw(active ? dt : 0);
     if (!menu && race.damage.hasEngineDamage) {
       if (!this.engineEffects) {
@@ -1258,7 +1258,9 @@ export class RallyRenderer {
     } else if (this.contactSparks) this.contactSparks.visible = false;
     if (shadow) {
       bindVehicleShadows(this.car.group);
-      if (this.rivals) bindVehicleShadows(this.rivals.group);
+      if (this.rivals?.group.visible) {
+        for (const car of this.rivals.group.children) bindVehicleShadows(car);
+      }
       if (this.oncoming) bindVehicleShadows(this.oncoming.group);
     }
     try {

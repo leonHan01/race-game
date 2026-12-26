@@ -51,6 +51,55 @@ test('spatial chunks retain every triangle, normal and UV with tight local bound
   disposeObject(root);
 });
 
+test('static strips trim independent camera and shadow draws without dropping edge triangles', () => {
+  const root = new THREE.Group();
+  const geometry = new THREE.PlaneGeometry(1024, 4, 1024, 1).translate(512, 0, 0);
+  const source = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+  source.name = 'track-guardrails';
+  source.position.set(75, 0, -30);
+  source.scale.x = 1.25;
+  root.add(source);
+  const chunks = new SceneryChunks(root);
+  const mesh = root.children[0].children[0] as THREE.Mesh;
+  mesh.castShadow = true;
+  const cell = mesh.geometry, indices = cell.index!, version = indices.version;
+  const camera = new THREE.OrthographicCamera(-30, 30, 10, -10, .1, 100);
+  const light = camera.clone();
+  light.position.x = 612;
+  light.updateMatrixWorld();
+  const shadow = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse));
+  const point = new THREE.Vector3(), box = new THREE.Box3();
+  function check(view: THREE.Frustum) {
+    const { start, count } = cell.drawRange;
+    assert.equal(start % 3, 0);
+    assert.equal(count % 3, 0);
+    assert.ok(count > 0 && count < indices.count / 2);
+    for (let i = 0; i < indices.count; i += 3) {
+      box.makeEmpty();
+      for (let j = i; j < i + 3; j++) {
+        box.expandByPoint(point.fromBufferAttribute(cell.attributes.position, indices.getX(j)).applyMatrix4(mesh.matrixWorld));
+      }
+      if (view.intersectsBox(box)) assert.ok(i >= start && i < start + count);
+    }
+  }
+  for (const x of [75, 396, 690, 135]) {
+    camera.position.x = x;
+    const view = chunks.update(camera, 800, shadow);
+    assert.ok(mesh.visible);
+    mesh.onBeforeShadow();
+    check(shadow);
+    mesh.onAfterShadow();
+    assert.deepEqual(cell.drawRange, { start: 0, count: Infinity });
+    mesh.onBeforeRender();
+    check(view);
+    mesh.onAfterRender();
+    assert.deepEqual(cell.drawRange, { start: 0, count: Infinity });
+    assert.equal(indices.version, version);
+  }
+  disposeObject(root);
+});
+
 test('chunk indices preserve the WebGL restart boundary and vertex IDs above it', () => {
   const geometry = new THREE.BufferGeometry();
   const positions = new THREE.BufferAttribute(new Float32Array(65537 * 3), 3);
@@ -65,6 +114,33 @@ test('chunk indices preserve the WebGL restart boundary and vertex IDs above it'
   const parts = root.children[0].children as THREE.Mesh[];
   assert.deepEqual(parts.map(mesh => mesh.geometry.index!.getX(0)), ids);
   assert.deepEqual(parts.map(mesh => mesh.geometry.index!.array.BYTES_PER_ELEMENT), [2, 4, 4]);
+  disposeObject(root);
+});
+
+test('static instance bounds match Three in one pass for tilted, mirrored and flat props', () => {
+  const root = new THREE.Group();
+  const geometry = new THREE.BoxGeometry(2, 5, 3).translate(.75, 2, -.2);
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial(), 45);
+  const pose = new THREE.Object3D();
+  for (let i = 0; i < mesh.count; i++) {
+    pose.position.set(Math.sin(i) * 180, i * 1.5, Math.cos(i * .42) * 210);
+    pose.rotation.set(i * .09, i / 7, -i / 5);
+    pose.scale.set(i % 2 ? -.4 : 2, 1 + i / 17, i % 3 ? 1.4 : 0);
+    pose.updateMatrix();
+    mesh.setMatrixAt(i, pose.matrix);
+  }
+  mesh.computeBoundingBox();
+  mesh.computeBoundingSphere();
+  const bounds = mesh.boundingBox!.clone(), sphere = mesh.boundingSphere!.clone();
+  mesh.boundingBox = mesh.boundingSphere = null;
+  let reads = 0;
+  const getMatrix = mesh.getMatrixAt.bind(mesh);
+  mesh.getMatrixAt = (i, matrix) => { reads++; getMatrix(i, matrix); };
+  root.add(mesh);
+  new SceneryChunks(root);
+  assert.equal(reads, mesh.count);
+  assert.ok(bounds.equals(mesh.boundingBox!));
+  assert.ok(sphere.equals(mesh.boundingSphere!));
   disposeObject(root);
 });
 
@@ -369,6 +445,37 @@ test('hidden rivals and ghosts skip matrix traversal and resume in the current w
     assert.equal(visits, 2);
     assert.equal(wheel.matrixWorld.elements[12], 17);
   }
+});
+
+test('offscreen rivals skip wheel uploads unless the shadow pass or damage effects need them', () => {
+  const race = new Race(new Track()); race.phase = 'racing';
+  const fleet = proceduralRivals(), poses = capturePose(race).rivals;
+  const camera = new THREE.PerspectiveCamera(60, 1, .1, 200);
+  const view = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  const light = new THREE.Frustum().setFromProjectionMatrix(
+    camera.projectionMatrix.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI)));
+  race.position.x = race.position.z = 0;
+  const wheels = fleet.group.children.map(car => car.children.find(node => node instanceof THREE.InstancedMesh) as THREE.InstancedMesh);
+  for (const pose of poses) {
+    Object.assign(pose.position, { x: 0, y: 0, z: 35 });
+    pose.speed = 30;
+  }
+  const update = (shadow?: THREE.Frustum) => fleet.update(race, poses, 1/60, false, view, 1, camera.position, undefined, shadow);
+  try {
+    const versions = wheels.map(w => w.instanceMatrix.version);
+    update();
+    assert.ok(fleet.group.children.every(car => !car.visible));
+    assert.deepEqual(wheels.map(w => w.instanceMatrix.version), versions);
+    update(light);
+    assert.ok(fleet.group.children.every(car => car.visible));
+    assert.ok(wheels.every((w, i) => w.instanceMatrix.version > versions[i]));
+    const rival = race.opponents.cars[0];
+    race.damage.wall(rival.id, fleet.lineup![0].vehicle, 1, 60, 0, -1);
+    poses[1].position.z = -35;
+    update();
+    assert.deepEqual(fleet.group.children.map(car => car.visible), [true, true, false, false, false]);
+    assert.equal(fleet.group.children[1].position.z, -35);
+  } finally { disposeObject(fleet.group); }
 });
 
 test('hidden rivals skip wheel updates and resume using the current pose when visible', () => {

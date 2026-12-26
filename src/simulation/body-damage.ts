@@ -1,7 +1,7 @@
 import type { VehicleDefinition } from '../content/vehicles';
 import { Blast, type BlastWorld } from './blast';
-import { BURNOUT_SECONDS, strikeEngine, type EngineDamage } from './engine-damage';
-import { strikeWheel, type WheelDamage } from './wheel-damage';
+import { BURNOUT_SECONDS, ENGINE_DAMAGE_THRESHOLD, strikeEngine, type EngineDamage } from './engine-damage';
+import { BURST_THRESHOLD, strikeWheel, type WheelDamage } from './wheel-damage';
 import { railBounds } from './track-collision';
 import { vehicleBody, type VehicleContact } from './vehicle-collision';
 
@@ -33,7 +33,7 @@ const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(ma
 // Keep the relative ratings of each model. Integrity loss scales with
 // energy, while panel and component thresholds use impact speed.
 export function effectiveDurability(vehicle: VehicleDefinition) {
-  return vehicle.mode === 'car' ? vehicle.durability * 1.12 : vehicle.durability;
+  return vehicle.mode === 'car' ? vehicle.durability * 1.21 : vehicle.durability;
 }
 
 export function impactLoss(vehicle: VehicleDefinition, speed: number) {
@@ -43,6 +43,13 @@ export function impactLoss(vehicle: VehicleDefinition, speed: number) {
 /** Entries belong to race participants, even when two drivers use the same model.
  * Replace the list only for a visible change so renderers can skip unchanged cars. */
 export class BodyDamage {
+  private active = true;
+  get enabled() { return this.active; }
+  setEnabled(enabled: boolean) {
+    this.active = enabled;
+    if (!enabled) this.clear();
+  }
+
   private readonly cars = new Map<string, readonly Dent[]>();
 
   private readonly runningGear = new Map<string,WheelDamage>();
@@ -94,6 +101,7 @@ export class BodyDamage {
   }
 
   carryPlayer(previous: BodyDamage) {
+    if (!this.enabled) return;
     const engine = previous.engine('player');
     if (engine) this.engines.set('player',engine);
     const wheels = previous.wheels('player');
@@ -127,14 +135,15 @@ export class BodyDamage {
 
   hit(id: string, vehicle: VehicleDefinition, time: number, speed: number,
     x: number, y: number, z: number, nx: number, nz: number, slide = 0, cause?: BodyStrike['cause']) {
-    if (vehicle.mode !== 'car' || (speed <= threshold && slide < 4)) return;
+    if (!this.enabled || vehicle.mode !== 'car' || (speed <= threshold && slide < 4)) return;
     const resistance = Math.sqrt(effectiveDurability(vehicle));
     // Evaluate the actual contact even if a neighbouring dent is saturated.
-    if (speed >= 18 * resistance) {
+    const severity = speed / resistance;
+    if (severity >= Math.min(BURST_THRESHOLD, ENGINE_DAMAGE_THRESHOLD)) {
       const hit = {x,y,z,nx,nz,time,cause};
-      const engine = strikeEngine(vehicle,hit,speed/resistance,this.engine(id));
+      const engine = strikeEngine(vehicle,hit,severity,this.engine(id));
       if (engine) this.engines.set(id,engine);
-      const damage = strikeWheel(vehicle,hit,speed/resistance,this.wheels(id));
+      const damage = strikeWheel(vehicle,hit,severity,this.wheels(id));
       if (damage) this.runningGear.set(id,damage);
     }
     const strength = speed <= threshold ? 0 : Math.min(1, .12 + (speed - threshold) / (22 * resistance));

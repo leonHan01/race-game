@@ -24,10 +24,12 @@ export interface WheelDamage {
   pull: number;
 }
 
+export const BURST_THRESHOLD = 24;
+
 // The narrow impact cone at a bumper corner can reach the nearest axle.
 // A square bumper hit, a roof strike or a hit between arches cannot.
 export function strikeWheel(vehicle: VehicleDefinition, hit: BodyStrike, severity: number, previous?: WheelDamage) {
-  if (severity < 18) return previous;
+  if (severity < BURST_THRESHOLD) return previous;
   const road = roadSpec(vehicle), trail = vehicle.suspension;
   const { nose, tail, halfWidth } = railBounds(vehicle);
   if (Math.abs(hit.x) < halfWidth*.58 || hit.y < -.1) return previous;
@@ -52,8 +54,8 @@ export function strikeWheel(vehicle: VehicleDefinition, hit: BodyStrike, severit
     radius = r;
     force = severity * (direct ? 1 : .78);
   }
-  if (slot < 0 || force < 18) return previous;
-  const bent = force >= 24, collapsed = force >= 30, lost = force >= 41;
+  if (slot < 0 || force < BURST_THRESHOLD) return previous;
+  const bent = force >= 29, collapsed = force >= 35, lost = force >= 46;
   const old = previous?.wheels[slot];
   // Repeated solver passes and lighter hits cannot repair or relaunch a wheel.
   if (old && (lost ? old.lost : collapsed ? old.collapsed : bent ? old.bent : true)) return previous;

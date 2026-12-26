@@ -84,7 +84,7 @@ shots = [
 if rear:
     shots = [(lib,name,180,0) for lib, names in [
         ('dustline-fleet', ['FALCON R4','VORTEX GT']),
-        ('electric', ['MODEL3','SU7','G6','MEGA']),
+        ('electric', ['MODEL3','SU7','MEGA']),
         ('audi', ['A6L','A7']),
     ] for name in names]
     # Use the same eye and look target as the chase view. Shift and crop

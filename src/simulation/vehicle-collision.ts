@@ -77,16 +77,26 @@ function separated(offset: number, velocity: number, radius: number, dt: number)
   return Math.abs(offset) > radius + Math.abs(velocity) * dt;
 }
 
-/** Same swept bound as contact(), before sorting or preparing oriented bodies.
+/** Reject separated traffic before sorting or preparing oriented bodies.
  * A single candidate requires the entire field for possible chain reactions. */
 export function mayHaveContact(moves: readonly VehicleMovement[], dt: number) {
   for (let i = 0; i < moves.length - 1; i++) {
-    const a = moves[i], radius = vehicleBody(a.vehicle, a.vehicleScale).radius;
+    const a = moves[i], first = vehicleBody(a.vehicle, a.vehicleScale);
     const vx = (a.after.x - a.before.x) / dt, vz = (a.after.z - a.before.z) / dt;
     for (let j = i + 1; j < moves.length; j++) {
-      const b = moves[j], span = radius + vehicleBody(b.vehicle, b.vehicleScale).radius;
-      if (separated(b.before.z - a.before.z, (b.after.z - b.before.z) / dt - vz, span, dt)) continue;
-      if (separated(b.before.x - a.before.x, (b.after.x - b.before.x) / dt - vx, span, dt)) continue;
+      const b = moves[j], second = vehicleBody(b.vehicle, b.vehicleScale);
+      const span = first.radius + second.radius;
+      const dz = b.before.z - a.before.z, dvz = (b.after.z - b.before.z) / dt - vz;
+      if (separated(dz, dvz, span, dt)) continue;
+      const dx = b.before.x - a.before.x, dvx = (b.after.x - b.before.x) / dt - vx;
+      if (separated(dx, dvx, span, dt)) continue;
+      // Adjacent lanes often overlap both swept radii. Project onto the first
+      // vehicle's lateral axis, including the observer's small scrape margin.
+      const x = Math.cos(a.heading), z = -Math.sin(a.heading);
+      const yaw = b.heading - a.heading;
+      const width = first.halfWidth + second.halfWidth * Math.abs(Math.cos(yaw))
+        + second.halfLength * Math.abs(Math.sin(yaw)) + 2 * SEPARATION + EPSILON;
+      if (separated(dx * x + dz * z, dvx * x + dvz * z, width, dt)) continue;
       return true;
     }
   }

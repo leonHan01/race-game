@@ -2,8 +2,8 @@ import type { VehicleDefinition } from '../content/vehicles';
 
 // Imported geometry is credited in public/*-credits.txt.
 const adapted = new Set([
-  'rxvision', 'supraa90', 'f12berlinetta', 'sagaris', 'ferrariroma', 'db7zagato',
-  'one77', 'z4e86', 'alfa8c', 'slrmclaren', 'corvettec7',
+  'rxvision', 'supraa90', 'sagaris', 'db7zagato',
+  'one77', 'alfa8c', 'corvettec7',
   'miniz787', 'tt02delta', 'wpld14', 'mf01bug',
   'kyoshowrc', 'infraction', 'traxxasudr', 'fmsfj45',
   'mjx14303', 'mjx14304', 'mjx10306', 'mjxh12y',

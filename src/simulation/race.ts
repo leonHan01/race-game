@@ -126,11 +126,21 @@ export class Race {
   get kerbs() { return this.ride?.kerbs ?? this.suspension?.kerbs; }
   get crashRoll() { return this.feedback.roll; }
 
-  applyDrivingSettings(settings: { rain?: boolean; difficulty: Difficulty; aiDifficulty?: AIDifficulty; autoThrottle: boolean }) {
+  applyDrivingSettings(settings: { rain?: boolean; difficulty: Difficulty; aiDifficulty?: AIDifficulty; autoThrottle: boolean; vehicleDamage?: boolean }) {
     this.rain = !!settings.rain;
     this.difficulty = settings.difficulty;
     this.aiDifficulty = this.hasRoadAI ? settings.aiDifficulty ?? 'auto' : 'auto';
     this.autoThrottle = settings.autoThrottle;
+    this.setVehicleDamage(settings.vehicleDamage ?? true);
+  }
+
+  setVehicleDamage(enabled: boolean) {
+    this.damage.setEnabled(enabled);
+    if (!enabled && this.motorized) this.integrity = 100;
+  }
+
+  private loseIntegrity(amount: number) {
+    if (this.damage.enabled || !this.motorized) this.integrity = Math.max(0, this.integrity - amount);
   }
 
   autoThrottle = false;
@@ -386,6 +396,7 @@ export class Race {
     if (!this.isFree || !previous.isFree) throw new Error('Only free exploration supports live changes');
     this.difficulty = previous.difficulty;
     this.autoThrottle = previous.autoThrottle;
+    this.setVehicleDamage(previous.damage.enabled);
     this.rain = previous.rain;
     this.lights = previous.lights;
     this.distance = previous.distance;
@@ -397,7 +408,7 @@ export class Race {
     if (this.track !== previous.track) {
       // The new map already placed this vehicle at its ground or flight start.
       this.nitro = previous.nitro;
-      this.integrity = previous.integrity;
+      if (this.damage.enabled || !this.motorized) this.integrity = previous.integrity;
       return;
     }
     let { x, z } = previous.position;
@@ -605,7 +616,7 @@ export class Race {
     if (this.damage.hasEngineDamage) {
       const time = this.elapsed + (this.groundFinish ? FINISH_COAST_SECONDS - this.finishCoastRemaining : 0);
       const impact = this.damage.advance(time,this);
-      if (impact) this.integrity = Math.max(0, this.integrity - impactLoss(this.vehicle, impact));
+      if (impact) this.loseIntegrity(impactLoss(this.vehicle, impact));
       if (this.damage.engine('player')?.blast) {
         this.integrity = 0;
         this.feedback.engineLoad = 0;
@@ -982,7 +993,7 @@ export class Race {
         const speedLoss = 1 - Math.exp(-dt * drag);
         this.speed *= 1 - speedLoss * COLLISION_SPEED_LOSS_SCALE;
       }
-      this.integrity = Math.max(0, this.integrity - dt * (0.8 + collision.impactSpeed * 0.2) / effectiveDurability(this.vehicle));
+      this.loseIntegrity(dt * (0.8 + collision.impactSpeed * 0.2) / effectiveDurability(this.vehicle));
       vx = collision.vx; vz = collision.vz;
     }
     this.distance = road.distance; this.lane = road.lane;
@@ -1009,7 +1020,7 @@ export class Race {
     if (!this.airborne && offroadAmount > 0) {
       const drag = this.isMTB ? .06 : Math.abs(this.lane) > this.track.shoulderEdge ? 1.1 : .45;
       this.speed *= Math.exp(-dt * drag * this.vehicle.offroadDrag * offroadAmount);
-      this.integrity = Math.max(0, this.integrity - dt * 0.8 * speedRatio * offroadAmount / effectiveDurability(this.vehicle));
+      this.loseIntegrity(dt * 0.8 * speedRatio * offroadAmount / effectiveDurability(this.vehicle));
     }
     this.peakSpeed = Math.max(this.peakSpeed, Math.abs(this.speed) * 3.6);
     this.resolveTraffic(before, dt, startTime, collision.correctedStart, approachSpeed);
@@ -1278,7 +1289,7 @@ export class Race {
           if (this.isMTB) this.speed = Math.min(this.speed, this.vehicle.topSpeed / 3.6);
           if (Math.abs(this.speed) > 0.001) this.travelHeading = Math.atan2(-body.vx * direction, -body.vz * direction);
           this.lateralVelocity = body.vx * road.rx + body.vz * road.rz;
-          this.integrity = Math.max(0, this.integrity - impactLoss(this.vehicle, body.impact));
+          this.loseIntegrity(impactLoss(this.vehicle, body.impact));
         }
         continue;
       }

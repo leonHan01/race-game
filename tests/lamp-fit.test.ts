@@ -41,11 +41,11 @@ test('split headlamps retain their own centres and a continuous upper light bar'
   const body = new THREE.Group();
   const bar = new THREE.Mesh(new THREE.PlaneGeometry(1.64,.025,16).translate(0,.75,-2.2),
     new THREE.MeshStandardMaterial({name:'Daylight'}));
-  const lower = new THREE.Mesh(new THREE.PlaneGeometry(.22,.09).translate(.7,.51,-2.15),
+  const lower = new THREE.Mesh(new THREE.PlaneGeometry(.22,.09).translate(.7,.36,-2.15),
     new THREE.MeshStandardMaterial({name:'Beam'}));
   body.add(bar,lower);
-  fitLampAssemblies(body,getVehicle('g6'));
-  for (const [mesh,y,minHeight] of [[bar,.75,.030],[lower,.51,.102]] as const) {
+  fitLampAssemblies(body,getVehicle('p911'));
+  for (const [mesh,y,minHeight] of [[bar,.75,.028],[lower,.36,.102]] as const) {
     mesh.geometry.computeBoundingBox();
     const box = mesh.geometry.boundingBox!;
     assert.ok(Math.abs(box.getCenter(new THREE.Vector3()).y-y)<1e-5);
@@ -152,7 +152,7 @@ test('quarter views put the clear face ahead of the reflector lips and the side 
 });
 
 test('both front and rear lenses cover the optics from the quarter and near the flank', async () => {
-  for (const id of ['swift','m4','gtr','one1','g6','m570s','a6l','a7','veyron']) {
+  for (const id of ['swift','m4','gtr','one1','m570s','a6l','a7','veyron']) {
     const vehicle = getVehicle(id);
     const scene = new THREE.Group();
     try {

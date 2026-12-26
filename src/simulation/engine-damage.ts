@@ -26,11 +26,15 @@ export interface EngineDamage {
 
 export const BURNOUT_SECONDS = 9;
 export const SPREAD_SECONDS = 6;
+export const ENGINE_DAMAGE_THRESHOLD = 26;
+const LEAK_THRESHOLD = 36;
+const IGNITION_THRESHOLD = 51;
+const CRITICAL_THRESHOLD = 62;
 
 /** A side intrusion must reach the power unit. A direct end hit can transmit
  * force through the bumper. Keep separate left, central and right breaches. */
 export function strikeEngine(vehicle: VehicleDefinition, hit: BodyStrike, severity: number, old?: EngineDamage) {
-  if (severity < 23 || vehicle.mode !== 'car' || old?.blast) return old;
+  if (severity < ENGINE_DAMAGE_THRESHOLD || vehicle.mode !== 'car' || old?.blast) return old;
   const { nose, tail, halfWidth } = railBounds(vehicle);
   const end = rearPowerUnit(vehicle) ? 1 : -1;
   const length = end < 0 ? nose : tail;
@@ -42,12 +46,14 @@ export function strikeEngine(vehicle: VehicleDefinition, hit: BodyStrike, severi
   if (!headOn && !sideOn) return old;
   const offset = Math.max(-1,Math.min(1,hit.x/halfWidth));
   const force = severity * (headOn ? 1-.09*Math.abs(offset) : .72);
-  if (force < 23) return old;
-  const level = force >= 43 ? 3 : force >= 31 ? 2 : 1;
+  if (force < ENGINE_DAMAGE_THRESHOLD) return old;
+  const level = force >= IGNITION_THRESHOLD ? 3 : force >= LEAK_THRESHOLD ? 2 : 1;
   const side = Math.abs(offset) < .22 ? 0 : Math.sign(offset);
   const sites = old?.sites.slice() ?? [];
   const i = sites.findIndex(s => s.side === side);
-  const critical = level === 3 && (force >= 50 || sites.some(s => s.level === 3 && s.side !== side));
+  // Multiple contacts in one collision should not count as independent fires.
+  const critical = force >= CRITICAL_THRESHOLD || (level === 3 &&
+    sites.some(s => s.level === 3 && s.side !== side && hit.time-s.hit.time >= .4));
   if (old && i >= 0 && sites[i].level >= level) {
     // A harder follow-up can escalate a fire, but never restart its clock.
     return critical && !old.critical

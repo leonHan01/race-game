@@ -26,13 +26,9 @@ keys = [k for k in keys if k != '--edit']
 specs = json.loads((root/'src/content/exotics.json').read_text())
 names = {
     'rxvision':'马自达 RX-VISION', 'tz3':'阿尔法·罗密欧 TZ3 Stradale',
-    'z8coupe':'宝马 Z8 Coupé 假想版', 'f12cilindri':'法拉利 12Cilindri',
-    'bristolfighter':'Bristol Fighter', 'supraa90':'丰田 GR Supra A90',
-    'f12berlinetta':'法拉利 F12berlinetta', 'vipergts':'道奇 Viper GTS',
-    'peugeot907':'标致 907', 'sagaris':'TVR Sagaris', 'ferrariroma':'法拉利 Roma',
-    'db7zagato':'阿斯顿·马丁 DB7 Zagato', 'devongtx':'Devon GTX',
-    'one77':'阿斯顿·马丁 One-77', 'z4e86':'宝马 Z4 M Coupé E86',
-    'alfa8c':'阿尔法·罗密欧 8C Competizione', 'slrmclaren':'奔驰 SLR McLaren',
+    'z8coupe':'宝马 Z8 Coupé 假想版', 'supraa90':'丰田 GR Supra A90',
+    'sagaris':'TVR Sagaris', 'db7zagato':'阿斯顿·马丁 DB7 Zagato',
+    'one77':'阿斯顿·马丁 One-77', 'alfa8c':'阿尔法·罗密欧 8C Competizione',
     'corvettec7':'雪佛兰 Corvette C7 Stingray',
 }
 sources = json.loads((root/'scripts/longhood-sources.json').read_text())

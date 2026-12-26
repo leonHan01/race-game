@@ -11,15 +11,31 @@ interface Rim {
   frame: number;
 }
 
-const rims = new WeakMap<THREE.Object3D, Rim[]>();
+interface RimBranch {
+  children: Set<THREE.Object3D>;
+  rims: Rim[];
+}
+const branches = new WeakMap<THREE.Object3D, RimBranch>();
+
+// Index only paths to wheels. A model can load after its fleet was created,
+// and a complete axle can move between parents without re-registering its rims.
+function rimBranch(node: THREE.Object3D): RimBranch {
+  const existing = branches.get(node);
+  if (existing) return existing;
+  const branch: RimBranch = { children: new Set(), rims: [] };
+  branches.set(node, branch);
+  const attach = () => { if (node.parent) rimBranch(node.parent).children.add(node); };
+  node.addEventListener('added', attach);
+  node.addEventListener('childremoved', ({ child }) => branch.children.delete(child));
+  attach();
+  return branch;
+}
 
 /** Distances are in the spinning node's local frame. A bicycle or motorcycle
  * exposes both faces. For a car, the sign of face identifies the outer face. */
 export function watchRim(wheel: THREE.Object3D, radius: number, face: number, bothSides = false,
   angle = () => wheel.rotation.x, instance?: number) {
-  const entries = rims.get(wheel) ?? [];
-  entries.push({ radius, face, bothSides, angle, instance, last: 0, frame: -1 });
-  rims.set(wheel, entries);
+  rimBranch(wheel).rims.push({ radius, face, bothSides, angle, instance, last: 0, frame: -1 });
 }
 
 // One quad per visible wheel. Interpolate the radial vector and its tangent in
@@ -139,13 +155,14 @@ export class RimBlur {
   }
 
   collect(root: THREE.Object3D | undefined) {
-    if (this.dt > 0) root?.traverseVisible(this.visit);
+    if (this.dt > 0 && root) this.visit(root);
   }
 
   private readonly visit = (wheel: THREE.Object3D) => {
-    const entries = rims.get(wheel);
-    if (!entries) return;
-    for (const rim of entries) {
+    if (!wheel.visible) return;
+    const branch = branches.get(wheel);
+    if (!branch) return;
+    for (const rim of branch.rims) {
       const angle = rim.angle();
       const speed = rim.frame === this.frame - 1 ? Math.abs(angle - rim.last) / this.dt : 0;
       rim.frame = this.frame;
@@ -157,6 +174,7 @@ export class RimBlur {
       } else this.local.copy(wheel.matrixWorld);
       this.project(rim, speed);
     }
+    branch.children.forEach(this.visit);
   };
 
   private project(rim: Rim, speed: number) {

@@ -122,7 +122,7 @@ test('live HUD values, keyboard hints and ghost times survive both languages', (
 
 test('language selector updates the open settings dialog and preserves the paused session', () => {
   const before = settings.language;
-  const race = Object.freeze({ mode: 'classic', eventId: 'race', phase: 'paused', difficulty: 'medium' }) as Race;
+  const race = Object.freeze({ mode: 'classic', motorized: true, eventId: 'race', phase: 'paused', difficulty: 'medium' }) as Race;
   const heading = { nodeValue: '' };
   let change = () => {}, focusCount = 0;
   const select = {
@@ -158,6 +158,8 @@ test('language selector updates the open settings dialog and preserves the pause
     settings.language = 'zh-CN';
     ui.openDialog('settings', race);
     assert.match(content.html, /id="language-setting"/);
+    assert.match(content.html, /车辆破损.*data-toggle="vehicleDamage" checked/);
+    assert.equal(english('车辆破损'), 'Vehicle damage');
     select.value = 'en';
     change();
     assert.equal(heading.nodeValue, 'Driving preferences');

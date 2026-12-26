@@ -86,6 +86,77 @@ test('fully faded grass cells defer sampling and reuse their buffers across the 
   disposeObject(root);
 });
 
+test('grass culling preserves visible roots, overhanging tips and colours after rebasing and turning in place', () => {
+  const root = new THREE.Group(), camera = new THREE.PerspectiveCamera(60, 16/9, .1, 200);
+  const x = 12288, z = -24576;
+  root.position.set(-x, 0, -z);
+  let samples = 0;
+  const update = meadow(root, prairie, (wx, wz, slope) => {
+    samples++;
+    slope.set(.2, -.1);
+    return .2 * (wx - x) - .1 * (wz - z);
+  })!;
+  const cells = root.getObjectByName('meadow')!.children as THREE.InstancedMesh[];
+  const snapshot = () => cells.map(m => ({
+    matrices: transforms(m), colors: m.instanceColor!.array.slice(0, m.count * 3),
+  }));
+  const view = new THREE.Frustum(), projection = new THREE.Matrix4();
+  const matrix = new THREE.Matrix4(), point = new THREE.Vector3();
+  camera.position.y = 2;
+  for (const low of [false, true]) {
+    update(x, z, low);
+    const full = snapshot(), initial = samples;
+    let edges = 0;
+    for (const direction of [-1, 1]) {
+      camera.lookAt(0, 0, direction * 16);
+      camera.updateMatrixWorld();
+      view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      update(x, z, low, view);
+      const versions = cells.map(m => m.instanceMatrix.version);
+      update(x, z, low, view);
+      assert.deepEqual(cells.map(m => m.instanceMatrix.version), versions);
+      let drawn = 0, total = 0;
+      cells.forEach((mesh, index) => {
+        const { matrices, colors } = full[index];
+        const tips = mesh.geometry.getAttribute('position');
+        const offset = mesh.position.clone().add(root.position);
+        let next = 0;
+        for (let src = 0; src < matrices.length; src += 16) {
+          total++;
+          matrix.fromArray(matrices, src);
+          point.setFromMatrixPosition(matrix).add(offset);
+          const distance = Math.hypot(point.x, point.z);
+          const kept = next < mesh.count && mesh.instanceMatrix.array[next * 16 + 12] === matrices[src + 12];
+          if (distance < 23 && view.containsPoint(point)) assert.ok(kept);
+          else if (distance < 14) {
+            for (let k = 6; k < tips.count; k += 7) {
+              point.fromBufferAttribute(tips, k).applyMatrix4(matrix).add(offset);
+              if (!view.containsPoint(point)) continue;
+              assert.ok(kept);
+              edges++;
+              break;
+            }
+          }
+          if (!kept) continue;
+          assert.ok(distance <= 23.051);
+          assert.deepEqual(mesh.instanceMatrix.array.slice(next*16, next*16+16), matrices.slice(src, src+16));
+          const color = src / 16 * 3;
+          assert.deepEqual(mesh.instanceColor!.array.slice(next*3, next*3+3), colors.slice(color, color+3));
+          next++;
+        }
+        assert.equal(next, mesh.count);
+        drawn += next;
+      });
+      assert.ok(drawn > 0 && drawn < total / 2);
+    }
+    assert.ok(edges > 0);
+    update(x, z, low);
+    assert.deepEqual(snapshot(), full);
+    assert.equal(samples, initial);
+  }
+  disposeObject(root);
+});
+
 test('streamed tufts follow the slope, avoid gravel and retain their roots across detail changes and travel', () => {
   const root = new THREE.Group(), slope = new THREE.Vector2();
   const update = meadow(root, prairie, freeGrassGround(prairie))!;

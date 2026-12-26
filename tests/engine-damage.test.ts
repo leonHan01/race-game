@@ -29,11 +29,41 @@ test('only severe impacts at the engine end breach the power unit, including lat
     damage.wall('a',car,4,0,0,end,55);
     damage.hit('a',car,5,60,0,spec.height,end*spec.halfBase,0,end);
     assert.equal(damage.engine('a'),undefined,car.id);
-    damage.hit('a',car,6,60,-spec.bodyWidth/2,.45,end*spec.halfBase,-1,0);
+    damage.hit('a',car,6,70,-spec.bodyWidth/2,.45,end*spec.halfBase,-1,0);
     const hit = damage.engine('a')!.sites[0];
     assert.ok(hit.x < 0 && hit.z*end > 0 && hit.level >= 2,car.id);
     assert.equal(damage.engine('other'),undefined);
   }
+});
+
+test('moderate engine impacts stay below ignition and contained fires need a much harder hit to explode', () => {
+  for (const id of ['player','rival']) {
+    const damage = new BodyDamage();
+    const hit = (time:number,speed:number) => damage.wall(id,front,time,speed,0,-1);
+    hit(0,28);
+    assert.equal(damage.engine(id),undefined);
+    hit(1,38);
+    assert.equal(damage.engine(id)?.sites[0].level,1);
+    hit(2,56);
+    assert.equal(damage.engine(id)?.sites[0].level,2);
+    assert.ok(!damage.engine(id)?.burning);
+    hit(3,65);
+    damage.advance(15);
+    assert.ok(damage.engine(id)?.burning && !damage.engine(id)?.critical);
+    hit(16,75);
+    damage.advance(22);
+    assert.ok(damage.engine(id)?.blast);
+  }
+});
+
+test('two burning corners from the same collision do not count as two severe impacts', () => {
+  const damage = new BodyDamage();
+  damage.wall('player',front,1,68,-.6,-.8);
+  damage.wall('player',front,1.05,68,.6,-.8);
+  damage.advance(10);
+  const engine = damage.engine('player')!;
+  assert.deepEqual(engine.sites.map(site => site.level),[3,3]);
+  assert.ok(engine.burning && !engine.critical && !engine.blast);
 });
 
 test('independent breaches survive saturation, duplicate contacts, transfer and reset', () => {
@@ -41,7 +71,7 @@ test('independent breaches survive saturation, duplicate contacts, transfer and 
   for (let i=0;i<6;i++) damage.wall('player',front,i,15,-.6,-.8);
   assert.equal(damage.engine('player'),undefined);
   let last = 1;
-  for (const [speed,level] of [[28,1],[38,2],[56,3]]) {
+  for (const [speed,level] of [[34,1],[47,2],[66,3]]) {
     damage.wall('player',front,speed,speed,-.6,-.8);
     const state = damage.engine('player')!;
     assert.equal(state.sites.length,1);
@@ -52,7 +82,7 @@ test('independent breaches survive saturation, duplicate contacts, transfer and 
     damage.wall('player',front,speed+.01,speed,-.6,-.8);
     assert.equal(damage.engine('player'),state);
   }
-  damage.wall('player',front,60,28,.6,-.8);
+  damage.wall('player',front,70,34,.6,-.8);
   const both = damage.engine('player')!;
   assert.deepEqual(both.sites.map(s => [s.side,s.level]),[[-1,3],[1,1]]);
   assert.equal(both.output,last);
@@ -75,7 +105,7 @@ function running(severity: number) {
 
 test('engine damage progressively reduces forward and reverse thrust without weakening braking', () => {
   let forward = Infinity, reverse = Infinity, braking = 0;
-  for (const severity of [0,26,36,55]) {
+  for (const severity of [0,32,43,60]) {
     const drive = running(severity), back = running(severity), stop = running(severity);
     stop.speed = 20;
     for (let i=0;i<10;i++) {
@@ -93,7 +123,7 @@ test('engine damage progressively reduces forward and reverse thrust without wea
 });
 
 test('a fire locks out nitro, sheds excess speed gradually and persists through rescue only', () => {
-  const race = running(55);
+  const race = running(60);
   race.speed = 51;
   race.nitro = 70;
   race.update(1/60,{...idleControls(),throttle:true,nitro:true});
@@ -110,7 +140,7 @@ test('burning rivals lose thrust independently of the player', () => {
     const race = running(0), ai = race.opponents.cars[0];
     Object.assign(ai,{vehicle:front,distance:180,lane:0,targetLane:0,heading:0,speed:10,planIn:100,active:true,finishTime:null});
     Object.assign(ai.position,track.position(180,0));
-    if (hit) race.damage.wall(ai.id,front,0,52,0,-1);
+    if (hit) race.damage.wall(ai.id,front,0,60,0,-1);
     for (let i=0;i<20;i++) race.opponents.update(1/60,race,i/60);
     assert.equal(race.damage.engine('player'),undefined);
     return ai.speed;
@@ -129,7 +159,7 @@ test('the fire stays in the impacted half of the actual engine bay after the lid
     const bytes = readFileSync(new URL('../public/sports/'+car.id+'.glb',import.meta.url));
     const {scene} = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'');
     const damage = new BodyDamage(), fx = new EngineEffects();
-    damage.wall('a',car,1,60,-.6,end*.8);
+    damage.wall('a',car,1,66,-.6,end*.8);
     scene.position.set(7,0,-80);
     scene.rotation.y = .71;
     applyBodyDamage(scene,car,damage.get('a'));
@@ -170,7 +200,7 @@ test('the fire stays in the impacted half of the actual engine bay after the lid
 
 test('electric leaks use coolant, airborne cars leave no stains and effects are bounded and resettable', () => {
   const root = new THREE.Group(), damage = new BodyDamage(), fx = new EngineEffects();
-  damage.wall('a',ev,0,27,0,-1);
+  damage.wall('a',ev,0,30,0,-1);
   const draw = (t:number,airborne=false,reduced=false) => {
     fx.begin(track,t,camera,true,reduced);
     fx.emit(root,ev,damage.engine('a'),25,airborne);
@@ -178,7 +208,7 @@ test('electric leaks use coolant, airborne cars leave no stains and effects are 
   };
   draw(0);
   assert.ok(fx.smoke.visible && !fx.fire.visible && !fx.slick.visible);
-  damage.wall('a',ev,1,36,0,-1);
+  damage.wall('a',ev,1,41,0,-1);
   draw(1,true);
   assert.ok(!fx.slick.visible);
   draw(1.3);
@@ -210,7 +240,7 @@ test('electric leaks use coolant, airborne cars leave no stains and effects are 
 test('scaled fires track the moving car while smoke drifts and spills survive an origin rebase', () => {
   const scaled = new Track({...track.definition,id:'mini-home'});
   const damage = new BodyDamage(), fx = new EngineEffects(), root = new THREE.Group();
-  damage.wall('a',front,0,55,.6,-.8);
+  damage.wall('a',front,0,66,.6,-.8);
   const state = damage.engine('a')!;
   root.position.set(8200,0,-80);
   root.scale.setScalar(scaled.vehicleScale);
@@ -242,10 +272,10 @@ test('a contained fire can escalate at a second breach without restarting the cl
   const damage = new BodyDamage();
   const hit = (time:number,force:number,side:number) =>
     damage.wall('a',front,time,force*Math.sqrt(front.durability)/.91,side*.6,-.8);
-  hit(1,46,-1);
+  hit(1,57,-1);
   damage.advance(30);
   assert.ok(damage.engine('a')!.burning && !damage.engine('a')!.critical);
-  hit(31,46,1);
+  hit(31,57,1);
   const {at,origin} = damage.engine('a')!.critical!;
   assert.ok(origin.x > 0 && origin.z < 0);
   hit(32,70,-1);
@@ -268,15 +298,15 @@ test('a contained fire can escalate at a second breach without restarting the cl
 test('a stronger hit can escalate the same burning site even after the dent list fills up', () => {
   const damage = new BodyDamage();
   const hit = (time:number,force:number) => damage.wall('player',front,time,force*Math.sqrt(front.durability),0,-1);
-  hit(0,46);
+  hit(0,57);
   const site = damage.engine('player')!.sites[0];
   for (let i=0;i<24;i++) {
     const side = i%2 ? 1 : -1;
     damage.hit('player',front,1,5,side,.35+Math.floor(i/12)*.6,Math.floor(i%12/2)*.6-1.5,side,0);
   }
   assert.equal(damage.get('player')!.length,24);
-  hit(2,55);
-  hit(3,60);
+  hit(2,70);
+  hit(3,75);
   const critical = damage.engine('player')!.critical!;
   assert.equal(critical.origin,site);
   assert.equal(critical.at,8);
@@ -289,7 +319,7 @@ test('a stronger hit can escalate the same burning site even after the dent list
 });
 
 test('race time controls ignition and the burnt shell cannot accelerate, reverse or boost', () => {
-  const race = running(70);
+  const race = running(75);
   const at = race.damage.engine('player')!.critical!.at;
   race.elapsed = at-.01;
   race.phase = 'paused';
@@ -317,7 +347,7 @@ test('a wrecked rival rolls to rest and stays stopped after the fire goes out', 
   const race = running(0), car = race.opponents.cars[0];
   Object.assign(car,{vehicle:front,distance:180,lane:0,targetLane:0,heading:0,speed:3,planIn:100,active:true,finishTime:null});
   Object.assign(car.position,track.position(180,0));
-  race.damage.wall(car.id,front,0,70,0,-1);
+  race.damage.wall(car.id,front,0,75,0,-1);
   race.damage.advance(25);
   for (let i=0;i<60;i++) race.opponents.update(1/60,race,25+i/60);
   assert.equal(car.speed,0);
@@ -327,7 +357,7 @@ test('a wrecked rival rolls to rest and stays stopped after the fire goes out', 
 test('flames reach the near flank first and the blast stays at the ignition site as the wreck moves', () => {
   for (const [vehicle,end,side] of [[front,-1,-1],[rear,1,1]] as const) {
     const damage = new BodyDamage(), fx = new EngineEffects(), root = new THREE.Group();
-    damage.wall('a',vehicle,0,70,.6*side,.8*end);
+    damage.wall('a',vehicle,0,82,.6*side,.8*end);
     const material = new THREE.MeshStandardMaterial({color:0xcc5500});
     const body = new THREE.Mesh(new THREE.BoxGeometry(),material);
     const sibling = body.clone();
@@ -380,7 +410,7 @@ test('blast tears off the ignition-side door once, leaving the opposite door and
     const bytes = readFileSync(new URL('../public/sports/'+vehicle.id+'.glb',import.meta.url));
     const {scene} = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer,'');
     const damage = new BodyDamage(), debris = new ImpactDebris(), fx = new EngineEffects();
-    damage.wall('a',vehicle,0,70,-.6,.8*end);
+    damage.wall('a',vehicle,0,82,-.6,.8*end);
     applyBodyDamage(scene,vehicle,damage.get('a'));
     damage.advance(6);
     const frame = (time:number) => {
@@ -432,7 +462,7 @@ test('spectators see the last rival burn out before the race ends without a fals
   const car = race.opponents.cars[0];
   Object.assign(car,{vehicle:front,distance:180,lane:0,targetLane:0,heading:0,speed:0,planIn:100,active:true,finishTime:null});
   Object.assign(car.position,track.position(180,0));
-  race.damage.wall(car.id,front,0,70,0,-1);
+  race.damage.wall(car.id,front,0,75,0,-1);
   race.elapsed = 6;
   race.update(.01,idleControls());
   race.update(.01,idleControls());

@@ -2,7 +2,6 @@
 Metres. Author in game axes (X right, Y up, -Z forward), convert when baking.
 Each GLB has one body and four or six linked wheels, with origins at hub height.
 Append -- --electric, -- --racers, -- --legends, -- --sports or -- --audi to build one of the road fleets.
-Use --electric --fastbacks for the standalone P7 and Avatr 12 library and sheets.
 Use --editions after running python3 scripts/edition-wraps.py to build the race liveries and concepts.
 Use --exotics --imports DIR to adapt the seven CC BY cars (see docs/exotics-imports.md).
 Use --exotics --touring DIR for the 13 touring imports.
@@ -88,8 +87,7 @@ if exotics:
     else:
         specs = {k:v for k,v in specs.items() if k not in sources or k in ('p918','huayra','chiron')}
 if category=='electric' and '--fastbacks' in sys.argv:
-    library = 'electric-fastbacks'
-    specs = {'p7': specs['p7']}
+    raise SystemExit('The electric fastback collection has been retired.')
 if editions:
     lineup = specs
     specs = {}
@@ -2411,7 +2409,11 @@ def road_body():
         patch(glass,[[deck(z,u) for u in us] for z in [max(k for k in zs if k<=2.25)]+[k for k in zs if k>2.25]])
     else:
         first = len(bm.faces)
-        patch(paint,[[deck(z,u) for u in us] for z in zs])
+        if ultra:
+            import blender_su7_ultra
+            blender_su7_ultra.bonnet(deck,us,zs)
+        else:
+            patch(paint,[[deck(z,u) for u in us] for z in zs])
         # The narrow Ultra backlight leaves the painted outer shoulders
         # exposed well ahead of the glass foot.
         cabin_trim(first,A+.141,1.89 if ultra else deck_start-.135,w-.195)
@@ -2480,7 +2482,10 @@ def road_body():
     for level in (.176,.516,.792,.816,.851,.862,.901):
         heights = [bumper(-1,-nose,u,level)[1] for u in steps(-level_span,level_span,24)]
         assert max(heights)-min(heights)<.0001, (key,'uneven front trim',level)
-    patch(paint,[[bumper(-1,-nose,u,v) for u in us] for v in ys])
+    if ultra:
+        blender_su7_ultra.bumper(lambda u,v,h:bumper(-1,-nose,u,v,h),us,ys)
+    else:
+        patch(paint,[[bumper(-1,-nose,u,v) for u in us] for v in ys])
     # Extra samples only around the stamping and the return of the boot.
     pocket_rows = [plate_v+dy/deck_span for dy in [-.119,-.098,-.076,.078,.098,.118]]
     tail_rows = sorted(set(ys+pocket_rows+[split+k for k in [-.063,-.042,-.017,.008,.032]]))
@@ -2556,7 +2561,7 @@ def road_body():
                      for z in steps(-nose+.055,A-.094,35)],.003 if k>.6 else .007,6)
         else:
             if not van:
-                rail(black,[deck(z,s*(.534+.172*ease((z+nose)/.786)),.002)
+                rail(black,[deck(z,s*(.534+.172*ease((z+nose)/.786)),.004 if ultra else .002)
                         for z in steps(-nose+.111,A-.094,36)],.0025,5)
     box(black,(0,sill+.068,0),(1.127,.122,tail+nose-.697),.043)
     def spline(nodes,z):
@@ -3083,11 +3088,12 @@ def road_body():
             # Flush parking sensors follow the compound bumper curvature.
             for s in [-1,1]:
                 for u,v in ([(.51,.185 if not su else .32),(.904,.37)] if d>0 else
-                            [(.736,.54),(.917,.572)] if audi else [(.488,.386),(.961,.513)]):
+                            [(.736,.54),(.917,.572)] if audi else
+                            [(.468,.51),(.938,.622)] if ultra else [(.488,.386),(.961,.513)]):
                     for m,rad,dep in [(skirt,.013,.005),(paint,.010,.007)]:
                         strip(m,s*u-rad/w,s*u+rad/w,v-rad/(shoulder(z)-sill),
                               v+rad/(shoulder(z)-sill),dep,0,2)
-            v = plate_v if d>0 else .372 if audi else .401 if van else .407
+            v = plate_v if d>0 else .515 if ultra else .372 if audi else .401 if van else .407
             _,y,k = face(0,v,.014 if d>0 else .044 if limo else .053 if audi else .026)
             if d>0:
                 # Recessed reversing camera and two small plate lamps.
@@ -3104,6 +3110,8 @@ def road_body():
                 tube(nickel,(s*.198,y,k+d*.018),(s*.198,y,k+d*.023),.006,8)
             title = dict(a6l='Audi  A6L',a7='Audi  A7',model3='MODEL  3',su7='Xiaomi  SU7',g6='XPENG  G6',
                          mega='MEGA',p7='XPENG  P7',avatr12='AVATR  12')[key]
+            if ultra and d<0:
+                title = 'SU7  Ultra'
             lettering(title,.068 if not van else .087,white,lambda x,h:(x*d,y+h,k+d*.02))
         # Each horizontal station of a light defines its lower and upper
         # contour. The same surface is sampled for its bezel, optics and DRL.
@@ -3504,10 +3512,8 @@ def road_body():
                             projector(s,u,v,.026)
                         stroke(led,s,[(.541,.724),(.588,.788),(.673,.842),(.798,.893),(.897,.91)],.009,.039)
                         stroke(led,s,[(.582,.863),(.654,.79),(.728,.78),(.859,.822)],.006,.035)
-                        lens(black,s,[(.396,.121,.266),(.537,.113,.401),(.718,.113,.431),
-                                      (.849,.139,.391),(.915,.21,.344)],.021)
-                        stroke(skirt,s,[(.451,.233),(.627,.275),(.81,.248),(.873,.2)],.012,.037)
-                        stroke(paint,s,[(.502,.051),(.747,.067),(.869,.117),(.966,.383)],.023,.044)
+                        blender_su7_ultra.splitter(face,s)
+                        continue
                     else:
                         sections = [(.514,.769,.775),(.558,.735,.812),(.646,.704,.855),
                                     (.754,.698,.882),(.893,.703,.917),(.957,.709,.955),(1,.715,.993),

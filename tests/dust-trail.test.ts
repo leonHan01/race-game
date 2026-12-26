@@ -969,7 +969,8 @@ test('crumbs separate, rebound, roll and leave individual marks after the solids
 
 test('a missing rear tyre stops only its own dust trail', () => {
   const f = fixture('LOOSE DIRT'), damage = new BodyDamage();
-  damage.wall('player',getVehicle('m4'),0,65,.6,.8);
+  damage.wall('player',getVehicle('m4'),0,72,.6,.8);
+  assert.ok(damage.wheels('player')?.wheels[3]?.lost);
   Object.assign(f.race,{damage});
   f.step(.1);
   assert.ok(f.mesh.count > 0);

@@ -37,7 +37,6 @@ const steeringColumns: Partial<Record<Shell, { y: number; z: number; tilt: numbe
   p911: { y: -.217, z: -.374, tilt: -.39 },
   gt3rs: { y: -.207, z: -.34, tilt: -.39 },
   z4gt3: { y: -.212, z: -.37, tilt: -.29 },
-  p7: { y: -.212, z: -.36, tilt: -.39 },
   anvil: { y: -.212, z: -.39, tilt: -.39 },
   relay: { y: -.217, z: -.37, tilt: -.39 },
   rx7fd: { y: -.222, z: -.315, tilt: -.19 },
@@ -209,7 +208,7 @@ export class Driver {
   private readonly axis = new V(0, 0, 1);
 
   // Only share within a fleet disposed as one unit. Pose and skeleton stay local.
-  constructor(vehicle: VehicleDefinition, shared?: Driver, private readonly motion = new DriverMotion()) {
+  constructor(vehicle: VehicleDefinition, shared?: Driver, readonly motion = new DriverMotion()) {
     this.head.name = 'driver-helmet';
     this.wheel.name = 'steering-wheel';
     this.torso.name = 'driver-torso';

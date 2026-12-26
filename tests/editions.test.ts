@@ -90,6 +90,35 @@ test('XKR GT3 has clear centres, brake rings and two-tone wraparound lenses', as
   }
 });
 
+test('SU7 Ultra has two recessed bonnet ducts and open grille passages below the plate', async t => {
+  const vehicle = getVehicle('su7prototype');
+  const { scene } = await model(vehicle);
+  t.after(() => disposeObject(scene));
+  const body = scene.getObjectByName('su7ultra_body')!;
+  fitLampAssemblies(body,vehicle);
+  scene.updateMatrixWorld(true);
+  const ray = new THREE.Raycaster();
+  for (const side of [-1,1]) {
+    ray.ray.direction.set(0,-1,0);
+    const bonnet = (x: number,z: number) => {
+      ray.ray.origin.set(side*x,2,z);
+      return ray.intersectObject<Part>(body)[0];
+    };
+    const spine = bonnet(.05,-1.93), floor = bonnet(.29,-1.93);
+    assert.equal(spine.object.material.name,'Paint_su7ultra');
+    assert.equal(floor.object.material.name,'Recess');
+    assert.ok(spine.point.y - floor.point.y > .05);
+    assert.equal(bonnet(.29,-1.87).object.material.name,'Graphite');
+
+    ray.ray.direction.set(0,0,1);
+    // Sample between shutter blades and through the outboard air curtain.
+    for (const [x,y] of [[.186,.28],[.52,.26],[.76,.35]]) {
+      ray.ray.origin.set(side*x,y,-3);
+      assert.equal(ray.intersectObject<Part>(body)[0]?.object.material.name,'Recess',String([side,x,y]));
+    }
+  }
+});
+
 test('SU7 Ultra keeps the full rear overhang and sweeps the glass down to the wing', async () => {
   const { scene } = await model(getVehicle('su7ultra'));
   try {

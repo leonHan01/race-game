@@ -1,5 +1,5 @@
 import { watchRim } from './rim-blur';
-import { FleetGroup } from './fleet-group';
+import { FleetGroup, groundVehicleInView } from './fleet-group';
 import { trafficRim } from './wheel-material';
 import { fitLampAssemblies } from './lamp-fit';
 import { WheelTravel } from './wheel-travel';
@@ -129,18 +129,27 @@ export class RivalCars {
   private readonly hidden = new THREE.Matrix4().makeScale(0,0,0);
 
   update(race: Race, poses: RivalPose[], dt: number, reduced = false, frustum?: THREE.Frustum, elapsed = race.elapsed,
-    eye?: THREE.Vector3, debris?: ImpactDebris) {
+    eye?: THREE.Vector3, debris?: ImpactDebris, shadow?: THREE.Frustum) {
     this.group.visible = race.phase !== 'menu';
     if (!this.group.visible) { this.exhausts.forEach(exhaust => exhaust.reset()); this.models.forEach(model => model.jet?.exhaust.reset()); return; }
     this.models.forEach((model, i) => {
       const pose = poses[i]; if (!pose) return;
       const wasVisible = model.car.visible;
+      const rival = race.opponents.cars[i];
       const range = model.mtb ? (settings.quality === 'low' ? 90 : 150) : 230;
-      model.car.visible = race.opponents.cars[i].active && (race.spectating || (pose.position.x - race.position.x) ** 2 + (pose.position.z - race.position.z) ** 2 < range ** 2);
+      model.car.visible = rival.active && (race.spectating || (pose.position.x - race.position.x) ** 2 + (pose.position.z - race.position.z) ** 2 < range ** 2);
+      // Keep board motion, aircraft and detached parts/fire on their original timelines.
+      if (model.car.visible && frustum && !model.jet && !model.board && !rival.fall
+        && !groundVehicleInView(pose.position, race.track.vehicleScale, pose.airHeight, frustum, shadow)
+        && !race.damage.get(rival.id)) {
+        model.car.visible = false;
+        if (model.pilot) model.pilot.mesh.visible = false;
+        if (model.imported) model.imported.driver?.motion.update(pose.speed, rival.braking, !rival.braking, dt);
+        else model.pedals?.update(pose.speed, rival.braking, false, dt);
+      }
       if (!model.car.visible) { this.exhausts.get(i)?.reset(); model.jet?.exhaust.reset(); return; }
       const heading = pose.heading + pose.driftAngle;
       if (!wasVisible || !dt) model.wheelTravel?.reset();
-      const rival = race.opponents.cars[i];
       model.car.position.set(pose.position.x, pose.position.y + (model.imported || model.tyres ? ROAD_SURFACE_OFFSET : .065), pose.position.z);
       model.car.rotation.y = heading;
       model.car.rotation.order = 'YXZ'; model.car.rotation.x = pose.pitch;

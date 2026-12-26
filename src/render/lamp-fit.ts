@@ -21,8 +21,7 @@ const profiles: Record<string,Pair> = {
   relay:[[13,20,810],[22,7,1000,1900]], pulse:[[13,10],[18,7]],
   model3:[[11,19],[8,16]], su7:[[8,16],bridge], su7ultra:[[11,17],bridge],
   landcruiser:[[12,17,950],[7,17,940,1350]],
-  g6:[[0,24,670,830],bridge], mega:[[0,25,580,750],bridge],
-  p7:[[0,25,550,700],[0,28,690,880]],
+  mega:[[0,25,580,750],bridge],
   turbo930:[[12,14,520],[0,18,340,690]], sl300:[[12,12],[14,13]],
   morgangt3:[[10,11],[15,15]],
   a6l:[[9,14],[9,15]], a7:[[10,17],bridge],
@@ -53,7 +52,7 @@ const profiles: Record<string,Pair> = {
 // Disjoint lower modules have their own optical axes. Expanding a single
 // box around both decks would stretch the empty space between them.
 const lowerFront: Record<string,Fit> = {
-  g6:[13,16,350,590], mega:[13,17,350,510], p7:[15,18,280,460],
+  mega:[13,17,350,510],
   p911:[9,17,310,420], gt3rs:[9,17,270,405],
   rs992:[9,17,270,405], gtr:[9,16,290,395], r35zero:[9,16,290,395],
   jimny:[10,15,440,650], bronco:[10,12,530,760], wrangler:[10,12,550,770],

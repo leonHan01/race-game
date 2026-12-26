@@ -326,7 +326,7 @@ function artwork(ctx: CanvasRenderingContext2D, design: TeamWrap, vehicle: Vehic
     ctx.transform(0,dir,dir,0,0,0); draw(); ctx.restore();
   }
   if (layout !== 'club' || vehicle.suspension) {
-    deck(layout === 'pearl' ? 177 : vehicle.id === 'p1' ? 99 : vehicle.id === 'g6' ? 130 : 163,true,() => {
+    deck(layout === 'pearl' ? 177 : vehicle.id === 'p1' ? 99 : 163,true,() => {
       if (vehicle.id === 'p1') {
         text(team,ink,25,89);
       } else if (layout === 'heritage' && number) {
