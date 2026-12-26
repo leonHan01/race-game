@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { SceneryChunks } from '../src/render/scenery-chunks.ts';
 import { disposeObject } from '../src/render/dispose.ts';
 import { proceduralRivals } from './procedural-rivals.ts';
+import { RivalCars } from '../src/render/rivals.ts';
+import { GhostFleet } from '../src/render/ghost.ts';
 import { Driver } from '../src/render/driver.ts';
 import { Race } from '../src/simulation/race.ts';
 import { Track } from '../src/simulation/track.ts';
@@ -21,10 +23,15 @@ test('spatial chunks retain every triangle, normal and UV with tight local bound
   const group = root.getObjectByName('road')!;
   assert.ok(group instanceof THREE.Group && group.children.length > 1);
   assert.equal(group.position.x, 23);
+  const moving = new THREE.Object3D();
+  root.add(moving);
+  moving.position.x = 12;
   const triangles: string[] = [];
   const point = new THREE.Vector3();
   for (const child of group.children) {
     assert.ok(child instanceof THREE.Mesh);
+    assert.equal(child.matrixWorld.elements[12], 23);
+    child.updateMatrixWorld = () => assert.fail('frozen road chunks should skip frame traversal');
     const chunk = child.geometry as THREE.BufferGeometry;
     for (const name of ['position', 'normal', 'uv']) assert.equal(chunk.getAttribute(name), geometry.getAttribute(name), 'share vertex buffers without duplicating the full stage');
     assert.ok(chunk.boundingBox!.max.x - chunk.boundingBox!.min.x <= 516);
@@ -36,6 +43,7 @@ test('spatial chunks retain every triangle, normal and UV with tight local bound
   }
   assert.deepEqual(triangles.sort(), Array.from({ length: original.length / 3 }, (_, i) => original.slice(i * 3, i * 3 + 3).join(',')).sort());
   root.updateMatrixWorld(true);
+  assert.equal(moving.matrixWorld.elements[12], 12);
   for (const x of [-1700, -1024, -512, 0, 512, 1024, 1700]) {
     const ray = new THREE.Raycaster(new THREE.Vector3(x + 23, 10, 0), new THREE.Vector3(0, -1, 0));
     assert.ok(Math.abs(ray.intersectObject(group)[0].point.y) < 1e-8, 'chunk boundaries must have no road gaps');
@@ -199,6 +207,56 @@ test('fog culling follows camera depth and restores scenery after the camera mov
   disposeObject(root);
 });
 
+test('distant scenery is rejected by region without losing fog-edge details or off-camera casters', () => {
+  const root = new THREE.Group();
+  const geometry = new THREE.BoxGeometry(2, 5, 6);
+  const matrix = new THREE.Matrix4();
+  const objects: THREE.InstancedMesh[] = [];
+  // Stacked layers along a long course, with a different draw range on each.
+  for (let section = -2; section < 14; section++) {
+    for (let layer = 0; layer < 16; layer++) {
+      const material = new THREE.MeshLambertMaterial();
+      if (layer % 3 === 0) material.userData.drawDistance = 180;
+      if (layer === 1) material.userData.passRange = 2;
+      const mesh = new THREE.InstancedMesh(geometry, material, 1);
+      mesh.setMatrixAt(0, matrix.makeTranslation(20 + layer * 3, 0, -section * 1024 - 120));
+      root.add(mesh);
+      objects.push(mesh);
+    }
+  }
+  const chunks = new SceneryChunks(root);
+  objects.forEach((mesh, i) => { mesh.castShadow = i % 2 === 0; });
+  const camera = new THREE.PerspectiveCamera(70, 1.8, .1, 16000);
+  const view = chunks.update(camera, 800);
+  let checks = 0;
+  const intersects = view.intersectsBox.bind(view);
+  view.intersectsBox = box => { checks++; return intersects(box); };
+  const light = new THREE.OrthographicCamera(-100, 100, 100, -100, .1, 250);
+  light.position.z = 1024;
+  light.updateMatrixWorld();
+  const shadow = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(light.projectionMatrix, light.matrixWorldInverse));
+  camera.rotation.y = -Math.PI / 2;
+  chunks.update(camera, 800);
+  assert.ok(checks <= objects.length / 4, `side view needed ${checks} box checks`);
+  assert.ok(objects.every(mesh => !mesh.visible));
+  for (const [z, yaw, far, shade] of [[-2, 0, 16000, false], [0, 0, 800, true], [0, 0, 800, false],
+    [-4100, 0, 800, false], [-4200, Math.PI, 700, true], [0, 0, 800, false]] as const) {
+    camera.position.z = z;
+    camera.rotation.y = yaw;
+    chunks.update(camera, far, shade ? shadow : undefined);
+    for (const mesh of objects) {
+      const box = mesh.boundingBox!, data = mesh.material.userData;
+      const inRange = box.distanceToPoint(camera.position) <= (data.drawDistance ?? Infinity);
+      const depth = yaw ? box.min.z - z : z - box.max.z;
+      const visible = depth <= far * (data.passRange ?? 1) && intersects(box);
+      const caster = shade && mesh.castShadow && shadow.intersectsBox(box);
+      assert.equal(mesh.visible, inRange && (visible || caster));
+    }
+  }
+  disposeObject(root);
+});
+
 test('all visible rival cabins retain full detail with shared geometry and independent poses', () => {
   const race = new Race(new Track()); race.phase = 'racing';
   const fleet = proceduralRivals(); const poses = capturePose(race).rivals;
@@ -285,6 +343,34 @@ test('a cabin entering the camera frustum resumes the same pose as a continuousl
   disposeObject(fleet.group);
 });
 
+test('hidden rivals and ghosts skip matrix traversal and resume in the current world transform', () => {
+  for (const fleet of [new RivalCars('car', false, false, []), new GhostFleet()]) {
+    const root = new THREE.Group(), car = new THREE.Group(), wheel = new THREE.Object3D();
+    root.add(fleet.group);
+    fleet.group.add(car);
+    car.add(wheel);
+    let visits = 0;
+    const update = wheel.updateMatrixWorld.bind(wheel);
+    wheel.updateMatrixWorld = force => { visits++; update(force); };
+    root.updateMatrixWorld();
+    assert.equal(visits, 1);
+    car.visible = false;
+    root.position.x = 10;
+    fleet.group.position.x = 4;
+    car.position.x = 2;
+    wheel.position.x = 1;
+    root.updateMatrixWorld(true);
+    car.visible = true;
+    fleet.group.visible = false;
+    root.updateMatrixWorld();
+    assert.equal(visits, 1);
+    fleet.group.visible = true;
+    root.updateMatrixWorld();
+    assert.equal(visits, 2);
+    assert.equal(wheel.matrixWorld.elements[12], 17);
+  }
+});
+
 test('hidden rivals skip wheel updates and resume using the current pose when visible', () => {
   const race = new Race(new Track()); race.phase = 'racing';
   const fleet = proceduralRivals(); const poses = capturePose(race).rivals;
@@ -352,6 +438,35 @@ test('representative long-course views submit less than half the scene geometry 
       } finally { disposeObject(root); }
     }
   } finally { globalThis.document = original; }
+});
+
+test('near grass submits only local patches and keeps the selected subset when the camera moves', () => {
+  const root = new THREE.Group(), material = new THREE.MeshLambertMaterial();
+  Object.assign(material.userData, { blades: true, drawDistance: 26 });
+  const grass = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 512);
+  const matrix = new THREE.Matrix4();
+  for (let i = 0; i < grass.count; i++) grass.setMatrixAt(i, matrix.makeTranslation(0, 0, -i - .5));
+  root.add(grass);
+  const chunks = new SceneryChunks(root), camera = new THREE.PerspectiveCamera();
+  for (const count of [512, 256, 512]) {
+    chunks.setInstanceCount(grass, count);
+    for (const z of [0, 60, 128, 245, 410]) {
+      camera.position.z = -z;
+      chunks.update(camera, 800);
+      const submitted = new Set<number>();
+      root.traverseVisible(part => {
+        if (!(part instanceof THREE.InstancedMesh)) return;
+        for (let i = 0; i < part.count; i++) {
+          part.getMatrixAt(i, matrix);
+          submitted.add(-matrix.elements[14] - .5);
+        }
+      });
+      assert.ok(submitted.size <= 128, `submitted ${submitted.size} grass patches at ${z}`);
+      for (let i = z; i < Math.min(z + 23, count); i++) assert.ok(submitted.has(i));
+      for (const i of submitted) assert.ok(i < count);
+    }
+  }
+  disposeObject(root);
 });
 
 test('short-range spray skips distant draws and reappears near the falls', () => {

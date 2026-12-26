@@ -14,6 +14,7 @@ import { fallGround, fallMotion, riderFlightTime } from '../longboard-fall';
 import type { freeGroundSampler } from './free-ground';
 import { bindDustAtlas, dustAtlas, DustCell, SMOKE_FLAG, TYRE_FLAG } from './dust-atlas';
 import { FRAGMENT_COUNT, TyreFragments, type ImpactEffect } from './tyre-fragments';
+import { markPrefix } from './instance-batch';
 import { TyreMud } from './tyre-mud';
 import { BodyMud, PANEL_FLIGHT } from './body-mud';
 import { bikeGeometry, type VehicleDefinition } from '../content/vehicles';
@@ -884,14 +885,9 @@ export class DustTrail {
     this.mesh.count = count;
     this.mesh.visible = count > 0;
     if (!count) return;
-    this.ages.clearUpdateRanges();
-    this.cells.clearUpdateRanges();
-    this.colors.clearUpdateRanges();
-    this.mesh.instanceMatrix.clearUpdateRanges();
-    this.ages.addUpdateRange(0, count);
-    this.cells.addUpdateRange(0, count);
-    this.mesh.instanceMatrix.addUpdateRange(0, count * 16);
-    this.colors.addUpdateRange(0, count * 4);
-    this.mesh.instanceMatrix.needsUpdate = this.colors.needsUpdate = this.cells.needsUpdate = this.ages.needsUpdate = true;
+    markPrefix(this.ages, count);
+    markPrefix(this.cells, count);
+    markPrefix(this.mesh.instanceMatrix, count);
+    markPrefix(this.colors, count);
   }
 }

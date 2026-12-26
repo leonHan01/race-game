@@ -6,6 +6,15 @@ type StaticMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Materi
 type InstanceIds = number[] | Uint16Array | Uint32Array;
 interface InstanceChunk { mesh: THREE.InstancedMesh; indices: InstanceIds }
 type Partitions = Map<THREE.InstancedBufferAttribute, { count: number; chunks: InstanceChunk[] }>;
+interface Entry { mesh: StaticMesh; sphere: THREE.Sphere; range: number; fogScale: number; bounds?: THREE.Box3 }
+interface Region { bounds: THREE.Box3; fogScale: number; entries: Entry[]; hidden: boolean }
+
+// Fog uses view depth, so use the nearest corner rather than radial distance.
+function closestDepth(view: THREE.Matrix4['elements'], bounds: THREE.Box3) {
+  return -(view[2] * (view[2] > 0 ? bounds.max.x : bounds.min.x)
+    + view[6] * (view[6] > 0 ? bounds.max.y : bounds.min.y)
+    + view[10] * (view[10] > 0 ? bounds.max.z : bounds.min.z) + view[14]);
+}
 
 // A densely ordered static layer can keep views of the original storage.
 // Scatter other layers into exact-size buffers without identity/tint prefills.
@@ -26,10 +35,20 @@ function partitionAttribute(source: THREE.InstancedBufferAttribute, indices: Ins
 /** Keep related static batches together while culling each by its own cells. */
 export class SceneryGroup extends THREE.Group {}
 
+// Only generated, frozen leaf meshes go here. Their world matrices are
+// initialized with the culling bounds and never change during a race.
+class StaticChunks extends THREE.Group {
+  override updateMatrixWorld(_force?: boolean) {
+    this.updateWorldMatrix(false, false);
+    this.matrixWorldNeedsUpdate = false;
+  }
+}
+
 /** Split static scenery spatially while sharing materials and vertex buffers.
  * Only indices change, so road seams, terrain normals and texture UVs stay exact. */
 export class SceneryChunks {
-  private readonly entries: { mesh: StaticMesh; sphere: THREE.Sphere; range: number; fogScale: number; bounds?: THREE.Box3 }[] = [];
+  private readonly singles: Entry[] = [];
+  private readonly regions: Region[] = [];
   private readonly frustum = new THREE.Frustum();
   private readonly viewProjection = new THREE.Matrix4();
   private readonly lastView = new THREE.Matrix4();
@@ -50,7 +69,7 @@ export class SceneryChunks {
       const parts = source instanceof THREE.InstancedMesh ? this.splitInstances(source, partitions) : this.splitGeometry(source);
       if (parts.length === 1 && parts[0] === source) meshes.push(source);
       else {
-        const group = new THREE.Group(); group.name = source.name;
+        const group = new StaticChunks(); group.name = source.name;
         group.position.copy(source.position); group.quaternion.copy(source.quaternion); group.scale.copy(source.scale);
         group.visible = source.visible; group.add(...parts);
         const parent = source.parent!;
@@ -61,6 +80,7 @@ export class SceneryChunks {
       }
     }
     root.updateWorldMatrix(true, true);
+    const regions = new Map<string, Region>();
     for (const mesh of meshes) {
       if (mesh instanceof THREE.InstancedMesh) mesh.computeBoundingSphere();
       else if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
@@ -82,7 +102,28 @@ export class SceneryChunks {
         if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
         bounds = mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld);
       }
-      this.entries.push({ mesh, sphere, range: range ?? Infinity, fogScale: data?.passRange ?? 1, bounds });
+      const entry = { mesh, sphere, range: range ?? Infinity, fogScale: data?.passRange ?? 1, bounds };
+      if (!bounds || bounds.isEmpty()) {
+        this.singles.push(entry);
+        continue;
+      }
+      // Index nearby layers together without reparenting them. Use their
+      // actual union, since a long road segment can cross the cell boundary.
+      const x = Math.floor((bounds.min.x + bounds.max.x) / (2 * RIDGE_CELL_SIZE));
+      const z = Math.floor((bounds.min.z + bounds.max.z) / (2 * RIDGE_CELL_SIZE));
+      const key = `${x},${z}`;
+      let region = regions.get(key);
+      if (!region) {
+        region = { bounds: new THREE.Box3(), fogScale: 0, entries: [], hidden: false };
+        regions.set(key, region);
+      }
+      region.bounds.union(bounds);
+      region.fogScale = Math.max(region.fogScale, entry.fogScale);
+      region.entries.push(entry);
+    }
+    for (const region of regions.values()) {
+      if (region.entries.length < 4) this.singles.push(...region.entries);
+      else this.regions.push(region);
     }
   }
 
@@ -173,12 +214,13 @@ export class SceneryChunks {
 
   private groupInstances(source: THREE.InstancedMesh) {
     const buckets = new Map<string, number[]>();
-    // Distant silhouettes are cheap enough to share larger cells. Keep
-    // the finer subdivision for the road and all close-up meshes.
-    const distant = source.material instanceof THREE.Material && source.material.userData.passRange;
-    // A large retaining wall batch can span multiple hairpins, although
-    // individual panels are only visible over a short stretch of road.
-    const cell = distant ? RIDGE_CELL_SIZE : source.name === 'retaining-stone' ? CELL_SIZE / 4 : CELL_SIZE;
+    const data = source.material instanceof THREE.Material ? source.material.userData : undefined;
+    // Distant silhouettes share large cells. Short-range blades fade out
+    // within 23 m, so a full 512 m batch would submit mostly invisible leaves.
+    let cell = CELL_SIZE;
+    if (data?.passRange) cell = RIDGE_CELL_SIZE;
+    else if (data?.blades && data.drawDistance) cell = CELL_SIZE / 8;
+    else if (source.name === 'retaining-stone') cell = CELL_SIZE / 4;
     const e = source.instanceMatrix.array;
     for (let i = 0; i < source.count; i++) {
       const n = i * 16;
@@ -223,10 +265,28 @@ export class SceneryChunks {
     this.lastFogFar = fogFar;
     this.lastView.copy(camera.matrixWorldInverse);
     this.lastProjection.copy(camera.projectionMatrix);
-    const view = camera.matrixWorldInverse.elements;
     this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.frustum.setFromProjectionMatrix(this.viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const { mesh, sphere, range, fogScale, bounds } of this.entries) {
+    const view = this.lastView.elements;
+    this.updateEntries(this.singles, fogFar, shadow);
+    for (const region of this.regions) {
+      const inLight = shadow?.intersectsBox(region.bounds);
+      if (!inLight && (closestDepth(view, region.bounds) > fogFar * region.fogScale || !this.frustum.intersectsBox(region.bounds))) {
+        if (!region.hidden) {
+          for (const entry of region.entries) entry.mesh.visible = false;
+          region.hidden = true;
+        }
+        continue;
+      }
+      region.hidden = false;
+      this.updateEntries(region.entries, fogFar, inLight ? shadow : undefined);
+    }
+    return this.frustum;
+  }
+
+  private updateEntries(entries: Entry[], fogFar: number, shadow?: THREE.Frustum) {
+    const view = this.lastView.elements;
+    for (const { mesh, sphere, range, fogScale, bounds } of entries) {
       if ((mesh instanceof THREE.InstancedMesh && mesh.count === 0)
         || (bounds && range !== Infinity && bounds.distanceToPoint(this.eye) > range)) {
         mesh.visible = false;
@@ -249,13 +309,7 @@ export class SceneryChunks {
         continue;
       }
       if (!bounds) { mesh.visible = true; continue; }
-      // The nearest corner along the view axis gives the exact fog test
-      // for a box, including long cells running across the field of view.
-      const closest = -(view[2] * (view[2] > 0 ? bounds.max.x : bounds.min.x)
-        + view[6] * (view[6] > 0 ? bounds.max.y : bounds.min.y)
-        + view[10] * (view[10] > 0 ? bounds.max.z : bounds.min.z) + view[14]);
-      mesh.visible = closest <= horizon && this.frustum.intersectsBox(bounds);
+      mesh.visible = closestDepth(view, bounds) <= horizon && this.frustum.intersectsBox(bounds);
     }
-    return this.frustum;
   }
 }

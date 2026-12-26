@@ -1,3 +1,4 @@
+import { localizePanel, t } from '../i18n';
 import { featuredBrandCount, showroomBrands, showroomModels, showroomOptions, showroomPaths, type ShowroomFinish } from './showroom-catalog';
 import { showroomFilter, showroomSearchKeys } from './showroom-search';
 import { satisfactionStore, saveShowroomFlags, showroomFlags } from './showroom-flags';
@@ -37,12 +38,12 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
     const approved = satisfied.has(id);
     button.setAttribute('data-flagged', String(on));
     button.setAttribute('data-satisfied', String(approved));
-    button.setAttribute('aria-description', approved ? '已标记为满意' : on ? '已标记为不够逼真' : '');
+    button.setAttribute('aria-description', t(approved ? '已标记为满意' : on ? '已标记为不够逼真' : ''));
   }
 
   function refreshFlags(changed: Set<string>) {
-    filter.textContent = '红灯 ' + flags.size;
-    satisfiedFilter.textContent = '满意 ' + satisfied.size;
+    filter.textContent = t('红灯 ' + flags.size);
+    satisfiedFilter.textContent = t('满意 ' + satisfied.size);
     choices.forEach((button, i) => {
       const id = showroomPaths[i].model.id;
       if (changed.has(id)) mark(button, id);
@@ -58,9 +59,9 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
     const id = showroomPaths[selected.index].model.id;
     flag.setAttribute('aria-pressed', String(flags.has(id)));
     flag.disabled = satisfied.has(id);
-    flag.title = flag.disabled ? '请先取消「满意」标记' : '标记当前车型不够逼真，再次点击取消';
+    flag.title = t(flag.disabled ? '请先取消「满意」标记' : '标记当前车型不够逼真，再次点击取消');
     satisfiedButton.setAttribute('aria-pressed', String(satisfied.has(id)));
-    satisfiedButton.textContent = satisfied.has(id) ? '✓ 满意' : '满意';
+    satisfiedButton.textContent = t(satisfied.has(id) ? '✓ 满意' : '满意');
     mark(current, id);
   }
 
@@ -80,15 +81,15 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
       }
       if (cleared) saveShowroomFlags(flags);
       saveStatus.hidden = store.project || !satisfied.size;
-      saveStatus.textContent = store.project ? '' : '满意标记仅保存在此浏览器，未同步到项目。';
-      satisfiedButton.title = store.project ? '标记当前车型满意，后续跳过优化。再次点击取消' : saveStatus.textContent;
+      saveStatus.textContent = t(store.project ? '' : '满意标记仅保存在此浏览器，未同步到项目。');
+      satisfiedButton.title = t(store.project ? '标记当前车型满意，后续跳过优化。再次点击取消' : saveStatus.textContent);
       refreshFlags(changed);
       if (selected) updateFlagButton();
       if (activeFilter && !picker.hidden) searchModels();
     } catch {
       if (signal.aborted) return;
       saveStatus.hidden = false;
-      saveStatus.textContent = id ? '满意标记保存失败，请重试。' : '满意清单读取失败，点击「满意」重新读取。';
+      saveStatus.textContent = t(id ? '满意标记保存失败，请重试。' : '满意清单读取失败，点击「满意」重新读取。');
     } finally {
       satisfiedButton.disabled = false;
       if (!signal.aborted) resize();
@@ -104,7 +105,7 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
     if (satisfied.has(id)) return;
     if (!flags.delete(id)) flags.add(id);
     const saved = saveShowroomFlags(flags);
-    flag.textContent = saved ? '不够逼真' : '不够逼真（仅本次）';
+    flag.textContent = t(saved ? '不够逼真' : '不够逼真（仅本次）');
     updateFlagButton();
     refreshFlags(new Set([id]));
     if (activeFilter && !picker.hidden) searchModels();
@@ -136,8 +137,8 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
   }
 
   function labelTab(tab: HTMLButtonElement, label: string) {
-    tab.querySelector('strong')!.textContent = label;
-    tab.title = label;
+    tab.querySelector('strong')!.textContent = t(label);
+    tab.title = t(label);
   }
 
   function show(next: number, focusTab = true) {
@@ -162,9 +163,11 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
         return `<button aria-pressed="${item === model}">
           ${vehicleThumbnail(vehicle)}${showroomSourceLight(vehicle)}<span>${item.name}</span><b>${item.finishes.length} 款涂装</b></button>`;
       }).join('');
+      localizePanel(panel);
     } else if (level === 2) {
       panel.innerHTML = showroomOptions(draft.index).map(item => `<button aria-pressed="${item === draft}">
         ${item.color ? `<i style="background:${item.color}"></i>` : vehicleThumbnail(showroomModels[item.index])}<span>${item.name}</span></button>`).join('');
+      localizePanel(panel);
     }
     if (level === 0) {
       brandButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(showroomBrands[i] === brand)));
@@ -221,8 +224,8 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
       if (activeFilter && !button.hidden) seen.add(id);
       return !button.hidden;
     });
-    empty.textContent = activeFilter === flags && !flags.size ? '还没有红灯标记，点击「不够逼真」即可添加'
-      : activeFilter === satisfied && !satisfied.size ? '还没有满意标记，点击「满意」即可添加' : '没有匹配的车辆';
+    empty.textContent = t(activeFilter === flags && !flags.size ? '还没有红灯标记，点击「不够逼真」即可添加'
+      : activeFilter === satisfied && !satisfied.size ? '还没有满意标记，点击「满意」即可添加' : '没有匹配的车辆');
     empty.hidden = visible.length > 0;
     results.scrollTop = 0;
     resize();
@@ -265,7 +268,7 @@ export function bindShowroomPicker(root: HTMLDialogElement, signal: AbortSignal,
       current.innerHTML = choice.innerHTML;
       const vehicle = showroomModels[finish.index];
       const source = showroomSource(vehicle);
-      current.setAttribute('aria-label', '选择欣赏车辆，当前为 ' + vehicle.name + (source ? '，' + source : ''));
+      current.setAttribute('aria-label', t('选择欣赏车辆，当前为 ' + vehicle.name + (source ? '，' + source : '')));
     },
     handleKey(event: KeyboardEvent) {
       const { key, target } = event;

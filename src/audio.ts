@@ -352,20 +352,27 @@ export class RallyAudio {
     const jump = race.nextJump;
     if (race.phase === 'racing' && jump && jump.distance !== this.lastJump && jump.distance - race.distance < 115 && (!note || jump.distance < note.distance)) {
       this.lastJump = jump.distance;
-      if ('speechSynthesis' in window) {
-        const utterance = new SpeechSynthesisUtterance('前方坡顶，稳住起跳方向');
-        utterance.lang = 'zh-CN'; utterance.rate = 1.2; utterance.volume = 0.75;
-        window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);
-      }
+      this.speakNote(settings.language === 'en' ? 'Crest ahead, hold steady' : '前方坡顶，稳住起跳方向');
     } else if (race.phase === 'racing' && note && note.distance !== this.lastNote && note.distance - race.distance < 115 && (!jump || note.distance < jump.distance)) {
       this.lastNote = note.distance;
-      if ('speechSynthesis' in window) {
-        const words = `${note.direction === 'left' ? '左' : '右'}${note.severity}，${note.severity <= 3 ? (race.isLongboard || race.isMTB ? '减速，提前制动' : '收油，晚切弯') : '保持路线'}`;
-        const utterance = new SpeechSynthesisUtterance(words);
-        utterance.lang = 'zh-CN'; utterance.rate = 1.2; utterance.volume = 0.75;
-        window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);
+      const rider = race.isLongboard || race.isMTB;
+      if (settings.language === 'en') {
+        const advice = note.severity > 3 ? 'hold your line' : rider ? 'slow down, brake early' : 'lift, late apex';
+        this.speakNote(`${note.direction} ${note.severity}, ${advice}`);
+      } else {
+        const advice = note.severity > 3 ? '保持路线' : rider ? '减速，提前制动' : '收油，晚切弯';
+        this.speakNote(`${note.direction === 'left' ? '左' : '右'}${note.severity}，${advice}`);
       }
     }
+  }
+  private speakNote(words: string) {
+    if (!('speechSynthesis' in window)) return;
+    const utterance = new SpeechSynthesisUtterance(words);
+    utterance.lang = settings.language === 'en' ? 'en-US' : 'zh-CN';
+    utterance.rate = 1.2;
+    utterance.volume = 0.75;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
   }
   private beep(frequency: number, duration: number, endFrequency?: number) {
     const c = this.context!;

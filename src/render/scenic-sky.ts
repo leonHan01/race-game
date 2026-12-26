@@ -1,5 +1,5 @@
 import { DESK_SUN } from '../content/mini';
-import { groundCoverShader, groundDrift } from './ground-cover';
+import { GRASS_FADE_END, groundCoverShader, groundDrift } from './ground-cover';
 import { fadeMountainFog } from './terrain-fog';
 import { fujiReflection, mountFuji } from './fuji-lake';
 import { fujiUV } from './fuji-panorama';
@@ -131,7 +131,7 @@ function foliageWind(shader: THREE.WebGLProgramParametersWithUniforms, blades: b
     #ifdef USE_INSTANCING
       ${blades ? `
       vec2 grassRoot = (modelMatrix * instanceMatrix[3]).xz;
-      float visibility = 1. - smoothstep(14., 23., distance(cameraPosition.xz, grassRoot));
+      float visibility = 1. - smoothstep(14., ${GRASS_FADE_END.toFixed(1)}, distance(cameraPosition.xz, grassRoot));
       transformed.xz *= visibility;
       transformed.y = min(0., position.y) + max(0., position.y) * visibility;
       transformed.y -= .06 * (1. - visibility);` : ''}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markInstances } from './instance-batch';
 import { scrapeStrength } from '../simulation/scrapes';
 import type { Race } from '../simulation/race';
 
@@ -66,9 +67,7 @@ class SparkBatch extends THREE.InstancedMesh<THREE.OctahedronGeometry, THREE.Mes
 
   protected upload() {
     this.visible = this.count > 0;
-    if (!this.visible) return;
-    this.instanceMatrix.needsUpdate = true;
-    this.instanceColor!.needsUpdate = true;
+    markInstances(this);
   }
 }
 

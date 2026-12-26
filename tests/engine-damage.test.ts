@@ -192,9 +192,16 @@ test('electric leaks use coolant, airborne cars leave no stains and effects are 
   assert.ok(fx.slick.count <= fx.slick.instanceMatrix.count && fx.smoke.count <= fx.smoke.instanceMatrix.count);
   draw(34,false,true);
   assert.ok(fx.smoke.count === 1 && !fx.drops.visible);
+  const streams = [fx.smoke.instanceMatrix, ...['color', 'dustAge', 'dustCell'].map(name =>
+    fx.smoke.geometry.getAttribute(name) as THREE.InstancedBufferAttribute)];
+  const versions = streams.map(attribute => attribute.version);
+  for (const attribute of streams) {
+    assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.itemSize }]);
+  }
   fx.begin(track,50,camera,true,true);
   fx.end();
   assert.ok(!fx.group.visible);
+  assert.deepEqual(streams.map(attribute => attribute.version), versions);
   fx.reset();
   assert.equal(fx.slick.count,0);
   fx.dispose();

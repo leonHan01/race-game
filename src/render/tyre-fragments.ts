@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markInstances } from './instance-batch';
 import { FragmentMotion } from '../simulation/fragment-motion';
 import type { Track } from '../simulation/track';
 import { MudStains } from './mud-stains';
@@ -186,10 +187,6 @@ export class TyreFragments {
     if (!alive) this.cursor = this.crumbs = 0;
     this.mesh.visible = count > 0;
     this.mesh.count = count;
-    if (!count) return;
-    const matrices = this.mesh.instanceMatrix, colors = this.mesh.instanceColor!;
-    matrices.clearUpdateRanges(); colors.clearUpdateRanges();
-    matrices.addUpdateRange(0, count*16); colors.addUpdateRange(0, count*3);
-    matrices.needsUpdate = colors.needsUpdate = true;
+    markInstances(this.mesh);
   }
 }

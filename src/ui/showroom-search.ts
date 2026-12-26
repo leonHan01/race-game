@@ -1,3 +1,4 @@
+import { english } from '../i18n';
 // Only ship readings used by showroom names, including special edition liveries.
 const readings: Record<string, string> = {
   致: 'zhi', 罗: 'luo', 密: 'mi', 欧: 'ou', 假: 'jia',
@@ -44,6 +45,8 @@ export function showroomSearchKeys(name: string) {
   const label = normalize(name);
   const syllables = Array.from(label, char => readings[char] ?? char);
   const forms = [label, syllables.join(''), syllables.map(s => s[0]).join('')];
+  const translated = normalize(english(name));
+  if (translated !== label) forms.push(translated);
   return {
     compact: forms.map(form => form.replace(/\s/g, '')),
     words: forms.flatMap(form => form.split(/\s+/)),

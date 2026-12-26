@@ -1,3 +1,4 @@
+import { bindShell, localizePanel, t } from '../i18n';
 import { bindRimPicker, rimPicker } from './rim-picker';
 import { CRUISE_KMH, lightLabels } from '../simulation/driving-feedback';
 import { bindSprayPicker, sprayPicker } from './spray-picker';
@@ -62,7 +63,8 @@ export const formatTime = (seconds: number | null) => {
 };
 
 export const ghostLegend = (runs: readonly GhostRun[], elapsed: number) => runs.map((run, i) => {
-  const label = `历史第 ${i + 1} 名 · ${formatTime(run.totalTime)}${elapsed > run.duration ? ' · 已完赛' : ''}`;
+  const rank = settings.language === 'en' ? `Ghost #${i + 1}` : `历史第 ${i + 1} 名`;
+  const label = `${rank} · ${formatTime(run.totalTime)}${elapsed > run.duration ? ' · ' + t('已完赛') : ''}`;
   return `<span style="color:${GHOST_COLORS[i]}" class="${elapsed > run.duration ? 'is-finished' : ''}" title="${label}" aria-label="${label}"><i aria-hidden="true"></i>${i + 1}</span>`;
 }).join('');
 
@@ -122,13 +124,15 @@ export class UI {
   readonly canvas: HTMLCanvasElement;
   readonly dialog: HTMLDialogElement;
   onAction: (action: string, mode?: RaceMode) => void = () => {};
-  onSetting: (key: ToggleSetting | 'miniCamera' | 'vehicleCamera' | 'longboardCamera' | 'landscape' | 'downhillStyle' | 'riderOutfit' | 'riderPantsLength' | 'riderPantsColor' | 'helmet' | 'quality' | 'difficulty' | 'livery') => void = () => {};
+  onSetting: (key: ToggleSetting | 'language' | 'miniCamera' | 'vehicleCamera' | 'longboardCamera' | 'landscape' | 'downhillStyle' | 'riderOutfit' | 'riderPantsLength' | 'riderPantsColor' | 'helmet' | 'quality' | 'difficulty' | 'livery') => void = () => {};
   onSelect: (kind: 'stage' | 'vehicle', id: string, mode?: RaceMode, cityStart?: number) => void = () => {};
   private routePath = '';
   private mapBounds = { minX: 0, maxZ: 0, width: 1, depth: 1 };
   private mapMarkers = new Map<string, { dot: SVGCircleElement; line: SVGLineElement; x: number; y: number; placedY: number }>();
   private readonly markerPositions: number[] = [];
   private readonly markerPoint = { x: 0, y: 0 };
+  private readonly refreshShell: () => void;
+  private recording: [RecordingState, number, string?] = ['idle', 0];
   private phase = '';
   private stageFilter: 'all' | 'grandstands' | 'velocity' | 'outdoor' | 'indoor' | 'jumps' | 'endurance' | 'circuit' | 'adventure' = 'all';
   private lastSplit = 0;
@@ -155,11 +159,11 @@ export class UI {
       <div id="menu-shade" class="menu-shade" aria-hidden="true"></div>
       <header class="topbar">
         <button id="home-button" class="brand" data-action="home" aria-label="尘途拉力，返回主菜单" disabled><span class="brand-mark"><i></i><i></i></span><span>DUSTLINE<small>尘途 · 拉力竞速</small></span></button>
-        <div class="top-actions"><span id="stage-tag" class="stage-tag"><i></i> OFFLINE RALLY</span>${showroomEntry}<button class="icon-button" id="menu-guide" data-action="controls" aria-label="操作指南" title="操作指南">?</button>
+        <div class="top-actions"><span id="stage-tag" class="stage-tag"><i></i> 离线拉力</span>${showroomEntry}<button class="icon-button" id="menu-guide" data-action="controls" aria-label="操作指南" title="操作指南">?</button>
           <button class="icon-button free-switch" id="free-garage" data-action="garage" aria-label="切换载具" aria-keyshortcuts="B" aria-haspopup="dialog" title="切换载具 (B)">换车<kbd>B</kbd></button>
           <button class="icon-button free-switch" id="free-map" data-action="stage" aria-label="切换地图" aria-keyshortcuts="M" aria-haspopup="dialog" title="切换地图 (M)">换图<kbd>M</kbd></button>
           <button class="icon-button" id="record-toggle" data-action="record" aria-label="开始录屏" aria-keyshortcuts="V" aria-pressed="false" title="开始录屏 (V)"><i aria-hidden="true"></i><span id="record-label">录屏</span></button>
-          <button class="icon-button" id="sound-toggle" data-action="sound" aria-label="关闭声音">${icon('sound')}</button><button class="icon-button" data-action="settings" aria-label="游戏设置">${icon('settings')}</button><button class="icon-button hidden" id="pause-button" data-action="pause" aria-label="暂停比赛">${icon('pause')}</button></div>
+          <button class="icon-button" id="sound-toggle" data-action="sound" aria-label="关闭声音">${icon('sound')}</button><button class="icon-button" data-action="settings" aria-label="游戏设置" title="游戏设置">${icon('settings')}</button><button class="icon-button hidden" id="pause-button" data-action="pause" aria-label="暂停比赛">${icon('pause')}</button></div>
       </header>
       <main id="menu" class="menu">
         <section class="hero">
@@ -232,8 +236,8 @@ export class UI {
           </div>
         </aside>
         <div id="event-hud" class="event-hud hidden" aria-label="混合竞速进度"><strong id="event-title"></strong><p id="event-detail"></p></div>
-        <aside class="race-order" aria-label="实时竞速名次"><span class="eyebrow">POSITION</span><div><strong id="race-rank">6</strong><span> / 6</span></div><ol id="race-leaderboard"></ol></aside>
-        <div class="stage-progress"><div><span>STAGE PROGRESS</span><strong id="progress-label">0%</strong></div><div class="progress-track"><i id="progress-fill"></i>${[1,2,3,4].map(i => `<span style="left:${i * 20}%"></span>`).join('')}</div></div>
+        <aside class="race-order" aria-label="实时竞速名次"><span class="eyebrow">当前名次</span><div><strong id="race-rank">6</strong><span> / 6</span></div><ol id="race-leaderboard"></ol></aside>
+        <div class="stage-progress"><div><span>赛段进度</span><strong id="progress-label">0%</strong></div><div class="progress-track"><i id="progress-fill"></i>${[1,2,3,4].map(i => `<span style="left:${i * 20}%"></span>`).join('')}</div></div>
         <svg id="flight-cue" aria-hidden="true" class="hidden" viewBox="0 0 44 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="22" cy="14" r="5"/><path d="M4 14h13m10 0h13M22 3v6"/><path class="cue-lock" d="M15 21l-3-3m17 3 3-3"/>
         </svg>
@@ -248,7 +252,7 @@ export class UI {
             <button id="lamp-mode" data-action="lights" title="N 切换近光灯">近光 · 自动</button>
             <button id="city-cruise" class="hidden" data-control="Digit1" title="按住 1 巡航，手动转向">巡航 1</button>
           </div>
-          <div class="rpm-bars">${Array.from({length: 18}, (_, i) => `<i data-rpm="${i}"></i>`).join('')}</div><div class="speed-row"><div class="gear"><small>GEAR</small><strong id="gear">N</strong></div><strong id="speed">000</strong><span>KM/H</span></div><div class="speed-footer"><span id="drive-state">AWD · GRAVEL</span><button data-action="camera" aria-label="切换视角">${icon('camera')}<span id="camera-label">跟随视角</span><kbd id="camera-key">C</kbd></button></div>
+          <div class="rpm-bars">${Array.from({length: 18}, (_, i) => `<i data-rpm="${i}"></i>`).join('')}</div><div class="speed-row"><div class="gear"><small>挡位</small><strong id="gear">N</strong></div><strong id="speed">000</strong><span>KM/H</span></div><div class="speed-footer"><span id="drive-state">AWD · GRAVEL</span><button data-action="camera" aria-label="切换视角">${icon('camera')}<span id="camera-label">跟随视角</span><kbd id="camera-key">C</kbd></button></div>
           <button id="low-range" data-action="low-range" aria-pressed="false">低速挡 · 9 km/h <kbd>L</kbd></button>
           <div class="speed-actions">
             <button id="nitro-button" class="nitro-button" data-control="Nitro" data-state="empty" aria-label="氮气加速，按住按钮或 Shift" aria-describedby="nitro-status nitro-amount" aria-pressed="false" disabled>
@@ -296,6 +300,8 @@ export class UI {
       <div id="loading" class="loading"><span class="brand-mark"><i></i><i></i></span><strong>准备进入山野</strong><span>正在铺设砂石赛道…</span><div class="loading-bar"></div></div>
       <div id="error" class="error-screen hidden" role="alert"><span class="eyebrow">ENGINE INTERRUPTED</span><h2 id="error-title">图形引擎暂不可用</h2><p id="error-message"></p><button class="primary-button" data-action="reload">重新加载 ${icon('reset')}</button></div>
     `;
+    this.refreshShell = bindShell(document.getElementById('app')!);
+    this.refreshShell();
     this.canvas = document.querySelector('#world')!; this.dialog = document.querySelector('#dialog')!;
     this.rpmBars = document.querySelectorAll<HTMLElement>('[data-rpm]');
     document.querySelectorAll<HTMLElement>('[id]').forEach(element => this.cache.set(element.id, element));
@@ -384,7 +390,7 @@ export class UI {
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
         const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-        const player = !car, color = car?.color ?? '#f1d175', name = car?.name ?? '你';
+        const player = !car, color = car?.color ?? '#f1d175', name = t(car?.name ?? '你');
         dot.id = player ? 'map-dot' : `map-${id}`;
         dot.setAttribute('r', player ? '5' : '4');
         dot.setAttribute('fill', color);
@@ -450,9 +456,10 @@ export class UI {
 
   updateStageSummary() {
     const stage = this.track.definition;
-    const drop = this.track.mountainPass || stage.bikeTrail ? ` · 落差 ${stageDrop(stage)} M` : '';
+    const drop = this.track.mountainPass || stage.bikeTrail ? `落差 ${stageDrop(stage)} M` : '';
     const landscape = landscapeFor(stage, settings.landscape);
-    this.set('stage-summary', `${stage.english}${drop}${landscape ? ' · ' + landscapeNames[landscape] : ''} · ${weatherLabel(stage)}`);
+    const details = [settings.language === 'en' ? '' : stage.english, drop, landscape && landscapeNames[landscape], weatherLabel(stage)];
+    this.set('stage-summary', details.filter(Boolean).join(' · '));
   }
 
   setSelection(race: Race) {
@@ -464,6 +471,9 @@ export class UI {
       this.mapMarkers.clear();
       this.cache.delete('map-dot');
     }
+    for (const id of ['race-map', 'preview-map']) {
+      this.get(id).setAttribute('aria-label', t(this.track.definition.city ? '城市路网，北向上' : this.track.definition.name + '赛段路线'));
+    }
     if (!race.track.definition.freeRoam) this.updateMap(race);
     const stage = this.track.definition; const vehicle = race.vehicle;
     document.body.dataset.city = stage.city ?? '';
@@ -472,9 +482,9 @@ export class UI {
     document.body.dataset.vehicleMode = vehicle.mode;
     const rearBrake = vehicle.mode === 'motorcycle' ? '后刹' : '手刹';
     const brakeButton = document.querySelector<HTMLButtonElement>('.touch-handbrake')!;
-    brakeButton.textContent = rearBrake; brakeButton.setAttribute('aria-label', rearBrake);
+    brakeButton.textContent = t(rearBrake); brakeButton.setAttribute('aria-label', t(rearBrake));
     const brakeHint = this.get('driving-hint').querySelector('[data-brake-hint]');
-    if (brakeHint) brakeHint.textContent = vehicle.mode === 'motorcycle' ? '后刹蓄能' : '漂移蓄能';
+    if (brakeHint) brakeHint.textContent = t(vehicle.mode === 'motorcycle' ? '后刹蓄能' : '漂移蓄能');
     document.body.dataset.raceMode = race.isMixedJet ? 'flight' : race.isLongboard ? 'downhill' : race.isMTB ? 'mtb' : race.mode;
     if (supportsDownhillStyle(race.mode)) document.body.dataset.downhillStyle = settings.downhillStyle;
     else delete document.body.dataset.downhillStyle;
@@ -497,9 +507,9 @@ export class UI {
     this.set('hud-stage', `${RACE_MODES[race.mode]} / ${stage.name} · ${vehicle.name}`);
     this.set('map-stage-name', stage.english);
     if (!race.isFree) this.set('best-time', formatTime(race.isMixed ? bestEventRecord(race)?.time ?? null : bestTime(race)));
-    this.canvas.setAttribute('aria-label', `${stage.name} 3D ${vehicle.mode === 'motorcycle' ? '摩托车竞速' : '拉力赛'}场景`);
-    this.get('hud').setAttribute('aria-label', race.isFree ? '探索仪表' : '比赛仪表');
-    this.get('pause-button').setAttribute('aria-label', race.isFree ? '暂停探索' : '暂停比赛');
+    this.canvas.setAttribute('aria-label', t(`${stage.name} 3D ${vehicle.mode === 'motorcycle' ? '摩托车竞速' : '拉力赛'}场景`));
+    this.get('hud').setAttribute('aria-label', t(race.isFree ? '探索仪表' : '比赛仪表'));
+    this.get('pause-button').setAttribute('aria-label', t(race.isFree ? '暂停探索' : '暂停比赛'));
     configureLongboardUI(race);
     configureFlightUI(race);
     configureCompetitionUI(race);
@@ -510,7 +520,7 @@ export class UI {
       if (title) title.textContent = stage.english;
       if (race.eventId === 'race') {
         const hint = this.get('countdown').querySelector('p');
-        if (hint) hint.textContent = '红灯熄灭，起步';
+        if (hint) hint.textContent = t('红灯熄灭，起步');
       }
     }
   }
@@ -563,7 +573,10 @@ export class UI {
   }
 
   private get(id: string) { return this.cache.get(id) ?? document.getElementById(id)!; }
-  private set(id: string, value: string) { const element = this.get(id); if (element.textContent !== value) element.textContent = value; }
+  private set(id: string, source: string) {
+    const element = this.get(id), value = t(source);
+    if (element.textContent !== value) element.textContent = value;
+  }
   private showGrip(axle: 'front' | 'rear', fraction: number) {
     const bar = this.get(axle + '-use'), value = Math.round(fraction * 100);
     if (bar.dataset.value === String(value)) return;
@@ -595,10 +608,11 @@ export class UI {
   clearError() { this.get('error').classList.add('hidden'); }
   updateSound() {
     this.get('sound-toggle').innerHTML = icon(settings.sound ? 'sound' : 'mute');
-    this.get('sound-toggle').setAttribute('aria-label', settings.sound ? '关闭声音' : '开启声音');
+    this.get('sound-toggle').setAttribute('aria-label', t(settings.sound ? '关闭声音' : '开启声音'));
     this.get('sound-toggle').setAttribute('aria-pressed', String(settings.sound));
   }
   updateRecording(state: RecordingState, seconds: number, message?: string) {
+    this.recording = [state, seconds, message];
     const button = this.get('record-toggle') as HTMLButtonElement;
     const active = state !== 'idle';
     const time = [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, '0')).join(':');
@@ -607,8 +621,8 @@ export class UI {
     button.disabled = state === 'saving';
     button.dataset.state = state;
     button.setAttribute('aria-pressed', String(active));
-    button.setAttribute('aria-label', action);
-    button.title = action + ' (V)';
+    button.setAttribute('aria-label', t(action));
+    button.title = t(action + ' (V)');
     this.set('record-label', label);
     this.get('record-stop').classList.toggle('hidden', !active || button.disabled);
     this.set('record-stop', action);
@@ -629,6 +643,7 @@ export class UI {
     if (link.href) URL.revokeObjectURL(link.href);
     link.removeAttribute('href');
     link.classList.add('hidden');
+    this.recording = ['idle', 0];
     this.set('record-status', '');
   }
   toast(message: string) {
@@ -658,7 +673,7 @@ export class UI {
       this.set('spectator-status', `${formatTime(race.elapsed)} · ${status} · ${detail}`);
       if (race.elapsed >= this.nextLeaderboardUpdate || race.phase !== this.phase || this.spectatorReplayCount !== race.ghost.replays.length) {
         this.spectatorReplayCount = race.ghost.replays.length;
-        const board = spectatorStandings(race).map((entry, i) => `<li><b>${i + 1}</b><i style="background:${entry.color}"></i><span>${entry.name}</span><strong>${entry.finishTime === null ? `${Math.floor(entry.distance / race.track.length * 100)}%` : formatTime(entry.finishTime)}</strong></li>`).join('');
+        const board = spectatorStandings(race).map((entry, i) => `<li><b>${i + 1}</b><i style="background:${entry.color}"></i><span>${t(entry.name)}</span><strong>${entry.finishTime === null ? `${Math.floor(entry.distance / race.track.length * 100)}%` : formatTime(entry.finishTime)}</strong></li>`).join('');
         if (this.spectatorHTML !== board) { this.get('spectator-order').innerHTML = board; this.spectatorHTML = board; }
         this.nextLeaderboardUpdate = race.elapsed + 0.15;
       }
@@ -705,7 +720,7 @@ export class UI {
       if (race.elapsed >= this.nextLeaderboardUpdate) {
         const standings = race.standings;
         this.set('race-rank', String(standings.findIndex(row => row.player) + 1));
-        const board = standings.map((row, i) => `<li class="${row.player ? 'is-player' : ''}"><span>${i + 1}</span><i style="background:${row.color}"></i><strong>${row.name}</strong><small>${row.finishTime !== null ? '完赛' : row.player ? '你' : `${Math.round(Math.abs(row.distance - race.distance))} m`}</small></li>`).join('');
+        const board = standings.map((row, i) => `<li class="${row.player ? 'is-player' : ''}"><span>${i + 1}</span><i style="background:${row.color}"></i><strong>${t(row.name)}</strong><small>${row.finishTime !== null ? t('完赛') : row.player ? t('你') : `${Math.round(Math.abs(row.distance - race.distance))} m`}</small></li>`).join('');
         if (this.leaderboardHTML !== board) { this.get('race-leaderboard').innerHTML = board; this.leaderboardHTML = board; }
         this.nextLeaderboardUpdate = race.elapsed + 0.15;
       } else this.set('race-rank', String(race.rank));
@@ -825,8 +840,9 @@ export class UI {
 
   openShowroom() {
     this.get('dialog-content').innerHTML = showroomPage(settings.spray, settings.sprayPhoto);
+    localizePanel(this.get('dialog-content'));
     this.dialog.dataset.page = 'showroom';
-    this.dialog.setAttribute('aria-label', '车辆欣赏');
+    this.dialog.setAttribute('aria-label', t('车辆欣赏'));
     if (!this.dialog.open) this.dialog.showModal();
     this.dialog.querySelector<HTMLElement>('.showroom-stage')!.focus();
   }
@@ -840,6 +856,12 @@ export class UI {
     else if (type === 'settings') {
       const cameraLabel = race.isMTB ? '山地车视角' : race.isLongboard ? '长板视角' : '车辆视角';
       content = `<span class="eyebrow">MAKE IT YOURS</span><h2>驾驶偏好</h2><p class="dialog-intro">找到属于你的驾驶节奏。</p>
+        <label class="setting-row" for="language-setting"><strong><span lang="zh-CN">语言</span> / <span lang="en">Language</span></strong>
+          <select id="language-setting">
+            <option value="zh-CN" lang="zh-CN" ${settings.language === 'zh-CN' ? 'selected' : ''}>简体中文</option>
+            <option value="en" lang="en" ${settings.language === 'en' ? 'selected' : ''}>English</option>
+          </select>
+        </label>
         ${difficultySetting(settings.difficulty, race.isMTB, race.hasRoadAI)}
         ${race.hasRoadAI ? aiDifficultySetting(settings.aiDifficulty, settings.difficulty) : ''}
         ${supportsDownhillStyle(race.mode) ? downhillStylePicker() : ''}
@@ -972,6 +994,7 @@ export class UI {
         });
       }
     }
+    localizePanel(this.get('dialog-content'));
     this.dialog.dataset.page = type;
     this.dialog.scrollTop = 0;
     if (!this.dialog.open) this.dialog.showModal();
@@ -981,6 +1004,11 @@ export class UI {
       this.dialog.querySelector<HTMLButtonElement>(`[data-stage-filter="${this.stageFilter}"]`)?.focus();
     }));
     this.dialog.querySelectorAll('select').forEach(select => select.addEventListener('change', () => {
+      if (select.id === 'language-setting') {
+        if (select.value !== 'en' && select.value !== 'zh-CN') return;
+        this.changeLanguage(select.value, race);
+        return;
+      }
       if (select.name === 'driver-helmet') {
         changeDriverHelmet(select.value);
         this.onSetting('helmet');
@@ -1007,11 +1035,11 @@ export class UI {
       if (select.id === 'quality-setting') settings.quality = select.value === 'low' ? 'low' : 'standard';
       if (select.id === 'difficulty-setting') {
         settings.difficulty = parseDifficulty(select.value);
-        this.dialog.querySelector('#difficulty-description')!.textContent = `${difficultyDescription(settings.difficulty, race.isMTB, race.hasRoadAI)} · 下次发车生效`;
+        this.dialog.querySelector('#difficulty-description')!.textContent = t(`${difficultyDescription(settings.difficulty, race.isMTB, race.hasRoadAI)} · 下次发车生效`);
       }
       if (select.id === 'ai-setting') settings.aiDifficulty = parseAIDifficulty(select.value);
       if (race.hasRoadAI && (select.id === 'difficulty-setting' || select.id === 'ai-setting')) {
-        this.dialog.querySelector('#ai-description')!.textContent = aiDescription(settings.aiDifficulty, settings.difficulty);
+        this.dialog.querySelector('#ai-description')!.textContent = t(aiDescription(settings.aiDifficulty, settings.difficulty));
       }
       saveSettings(); this.onSetting(select.id === 'quality-setting' ? 'quality' : 'difficulty');
     }));
@@ -1033,6 +1061,24 @@ export class UI {
       settings[key] = input.checked; saveSettings(); this.updateSound(); this.onSetting(key);
     }));
   }
+  private changeLanguage(language: typeof settings.language, race: Race) {
+    settings.language = language;
+    saveSettings();
+    this.onSetting('language');
+    this.refreshShell();
+    this.updateSound();
+    this.updateRecording(...this.recording);
+    this.get('toast').classList.add('hidden');
+    // Redraw cached labels even while the settings dialog has paused the race.
+    this.ghostTimes.length = 0;
+    this.nextLeaderboardUpdate = 0;
+    for (const { dot, line } of this.mapMarkers.values()) { dot.remove(); line.remove(); }
+    this.mapMarkers.clear();
+    this.setSelection(race);
+    this.openDialog('settings', race);
+    this.dialog.querySelector<HTMLSelectElement>('#language-setting')?.focus();
+  }
+
   private toggle(key: ToggleSetting, label: string, detail: string) {
     return `<label class="setting-row"><span><strong>${label}</strong><small>${detail}</small></span><span class="toggle"><input type="checkbox" data-toggle="${key}" ${settings[key] ? 'checked' : ''}><i></i></span></label>`;
   }

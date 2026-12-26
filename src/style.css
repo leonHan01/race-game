@@ -1433,3 +1433,17 @@ body[data-city]:not([data-city='']) .race-map svg { height: auto; margin-top: 5p
   .axle-use span { grid-template-columns: 1em 1fr; }
   .axle-use output { display: none; }
 }
+
+/* Longer English labels share the same controls on desktop and touch screens. */
+#language-setting:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+html:lang(en) :is(.hero h2, .hero-copy, .choice-label) { letter-spacing: normal; }
+html:lang(en) .stage-stats strong { font-size: 20px; }
+html:lang(en) .showroom-tabs button { gap: 6px; padding-inline: 8px; }
+html:lang(en) .showroom-browser input { min-width: 0; }
+html:lang(en) .showroom-demo button { padding-inline: 7px; }
+@media (max-width: 600px) {
+  html:lang(en) .stage-name { max-width: 100%; }
+  html:lang(en) .start-row button { padding-inline: 9px; }
+  html:lang(en) .showroom-browser { flex-wrap: wrap; }
+  html:lang(en) .showroom-tabs { flex-basis: 100%; }
+}

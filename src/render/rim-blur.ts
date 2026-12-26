@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markPrefix } from './instance-batch';
 
 interface Rim {
   radius: number;
@@ -195,7 +196,11 @@ export class RimBlur {
   finish() {
     if (!this.geometry.instanceCount) return;
     this.mesh.visible = true;
-    this.hub.needsUpdate = this.y.needsUpdate = this.z.needsUpdate = this.sweep.needsUpdate = true;
+    const count = this.geometry.instanceCount;
+    markPrefix(this.hub, count);
+    markPrefix(this.y, count);
+    markPrefix(this.z, count);
+    markPrefix(this.sweep, count);
     const { min, max } = this.bounds;
     min.addScalar(1).multiply(this.size).multiplyScalar(.5).floor().addScalar(-1).max(this.start.set(0,0));
     max.addScalar(1).multiply(this.size).multiplyScalar(.5).ceil().addScalar(1).min(this.size);

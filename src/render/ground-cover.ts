@@ -1,6 +1,8 @@
 import type { StageDefinition } from '../content/stages';
 import { isMesa, panoramaFor } from './horizon';
 
+export const GRASS_FADE_END = 23;
+
 export function groundCoverFor(stage: StageDefinition) {
   const kind = stage.scenery?.landscape;
   const background = panoramaFor(stage);

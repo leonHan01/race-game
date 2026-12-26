@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { settings } from '../settings';
 import { MINI_STAGE } from '../content/mini';
 import { HOME_STAGE } from '../content/mini-home';
 import { CITIES } from '../content/city-maps';
@@ -17,6 +19,7 @@ import { stagePreview } from './stage-preview';
 
 const set = (selector: string, value: string) => {
   const element = document.querySelector<HTMLElement>(selector);
+  value = t(value);
   if (element && element.textContent !== value) element.textContent = value;
 };
 export function competitionCourses(race: Race) {
@@ -46,7 +49,7 @@ export function configureCompetitionUI(race: Race) {
     set('#vehicle-selection-label', '选择玩具车');
     set('#countdown > span', stage.english);
     set('#countdown > p', home ? '六辆玩具车 · 两段床底穿行 · 一圈决胜' : '六辆玩具车 · 三座跳台 · 一圈决胜');
-    document.querySelector('#world')?.setAttribute('aria-label', stage.name + ' 3D 玩具车竞速');
+    document.querySelector('#world')?.setAttribute('aria-label', t(stage.name + ' 3D 玩具车竞速'));
     return;
   }
   if (race.isMTB) {
@@ -66,12 +69,12 @@ export function configureCompetitionUI(race: Race) {
     set('.gear > small', 'MTB');
     set('.condition > span', '车况');
     set('#nitro-button .nitro-heading strong', '无限氮气 · SHIFT');
-    document.querySelector('#nitro-button')?.setAttribute('aria-label', '按住按钮或 Shift 收身加速，氮气无限');
-    document.querySelector('#world')?.setAttribute('aria-label', `${race.track.definition.name} 3D 山地自行车速降`);
+    document.querySelector('#nitro-button')?.setAttribute('aria-label', t('按住按钮或 Shift 收身加速，氮气无限'));
+    document.querySelector('#world')?.setAttribute('aria-label', t(`${race.track.definition.name} 3D 山地自行车速降`));
     for (const [key, label] of [['ArrowUp', '踩踏'], ['ArrowDown', '刹车'], ['Space', '后刹']]) {
       const selector = `.touch-controls [data-control="${key}"]`;
       set(selector, label);
-      document.querySelector(selector)?.setAttribute('aria-label', label);
+      document.querySelector(selector)?.setAttribute('aria-label', t(label));
     }
   }
   if (!active) return;
@@ -98,7 +101,7 @@ export function configureCompetitionUI(race: Race) {
     if (race.isMountain && race.isMarsh) set('#driving-hint', 'W 油门 · S 刹车 / 倒车 · A/D 转向 · L 低速挡 · G 试车道 · Z/X 差速锁 · H 绞盘');
     else if (race.isMountain) set('#driving-hint', 'W 油门 · S 刹车 / 倒车 · A/D 转向 · L 低速挡 · ' + (race.isPass ? 'G 攀爬场 · ' : '') + 'C 切换视角 · R 返回起点');
     if (race.isFlying && !race.isFlyingRider) set('#driving-hint', 'W / S 加减速 · A / D 转向 · SPACE 上升 · Q 下降 · SHIFT 加速 · R 返航');
-    document.querySelector('#world')?.setAttribute('aria-label', `${race.track.definition.name} 3D ${name}场景`);
+    document.querySelector('#world')?.setAttribute('aria-label', t(`${race.track.definition.name} 3D ${name}场景`));
     return;
   }
   if (race.isMixed) {
@@ -108,7 +111,7 @@ export function configureCompetitionUI(race: Race) {
     if (race.isMixedJet && !race.isFlyingRider) set('#driving-hint', 'W / S 加减速 · A / D 转向 · 空格 / Q 升降 · 双击空格翻滚 · Shift 加速');
     if (race.isLongboard) set('#driving-hint', 'W 持续加速 · S 脚刹 · A / D 压弯 · 空格 刹滑 · Q 换脚 · F 俯冲 · Shift 收身喷氮 · G 仅喷氮');
     set('#countdown > span', 'MIXED GRID');
-    document.querySelector('#world')?.setAttribute('aria-label', `${race.track.definition.name} 3D 混合竞速场景`);
+    document.querySelector('#world')?.setAttribute('aria-label', t(`${race.track.definition.name} 3D 混合竞速场景`));
   }
   set('#mode-description', definition.brief);
   set('#start-label', `开始${definition.name}`);
@@ -119,7 +122,7 @@ export function configureCompetitionUI(race: Race) {
 export function updateCompetitionHUD(race: Race) {
   document.querySelector('#event-hud')?.classList.toggle('hidden', !race.isMixed);
   if (!race.isMixed) return;
-  set('#event-title', `混合竞速 · 第 ${race.rank} / 6 名`);
+  set('#event-title', settings.language === 'en' ? `Mixed race · P${race.rank} / 6` : `混合竞速 · 第 ${race.rank} / 6 名`);
   set('#event-detail', `${mixedClass(race.vehicle)} · 检查点 ${race.splits.length} / ${race.checkpointCount}`);
 }
 

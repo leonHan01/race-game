@@ -450,6 +450,13 @@ export class RallyRenderer {
     this.scenery.setVenueLightweight?.(settings.quality === 'low');
     const flightCourse = this.track.definition.flight && !this.track.definition.freeRoam;
     this.renderer.shadowMap.enabled = this.sun.castShadow = settings.quality !== 'low' && !flightCourse && !(this.car instanceof FighterJet);
+    // Disabling the shadow pass alone keeps its 4096² colour and depth buffers alive.
+    // Three allocates a fresh target on the next shadow pass when map is null.
+    const shadow = this.sun.shadow;
+    if (!this.sun.castShadow && shadow.map) {
+      shadow.map.dispose();
+      shadow.map = null;
+    }
     if (this.scenery.crowns && this.scenery.trunks) {
       const count = Math.round(this.scenery.treeCount * (settings.quality === 'low' ? 1400 / 2400 : 1));
       this.scenery.chunks?.setInstanceCount(this.scenery.crowns, count);
@@ -470,9 +477,12 @@ export class RallyRenderer {
     this.resize();
   }
   resize() {
-    const width = window.innerWidth, height = window.innerHeight;
-    const ratio = settings.quality === 'low' ? Math.min(window.devicePixelRatio, 1)
-      : THREE.MathUtils.clamp(window.devicePixelRatio, 1.5, 3);
+    const width = Math.max(1, window.innerWidth), height = Math.max(1, window.innerHeight);
+    // Budget physical pixels independently of aspect ratio. Keep the DOM HUD
+    // at native resolution and avoid supersampling beyond the display density.
+    const low = settings.quality === 'low';
+    const pixels = low ? 1600 * 900 : 2560 * 1440;
+    const ratio = Math.min(window.devicePixelRatio, low ? 1 : 3, Math.sqrt(pixels / (width * height)));
     const size = this.renderer.getSize(this.viewport);
     if (size.x === width && size.y === height && this.renderer.getPixelRatio() === ratio && this.camera.aspect === width / height) return;
     this.camera.aspect = width / height;

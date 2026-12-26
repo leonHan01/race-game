@@ -92,15 +92,29 @@ test('quality switch toggles ground shadows, excluding flight and transparent ve
     scenery: {}, resize() {},
   });
   try {
+    let releases = 0;
     for (const mode of ['standard', 'low', 'standard'] as const) {
       settings.quality = mode;
       view.setQuality();
       assert.equal(view.sun.castShadow, mode === 'standard');
       assert.equal(view.renderer.shadowMap.enabled, view.sun.castShadow);
+      if (mode === 'standard') {
+        view.sun.shadow.map = new THREE.WebGLRenderTarget(1, 1);
+        view.sun.shadow.map.addEventListener('dispose', () => releases++);
+        const before = releases;
+        view.setQuality();
+        assert.equal(releases, before);
+      } else {
+        view.setQuality();
+        assert.equal(releases, 1);
+        assert.equal(view.sun.shadow.map, null);
+      }
     }
     view.track.definition = getStage('cloud-gates');
     view.setQuality();
     assert.equal(view.renderer.shadowMap.enabled, false);
+    assert.equal(releases, 2);
+    assert.equal(view.sun.shadow.map, null);
     const vehicle = new THREE.Group();
     const mask = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial({ transparent: true }));
     vehicle.add(mask);

@@ -80,7 +80,10 @@ test('visibility and page cache restoration share one frame request', () => {
 function runFrames(hz: number, quality = 'standard') {
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const callback = main.slice(main.indexOf('function frame(now:'), main.indexOf('// Let the lightweight'));
-  const race = new Race(new Track()); race.phase = 'racing'; race.speed = 250 / 3.6; race.placeOnTrack(-2000);
+  const race = new Race(new Track()); race.phase = 'racing';
+  // Hold a constant speed under throttle so acceleration cannot mask interpolation jitter.
+  race.speed = race.topSpeedKmh / 3.6;
+  race.placeOnTrack(-2000);
   let now = 1000;
   const paints: { time: number; z: number }[] = [];
   const context = vm.createContext({

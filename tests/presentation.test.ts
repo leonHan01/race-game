@@ -29,7 +29,7 @@ import { MountainBike } from '../src/render/mountain-bike.ts';
 import { createPlayerVehicle } from '../src/render/car.ts';
 import { Motorcycle } from '../src/render/motorcycle.ts';
 import { RivalCars } from '../src/render/rivals.ts';
-import { LONGBOARD, MTB, VEHICLES, getVehicle, roadSpec, vehicleClearance } from '../src/content/vehicles.ts';
+import { DEFAULT_CAR, LONGBOARD, MTB, VEHICLES, getVehicle, roadSpec, vehicleClearance } from '../src/content/vehicles.ts';
 import { finishTricks } from '../src/simulation/longboard-motion.ts';
 import { flightBank } from '../src/simulation/flight.ts';
 
@@ -44,7 +44,9 @@ function cameraHarness(track: Track, race?: Race): RallyRenderer {
     scene, scenery: { treeCount: 0, chunks: new SceneryChunks(scene) },
     camera: new THREE.PerspectiveCamera(64, 1, 0.12, 6500),
     sprintView: new SprintView(), flightView: new FlightView(), flightCue: new FlightCue(),
-    car: track.definition.flight ? new FighterJet(getVehicle('falcon')) : { group: new THREE.Group(), update() {}, setLivery() {} },
+    car: track.definition.flight ? new FighterJet(getVehicle('falcon')) : {
+      vehicle: race?.vehicle ?? getVehicle(DEFAULT_CAR), group: new THREE.Group(), update() {}, setLivery() {},
+    },
     rivals: { group: new THREE.Group(), lineup: race?.opponents.cars, update() {} },
     rearLeft: new THREE.Vector3(), rearRight: new THREE.Vector3(),
     targetPosition: new THREE.Vector3(), targetLook: new THREE.Vector3(),
@@ -238,6 +240,22 @@ test('stable viewport and quality reuse the drawing buffer', () => {
     view.resize(); view.resize();
     assert.equal(allocations, 2);
     assert.equal(ratio, 1);
+    for (const mode of ['standard', 'low'] as const) {
+      settings.quality = mode;
+      const budget = mode === 'standard' ? 2560 * 1440 : 1600 * 900;
+      for (const [w, h, dpr] of [[1280, 720, 1], [1920, 1080, 2], [3840, 2160, 1], [1440, 2560, 3]]) {
+        Object.assign(window, { innerWidth: w, innerHeight: h, devicePixelRatio: dpr });
+        view.resize();
+        assert.equal(view.camera.aspect, w / h);
+        assert.ok(ratio <= dpr);
+        const pixels = Math.floor(w * ratio) * Math.floor(h * ratio);
+        const target = Math.min(budget, w * h * (mode === 'low' ? 1 : dpr) ** 2);
+        assert.ok(pixels <= target && pixels >= target - w - h);
+        const before = allocations;
+        view.resize();
+        assert.equal(allocations, before);
+      }
+    }
   } finally {
     settings.quality = quality;
     globalThis.window = previousWindow;
@@ -265,6 +283,8 @@ test('opposite rail scrapes share one batch, trail a reversing car, freeze on pa
     draw();
     const batch = view.scene.getObjectByName('contact-sparks') as THREE.InstancedMesh;
     assert.ok(batch.visible);
+    assert.deepEqual(batch.instanceMatrix.updateRanges, [{ start: 0, count: batch.count * 16 }]);
+    assert.deepEqual(batch.instanceColor!.updateRanges, [{ start: 0, count: batch.count * 3 }]);
     const points = Array.from({ length: batch.count }, (_, i) => {
       const m = new THREE.Matrix4();
       batch.getMatrixAt(i, m);

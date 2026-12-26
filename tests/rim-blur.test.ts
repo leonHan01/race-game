@@ -43,6 +43,10 @@ test('rim exposure follows angular speed in either direction, independent of fra
   assert.equal(frame(), 0);
   wheel.rotation.x -= 1;
   assert.equal(frame(), 1);
+  for (const name of ['hub', 'axisY', 'axisZ', 'sweep']) {
+    const attribute = blur.mesh.geometry.getAttribute(name) as THREE.InstancedBufferAttribute;
+    assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.itemSize }]);
+  }
   const strength = sweep.getZ(0), arc = sweep.getY(0);
   assert.ok(strength > 0 && strength < .72);
   wheel.rotation.x += 2;

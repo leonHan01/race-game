@@ -10,19 +10,27 @@
 
 ## 游戏截图
 
-**经典竞速 · 松岭山道**｜宝马 M4 在砂石路上加速至 187 km/h，前方 150 米就是右弯。
+![法拉利 296 GT3 以 197 km/h 驶过主看台，追赶前方两辆赛车](docs/screenshots/fuji-gt3.jpg)
 
-![宝马 M4 与对手并排行驶，路书提示前方 150 米有右弯](docs/screenshots/race.jpg)
+**富士高速赛道**　法拉利 296 GT3 以 197 km/h 驶过主看台，追赶前方两辆赛车。
 
-| Mini 模式 · 书桌大环线 | 山地自行车 · 杉岭林道 | 低空飞行 · 云海空门 |
-| --- | --- | --- |
-| ![玩具车穿过书堆间的赛道，冲向直尺跳台](docs/screenshots/mini.jpg) | ![骑手沿橙色赛道带穿过树林，向山下冲刺](docs/screenshots/mtb.jpg) | ![FALCON F4 贴近河面飞向第一道空门](docs/screenshots/flight.jpg) |
+| 巴林夜赛 | 秋名山 · AE86 | 红色台地 · 摩托 |
+| :---: | :---: | :---: |
+| ![方程式赛车在泛光灯下与两辆跑车并排争位](docs/screenshots/bahrain-night.jpg) | ![黑白双色的丰田 AE86 在两辆赛车之间沿山路下坡](docs/screenshots/akina-trueno.jpg) | ![三辆摩托车沿红土赛道冲向坡顶](docs/screenshots/mesa-moto.jpg) |
 
-| 主菜单 | 地图选择 | 车库 |
-| --- | --- | --- |
-| ![主菜单中的松岭山道与宝马 M4](docs/screenshots/menu.jpg) | ![赛道筛选与筑波、蒙扎两条赛道的路线预览](docs/screenshots/stages.jpg) | ![车辆列表上方的涂装、轮毂造型和配色选项](docs/screenshots/garage.jpg) |
+| 山地车 · 霜松长降 | 长板 · 枫谷回旋 | Mini · 书桌大环线 |
+| :---: | :---: | :---: |
+| ![TUNDRA FAT 在雪地上腾空，前方两名骑手分列左右](docs/screenshots/snow-ride.jpg) | ![滑手在秋色中俯身加速，画面使用「热血漫画」风格](docs/screenshots/maple-board.jpg) | ![从斜上方看京商马自达 787B 穿过书堆，冲向直尺跳台](docs/screenshots/mini-mazda.jpg) |
 
-[查看全部 7 张原图（1600 × 900）](docs/screenshots/README.md)
+| 越野 · 芦湾泥地 | 飞行 · 峡湾穿梭 | 御剑 · 云岭群岛 |
+| :---: | :---: | :---: |
+| ![福特烈马 R #2069 驶过湿泥地，身后留下两道车辙](docs/screenshots/mud-bronco.jpg) | ![F-14 雄猫战机在砂岩石柱间加速，飞向金色门环](docs/screenshots/canyon-flight.jpg) | ![骑手御剑掠过群岛海岸](docs/screenshots/island-sword.jpg) |
+
+| 奔驰 300 SL · 鸥翼门 | 保时捷 911 GT3 R · 樱花涂装 | 迈凯伦 720S GT3 EVO · 发动机舱 |
+| :---: | :---: | :---: |
+| ![展台上的奔驰 300 SL 向上展开两扇鸥翼门](docs/screenshots/showroom-gullwing-doors.jpg) | ![22 号保时捷 911 GT3 R 展示粉色与青绿色相间的樱花涂装](docs/screenshots/showroom-porsche.jpg) | ![橙色迈凯伦 720S GT3 EVO 的发动机舱俯视图](docs/screenshots/showroom-mclaren-hood.jpg) |
+
+[查看全部 13 张原图（1600 × 900）](docs/screenshots/README.md)
 
 ## 快速开始
 

@@ -10,19 +10,27 @@ Built with **Three.js, TypeScript and Vite**. Menus, HUD and optional co-driver 
 
 ## Screenshots
 
-**Classic racing · Pine Ridge** — The BMW M4 approaches a right turn at 187 km/h on loose gravel.
+![The Ferrari 296 GT3 chases two rivals down the main straight at 197 km/h](docs/screenshots/fuji-gt3.jpg)
 
-![BMW M4 racing alongside a rival with a right turn marked 150 m ahead](docs/screenshots/race.jpg)
+**Fuji Speedway** — The Ferrari 296 GT3 chases two rivals past the grandstands at 197 km/h.
 
-| Mini · Desktop GP | Mountain biking · Fir Ridge | Flight · Cloud Gates |
-| --- | --- | --- |
-| ![Toy cars racing between stacks of books toward a ruler ramp](docs/screenshots/mini.jpg) | ![Riders descending a forest trail lined with orange tape](docs/screenshots/mtb.jpg) | ![FALCON F4 flying low over the river toward the first gate](docs/screenshots/flight.jpg) |
+| Bahrain · Night race | Mt. Akina · AE86 | Red Mesa · Motorcycles |
+| :---: | :---: | :---: |
+| ![A Formula 1 car races between two rivals under the floodlights](docs/screenshots/bahrain-night.jpg) | ![A black-and-white Toyota AE86 runs between two cars on the autumn descent](docs/screenshots/akina-trueno.jpg) | ![Three motorcycles head for a jump on the red dirt track](docs/screenshots/mesa-moto.jpg) |
 
-| Main menu | Stage selection | Garage |
-| --- | --- | --- |
-| ![Pine Ridge and the BMW M4 on the main menu](docs/screenshots/menu.jpg) | ![Track filters and route previews for Tsukuba and Monza](docs/screenshots/stages.jpg) | ![Liveries, wheel designs and colour options above the car catalog](docs/screenshots/garage.jpg) |
+| Downhill MTB · Frost Pines | Longboard · Amber Switchbacks | Mini · Desktop GP |
+| :---: | :---: | :---: |
+| ![A rider on the TUNDRA FAT hops off the snow behind two other riders](docs/screenshots/snow-ride.jpg) | ![A longboarder boosts past autumn trees in comic style](docs/screenshots/maple-board.jpg) | ![An angled view of the Kyosho Mazda 787B approaching a ruler ramp between stacks of books](docs/screenshots/mini-mazda.jpg) |
 
-[View all seven screenshots at 1600 × 900](docs/screenshots/README.md)
+| Off-road · Reed Marsh | Flight · Canyon Wings | Free flight · Sky Islands |
+| :---: | :---: | :---: |
+| ![The Ford Bronco R #2069 leaves deep tracks in the wet mud](docs/screenshots/mud-bronco.jpg) | ![The F-14 Tomcat boosts toward a gold ring between sandstone towers](docs/screenshots/canyon-flight.jpg) | ![A rider on the flying sword soars over the coastline of the Sky Islands](docs/screenshots/island-sword.jpg) |
+
+| 300 SL · Gullwing doors | 911 GT3 R · Sakura | 720S GT3 EVO · Engine bay |
+| :---: | :---: | :---: |
+| ![The Mercedes-Benz 300 SL on the showroom turntable with both gullwing doors raised](docs/screenshots/showroom-gullwing-doors.jpg) | ![The No. 22 Porsche 911 GT3 R in its pink and turquoise cherry blossom livery](docs/screenshots/showroom-porsche.jpg) | ![Overhead view of the open engine bay on the orange McLaren 720S GT3 EVO](docs/screenshots/showroom-mclaren-hood.jpg) |
+
+[View all 13 screenshots at 1600 × 900](docs/screenshots/README.md)
 
 ## Quick start
 

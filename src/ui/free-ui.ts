@@ -1,3 +1,4 @@
+import { localizePanel } from '../i18n';
 import { CITIES, CITY_STAGES } from '../content/city-maps';
 import { motorSpecs } from './motor-specs';
 import { flyingRiderControls } from './flight-ui';
@@ -83,6 +84,7 @@ export function bindFreeGarage(dialog: HTMLDialogElement, race: Race) {
     dialog.querySelector('.garage-tools')?.classList.toggle('hidden', groups[i] !== current);
     buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     grid.innerHTML = vehicleCards(race, groups[i]);
+    localizePanel(grid);
     grid.scrollTop = 0;
   }));
 }

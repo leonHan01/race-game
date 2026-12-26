@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { headlightColors, isHeadlightColor, supportsHeadlightColor } from '../content/headlight-colors';
 import { caliperColors, isCaliperColor, isRimColor, isRimStyle, rimColors, rims, type RimDesign } from '../content/rims';
 import type { VehicleId } from '../content/vehicles';
@@ -56,18 +57,18 @@ export function bindRimPicker(root: HTMLElement, changed: (part: 'wheels' | 'hea
     vehicle = id;
     const style = settings.rims[id];
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.rim === (style ?? 'stock')));
-    picker.querySelector('span')!.textContent = style ? rims[style].name : '原厂轮毂';
+    picker.querySelector('span')!.textContent = t(style ? rims[style].name : '原厂轮毂');
     const color = settings.rimColors[id];
     for (const swatch of swatches) swatch.setAttribute('aria-pressed', String(swatch.dataset.rimColor === (color ?? 'default')));
-    picker.querySelector('[data-rim-name]')!.textContent = color ? rimColors[color].name : '原色';
+    picker.querySelector('[data-rim-name]')!.textContent = t(color ? rimColors[color].name : '原色');
     picker.style.setProperty('--rim-color', color ? rimColors[color].hex : '');
     const caliper = settings.caliperColors[id];
     for (const button of calipers) button.setAttribute('aria-pressed', String(button.dataset.caliperColor === (caliper ?? 'default')));
-    picker.querySelector('[data-caliper-name]')!.textContent = caliper ? caliperColors[caliper].name : '原色';
+    picker.querySelector('[data-caliper-name]')!.textContent = t(caliper ? caliperColors[caliper].name : '原色');
     headlightRow.hidden = !supportsHeadlightColor(id);
     const light = settings.headlightColors[id];
     for (const button of headlights) button.setAttribute('aria-pressed', String(button.dataset.headlightColor === (light ?? 'default')));
-    picker.querySelector('[data-headlight-name]')!.textContent = light ? headlightColors[light].name : '原色';
+    picker.querySelector('[data-headlight-name]')!.textContent = t(light ? headlightColors[light].name : '原色');
   }
   function commit(part: 'wheels' | 'headlight' = 'wheels') {
     update(vehicle);

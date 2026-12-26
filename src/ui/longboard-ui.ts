@@ -1,3 +1,4 @@
+import { t, localizePanel } from '../i18n';
 import { PUSH_SPEED_LIMIT } from '../simulation/longboard';
 import { HAND_BRAKE_SPEED_KMH } from '../simulation/longboard-motion';
 import { NITRO_SPEED_BONUS_KMH } from '../simulation/nitro';
@@ -33,6 +34,7 @@ export function downhillStylePicker() {
 
 const set = (selector: string, value: string) => {
   const element = document.querySelector<HTMLElement>(selector);
+  value = t(value);
   if (element && element.textContent !== value) element.textContent = value;
 };
 
@@ -40,15 +42,15 @@ export function configureLongboardUI(race: Race) {
   const board = race.isLongboard;
   set('#vehicle-selection-label', board ? '长板与服装' : '选择车辆');
   set('#nitro-button .nitro-heading strong', board ? '无限氮气 · SHIFT / G' : '氮气加速 · SHIFT');
-  document.querySelector('#nitro-button')?.setAttribute('aria-label', board ? '按住按钮或 G 喷射氮气，按住 Shift 同时收身加速' : '氮气加速，按住按钮或 Shift');
-  set('.gear > small', board ? 'RIDE' : 'GEAR');
+  document.querySelector('#nitro-button')?.setAttribute('aria-label', t(board ? '按住按钮或 G 喷射氮气，按住 Shift 同时收身加速' : '氮气加速，按住按钮或 Shift'));
+  set('.gear > small', board ? '滑行状态' : '挡位');
   set('.condition > span', board ? '滑手状态' : '车辆状态');
   set('.touch-controls [data-control="Space"]', board ? '刹车' : race.vehicleMode === 'motorcycle' ? '后刹' : '手刹');
   set('.touch-controls [data-control="ArrowDown"]', board ? '脚刹' : '刹车 / 倒车');
   set('.touch-controls [data-control="ArrowUp"]', board ? '蹬地' : '油门');
   for (const control of ['Space', 'ArrowDown', 'ArrowUp']) {
     const button = document.querySelector(`.touch-controls [data-control="${control}"]`);
-    if (button) button.setAttribute('aria-label', button.textContent ?? '');
+    if (button) button.setAttribute('aria-label', t(button.textContent ?? ''));
   }
   set('#countdown > span', board ? 'READY TO DROP IN?' : 'READY TO GET DIRTY?');
   set('#countdown > p', board ? '六人速降 · 倒计时结束一起出发。' : '六车同场 · 倒计时结束一起发车。');
@@ -56,14 +58,17 @@ export function configureLongboardUI(race: Race) {
   set('.hero h2', board ? '俯身迎风，一路向下。' : '越过尘土，驶向山野。');
   if (!board) {
     const hint = document.querySelector('#driving-hint');
-    if (hint) hint.innerHTML = `<kbd>W</kbd> 油门 <kbd>S</kbd> 刹车 / 倒车 <kbd>A</kbd><kbd>D</kbd> 转向 <kbd>SPACE</kbd> <span data-brake-hint>${race.vehicleMode === 'motorcycle' ? '后刹蓄能' : '漂移蓄能'}</span> <kbd>SHIFT</kbd> 氮气`;
+    if (hint) {
+      hint.innerHTML = `<kbd>W</kbd> 油门 <kbd>S</kbd> 刹车 / 倒车 <kbd>A</kbd><kbd>D</kbd> 转向 <kbd>SPACE</kbd> <span data-brake-hint>${race.vehicleMode === 'motorcycle' ? '后刹蓄能' : '漂移蓄能'}</span> <kbd>SHIFT</kbd> 氮气`;
+      localizePanel(hint);
+    }
     return;
   }
   set('#start-label', '开始速降');
   set('#mode-description', `${stageDrop(race.track.definition)} 米落差，六人同场。从山顶沿公路下山，直道收身，回头弯前减速。`);
   set('#car-spec', `${race.vehicle.type} · ${race.vehicle.weight} KG · 重力驱动`);
   set('#driving-hint', 'W 蹬地　S 脚刹　A / D 压弯　空格 刹滑　Q 换脚　F 俯冲　Shift 收身喷氮　G 仅喷氮');
-  document.querySelector('#world')?.setAttribute('aria-label', `${race.track.definition.name} 3D 长板竞速场景`);
+  document.querySelector('#world')?.setAttribute('aria-label', t(`${race.track.definition.name} 3D 长板竞速场景`));
 }
 
 export function longboardDriveState(race: Race) {

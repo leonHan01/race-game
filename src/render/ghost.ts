@@ -1,4 +1,5 @@
 import { watchRim } from './rim-blur';
+import { FleetGroup } from './fleet-group';
 import { applyRollover } from './rollover';
 import { WheelTravel } from './wheel-travel';
 import { fitVehicleToTrack, ROAD_SURFACE_OFFSET } from './road';
@@ -218,7 +219,7 @@ export class GhostVehicle {
 
 /** Models are created only for recorded runs and reused across matching starts. */
 export class GhostFleet {
-  readonly group = new THREE.Group();
+  readonly group = new FleetGroup();
   private readonly models: GhostVehicle[] = [];
   private runs?: readonly GhostRun[];
   private legacyLooks?: LongboardAppearance[];

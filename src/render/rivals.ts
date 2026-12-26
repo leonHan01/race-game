@@ -1,4 +1,5 @@
 import { watchRim } from './rim-blur';
+import { FleetGroup } from './fleet-group';
 import { trafficRim } from './wheel-material';
 import { fitLampAssemblies } from './lamp-fit';
 import { WheelTravel } from './wheel-travel';
@@ -31,7 +32,7 @@ import { flightBank } from '../simulation/flight';
 
 /** Use the simulation's grid so the model, paint and handling always agree. */
 export class RivalCars {
-  readonly group = new THREE.Group();
+  readonly group = new FleetGroup();
   readonly outfits: readonly ShirtId[];
   readonly pants: readonly (RivalPants | undefined)[];
   readonly helmets: readonly (HelmetChoice | undefined)[];

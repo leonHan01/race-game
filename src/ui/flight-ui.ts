@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { CITY_CLEARANCE } from '../content/city-maps';
 import type { FlightCue } from '../render/flight-view';
 import type { Race } from '../simulation/race';
@@ -11,6 +12,7 @@ import { aircraftThumbnail } from './aircraft-thumbnail';
 
 const set = (selector: string, value: string) => {
   const element = document.querySelector<HTMLElement>(selector);
+  value = t(value);
   if (element && element.textContent !== value) element.textContent = value;
 };
 
@@ -36,13 +38,13 @@ export function configureFlightUI(race: Race) {
     : 'W / S 加减速 · A / D 转向 · SPACE 上升 · Q 下降 · SHIFT 加速 · R 救援');
   set('#car-spec', `${race.vehicle.type} · ${power} · ${race.vehicle.topSpeed * FLIGHT_SPEED_MULTIPLIER} KM/H`);
   set('#nitro-button .nitro-heading strong', board ? '收身加速 · SHIFT' : '加力推进 · SHIFT');
-  document.querySelector('#nitro-button')?.setAttribute('aria-label', board ? '按住 Shift 收身加速，松开后恢复能量' : '飞行加速，按住 Shift，松开后恢复能量');
+  document.querySelector('#nitro-button')?.setAttribute('aria-label', t(board ? '按住 Shift 收身加速，松开后恢复能量' : '飞行加速，按住 Shift，松开后恢复能量'));
   set('.gear > small', 'FLIGHT');
   for (const [control, label, key] of [['Ascend', '↑ 上升', board ? 'E' : 'SPACE'], ['Descend', '↓ 下降', board ? 'Z' : 'Q']]) {
     const button = document.querySelector(`.flight-actions [data-control="${control}"]`);
     if (button) {
-      button.textContent = `${label} · ${key}`;
-      button.setAttribute('aria-label', `按住${label.slice(2)}，快捷键 ${key}`);
+      button.textContent = t(`${label} · ${key}`);
+      button.setAttribute('aria-label', t(`按住${label.slice(2)}，快捷键 ${key}`));
     }
   }
   set('.touch-controls [data-control="Space"]', board ? '刹滑' : '上升');
@@ -50,11 +52,11 @@ export function configureFlightUI(race: Race) {
   set('.touch-controls [data-control="ArrowDown"]', board ? '脚刹' : '减速');
   for (const control of ['Space', 'ArrowDown', 'ArrowUp']) {
     const button = document.querySelector(`.touch-controls [data-control="${control}"]`);
-    button?.setAttribute('aria-label', button.textContent ?? '');
+    button?.setAttribute('aria-label', t(button.textContent ?? ''));
   }
   set('#countdown > span', 'READY FOR TAKEOFF?');
   set('#countdown > p', '瞄准金色门环 · 青色圆圈表示航迹已对准');
-  document.querySelector('#world')?.setAttribute('aria-label', `${race.track.definition.name} 3D ${race.vehicle.type}低空竞速场景`);
+  document.querySelector('#world')?.setAttribute('aria-label', t(`${race.track.definition.name} 3D ${race.vehicle.type}低空竞速场景`));
 }
 
 export function updateFlightHUD(race: Race, cue?: FlightCue) {

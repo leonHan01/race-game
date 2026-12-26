@@ -58,6 +58,34 @@ test('individual grass blades rise from buried roots to lighter tapered tips', (
 
 const transforms = (mesh: THREE.InstancedMesh) => mesh.instanceMatrix.array.slice(0, 16 * mesh.count);
 
+test('fully faded grass cells defer sampling and reuse their buffers across the fade boundary', () => {
+  const root = new THREE.Group();
+  let samples = 0;
+  const update = meadow(root, prairie, () => { samples++; return 0; })!;
+  const cells = root.getObjectByName('meadow')!.children as THREE.InstancedMesh[];
+  update(0, 0, false);
+  assert.equal(cells.filter(cell => cell.visible).length, 16);
+  const initial = samples;
+  update(.5, 0, false);
+  assert.equal(samples, initial);
+  // Move less than a grid step. The next row now enters the shader's 23 m radius.
+  update(3, 0, false);
+  const entering = cells.find(cell => cell.position.x === 24 && cell.position.z === 0)!;
+  assert.ok(entering.visible && entering.count > 0 && samples > initial);
+  const version = entering.instanceMatrix.version;
+  const full = transforms(entering);
+  update(0, 0, false);
+  assert.equal(entering.visible, false);
+  update(3, 0, false);
+  assert.equal(entering.instanceMatrix.version, version);
+  assert.deepEqual(transforms(entering), full);
+  update(0, 0, true);
+  update(3, 0, true);
+  assert.ok(entering.count > 0 && entering.count < full.length / 16);
+  assert.deepEqual(transforms(entering), full.slice(0, entering.count * 16));
+  disposeObject(root);
+});
+
 test('streamed tufts follow the slope, avoid gravel and retain their roots across detail changes and travel', () => {
   const root = new THREE.Group(), slope = new THREE.Vector2();
   const update = meadow(root, prairie, freeGrassGround(prairie))!;

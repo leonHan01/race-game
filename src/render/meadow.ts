@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { StageDefinition } from '../content/stages';
 import { commitInstances } from './instance-batch';
-import { growthAt, groundCoverFor } from './ground-cover';
+import { GRASS_FADE_END, growthAt, groundCoverFor } from './ground-cover';
 import { rootPatch } from './ecology';
 import { mapRandom } from './map-details';
 import { terrainSurface, trailDistance, marshSurface } from '../simulation/free-roam';
@@ -78,7 +78,7 @@ export function meadow(root: THREE.Object3D, stage: StageDefinition, sample: Gro
     const mesh = new THREE.InstancedMesh(shape, material, limit);
     mesh.count = 0;
     group.add(mesh);
-    return { mesh, i: NaN, j: NaN };
+    return { mesh, i: NaN, j: NaN, low: false, count: 0 };
   });
   const base = new THREE.Color(arid ? '#976638' : golden ? '#8c7730' : wet ? '#466331' : '#48652c');
   const dry = new THREE.Color(arid || golden ? '#dfb766' : '#adab56');
@@ -86,15 +86,27 @@ export function meadow(root: THREE.Object3D, stage: StageDefinition, sample: Gro
   const slot = (n: number) => (n % side + side) % side;
   let lastX = NaN, lastZ = NaN, previousLow = false;
   return (x: number, z: number, low: boolean) => {
+    if (x === lastX && z === lastZ && previousLow === low) return;
+    lastX = x; lastZ = z; previousLow = low;
     const cx = Math.floor(x / span), cz = Math.floor(z / span);
-    if (cx === lastX && cz === lastZ && previousLow === low) return;
-    const changed = previousLow !== low;
-    lastX = cx; lastZ = cz; previousLow = low;
     for (let i = cx-2; i <= cx+2; i++) for (let j = cz-2; j <= cz+2; j++) {
       const cell = cells[slot(i) + side * slot(j)];
-      if (!changed && cell.i === i && cell.j === j) continue;
-      cell.i = i; cell.j = j;
       const mesh = cell.mesh;
+      // Match the shader's horizontal root distance, even on steep slopes.
+      // Keep the previous instances until a new cell actually enters range.
+      const dx = Math.max(0, i * span - x, x - (i + 1) * span);
+      const dz = Math.max(0, j * span - z, z - (j + 1) * span);
+      if (dx * dx + dz * dz >= GRASS_FADE_END ** 2) {
+        mesh.visible = false;
+        mesh.count = 0;
+        continue;
+      }
+      if (cell.i === i && cell.j === j && cell.low === low) {
+        mesh.count = cell.count;
+        mesh.visible = cell.count > 0;
+        continue;
+      }
+      cell.i = i; cell.j = j; cell.low = low;
       mesh.position.set(i * span, 0, j * span);
       const random = mapRandom(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 38923);
       let count = 0;
@@ -118,6 +130,7 @@ export function meadow(root: THREE.Object3D, stage: StageDefinition, sample: Gro
         mesh.setMatrixAt(count, rootPatch(m.matrix, slope));
         mesh.setColorAt(count++, tint.copy(base).lerp(dry, .56 * (1 - growth) + .22 * random()).multiplyScalar(.76 + .54 * random()));
       }
+      cell.count = count;
       mesh.visible = count > 0;
       commitInstances(mesh, count);
     }

@@ -1,3 +1,4 @@
+import { localizePanel, t } from '../i18n';
 import { DEFAULT_CAR } from '../content/vehicles';
 import { changeDriverHelmet } from '../ui/driver-helmet-picker';
 import { resolveDriverHelmet } from '../content/driver-helmet-choice';
@@ -217,13 +218,17 @@ export class VehicleShowroom {
     this.picker.update(finish);
     this.updateRims(vehicle.id);
     this.root.querySelector<HTMLElement>('.driver-helmet-picker')!.hidden = vehicle.mode !== 'car';
-    if (!sameModel) this.root.querySelector('.showroom-photos')!.innerHTML = photoPanel(showroomPhotos(vehicle));
+    if (!sameModel) {
+      const photos = this.root.querySelector('.showroom-photos')!;
+      photos.innerHTML = photoPanel(showroomPhotos(vehicle));
+      localizePanel(photos);
+    }
     const number = showroomPaths[index].modelIndex + 1;
     this.root.querySelector('[data-index]')!.textContent = `${String(number).padStart(2, '0')} / ${showroomModelCount}`;
-    this.root.querySelector('.showroom-specs')!.textContent =
+    this.root.querySelector('.showroom-specs')!.textContent = t(
       vehicle.mode === 'bicycle' ? `${vehicle.type} · ${vehicle.weight} KG · 重力驱动`
-        : `${vehicle.type} · ${vehicle.drive} · ${vehicle.engineSound!.name} · ${motorSpecs(vehicle)}`;
-    if (!vehicle.edition || vehicle.velocity || finish.paint !== 0) this.root.querySelector('.showroom-specs')!.textContent += ' · ' + finish.name;
+        : `${vehicle.type} · ${vehicle.drive} · ${vehicle.engineSound!.name} · ${motorSpecs(vehicle)}`);
+    if (!vehicle.edition || vehicle.velocity || finish.paint !== 0) this.root.querySelector('.showroom-specs')!.textContent += t(' · ' + finish.name);
     this.dirty = true;
     if (this.model?.vehicle === vehicle) {
       if (this.model.group.visible) this.applyFinish();
@@ -255,7 +260,7 @@ export class VehicleShowroom {
     const car = this.model = createPlayerVehicle(vehicle);
     this.scene.add(car.group);
     this.loading = 'loadError' in car;
-    this.status.textContent = this.loading ? '正在载入车辆…' : '';
+    this.status.textContent = t(this.loading ? '正在载入车辆…' : '');
     car.group.visible = !this.loading;
     if (!this.loading) this.prepare();
     else this.updateSwitches();
@@ -269,7 +274,7 @@ export class VehicleShowroom {
       button.hidden = !visible;
       button.disabled = !car.group.visible || ((key === 'lights' || key === 'hazards') && !this.lights);
       button.setAttribute('aria-pressed', String(pressed));
-      if (label) button.textContent = label;
+      if (label) button.textContent = t(label);
     };
     toggle('lights',this.lightsOn,true);
     toggle('hazards',this.hazards,true);
@@ -295,7 +300,7 @@ export class VehicleShowroom {
     applyTeamWrap(car.group, car.vehicle, paint === 'team' ? 'team' : 'stock', this.spray, this.sprayPhoto, failed => {
       if (car !== this.model) return;
       this.dirty = true;
-      this.status.textContent = failed ? '涂装载入失败，请重试' : '';
+      this.status.textContent = t(failed ? '涂装载入失败，请重试' : '');
     });
     polishShowroomPaint(car.group);
   }
@@ -488,7 +493,7 @@ export class VehicleShowroom {
     const car = this.model!;
     if (this.loading && ('loadError' in car) && car.needsPaint) {
       this.loading = false;
-      if (car.loadError) this.status.textContent = '模型载入失败，请切换车辆后重试';
+      if (car.loadError) this.status.textContent = t('模型载入失败，请切换车辆后重试');
       else this.prepare();
       this.dirty = true;
     }

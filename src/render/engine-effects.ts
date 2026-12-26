@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markInstances, markPrefix } from './instance-batch';
 import type { VehicleDefinition } from '../content/vehicles';
 import { BURNOUT_SECONDS, type EngineDamage, type EngineSite } from '../simulation/engine-damage';
 import type { Track } from '../simulation/track';
@@ -335,14 +336,15 @@ export class EngineEffects {
       this.slick.setColorAt(this.slick.count,spot.color);
       this.slick.setMatrixAt(this.slick.count++,this.pose.matrix);
     }
-    this.colors.needsUpdate = this.cells.needsUpdate = this.ages.needsUpdate = true;
+    markPrefix(this.colors, this.smoke.count);
+    markPrefix(this.cells, this.smoke.count);
+    markPrefix(this.ages, this.smoke.count);
     this.group.visible = false;
     for (const batch of this.batches) {
       batch.visible = batch.count > 0;
       if (!batch.visible) continue;
       this.group.visible = true;
-      batch.instanceMatrix.needsUpdate = true;
-      if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+      markInstances(batch);
     }
   }
 }

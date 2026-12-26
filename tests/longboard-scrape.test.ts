@@ -185,6 +185,7 @@ function audioProbe() {
   const context = {
     currentTime: 0,
     sampleRate: 44100,
+    createPeriodicWave() { return {}; },
     createBuffer(_channels: number, length: number) {
       const samples = new Float32Array(length);
       buffers.push(samples);
@@ -200,7 +201,10 @@ function audioProbe() {
     createStereoPanner() { const pan = param(); pans.push(pan); return { pan, connect }; },
     createOscillator() { const frequency = param(); tones.push(frequency); return { frequency, connect, start() {} }; },
   };
-  Object.assign(audio, { context, roadNoise: { connect }, master: { gain: param() }, engine: { frequency: param() }, overtone: { frequency: param() },
+  Object.assign(audio, { context, roadNoise: { connect }, master: { gain: param() },
+    engine: { frequency: param(), setPeriodicWave() {} }, overtone: { frequency: param() },
+    engineFilter: { frequency: param() }, resonance: { frequency: param(), gain: param() }, overtoneGain: { gain: param() },
+    intake: { filter: { frequency: param() }, gain: { gain: param() } },
     engineGain: { gain: param() }, noiseFilter: { frequency: param() }, noiseGain: { gain: param() },
     wind: { gain: { gain: param() }, pan: { pan: param() }, filter: { frequency: param() } }, lastCountdown: 0 });
   return { audio, gains, pans, filters, tones, buffers, playback };
@@ -440,7 +444,7 @@ test('vehicle scrapes scale sparks and sound with speed for player and AI, then 
         race.placeOnTrack(100);
         race.speed = speed;
         const [a, b] = race.opponents.cars;
-        const lane = vehicleBody(race.vehicle).halfWidth + vehicleBody(b.vehicle).halfWidth + .01;
+        const lane = vehicleBody(spectating ? a.vehicle : race.vehicle).halfWidth + vehicleBody(b.vehicle).halfWidth + .01;
         for (const car of spectating ? [a, b] : [b]) {
           Object.assign(car, { distance: 100, lane: car === b ? lane : 0, speed: car === b ? speed - 5 : speed, planIn: 3 });
           car.targetLane = car.lane;

@@ -21,12 +21,15 @@ test('recycled batches only upload populated instances and retain the full quali
     mesh.count = 2;
     assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: 80 }]);
     assert.deepEqual(mesh.instanceColor!.updateRanges, [{ start: 0, count: 15 }]);
+    const range = mesh.instanceMatrix.updateRanges[0];
+    mesh.instanceMatrix.clearUpdateRanges(); // WebGL consumes the range after upload.
     const version = mesh.instanceMatrix.version;
     commitInstances(mesh, 0);
     assert.equal(mesh.instanceMatrix.version, version);
     assert.ok(mesh.boundingSphere!.isEmpty());
     commitInstances(mesh, 1);
     assert.deepEqual(mesh.instanceMatrix.updateRanges, [{ start: 0, count: 16 }]);
+    assert.equal(mesh.instanceMatrix.updateRanges[0], range);
     assert.deepEqual(mesh.instanceColor!.updateRanges, [{ start: 0, count: 3 }]);
     commitInstances(mesh, 8);
     assert.deepEqual(mesh.instanceMatrix.updateRanges, []);

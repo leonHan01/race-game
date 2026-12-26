@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markInstances } from './instance-batch';
 import type { VehicleDefinition } from '../content/vehicles';
 import type { BodyStrike } from '../simulation/body-damage';
 import { BLAST_SHARDS, type BlastFragment } from '../simulation/blast';
@@ -204,7 +205,7 @@ export class ImpactDebris {
     }
     this.chips.count = count;
     this.chips.visible = !!count;
-    this.chips.instanceMatrix.needsUpdate = this.chips.instanceColor!.needsUpdate = true;
+    markInstances(this.chips);
     this.group.visible = this.loose.length > 0;
   }
 }

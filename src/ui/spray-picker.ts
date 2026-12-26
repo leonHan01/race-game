@@ -1,3 +1,4 @@
+import { localizePanel, t } from '../i18n';
 import { isPaintChoice, sharedById, sharedWraps, type PaintChoice } from '../content/shared-wraps';
 import { showroomFilter, showroomSearchKeys } from './showroom-search';
 import { isSprayPattern, pony, sprayPatterns } from '../content/spray-patterns';
@@ -126,6 +127,7 @@ function bindSharedWraps(panel: HTMLElement, current: () => string) {
       return `<button type="button" data-spray="${id}" aria-pressed="${current() === id}"
         title="${model} · ${label}" aria-label="${model} · ${label}">${preview}<b>${label}<small>${model}</small></b></button>`;
     }).join('') || '<small>没有匹配的涂装</small>';
+    localizePanel(cards);
   }
   input.addEventListener('input', () => { page = 0; draw(); });
   kind.addEventListener('change', () => { page = 0; draw(); });
@@ -153,7 +155,7 @@ export function bindSprayPicker(root: HTMLElement, select: (id: PaintChoice, pho
     group.dataset.activeSpray = id;
     group.querySelectorAll<HTMLElement>('[data-spray]').forEach(button =>
       button.setAttribute('aria-pressed', String(button.dataset.spray === id)));
-    group.querySelector('span')!.textContent = choiceName(id);
+    group.querySelector('span')!.textContent = t(choiceName(id));
     base.hidden = id === 'none' || sharedById.has(id);
     photo.checked = true;
     select(id, true);

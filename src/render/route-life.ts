@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { markPrefix } from './instance-batch';
 import { CITIES, HIKARI_PASS } from '../content/city-maps';
 import type { StageDefinition } from '../content/stages';
 import type { Track } from '../simulation/track';
@@ -272,11 +273,9 @@ export class RouteLife extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.S
       this.collect(x, z);
       this.populate();
       this.geometry.instanceCount = this.used;
-      for (const attribute of [this.home, this.trait, this.tint]) {
-        attribute.clearUpdateRanges();
-        if (this.used) attribute.addUpdateRange(0, this.used * attribute.itemSize);
-        attribute.needsUpdate = true;
-      }
+      markPrefix(this.home, this.used);
+      markPrefix(this.trait, this.used);
+      markPrefix(this.tint, this.used);
     }
     this.visible = this.used > 0;
   }
