@@ -34,17 +34,11 @@ export function configureCompetitionUI(race: Race) {
   const active = race.eventId !== 'race'; const definition = EVENTS[race.eventId];
   document.body.dataset.event = race.eventId;
   const name = race.isMountain ? '山地越野' : freeName(race.isFlying);
-  const discipline = race.isMixed ? mixedClass(race.vehicle) : race.isLongboard ? '长板速降' : race.isFlying ? '低空飞行' : race.vehicleMode === 'motorcycle' ? '摩托车' : '汽车';
-  set('#selected-event', race.isFree ? name : `${discipline} · ${definition.name}`);
-  set('.stage-stats > span:first-child > span', race.isFree ? '地图范围' : '赛段距离');
-  set('.stage-stats > span:last-child > span', race.isFree ? '探索方式' : '地图难度');
+  set('#selected-event', race.isMixed ? definition.name : presetName(race.mode, race.isFree ? 'free' : 'race'));
   if (race.isMini) {
     const stage = race.track.definition, home = stage === HOME_STAGE;
-    set('#selected-event', 'Mini 模式 · 玩具车竞速');
     set('#mode-description', race.track.definition.description);
-    set('.hero h2', home ? '钻过床底，冲向阳台。' : '飞越直尺，穿过书堆。');
     set('#start-label', home ? '开始全屋竞速' : '开始书桌竞速');
-    set('#start-button small', stage.english);
     set('#stage-action-label', '选择 Mini 地图');
     set('#vehicle-selection-label', '选择玩具车');
     set('#countdown > span', stage.english);
@@ -54,11 +48,8 @@ export function configureCompetitionUI(race: Race) {
   }
   if (race.isMTB) {
     if (!active) {
-      set('#selected-event', '山地自行车 · 六人速降');
       set('#mode-description', race.track.definition.description);
-      set('.hero h2', '沿着橙色赛道带，冲向谷底。');
       set('#start-label', '开始下山');
-      set('#start-button small', 'DOWNHILL MTB');
       set('#stage-action-label', '选择山地赛道');
       set('#vehicle-selection-label', '山地车与装备');
       set('#countdown > span', 'DOWNHILL MTB');
@@ -80,23 +71,15 @@ export function configureCompetitionUI(race: Race) {
   if (!active) return;
   if (race.isFree) {
     set('#vehicle-selection-label', '选择载具');
-    if (race.isDownhillRider) set('#selected-event', race.isMTB ? '山地自行车 · 自由探索' : '长板 · 自由探索');
     set('#mode-description', race.track.definition.description);
     set('#start-label', race.isMTB ? '开始骑行' : race.isLongboard ? '开始滑行' : `开始${name}`);
-    set('#start-button small', race.isFlying ? 'FREE FLIGHT' : 'FREE ROAM');
     const city = race.track.definition.city;
-    set('.hero h2', city ? (city === 'hikari' ? '从海港出发，驶上盘山路。' : '沿河岸夜行，穿过跨河大桥。')
-      : race.hasCourseRecovery ? '冲出赛道后会自动回到路中央。'
-      : race.track.definition.freeCourse ? '沿路线出发，随时转向探索。' : race.isMarsh ? '沿着青旗，穿越芦湾泥潭。' : race.isPass ? '穿过松林，登上苍岩山口。' : race.stageId === 'open-sky' ? '穿越群岛，探索无边海域。' : '进入旷野，随心探索。');
     if (city) {
       const starts = CITIES[city].starts;
-      set('.stage-stats > span:first-child > span', '出发街区');
       set('#stage-length', (starts[race.track.cityStart] ?? starts[0]).name);
     } else if (race.track.definition.freeCourse) {
-      set('.stage-stats > span:first-child > span', '原路线长度');
       set('#stage-length', (race.track.length / 1000).toFixed(2) + ' KM');
     } else set('#stage-length', '无限');
-    set('#stage-level', '自由探索');
     set('#hud-stage', name);
     if (race.isMountain && race.isMarsh) set('#driving-hint', 'W 油门 · S 刹车 / 倒车 · A/D 转向 · L 低速挡 · G 试车道 · Z/X 差速锁 · H 绞盘');
     else if (race.isMountain) set('#driving-hint', 'W 油门 · S 刹车 / 倒车 · A/D 转向 · L 低速挡 · ' + (race.isPass ? 'G 攀爬场 · ' : '') + 'C 切换视角 · R 返回起点');
@@ -105,7 +88,6 @@ export function configureCompetitionUI(race: Race) {
     return;
   }
   if (race.isMixed) {
-    set('.hero h2', '沿同一条公路，抢先冲线。');
     set('#vehicle-selection-label', '选择参赛载具');
     set('#car-spec', `${race.vehicle.type} · ${race.isDownhillRider ? '动力辅助 · ' : ''}${MIXED_SPEED} KM/H`);
     if (race.isMixedJet && !race.isFlyingRider) set('#driving-hint', 'W / S 加减速 · A / D 转向 · 空格 / Q 升降 · 双击空格翻滚 · Shift 加速');
@@ -115,7 +97,6 @@ export function configureCompetitionUI(race: Race) {
   }
   set('#mode-description', definition.brief);
   set('#start-label', `开始${definition.name}`);
-  set('#start-button small', 'MIXED RACE');
   set('#hud-stage', `${definition.name} / ${race.track.definition.name}`);
   set('#countdown > p', definition.brief);
 }
@@ -128,34 +109,42 @@ export function updateCompetitionHUD(race: Race) {
 
 const mixedRules = '五名电脑对手每场随机选车，六人的载具各不相同。沿赛道依次通过检查点，按冲线先后排名。常规极速统一为 216 km/h，长板和山地自行车有动力辅助。飞行器在公路上方 9–18 米飞行，从检查点正上方通过。';
 
+function presetName(mode: RaceMode, event: 'race' | 'free') {
+  if (mode === 'classic') return event === 'free' ? freeName(false) : '经典竞速';
+  if (mode === 'flight') return event === 'free' ? freeName(true) : '飞行模式';
+  if (mode === 'downhill') return event === 'free' ? '自由滑行' : '长板速降';
+  if (mode === 'mtb') return event === 'free' ? '自由骑行' : '山地自行车';
+  return mode === 'mini' ? 'Mini 模式' : '山地越野';
+}
+
 function eventMenu(race: Race) {
   const disabled = race.phase === 'menu' ? '' : 'disabled';
   const option = (action: string, label: string, brief: string, selected: boolean, mode?: RaceMode) =>
     `<button class="event-card" data-action="${action}" ${mode ? `data-mode="${mode}"` : ''} aria-pressed="${selected}" ${disabled}>
       <strong>${label}</strong><span>${brief}</span></button>`;
-  const preset = (mode: RaceMode, event: 'race' | 'free', label: string, brief: string) =>
-    option(`event-${event}`, label, brief, race.mode === mode && race.eventId === event, mode);
+  const preset = (mode: RaceMode, event: 'race' | 'free', brief: string) =>
+    option(`event-${event}`, presetName(mode, event), brief, race.mode === mode && race.eventId === event, mode);
   const standard = race.eventId === 'race';
-  return `<span class="eyebrow">CHOOSE YOUR MODE</span><h2>选择玩法</h2>
+  return `<h2>选择玩法</h2>
     <div class="event-heading"><h3>标准竞速</h3>
       ${standard ? `<button class="watch-race" data-action="spectate-ai" ${disabled}>观看 AI 比赛 ▶</button>
         <button class="watch-race" data-action="spectate" ${disabled}>空中观赛 · 含回放 ↗</button>` : ''}
     </div>
     <div class="event-catalog racing">
-      ${preset('classic', 'race', '经典竞速', '汽车与摩托车同场竞速')}
-      ${preset('mini', 'race', 'Mini 模式', '书桌大环线 · 全屋穿梭')}
-      ${preset('downhill', 'race', '长板速降', '六人下坡，压弯抢线')}
-      ${preset('flight', 'race', '飞行模式', '低空穿越门环')}
+      ${preset('classic', 'race', '汽车与摩托车同场竞速')}
+      ${preset('mini', 'race', '书桌大环线 · 全屋穿梭')}
+      ${preset('downhill', 'race', '六人下坡，压弯抢线')}
+      ${preset('flight', 'race', '低空穿越门环')}
       ${option('event-mixed', EVENTS.mixed.name, '六类载具任选，与五名对手同场竞速', race.eventId === 'mixed')}
-      ${preset('mtb', 'race', '山地自行车', `${MTB_STAGES.length} 条赛道 · 六人速降 · 林道、飞坡与雪地`)}
+      ${preset('mtb', 'race', `${MTB_STAGES.length} 条赛道 · 六人速降 · 林道、飞坡与雪地`)}
     </div>
     <h3>自由探索 · 所有载具均可任选地图</h3>
     <div class="event-catalog">
-      ${preset('classic', 'free', freeName(false), '汽车与摩托车')}
-      ${preset('mtb', 'free', '自由骑行', '山地自行车')}
-      ${preset('downhill', 'free', '自由滑行', '长板')}
-      ${preset('mountain', 'free', '山地越野', `${OFFROAD_VEHICLES.length} 款越野车`)}
-      ${preset('flight', 'free', freeName(true), '飞行器 · 空中漫游')}
+      ${preset('classic', 'free', '汽车与摩托车')}
+      ${preset('mtb', 'free', '山地自行车')}
+      ${preset('downhill', 'free', '长板')}
+      ${preset('mountain', 'free', `${OFFROAD_VEHICLES.length} 款越野车`)}
+      ${preset('flight', 'free', '飞行器 · 空中漫游')}
     </div>
     ${disabled ? '<p class="dialog-intro">返回主菜单后可切换玩法。</p>' : ''}`;
 }

@@ -54,8 +54,6 @@ export function configureLongboardUI(race: Race) {
   }
   set('#countdown > span', board ? 'READY TO DROP IN?' : 'READY TO GET DIRTY?');
   set('#countdown > p', board ? '六人速降 · 倒计时结束一起出发。' : '六车同场 · 倒计时结束一起发车。');
-  set('#start-button small', board ? 'DROP INTO THE DESCENT' : 'START YOUR ENGINE');
-  set('.hero h2', board ? '俯身迎风，一路向下。' : '越过尘土，驶向山野。');
   if (!board) {
     const hint = document.querySelector('#driving-hint');
     if (hint) {

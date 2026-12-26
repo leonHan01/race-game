@@ -54,7 +54,7 @@ The build goes to `dist/`; preview prints its own URL. Deploy the contents of `d
 
 ## Choose a race
 
-Start with the current setup or open **选择玩法** to choose a race or free exploration. Select the route or vehicle name at the bottom to see map details, switch routes, change vehicles or pick a livery. The **?** button opens the controls for the current event.
+Click the gold start button or press `Enter` to play. Select a row to change the mode (`E`), map (`M`) or vehicle and livery (`B`). After choosing, press `Enter` to start with the new setup. The **?** button opens the controls for the current event.
 
 | Driving mode | Content | Driving style |
 | --- | --- | --- |

@@ -597,6 +597,22 @@ for (const id of ['skyboard', 'carpet', 'cloud', 'sword']) test(id + ' reserves 
   assert.ok(input.read().drift && input.read().lift === -1);
 });
 
+test('menu mode shortcut ignores repeats and modifiers and leaves E available while driving', () => {
+  const { input, window } = setup();
+  const commands: string[] = [];
+  input.onCommand = code => commands.push(code);
+  input.enabled = false;
+  dispatch(window, 'keydown', { code: 'KeyE' });
+  for (const modifier of ['repeat', 'ctrlKey', 'metaKey', 'altKey', 'isComposing']) {
+    dispatch(window, 'keydown', { code: 'KeyE', [modifier]: true });
+  }
+  input.enabled = true;
+  assert.equal(input.sideView, 0);
+  dispatch(window, 'keydown', { code: 'KeyE' });
+  assert.equal(input.sideView, 1);
+  assert.deepEqual(commands, ['KeyE']);
+});
+
 test('live free garage and map shortcuts ignore key repeats and system shortcuts', () => {
   const { input, window } = setup();
   const commands: string[] = [];

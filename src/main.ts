@@ -66,7 +66,7 @@ let generation = 0;
 let wasPausedForDialog = false;
 let returnToGarage = false;
 
-function closeDialog() {
+function closeDialog(focus?: 'start') {
   const page = ui.dialog.dataset.page;
   if (page === 'showroom') {
     view?.closeShowroom();
@@ -75,7 +75,7 @@ function closeDialog() {
     if (returnToGarage) {
       ui.openDialog('garage', race);
       ui.dialog.querySelector<HTMLButtonElement>('.showroom-entry')?.focus();
-    } else ui.closeDialog();
+    } else ui.closeDialog(focus);
     return;
   }
   if (page === 'results') { home(); return; }
@@ -207,7 +207,7 @@ ui.onAction = (action, mode) => {
     dirty = true;
   }
   else if (action === 'mode-mountain') {
-    setRaceMode('mountain'); ui.closeDialog();
+    setRaceMode('mountain'); ui.closeDialog('start');
   }
   else if (action === 'mode-classic' || action === 'mode-downhill' || action === 'mode-mtb' || action === 'mode-flight') {
     setRaceMode(action.slice(5) as RaceMode);
@@ -216,7 +216,7 @@ ui.onAction = (action, mode) => {
     if (race.phase !== 'menu' || !view?.contextAvailable) return;
     settings.eventId = parseEvent(action.slice(6));
     const target = mode ?? (settings.eventId === 'mixed' || race.isMountain ? 'classic' : settings.mode);
-    setRaceMode(target); ui.closeDialog();
+    setRaceMode(target); ui.closeDialog('start');
   }
   else if (action === 'showroom') {
     if (race.phase !== 'menu' || !view?.contextAvailable || view.showroom) return;
@@ -229,7 +229,7 @@ ui.onAction = (action, mode) => {
     if (race.phase !== 'menu' || !view?.contextAvailable || !view.showroom) return;
     const target = selectShowroomVehicle(settings, view.showroom.selection);
     returnToGarage = false;
-    closeDialog();
+    closeDialog('start');
     setRaceMode(target);
     ui.toast(`已选用 ${race.vehicle.name} · ${race.isMini ? 'Mini 模式' : race.isMixed ? '混合竞速' : '标准竞速'}`);
   }
@@ -393,10 +393,11 @@ ui.onSelect = (kind, id, categoryMode, cityStart) => {
     settings.vehicleId = vehicle.id;
   }
   saveSettings();
-  ui.setSelection(race); ui.closeDialog();
+  ui.setSelection(race);
+  ui.closeDialog(!previous && !garageModeSwitch ? 'start' : undefined);
   if (garageModeSwitch) ui.openDialog('garage', race);
   lastFrame = performance.now(); dirty = true;
-  ui.toast(`${stage.name} · ${vehicle.name}${race.isFree ? '' : ' · 准备发车'}`);
+  if (previous) ui.toast(`${stage.name} · ${vehicle.name}`);
 };
 input.onDoubleSpace = () => {
   if (ui.dialog.open || race.phase !== 'racing' || race.spectating) return false;
@@ -410,7 +411,12 @@ input.onCommand = command => {
     return;
   }
   if (ui.dialog.open) return;
-  if ((command === 'KeyB' || command === 'KeyM') && race.isFree && race.phase === 'racing' && !race.spectating) {
+  if (command === 'KeyE' && race.phase === 'menu') {
+    openDialog('events');
+    return;
+  }
+  const canSelect = race.phase === 'menu' || (race.isFree && race.phase === 'racing' && !race.spectating);
+  if (canSelect && (command === 'KeyB' || command === 'KeyM')) {
     openDialog(command === 'KeyM' ? 'stage' : 'garage');
     return;
   }

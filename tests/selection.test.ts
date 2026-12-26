@@ -8,7 +8,7 @@ import { Track } from '../src/simulation/track.ts';
 import { Race } from '../src/simulation/race.ts';
 import { RaceTimeline } from '../src/presentation.ts';
 import { DOWNHILL_STAGE, getStage } from '../src/content/stages.ts';
-import { LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
+import { DEFAULT_CAR, LONGBOARD, getVehicle } from '../src/content/vehicles.ts';
 import { AIRCRAFT } from '../src/content/aircraft.ts';
 import { settings } from '../src/settings.ts';
 import { raceSelection, eventSelection } from '../src/content/modes.ts';
@@ -115,6 +115,18 @@ test('downhill status yields to course warnings and only samples grade for slope
   assert.equal(longboardDriveState(race), undefined);
 });
 
+test('menu focus moves to Start after closing a confirmed picker but not on cancel', () => {
+  const actions: string[] = [];
+  const ui = Object.assign(Object.create(UI.prototype), {
+    dialog: { close() { actions.push('close'); } },
+    get(id: string) { return { focus() { actions.push(id); } }; },
+  });
+  ui.closeDialog();
+  assert.deepEqual(actions, ['close']);
+  ui.closeDialog('start');
+  assert.deepEqual(actions, ['close', 'close', 'start-button']);
+});
+
 test('menu selections update the real race, timeline, renderer and HUD together; active runs reject swaps', () => {
   const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const callback = source.slice(source.indexOf('ui.onSelect ='), source.indexOf('input.onCommand ='));
@@ -195,13 +207,13 @@ test('garage switches motorcycle classes and cars while preserving race rules an
   const context = vm.createContext({
     Track, Race, RaceTimeline, getStage, getVehicle, AIRCRAFT, raceSelection, eventSelection, track, race, timeline: new RaceTimeline(race), ui,
     view: { contextAvailable: true, setVehicle() {}, setStage() {}, reset() {} },
-    settings: { ...settings, stageId: 'pine', vehicleId: 'falcon', mode: 'classic' }, saveSettings() {},
+    settings: { ...settings, stageId: 'pine', vehicleId: DEFAULT_CAR, mode: 'classic' }, saveSettings() {},
     input: { clear() {} }, audio: { reset() {} }, performance: { now: () => 1000 }, dirty: false, lastFrame: 0,
   });
   vm.runInContext(ts.transpile(callback, { target: ts.ScriptTarget.ES2022 }), context);
   context.ui.onSelect('vehicle', 'apex');
   assert.equal(reopened, 1); assert.equal(ui.dialog.open, true);
-  for (const id of ['apex', 'trail', 'ember', 'iron', 'north', 'falcon']) {
+  for (const id of ['apex', 'trail', 'ember', 'iron', 'north', DEFAULT_CAR]) {
     context.ui.onSelect('vehicle', id);
     assert.equal(context.settings.vehicleId, id); assert.equal(context.race.vehicleId, id);
     assert.equal(context.race.mode, 'classic'); assert.equal(context.race.stageId, 'pine');
@@ -210,7 +222,7 @@ test('garage switches motorcycle classes and cars while preserving race rules an
   }
   context.ui.onSelect('vehicle', 'trail');
   const active = context.race; active.start(); active.pause();
-  context.ui.onSelect('vehicle', 'falcon');
+  context.ui.onSelect('vehicle', DEFAULT_CAR);
   assert.equal(context.race, active); assert.equal(context.settings.vehicleId, 'trail');
   active.start(); assert.equal(active.vehicleMode, 'motorcycle'); assert.equal(active.mode, 'classic');
 });

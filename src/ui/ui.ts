@@ -159,48 +159,43 @@ export class UI {
       <div id="menu-shade" class="menu-shade" aria-hidden="true"></div>
       <header class="topbar">
         <button id="home-button" class="brand" data-action="home" aria-label="尘途拉力，返回主菜单" disabled><span class="brand-mark"><i></i><i></i></span><span>DUSTLINE<small>尘途 · 拉力竞速</small></span></button>
-        <div class="top-actions"><span id="stage-tag" class="stage-tag"><i></i> 离线拉力</span>${showroomEntry}<button class="icon-button" id="menu-guide" data-action="controls" aria-label="操作指南" title="操作指南">?</button>
+        <div class="top-actions">${showroomEntry}<button class="icon-button" id="menu-guide" data-action="controls" aria-label="操作指南" title="操作指南">?</button>
           <button class="icon-button free-switch" id="free-garage" data-action="garage" aria-label="切换载具" aria-keyshortcuts="B" aria-haspopup="dialog" title="切换载具 (B)">换车<kbd>B</kbd></button>
           <button class="icon-button free-switch" id="free-map" data-action="stage" aria-label="切换地图" aria-keyshortcuts="M" aria-haspopup="dialog" title="切换地图 (M)">换图<kbd>M</kbd></button>
           <button class="icon-button" id="record-toggle" data-action="record" aria-label="开始录屏" aria-keyshortcuts="V" aria-pressed="false" title="开始录屏 (V)"><i aria-hidden="true"></i><span id="record-label">录屏</span></button>
           <button class="icon-button" id="sound-toggle" data-action="sound" aria-label="关闭声音">${icon('sound')}</button><button class="icon-button" data-action="settings" aria-label="游戏设置" title="游戏设置">${icon('settings')}</button><button class="icon-button hidden" id="pause-button" data-action="pause" aria-label="暂停比赛">${icon('pause')}</button></div>
       </header>
       <main id="menu" class="menu">
-        <section class="hero">
-          <div class="eyebrow"><span class="tiny-line"></span><span id="selected-event"></span></div>
-          <h1>DUST &amp;<br><span>GLORY.</span></h1>
-          <h2>越过尘土，驶向山野。</h2>
-          <p id="mode-description" class="hero-copy"></p>
-          ${downhillStylePicker()}
-          <div class="start-row">
-            <button id="start-button" class="primary-button" data-action="start"><span><span id="start-label">开始赛段</span><small>START YOUR ENGINE</small></span>${icon('arrow')}</button>
-            <div class="menu-options">
-              <button class="choose-event" data-action="events" aria-haspopup="dialog">选择玩法 <span aria-hidden="true">↗</span></button>
-              <button class="choose-event" data-action="spectate-ai">观看 AI 比赛 <span aria-hidden="true">▶</span></button>
-            </div>
-          </div>
-        </section>
-        <section class="stage-strip" aria-label="当前地图与载具">
-          <button class="stage-choice" data-action="stage" aria-haspopup="dialog" aria-labelledby="stage-action-label stage-name">
-            <span class="stage-number" id="stage-number"></span>
-            <span class="stage-name">
-              <span class="choice-label"><span id="stage-action-label"></span> ↗</span>
-              <strong id="stage-name"></strong><span id="stage-summary"></span>
-            </span>
-            <span class="stage-map">${this.mapSVG('preview-map')}</span>
-            <span class="stage-stats">
-              <span><span>赛段距离</span><strong id="stage-length"></strong></span>
-              <span><span>路面类型</span><strong id="stage-surface"></strong></span>
-              <span><span>地图难度</span><strong id="stage-level"></strong></span>
-            </span>
+        <div class="hero">
+          <h1>DUST &amp; <span>GLORY.</span></h1>
+          <button id="start-button" class="primary-button" data-action="start" aria-keyshortcuts="Enter">
+            <span id="start-label">开始赛段</span><kbd aria-hidden="true">Enter</kbd>${icon('arrow')}
           </button>
-          <button class="car-caption" data-action="garage" aria-haspopup="dialog" aria-labelledby="vehicle-selection-label car-name">
+        </div>
+        <div class="menu-choices">
+          <button data-action="events" aria-haspopup="dialog" aria-keyshortcuts="E" aria-labelledby="event-action-label selected-event" aria-describedby="mode-description">
+            <kbd aria-hidden="true">E</kbd>
+            <span class="choice-text"><span class="choice-label" id="event-action-label">选择玩法</span><strong id="selected-event"></strong></span>
+            <span id="mode-description" hidden></span>
+          </button>
+          <button data-action="stage" aria-haspopup="dialog" aria-keyshortcuts="M" aria-labelledby="stage-action-label stage-name" aria-describedby="stage-length stage-summary">
+            <kbd aria-hidden="true">M</kbd>
+            <span class="choice-text">
+              <span class="choice-label"><span id="stage-action-label"></span><span id="stage-length"></span></span>
+              <strong id="stage-name"></strong>
+            </span>
+            <span class="stage-map" aria-hidden="true">${this.mapSVG('preview-map')}</span>
+            <span id="stage-summary" hidden></span>
+          </button>
+          <button data-action="garage" aria-haspopup="dialog" aria-keyshortcuts="B" aria-labelledby="vehicle-selection-label car-name" aria-describedby="car-spec">
+            <kbd aria-hidden="true">B</kbd>
+            <span class="choice-text"><span class="choice-label" id="vehicle-selection-label"></span><strong id="car-name"></strong></span>
             <span id="selected-vehicle-image"></span>
-            <span class="choice-label"><span id="vehicle-selection-label"></span> ↗</span>
-            <strong id="car-name"></strong><span id="car-spec"></span>
+            <span id="car-spec" hidden></span>
           </button>
-        </section>
-        <footer class="menu-footer"><span>BUILT FOR THE UNTAMED.</span><span>EST. 2026 <i> / </i> DUSTLINE RALLY CLUB</span></footer>
+        </div>
+        ${downhillStylePicker()}
+        <button class="menu-watch" data-action="spectate-ai"><span aria-hidden="true">▶</span>观看 AI 比赛</button>
       </main>
       <details id="spectator-panel" class="spectator-panel hidden" open>
         <summary><span class="eyebrow" id="spectator-title"></span><strong id="spectator-focus"></strong></summary>
@@ -309,7 +304,7 @@ export class UI {
       const target = event.target instanceof Element ? event.target : null;
       const button = target?.closest<HTMLElement>('[data-action]');
       if (button?.closest('[data-page="events"]') && button.getAttribute('aria-pressed') === 'true') {
-        this.onAction('close');
+        this.closeDialog('start');
         return;
       }
       if (button) this.onAction(button.dataset.action!, button.dataset.mode as RaceMode | undefined);
@@ -454,12 +449,18 @@ export class UI {
     if (legend !== this.ghostHTML) { this.get('ghost-legend').innerHTML = legend; this.ghostHTML = legend; }
   }
 
+  private updateChoiceTitle(id: string) {
+    const detail = this.get(id);
+    detail.parentElement!.title = detail.textContent!;
+  }
+
   updateStageSummary() {
     const stage = this.track.definition;
     const drop = this.track.mountainPass || stage.bikeTrail ? `落差 ${stageDrop(stage)} M` : '';
     const landscape = landscapeFor(stage, settings.landscape);
-    const details = [settings.language === 'en' ? '' : stage.english, drop, landscape && landscapeNames[landscape], weatherLabel(stage)];
+    const details = [stage.surface, stage.level, drop, landscape && landscapeNames[landscape], weatherLabel(stage)];
     this.set('stage-summary', details.filter(Boolean).join(' · '));
+    this.updateChoiceTitle('stage-summary');
   }
 
   setSelection(race: Race) {
@@ -500,10 +501,9 @@ export class UI {
     this.set('stage-action-label', mapAction);
     this.set('car-spec', race.isMini ? `玩具车 · 极速 ${race.topSpeedKmh} KM/H · 氮气 +${NITRO_SPEED_BONUS_KMH} KM/H`
       : vehicle.engineSound ? motorSpecs(vehicle) : vehicle.type);
-    this.set('stage-number', stage.number); this.set('stage-name', stage.name);
+    this.set('stage-name', stage.name);
     this.updateStageSummary();
     this.set('stage-length', `${(this.track.length / 1000).toFixed(2)} KM`);
-    this.set('stage-surface', stage.surface); this.set('stage-level', stage.level);
     this.set('hud-stage', `${RACE_MODES[race.mode]} / ${stage.name} · ${vehicle.name}`);
     this.set('map-stage-name', stage.english);
     if (!race.isFree) this.set('best-time', formatTime(race.isMixed ? bestEventRecord(race)?.time ?? null : bestTime(race)));
@@ -513,6 +513,8 @@ export class UI {
     configureLongboardUI(race);
     configureFlightUI(race);
     configureCompetitionUI(race);
+    this.updateChoiceTitle('mode-description');
+    this.updateChoiceTitle('car-spec');
     const circuit = !!stage.grandstands && !race.isFree;
     document.body.dataset.circuit = String(circuit);
     if (circuit) {
@@ -688,7 +690,7 @@ export class UI {
       const menu = race.phase === 'menu';
       this.get('home-button').toggleAttribute('disabled', menu);
       this.get('menu').classList.toggle('hidden', !menu); this.get('menu-shade').classList.toggle('hidden', !menu);
-      this.get('menu-guide').classList.toggle('hidden', !menu); this.get('stage-tag').classList.toggle('hidden', !menu);
+      this.get('menu-guide').classList.toggle('hidden', !menu);
       this.get('hud').classList.toggle('hidden', menu || race.phase === 'finished');
       this.get('pause-button').classList.toggle('hidden', menu || race.phase === 'finished');
       document.body.dataset.phase = race.phase;
@@ -998,6 +1000,7 @@ export class UI {
     this.dialog.dataset.page = type;
     this.dialog.scrollTop = 0;
     if (!this.dialog.open) this.dialog.showModal();
+    if (type === 'events') this.dialog.querySelector<HTMLButtonElement>('.event-card[aria-pressed="true"]')?.focus();
     this.dialog.querySelectorAll<HTMLButtonElement>('[data-stage-filter]').forEach(button => button.addEventListener('click', () => {
       this.stageFilter = button.dataset.stageFilter as typeof this.stageFilter;
       this.openDialog('stage', race);
@@ -1082,5 +1085,8 @@ export class UI {
   private toggle(key: ToggleSetting, label: string, detail: string) {
     return `<label class="setting-row"><span><strong>${label}</strong><small>${detail}</small></span><span class="toggle"><input type="checkbox" data-toggle="${key}" ${settings[key] ? 'checked' : ''}><i></i></span></label>`;
   }
-  closeDialog() { this.dialog.close(); }
+  closeDialog(focus?: 'start') {
+    this.dialog.close();
+    if (focus === 'start') this.get('start-button').focus();
+  }
 }

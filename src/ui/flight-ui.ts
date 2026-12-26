@@ -28,10 +28,7 @@ export function configureFlightUI(race: Race) {
   const frame = getAirframe(race.vehicleId);
   const power = frame.nozzle === 'none' ? (frame.id === 'sword' ? '御剑飞行' : frame.id === 'cloud' ? '乘云飞行' : '御风飞行')
     : frame.engineX.length === 1 ? '单发喷气动力' : '双发喷气动力';
-  set('#start-label', race.isMagicRide ? power : board ? '踏板起飞' : '驾驶战斗机'); set('#start-button small', 'LOW ALTITUDE / FULL THRUST');
-  set('.hero h2', frame.id === 'carpet' ? '乘飞毯掠过水面，穿越金色门环。'
-    : frame.id === 'sword' ? '御剑穿云，贴着河面掠过金色门环。'
-    : frame.id === 'cloud' ? '踏上筋斗云，翻过下一道山脊。' : board ? '踏上飞行滑板，贴着河面穿过门环。' : '驾驶战斗机，低空掠过河谷。');
+  set('#start-label', race.isMagicRide ? power : board ? '踏板起飞' : '驾驶战斗机');
   set('#vehicle-selection-label', '选择飞行器'); set('.condition > span', '机体状态');
   set('#mode-description', `${race.checkpointCount} 座低空门环，六机同场。沿河道手动升降与转向，漏门自动罚时 ${FLIGHT_MISSED_GATE_PENALTY} 秒并继续。`);
   set('#driving-hint', board ? 'W / S 起步脚刹 · A / D 压弯 · 空格 刹滑 · X 站滑 · Q 换脚 · SHIFT 收身 · E / Z 升降 · F 翻滚'

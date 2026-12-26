@@ -57,7 +57,8 @@ export class Input {
         else if (!event.repeat) this.onCommand(event.code);
         return;
       }
-      if (event.code === 'KeyN' || event.code === 'KeyV' || event.code === 'KeyB' || event.code === 'KeyM') {
+      if (event.code === 'KeyN' || event.code === 'KeyV' || event.code === 'KeyB' || event.code === 'KeyM'
+        || (event.code === 'KeyE' && !this.enabled)) {
         if (!event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.isComposing) this.onCommand(event.code);
         return;
       }

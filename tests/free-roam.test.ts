@@ -589,6 +589,31 @@ test('live free map picker handles cancel, same map and selections from pause', 
   assert.equal(dialog.open, false);
 });
 
+test('menu shortcuts open one picker at a time and only confirmed choices focus start', () => {
+  const { ui, input } = selectionContext();
+  const { dialog } = ui;
+  const focus: (string | undefined)[] = [];
+  ui.closeDialog = (target?: string) => { dialog.open = false; focus.push(target); };
+  input.onCommand('KeyE');
+  assert.equal(dialog.dataset.page, 'events');
+  input.onCommand('KeyB');
+  assert.equal(dialog.dataset.page, 'events');
+  input.onCommand('Escape');
+  assert.deepEqual(focus, [undefined]);
+  input.onCommand('KeyE');
+  ui.onAction('event-race', 'classic');
+  input.onCommand('KeyM');
+  assert.equal(dialog.dataset.page, 'stage');
+  input.onCommand('KeyE');
+  assert.equal(dialog.dataset.page, 'stage');
+  ui.onSelect('stage', 'pine');
+  input.onCommand('KeyB');
+  assert.equal(dialog.dataset.page, 'garage');
+  ui.onSelect('vehicle', 'gtr');
+  assert.equal(dialog.open, false);
+  assert.deepEqual(focus, [undefined, 'start', 'start', 'start']);
+});
+
 test('live free garage and map shortcuts leave competitive races and existing dialogs alone', () => {
   const context = selectionContext();
   const { onAction, onSelect, dialog } = context.ui;
